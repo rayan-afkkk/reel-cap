@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -74,10 +75,10 @@ import com.reelcap.app.util.Format
 private enum class Panel(val label: String, val icon: LucideIcon) {
     Captions("Captions", Lucide.Captions),
     Style("Style", Lucide.Palette),
-    BRoll("B-roll", Lucide.Film),
-    Trim("Trim", Lucide.Scissors),
     Graphics("Graphics", Lucide.ChartColumn),
+    BRoll("B-roll", Lucide.Film),
     Zoom("Zoom", Lucide.ZoomIn),
+    Trim("Trim", Lucide.Scissors),
     Effects("Effects", Lucide.Sparkles),
 }
 
@@ -103,6 +104,11 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     LaunchedEffect(vm) {
         com.reelcap.app.ui.navigation.DebugNav.broll.collect { uri ->
             if (uri != null) { com.reelcap.app.ui.navigation.DebugNav.broll.value = null; vm.addBRoll(uri) }
+        }
+    }
+    LaunchedEffect(vm) {
+        com.reelcap.app.ui.navigation.DebugNav.clearSelection.collect { c ->
+            if (c) { com.reelcap.app.ui.navigation.DebugNav.clearSelection.value = false; vm.clearSelection() }
         }
     }
     LaunchedEffect(vm) {
@@ -152,25 +158,22 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     val project = state.project
     Column(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding().navigationBarsPadding()) {
         // ---------------------------------------------------------------- top bar
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 8.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            BackButton(leave)
-            Column(Modifier.weight(1f).pressScale(enabled = project != null) { renaming = true }.padding(horizontal = 6.dp)) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            HeaderIconButton(Lucide.X, "Close", leave)
+            Column(
+                Modifier.weight(1f).pressScale(enabled = project != null) { renaming = true }.padding(horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
                 Text(project?.name ?: "", style = RCType.BodyRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(if (state.saving) "Saving…" else "Saved", style = RCType.NavLabel, color = RC.TextTertiary)
             }
-            HeaderIconButton(Lucide.Undo2, "Undo", { haptic.tick(); vm.undo() }, tint = if (state.canUndo) RC.TextPrimary else RC.TextTertiary.copy(alpha = 0.5f))
-            HeaderIconButton(Lucide.Redo2, "Redo", { haptic.tick(); vm.redo() }, tint = if (state.canRedo) RC.TextPrimary else RC.TextTertiary.copy(alpha = 0.5f))
-            Box(Modifier.width(6.dp))
-            Row(
-                Modifier.clip(RCShapes.Pill).background(RC.Accent)
+            Text(
+                "Export",
+                style = RCType.Button.copy(fontSize = RCType.NavLabel.fontSize * 1.2f), color = RC.Bg,
+                modifier = Modifier.clip(RCShapes.Pill).background(RC.Accent)
                     .pressScale(enabled = project != null) { vm.pause(); vm.flush(); onExport(vm.id) }
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LIcon(Lucide.Download, null, tint = RC.Bg, size = 16.dp)
-                Box(Modifier.width(6.dp))
-                Text("Export", style = RCType.Button.copy(fontSize = RCType.NavLabel.fontSize * 1.2f), color = RC.Bg)
-            }
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+            )
         }
 
         // ---------------------------------------------------------------- preview
@@ -191,30 +194,18 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
         }
 
         // ---------------------------------------------------------------- transport
-        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(Format.clock(position), style = RCType.Meta, color = RC.TextPrimary, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).padding(start = 6.dp)) {
+                Text(Format.clock(position), style = RCType.Meta, color = RC.TextPrimary)
+                Text(" / " + Format.clock(state.timeMap.editedDurationMs), style = RCType.Meta, color = RC.TextTertiary)
+            }
             Box(
-                Modifier.size(46.dp).clip(CircleShape).background(RC.TextPrimary).pressScale(scaleTo = 0.9f) { haptic.tick(); vm.togglePlay() },
+                Modifier.size(44.dp).clip(CircleShape).pressScale(scaleTo = 0.9f) { haptic.tick(); vm.togglePlay() },
                 contentAlignment = Alignment.Center,
-            ) { LIcon(if (playing) Lucide.Pause else Lucide.Play, if (playing) "Pause" else "Play", tint = RC.Bg, size = 20.dp) }
-            Text(Format.clock(state.timeMap.editedDurationMs), style = RCType.Meta, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
-        }
-
-        // ---------------------------------------------------------------- selected B-roll actions
-        val selectedB = state.brolls.firstOrNull { it.id == state.selectedBRollId }
-        AnimatedVisibility(selectedB != null) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    "B-roll · ${Format.clock((selectedB?.endMs ?: 0) - (selectedB?.startMs ?: 0))}",
-                    style = RCType.Meta, color = RC.TextPrimary, modifier = Modifier.weight(1f),
-                )
-                QuickAction("Edit") { vm.pause(); panel = Panel.BRoll }
-                QuickAction("Delete") { selectedB?.let { haptic.tick(); vm.removeBRoll(it.id) } }
-                QuickAction("Done") { vm.selectBRoll(null) }
+            ) { LIcon(if (playing) Lucide.Pause else Lucide.Play, if (playing) "Pause" else "Play", tint = RC.TextPrimary, size = 26.dp) }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+                HeaderIconButton(Lucide.Undo2, "Undo", { haptic.tick(); vm.undo() }, tint = if (state.canUndo) RC.TextPrimary else RC.TextTertiary.copy(alpha = 0.4f))
+                HeaderIconButton(Lucide.Redo2, "Redo", { haptic.tick(); vm.redo() }, tint = if (state.canRedo) RC.TextPrimary else RC.TextTertiary.copy(alpha = 0.4f))
             }
         }
 
@@ -232,22 +223,47 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             brollThumbs = brollThumbs,
             onSelectBRoll = { id -> haptic.tick(); vm.selectBRoll(id) },
             onRetimeBRoll = vm::retimeBRoll,
+            onSelectGraphic = { id -> haptic.tick(); vm.selectGraphic(id) },
+            onEmptyLane = { lane ->
+                vm.pause()
+                panel = when (lane) {
+                    Lane.CAPTIONS -> Panel.Captions
+                    Lane.GRAPHICS -> Panel.Graphics
+                    Lane.BROLL -> Panel.BRoll
+                }
+            },
         )
 
         // ---------------------------------------------------------------- toolbar
-        Row(Modifier.fillMaxWidth().height(84.dp).topLine(RC.Border).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Panel.entries.forEach { p ->
-                Column(
-                    Modifier.weight(1f).pressScale(enabled = project != null) { haptic.tick(); vm.pause(); panel = p }.padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val active = panel == p
-                    Box(
-                        Modifier.size(38.dp).clip(RCShapes.Tile).background(if (active) RC.AccentCircle else RC.Surface),
-                        contentAlignment = Alignment.Center,
-                    ) { LIcon(p.icon, null, tint = if (active) RC.AccentSoft else RC.TextPrimary, size = 19.dp) }
-                    Text(p.label, style = RCType.NavLabel, color = if (active) RC.TextPrimary else RC.TextSecondary)
+        // Changes with the selection: main tools when nothing is selected, otherwise that item's actions.
+        val selGroup = state.timeline.groups.firstOrNull { it.id == state.selectedGroupId }
+        val selB = state.brolls.firstOrNull { it.id == state.selectedBRollId }
+        val selG = project?.graphics?.firstOrNull { it.id == state.selectedGraphicId }
+        Box(Modifier.fillMaxWidth().height(72.dp).topLine(RC.Border)) {
+            when {
+                selB != null -> ContextBar("B-roll", { vm.clearSelection() }) {
+                    ToolItem(Lucide.SlidersHorizontal, "Adjust") { vm.pause(); panel = Panel.BRoll }
+                    ToolItem(Lucide.LocateFixed, "Move here") { haptic.tick(); vm.moveBRollToPlayhead(selB.id) }
+                    ToolItem(Lucide.Play, "Preview") { vm.seekEdited(selB.startMs); vm.togglePlay() }
+                    ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeBRoll(selB.id); vm.clearSelection() }
+                }
+                selG != null -> ContextBar("Graphic", { vm.clearSelection() }) {
+                    ToolItem(Lucide.Pencil, "Edit") { vm.pause(); panel = Panel.Graphics }
+                    ToolItem(Lucide.LocateFixed, "Move here") { haptic.tick(); vm.moveGraphicToPlayhead(selG.id) }
+                    ToolItem(Lucide.Play, "Preview") { vm.seekEdited((state.timeMap.toEdited(selG.atMs) - 200).coerceAtLeast(0)); vm.togglePlay() }
+                    ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeGraphic(selG.id) }
+                }
+                selGroup != null -> ContextBar("Caption", { vm.clearSelection() }) {
+                    ToolItem(Lucide.Pencil, "Edit text") { vm.pause(); editingGroup = selGroup.id }
+                    ToolItem(Lucide.Split, "Split") { haptic.tick(); vm.splitGroup(selGroup.id) }
+                    ToolItem(Lucide.Merge, "Merge") { haptic.tick(); vm.mergeWithNext(selGroup.id) }
+                    ToolItem(Lucide.Palette, "Style") { vm.pause(); panel = Panel.Style }
+                    ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.deleteGroup(selGroup.id) }
+                }
+                else -> Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Panel.entries.forEach { p ->
+                        ToolItem(p.icon, p.label, active = panel == p, enabled = project != null) { haptic.tick(); vm.pause(); panel = p }
+                    }
                 }
             }
         }
@@ -343,12 +359,49 @@ private fun Preview(
     }
 }
 
+/** Contextual toolbar: a back chip naming what is selected, then that item's actions. */
 @Composable
-private fun QuickAction(label: String, onClick: () -> Unit) {
-    Text(
-        label, style = RCType.NavLabel, color = RC.TextPrimary,
-        modifier = Modifier.clip(RCShapes.Pill).background(RC.Surface).pressScale(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-    )
+private fun ContextBar(title: String, onBack: () -> Unit, items: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        Column(
+            Modifier.fillMaxHeight().width(64.dp).pressScale(onClick = onBack),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(RC.Surface), contentAlignment = Alignment.Center) {
+                LIcon(Lucide.ChevronLeft, "Done", tint = RC.TextPrimary, size = 18.dp)
+            }
+            Box(Modifier.height(4.dp))
+            Text(title, style = RCType.NavLabel, color = RC.AccentSoft, maxLines = 1)
+        }
+        Box(Modifier.width(1.dp).height(36.dp).background(RC.Border))
+        Row(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, content = items)
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ToolItem(
+    icon: LucideIcon,
+    label: String,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val tint = when {
+        danger -> RC.Danger
+        active -> RC.AccentSoft
+        else -> RC.TextPrimary
+    }
+    Column(
+        Modifier.weight(1f).fillMaxHeight().pressScale(enabled = enabled, scaleTo = 0.92f, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        LIcon(icon, null, tint = tint, size = 22.dp)
+        Box(Modifier.height(6.dp))
+        Text(label, style = RCType.NavLabel, color = if (danger) RC.Danger else if (active) RC.TextPrimary else RC.TextSecondary, maxLines = 1)
+    }
 }
 
 /** B-roll over the main video: a muted second player for clips, an image with a slow push-in for photos. */

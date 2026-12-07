@@ -38,6 +38,7 @@ object DebugNav {
     val autoBroll = kotlinx.coroutines.flow.MutableStateFlow<List<Uri>?>(null)
     /** Index of a motion graphic to jump to in the editor (screenshot runs). */
     val graphic = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+    val clearSelection = kotlinx.coroutines.flow.MutableStateFlow(false)
 }
 
 @HiltViewModel

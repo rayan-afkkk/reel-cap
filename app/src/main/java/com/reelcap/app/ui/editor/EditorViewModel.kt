@@ -240,7 +240,14 @@ class EditorViewModel @Inject constructor(
         apply(next, pushHistory = false)
     }
 
-    fun select(groupId: String?) { _state.value = _state.value.copy(selectedGroupId = groupId) }
+    /** Only one thing is selected at a time; the bottom toolbar switches to its actions. */
+    fun select(groupId: String?) {
+        _state.value = _state.value.copy(selectedGroupId = groupId, selectedBRollId = null, selectedGraphicId = null)
+    }
+
+    fun clearSelection() {
+        _state.value = _state.value.copy(selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null)
+    }
 
     // ------------------------------------------------------------ captions
 
@@ -329,7 +336,9 @@ class EditorViewModel @Inject constructor(
 
     // ------------------------------------------------------------ motion graphics
 
-    fun selectGraphic(id: String?) { _state.value = _state.value.copy(selectedGraphicId = id) }
+    fun selectGraphic(id: String?) {
+        _state.value = _state.value.copy(selectedGraphicId = id, selectedGroupId = null, selectedBRollId = null)
+    }
 
     fun setAutoGraphics(on: Boolean) = edit { p ->
         val manual = p.graphics.filterNot { it.auto }
@@ -349,7 +358,7 @@ class EditorViewModel @Inject constructor(
             GraphicType.CALLOUT -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 0.0, label = "IMPORTANT", auto = false)
         }
         edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
-        _state.value = _state.value.copy(selectedGraphicId = g.id)
+        selectGraphic(g.id)
         player.pause()
         seekEdited(pos + 1300)
     }
@@ -376,7 +385,9 @@ class EditorViewModel @Inject constructor(
 
     // ------------------------------------------------------------ B-roll
 
-    fun selectBRoll(id: String?) { _state.value = _state.value.copy(selectedBRollId = id) }
+    fun selectBRoll(id: String?) {
+        _state.value = _state.value.copy(selectedBRollId = id, selectedGroupId = null, selectedGraphicId = null)
+    }
 
     /** Imports a photo or clip and drops it in at the playhead (3 s, or the clip's length). */
     fun addBRoll(uri: android.net.Uri) {
@@ -391,7 +402,7 @@ class EditorViewModel @Inject constructor(
                 val dur = minOf(3000L, b.maxDurationMs, (s.timeMap.editedDurationMs - at).coerceAtLeast(500))
                 val placed = b.copy(atMs = s.timeMap.toSource(at), durationMs = dur)
                 apply(p.copy(broll = p.broll + placed))
-                _state.value = _state.value.copy(selectedBRollId = placed.id)
+                selectBRoll(placed.id)
                 seekEdited(at + com.reelcap.app.data.BROLL_FADE_MS + 40) // past the fade-in so it's visible
 
             } catch (e: Exception) {

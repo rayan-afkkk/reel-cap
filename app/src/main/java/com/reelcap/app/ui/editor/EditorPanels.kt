@@ -2,6 +2,8 @@ package com.reelcap.app.ui.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -303,9 +305,9 @@ fun GraphicType.icon() = when (this) {
     GraphicType.CALLOUT -> Lucide.Megaphone
 }
 
-private fun Graphic.summary(): String = when (type) {
+fun Graphic.summary(): String = when (type) {
     GraphicType.CHART -> (fromValue?.let { GraphicDetector.format(it, prefix, suffix) + " → " } ?: "") + GraphicDetector.format(value, prefix, suffix)
-    GraphicType.COUNTER -> GraphicDetector.format(value, prefix, suffix)
+    GraphicType.COUNTER -> (fromValue?.let { GraphicDetector.format(it, prefix) + "–" } ?: "") + GraphicDetector.format(value, prefix, suffix).trim()
     GraphicType.PERCENT -> GraphicDetector.format(value, "", "%")
     GraphicType.STEP -> "Step ${value.toInt()}"
     GraphicType.CALLOUT -> label.ifBlank { "Callout" }
@@ -322,16 +324,19 @@ fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onD
         VSpacer(4.dp)
         ListRow(Lucide.WandSparkles, "Auto graphics from speech", subtitle = "Revenue, growth, %, steps and more", trailing = RowTrailing.Toggle(project.autoGraphics, vm::setAutoGraphics))
         Text("Add at playhead", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 8.dp))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             GraphicType.entries.forEach { t ->
-                Column(
-                    Modifier.weight(1f).clip(RCShapes.Tile).background(RC.SurfaceRaised).border(1.dp, RC.Border, RCShapes.Tile)
-                        .pressScale { vm.addGraphicAtPlayhead(t) }.padding(vertical = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                Row(
+                    Modifier.clip(RCShapes.Pill).background(RC.SurfaceRaised)
+                        .pressScale { vm.addGraphicAtPlayhead(t) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    com.reelcap.app.ui.icons.LIcon(t.icon(), null, tint = RC.TextPrimary, size = 18.dp)
-                    Text(t.label, style = RCType.NavLabel, color = RC.TextSecondary)
+                    com.reelcap.app.ui.icons.LIcon(t.icon(), null, tint = RC.TextPrimary, size = 15.dp)
+                    Box(Modifier.width(6.dp))
+                    Text(t.label, style = RCType.NavLabel, color = RC.TextPrimary)
                 }
             }
         }

@@ -28,6 +28,8 @@ data class RenderGraphic(val g: Graphic, val startMs: Long, val endMs: Long)
  */
 class GraphicRenderer(private val fonts: CaptionFonts) {
 
+    private companion object { const val CARD_SCALE = 0.7f }
+
     private val card = Paint(Paint.ANTI_ALIAS_FLAG)
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -54,13 +56,14 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
 
         val cy = h * when (style.position) {
             CaptionPosition.TOP -> 0.5f
-            CaptionPosition.MIDDLE -> 0.22f
-            else -> 0.25f
+            CaptionPosition.MIDDLE -> 0.2f
+            else -> 0.22f
         }
         val cx = w / 2f
         val accent = style.highlightColor
         canvas.save()
-        canvas.scale(scale, scale, cx, cy)
+        // Cards are laid out on a 100-unit grid, then drawn at ~70% so they sit compactly over the video.
+        canvas.scale(scale * CARD_SCALE, scale * CARD_SCALE, cx, cy)
         when (r.g.type) {
             GraphicType.CHART -> chart(canvas, cx, cy, u, lt, r.g, accent, alpha)
             GraphicType.COUNTER -> counter(canvas, cx, cy, u, lt, r.g, accent, alpha)
@@ -118,23 +121,30 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val lbl = g.label.ifBlank { "GROWTH" }
         label(c, lbl, l + pad, t + pad + 3.4f * u, 3.4f * u, withAlpha(Color.WHITE, 0.65f * a))
         val from = g.fromValue ?: 0.0
-        val shown = GraphicDetector.format(countUp(lt, from, g.value), g.prefix, g.suffix)
+        val reveal = g.revealMs
+        // With a reveal, the card holds on the first amount, then climbs when the speaker gets to the second.
+        val shown = GraphicDetector.format(countUp(lt, from, g.value, delay = if (reveal > 0) reveal else 160), g.prefix, g.suffix)
         label(c, shown, l + pad, t + pad + 14f * u, fit(shown, 10.5f * u, pw * 0.6f, true), withAlpha(Color.WHITE, a), bold = true)
 
         // Growth badge
-        val badge = g.fromValue?.takeIf { it > 0 }?.let { "+" + GraphicDetector.format((g.value - it) / it * 100).replace(",", "") + "%" } ?: "▲"
+        val badge = g.fromValue?.takeIf { it > 0 }?.let {
+            val pct = (g.value - it) / it * 100
+            (if (pct >= 0) "+" else "−") + GraphicDetector.format(kotlin.math.abs(pct)).replace(",", "") + "%"
+        } ?: "▲"
         text.typeface = fonts.hook; text.textSize = 3.6f * u; text.letterSpacing = 0f
         val bw = text.measureText(badge) + 4 * u
-        val bk = clamp01((lt - 700) / 250f)
+        val bk = clamp01((lt - reveal - 700) / 250f)
         rect.set(l + pw - pad - bw, t + pad - 0.5f * u, l + pw - pad, t + pad + 5.5f * u)
         fill.color = withAlpha(accent, a * bk)
         c.drawRoundRect(rect, 3 * u, 3 * u, fill)
         label(c, badge, rect.centerX(), rect.bottom - 1.6f * u, 3.6f * u, withAlpha(contrastOn(accent), a * bk), Paint.Align.CENTER, bold = true)
 
         // Bars: a rising run of five, from the "from" value up to the final one when we know both.
-        val heights: List<Float> = if (g.fromValue != null && g.value > 0) {
-            val r0 = (g.fromValue / g.value).toFloat().coerceIn(0.14f, 0.85f)
-            List(5) { i -> r0 + (1f - r0) * (i / 4f).pow(1.35f) }
+        val heights: List<Float> = if (g.fromValue != null && g.value > 0 && g.fromValue > 0) {
+            val up = g.value >= g.fromValue
+            val r0 = (if (up) g.fromValue / g.value else g.value / g.fromValue).toFloat().coerceIn(0.14f, 0.85f)
+            val rising = List(5) { i -> r0 + (1f - r0) * (i / 4f).pow(1.35f) }
+            if (up) rising else rising.reversed()
         } else listOf(0.22f, 0.31f, 0.4f, 0.52f, 0.7f, 1f)
         val labelled = g.fromValue != null
         val areaTop = t + 22 * u
@@ -147,7 +157,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val barW = (areaR - areaL - gap * (n - 1)) / n
         path.reset()
         heights.forEachIndexed { i, hFrac ->
-            val k = easeOutCubic((lt - 150 - i * 110) / 480f)
+            val delay = if (reveal > 0) (if (i == 0) 150L else reveal + (i - 1) * 110L) else 150L + i * 110L
+            val k = easeOutCubic((lt - delay) / 480f)
             val bh = max(areaH * hFrac * k, 0.6f * u)
             val bl = areaL + i * (barW + gap)
             rect.set(bl, areaBottom - bh, bl + barW, areaBottom)
@@ -161,7 +172,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
             }
         }
         // Trend line drawn on progressively, with a dot at the tip.
-        val tk = easeOutCubic((lt - 500) / 700f)
+        val tk = easeOutCubic((lt - (if (reveal > 0) reveal + 350 else 500)) / 700f)
         if (tk > 0f) {
             val pm = PathMeasure(path, false)
             partial.reset()
@@ -177,7 +188,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
     }
 
     private fun counter(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, accent: Int, a: Float) {
-        val final = GraphicDetector.format(g.value, g.prefix, g.suffix)
+        val range = g.fromValue?.let { GraphicDetector.format(it, g.prefix) + "–" }
+        val final = (range ?: "") + GraphicDetector.format(g.value, g.prefix, g.suffix)
         val size = fit(final, 16 * u, 58 * u, true)
         text.typeface = fonts.hook; text.textSize = size; text.letterSpacing = -0.02f
         val vw = text.measureText(final)
@@ -189,7 +201,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val ph = size * 1.05f + (if (lbl.isBlank()) 0f else lsize * 2.2f) + 9 * u
         panel(c, cx - pw / 2, cy - ph / 2, cx + pw / 2, cy + ph / 2, u, a)
         val baseline = cy - ph / 2 + 4.5f * u + size * 0.86f
-        val shown = GraphicDetector.format(countUp(lt, 0.0, g.value, dur = 850).let { if (g.value % 1.0 == 0.0) kotlin.math.round(it) else it }, g.prefix, g.suffix)
+        val shown = if (range != null) final
+        else GraphicDetector.format(countUp(lt, 0.0, g.value, dur = 850).let { if (g.value % 1.0 == 0.0) kotlin.math.round(it) else it }, g.prefix, g.suffix)
         label(c, shown, cx, baseline, size, withAlpha(Color.WHITE, a), Paint.Align.CENTER, bold = true)
         // Accent underline grows under the number.
         val k = easeOutCubic((lt - 250) / 500f)

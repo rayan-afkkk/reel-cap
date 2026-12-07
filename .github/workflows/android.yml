@@ -44,7 +44,7 @@ jobs:
           fi
 
       - name: Build debug APK
-        run: ./gradlew --no-daemon assembleDebug
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
         env:
           VERSION_CODE: ${{ github.run_number }}
 

@@ -117,8 +117,10 @@ data class Graphic(
     val atMs: Long,
     val durationMs: Long = 2400,
     val value: Double = 0.0,
-    /** Starting value for "from X to Y" charts. */
+    /** Starting value for "from X to Y" charts, or the low end of a range counter ("3–4 months"). */
     val fromValue: Double? = null,
+    /** Charts: how long after appearing the card climbs from [fromValue] to [value] (when the second amount is spoken). */
+    val revealMs: Long = 0,
     val prefix: String = "",
     val suffix: String = "",
     val label: String = "",

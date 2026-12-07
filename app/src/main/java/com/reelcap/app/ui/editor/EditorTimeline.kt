@@ -46,15 +46,23 @@ import com.reelcap.app.ui.theme.RC
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val CAP_TOP = 8.dp
-private val CAP_H = 34.dp
-private val BROLL_TOP = 48.dp
-private val BROLL_H = 30.dp
-private val VID_TOP = 84.dp
-private val VID_H = 44.dp
-private val WAVE_TOP = 134.dp
-private val WAVE_H = 30.dp
-val TIMELINE_HEIGHT = 170.dp
+// Lanes, top to bottom: time ruler, video (with its waveform), captions, graphics, B-roll.
+private val RULER_H = 18.dp
+private val VID_TOP = 22.dp
+private val VID_H = 50.dp
+private val CAP_TOP = 78.dp
+private val CAP_H = 26.dp
+private val GFX_TOP = 108.dp
+private val GFX_H = 22.dp
+private val BROLL_TOP = 134.dp
+private val BROLL_H = 26.dp
+val TIMELINE_HEIGHT = 166.dp
+
+enum class Lane { CAPTIONS, GRAPHICS, BROLL }
+
+private val GfxFill = Color(0xFF2B2414)
+private val GfxBorder = Color(0xFF5C4A1E)
+private val GfxText = Color(0xFFF5C451)
 
 /**
  * Horizontally scrolling multi-track timeline in EDITED time. The playhead stays centred and
@@ -75,6 +83,8 @@ fun EditorTimeline(
     brollThumbs: Map<String, ImageBitmap> = emptyMap(),
     onSelectBRoll: (String?) -> Unit = {},
     onRetimeBRoll: (String, Long, Long) -> Unit = { _, _, _ -> },
+    onSelectGraphic: (String?) -> Unit = {},
+    onEmptyLane: (Lane) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val haptic = rememberHaptic()
@@ -105,6 +115,8 @@ fun EditorTimeline(
                 val capBottom = capTop + CAP_H.toPx()
                 val brTop = BROLL_TOP.toPx()
                 val brBottom = brTop + BROLL_H.toPx()
+                val gTop = GFX_TOP.toPx()
+                val gBottom = gTop + GFX_H.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val s = stateRef
@@ -179,13 +191,16 @@ fun EditorTimeline(
                     }
                     if (!moved) {
                         val y = down.position.y
+                        val t = tOf(down.position.x)
                         if (y in capTop..capBottom) {
-                            val t = tOf(down.position.x)
-                            val hit = s.timeline.groups.firstOrNull { t in it.startMs..it.endMs }
-                            onSelect(hit?.id)
+                            if (s.timeline.groups.isEmpty()) onEmptyLane(Lane.CAPTIONS)
+                            else onSelect(s.timeline.groups.firstOrNull { t in it.startMs..it.endMs }?.id)
+                        } else if (y in gTop..gBottom) {
+                            if (s.timeline.graphics.isEmpty()) onEmptyLane(Lane.GRAPHICS)
+                            else onSelectGraphic(s.timeline.graphics.lastOrNull { t in it.startMs..it.endMs }?.g?.id)
                         } else if (y in brTop..brBottom) {
-                            val t = tOf(down.position.x)
-                            onSelectBRoll(s.brolls.lastOrNull { t in it.startMs..it.endMs }?.id)
+                            if (s.brolls.isEmpty()) onEmptyLane(Lane.BROLL)
+                            else onSelectBRoll(s.brolls.lastOrNull { t in it.startMs..it.endMs }?.id)
                         } else onSelect(null)
                     } else if (mode >= 3 && selB != null) {
                         onRetimeBRoll(selB, dStart, dEnd)
@@ -212,9 +227,23 @@ fun EditorTimeline(
         val capH = CAP_H.toPx()
         val vidTop = VID_TOP.toPx()
         val vidH = VID_H.toPx()
-        val waveTop = WAVE_TOP.toPx()
-        val waveH = WAVE_H.toPx()
-        val r = 8.dp.toPx()
+        val r = 6.dp.toPx()
+
+        // --- Time ruler: labels at a step that keeps them ~64dp apart, dots in between.
+        run {
+            val steps = longArrayOf(1000, 2000, 5000, 10_000, 30_000, 60_000)
+            val step = steps.firstOrNull { it * p >= 64.dp.toPx() } ?: 60_000
+            var t = (maxOf(0, visStart) / step) * step
+            val rulerStyle = labelStyle.copy(color = RC.TextTertiary, fontSize = 9.sp)
+            while (t <= minOf(duration, visEnd + step)) {
+                val x = xOf(t)
+                val lbl = textMeasurer.measure(com.reelcap.app.util.Format.clock(t), rulerStyle)
+                drawText(lbl, topLeft = Offset(x - lbl.size.width / 2f, (RULER_H.toPx() - lbl.size.height) / 2))
+                val half = t + step / 2
+                if (half <= duration) drawCircle(RC.TextTertiary.copy(alpha = 0.6f), 1.2.dp.toPx(), Offset(xOf(half), RULER_H.toPx() / 2))
+                t += step
+            }
+        }
 
         // --- Video filmstrip per kept segment (cuts show as gaps).
         val map = state.timeMap
@@ -254,34 +283,49 @@ fun EditorTimeline(
             }
             drawRoundRect(RC.Border, Offset(left, vidTop), Size(right - left, vidH), CornerRadius(r), style = Stroke(1.dp.toPx()))
         }
-        // Zoom markers along the bottom of the video track.
+        // Zoom markers along the top of the video track.
         state.timeline.zooms.forEach { z ->
             val l = xOf(z.startMs)
             val rr = xOf(z.endMs)
             if (rr < 0 || l > w) return@forEach
-            drawRoundRect(RC.Accent, Offset(l, vidTop + vidH - 5.dp.toPx()), Size((rr - l).coerceAtLeast(4.dp.toPx()), 3.dp.toPx()), CornerRadius(2.dp.toPx()))
+            drawRoundRect(RC.Accent, Offset(l, vidTop + 3.dp.toPx()), Size((rr - l).coerceAtLeast(4.dp.toPx()), 3.dp.toPx()), CornerRadius(2.dp.toPx()))
         }
 
-        // Motion-graphic markers along the top of the video track.
-        state.timeline.graphics.forEach { g ->
-            val l = xOf(g.startMs)
-            val rr = xOf(g.endMs)
-            if (rr < 0 || l > w) return@forEach
-            val sel = g.g.id == state.selectedGraphicId
-            drawRoundRect(
-                if (sel) RC.TextPrimary else RC.TextPrimary.copy(alpha = 0.7f),
-                Offset(l, vidTop + 2.dp.toPx()), Size((rr - l).coerceAtLeast(4.dp.toPx()), 3.dp.toPx()), CornerRadius(2.dp.toPx()),
-            )
+        // --- Graphics lane.
+        val gTop = GFX_TOP.toPx()
+        val gH = GFX_H.toPx()
+        if (state.timeline.graphics.isEmpty()) emptyHint("+  Add graphic", gTop, gH)
+        state.timeline.graphics.forEach { rg ->
+            if (rg.endMs < visStart || rg.startMs > visEnd) return@forEach
+            val left = xOf(rg.startMs) + 1.dp.toPx()
+            val right = xOf(rg.endMs) - 1.dp.toPx()
+            if (right - left < 2f) return@forEach
+            val sel = rg.g.id == state.selectedGraphicId
+            drawRoundRect(GfxFill, Offset(left, gTop), Size(right - left, gH), CornerRadius(r))
+            drawRoundRect(if (sel) GfxText else GfxBorder, Offset(left, gTop), Size(right - left, gH), CornerRadius(r), style = Stroke(if (sel) 2.dp.toPx() else 1.dp.toPx()))
+            val textW = (right - left - 12.dp.toPx()).toInt()
+            if (textW > 12) {
+                val txt = when (rg.g.type) {
+                    com.reelcap.app.data.GraphicType.CALLOUT, com.reelcap.app.data.GraphicType.STEP -> rg.g.summary()
+                    else -> rg.g.type.label + " · " + rg.g.summary()
+                }
+                val layout = textMeasurer.measure(txt, labelStyle.copy(color = GfxText, fontSize = 10.sp), overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = textW))
+                drawText(layout, topLeft = Offset(left + 6.dp.toPx(), gTop + (gH - layout.size.height) / 2))
+            }
         }
 
         // --- B-roll lane.
         val brTop = BROLL_TOP.toPx()
         val brH = BROLL_H.toPx()
-        if (state.brolls.isEmpty()) {
-            val hint = textMeasurer.measure("B-roll", labelStyle.copy(color = RC.TextTertiary))
-            val hx = maxOf(xOf(0), 0f) + 8.dp.toPx()
-            drawText(hint, topLeft = Offset(hx, brTop + (brH - hint.size.height) / 2))
+        fun emptyHint(text: String, top: Float, h: Float) {
+            val layout = textMeasurer.measure(text, labelStyle.copy(color = RC.TextSecondary, fontSize = 10.sp))
+            val left = maxOf(xOf(0), 0f) + 2.dp.toPx()
+            val right = minOf(xOf(duration), w)
+            if (right - left < 20f) return
+            drawRoundRect(RC.Surface, Offset(left, top), Size(right - left, h), CornerRadius(r))
+            drawText(layout, topLeft = Offset(maxOf(left, center + 10.dp.toPx()).coerceAtMost(right - layout.size.width - 8.dp.toPx()), top + (h - layout.size.height) / 2))
         }
+        if (state.brolls.isEmpty()) emptyHint("+  Add B-roll", brTop, brH)
         state.brolls.forEach { rb ->
             val d = bdrag?.takeIf { it.first == rb.id }
             val bs = d?.second ?: rb.startMs
@@ -321,6 +365,7 @@ fun EditorTimeline(
         }
 
         // --- Captions.
+        if (state.timeline.groups.isEmpty()) emptyHint("+  Add captions", capTop, capH)
         state.timeline.groups.forEach { g ->
             val d = drag?.takeIf { it.first == g.id }
             val gs = d?.second ?: g.startMs
@@ -348,23 +393,21 @@ fun EditorTimeline(
             }
         }
 
-        // --- Waveform.
+        // --- Waveform along the bottom of the video track.
         if (waveform.isNotEmpty() && duration > 0) {
+            val waveH = 16.dp.toPx()
+            val base = vidTop + vidH - 2.dp.toPx()
             val step = 3.dp.toPx()
             val barW = 1.6.dp.toPx()
-            var x = 0f
-            val mid = waveTop + waveH / 2
-            while (x < w) {
+            var x = maxOf(xOf(0), 0f)
+            val end = minOf(xOf(duration), w)
+            drawRect(Color.Black.copy(alpha = 0.45f), Offset(x, vidTop + vidH - waveH - 4.dp.toPx()), Size((end - x).coerceAtLeast(0f), waveH + 4.dp.toPx()))
+            while (x < end) {
                 val t = positionMs + ((x - center) / p).toLong()
-                if (t in 0..duration) {
-                    val src = map.toSource(t)
-                    val amp = waveform.getOrElse((src / 20).toInt()) { 0f }
-                    val h = (amp * waveH).coerceAtLeast(1.5.dp.toPx())
-                    drawLine(
-                        if (x < center) RC.AccentSoft.copy(alpha = 0.85f) else RC.TextTertiary,
-                        Offset(x, mid - h / 2), Offset(x, mid + h / 2), barW,
-                    )
-                }
+                val src = map.toSource(t.coerceIn(0, duration))
+                val amp = waveform.getOrElse((src / 20).toInt()) { 0f }
+                val h = (amp * waveH).coerceAtLeast(1.dp.toPx())
+                drawLine(Color.White.copy(alpha = 0.75f), Offset(x, base - h), Offset(x, base), barW)
                 x += step
             }
         }
@@ -376,8 +419,7 @@ fun EditorTimeline(
         if (endX < w) drawRect(Color.Black.copy(alpha = 0.35f), Offset(endX, 0f), Size(w - endX, size.height))
 
         // --- Playhead.
-        drawLine(Color.White, Offset(center, 0f), Offset(center, size.height), 2.dp.toPx())
-        drawCircle(Color.White, 5.dp.toPx(), Offset(center, 3.dp.toPx()))
+        drawLine(Color.White, Offset(center, RULER_H.toPx() - 2.dp.toPx()), Offset(center, size.height), 2.dp.toPx())
     }
 }
 

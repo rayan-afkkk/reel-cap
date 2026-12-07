@@ -16,6 +16,8 @@ object GraphicDetector {
     /** Minimum time between the START of two graphics; an earlier one is cut short to make room. */
     private const val MIN_GAP_MS = 1400L
     private const val MIN_SHOW_MS = 1200L
+    private const val MAX_NUDGE_MS = 900L
+    @JvmStatic var DEBUG = false
 
     private val small = mapOf(
         "zero" to 0, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7,
@@ -27,7 +29,7 @@ object GraphicDetector {
     private val scales = mapOf(
         "hundred" to 100.0, "sau" to 100.0, "thousand" to 1e3, "k" to 1e3, "hazar" to 1e3, "hazaar" to 1e3, "hazār" to 1e3,
         "lakh" to 1e5, "lac" to 1e5, "lakhs" to 1e5, "million" to 1e6, "m" to 1e6, "mil" to 1e6, "crore" to 1e7, "crores" to 1e7,
-        "billion" to 1e9, "b" to 1e9, "arab" to 1e9,
+        "billion" to 1e9, "b" to 1e9, "arab" to 1e9, "grand" to 1e3,
     )
     private val ordinals = mapOf("first" to 1, "second" to 2, "third" to 3, "fourth" to 4, "fifth" to 5, "sixth" to 6, "seventh" to 7, "eighth" to 8, "ninth" to 9, "tenth" to 10, "pehla" to 1, "doosra" to 2, "teesra" to 3)
     private val listNouns = setOf("tips", "steps", "ways", "mistakes", "reasons", "things", "rules", "secrets", "habits", "tricks", "lessons", "hacks", "ideas", "tools", "signs", "apps", "books", "strategies", "questions", "facts", "myths")
@@ -72,6 +74,10 @@ object GraphicDetector {
             var total = 0.0
             var current = 0.0
             var any = false
+            // "a hundred", "a million"
+            if ((first == "a" || first == "an") && j + 1 < words.size && scales.containsKey(clean(words[j + 1].text)) && clean(words[j + 1].text).length > 1) {
+                current = 1.0; any = true; j++
+            }
             while (j < words.size) {
                 val w = clean(words[j].text)
                 val sm = small[w]
@@ -87,6 +93,7 @@ object GraphicDetector {
             if (!any) return null
             value = total + current
             j -= 1
+            if (clean(words[j].text) == "grand" && prefix.isEmpty()) prefix = "$"
         }
         // Trailing scale or unit words.
         var k = j + 1
@@ -94,7 +101,7 @@ object GraphicDetector {
             val w = clean(words[k].text)
             val sc = scales[w]
             when {
-                sc != null && sc >= 1000 && digit != null -> { value *= sc; j = k }
+                sc != null && sc >= 1000 && digit != null && w.length > 1 -> { value *= sc; j = k; if (w == "grand" && prefix.isEmpty()) prefix = "$" }
                 w == "percent" || w == "per" && k + 1 < words.size && clean(words[k + 1].text) == "cent" -> { percent = true; j = if (w == "per") k + 1 else k }
                 currencyWords.containsKey(w) && prefix.isEmpty() -> { prefix = currencyWords.getValue(w); j = k }
                 else -> break
@@ -135,50 +142,184 @@ object GraphicDetector {
         return out.joinToString(" ").uppercase()
     }
 
+    private val timeUnits = mapOf(
+        "second" to "SECOND", "seconds" to "SECONDS", "minute" to "MINUTE", "minutes" to "MINUTES", "hour" to "HOUR", "hours" to "HOURS",
+        "day" to "DAY", "days" to "DAYS", "week" to "WEEK", "weeks" to "WEEKS", "month" to "MONTH", "months" to "MONTHS",
+        "year" to "YEAR", "years" to "YEARS", "din" to "DAYS", "hafte" to "WEEKS", "mahine" to "MONTHS", "saal" to "YEARS",
+    )
+    private val moneyWords = setOf(
+        "spend", "spending", "spent", "cost", "costs", "costing", "make", "made", "making", "earn", "earned", "earning", "earnings",
+        "revenue", "profit", "profits", "sales", "budget", "paid", "pay", "paying", "raised", "worth", "salary", "income", "invested", "lost", "kamaya", "kamaate", "kamata", "kamai", "kamaai", "kharch",
+    )
+    private val contrast = setOf(
+        "now", "today", "ago", "then", "used", "before", "later", "went", "grew", "to", "became", "jumped", "increased", "dropped",
+        "fell", "up", "down", "into", "doubled", "tripled", "ab", "pehle",
+    )
+    private val fillers = setOf("like", "um", "uh", "just", "basically", "actually")
+    /** Words that start a new clause, so a label stops before them. */
+    private val clauseBreaks = setOf("and", "so", "but", "then", "because", "or", "like", "which", "while", "aur", "phir", "lekin")
+
+    private class Cand(val g: Graphic, val prio: Int, val first: Int, val last: Int)
+
+    private fun unitAt(words: List<Word>, i: Int): String? = if (i in words.indices) timeUnits[clean(words[i].text)] else null
+
+    private fun plural(unit: String, v: Double): String =
+        if (v == 1.0) unit.removeSuffix("S") else if (unit.endsWith("S")) unit else unit + "S"
+
+    /** Short clause after [i] for a label, without fillers or a leading "from". */
+    private fun clauseAfter(words: List<Word>, i: Int, max: Int = 5): String {
+        if (i in words.indices && words[i].text.trim().lastOrNull() in listOf('.', '!', '?')) return ""
+        val out = mutableListOf<String>()
+        var j = i + 1
+        while (j < words.size && out.size < max) {
+            val raw = words[j].text.trim()
+            val c = clean(raw)
+            if (c.isEmpty() || c in timeUnits || numberAt(words, j) != null) break
+            if (c in clauseBreaks) break
+            if (!(out.isEmpty() && (c in fillers || c == "from" || c == "of"))) out += c
+            if (raw.last() in ".,!?;:") break
+            j++
+        }
+        return out.joinToString(" ").uppercase()
+    }
+
+    private fun isMoney(words: List<Word>, n: Num): Boolean {
+        if (n.prefix.isNotEmpty()) return true
+        if (n.percent || n.value < 100) return false
+        val lo = (n.start - 4).coerceAtLeast(0)
+        val hi = (n.end + 3).coerceAtMost(words.lastIndex)
+        return (lo..hi).any { clean(words[it].text) in moneyWords }
+    }
+
+    /** "SPEND PER VIDEO", "REVENUE", ... from the words around two amounts. */
+    private fun moneyLabel(words: List<Word>, a: Num, b: Num): String {
+        val lo = (a.start - 5).coerceAtLeast(0)
+        val around = (lo..(b.end + 3).coerceAtMost(words.lastIndex)).map { clean(words[it].text) }
+        val what = when {
+            around.any { it.startsWith("spen") || it == "budget" || it == "kharch" } -> "SPEND"
+            around.any { it.startsWith("cost") } -> "COST"
+            around.any { it == "revenue" || it == "sales" } -> "REVENUE"
+            around.any { it.startsWith("profit") } -> "PROFIT"
+            around.any { it == "salary" || it == "income" || it.startsWith("earn") || it.startsWith("mak") || it == "made" || it == "kamaya" } -> "EARNINGS"
+            else -> topicNear(words, b.start, b.end)?.uppercase() ?: "GROWTH"
+        }
+        // "... a video", "per video", "each month"
+        val k = b.end + 1
+        val per = if (k + 1 < words.size && clean(words[k].text) in setOf("a", "an", "per", "each", "every", "of", "har")) clean(words[k + 1].text) else null
+        return if (per != null && per.length > 2 && per !in fillers) "$what PER ${per.uppercase()}" else what
+    }
+
     fun detect(words: List<Word>): List<Graphic> {
         if (words.isEmpty()) return emptyList()
-        val out = mutableListOf<Graphic>()
-        fun add(atIdx: Int, g: (Long) -> Graphic) {
-            val at = (words[atIdx].startMs - 120).coerceAtLeast(0)
-            val prev = out.lastOrNull()
-            if (prev != null) {
-                if (at - prev.atMs < MIN_GAP_MS) return
-                if (prev.atMs + prev.durationMs > at - 80) {
-                    out[out.size - 1] = prev.copy(durationMs = (at - 80 - prev.atMs).coerceAtLeast(MIN_SHOW_MS))
-                }
-            }
-            out += g(at)
-        }
+        val cands = mutableListOf<Cand>()
+        val used = BooleanArray(words.size)
         fun id() = UUID.randomUUID().toString().take(10)
+        fun at(idx: Int) = (words[idx].startMs - 120).coerceAtLeast(0)
+        fun add(prio: Int, first: Int, last: Int, g: Graphic) {
+            cands += Cand(g, prio, first, last)
+            for (k in first..last.coerceAtMost(words.lastIndex)) used[k] = true
+        }
 
+        // All number mentions, in order.
+        val nums = mutableListOf<Num>()
+        run {
+            var i = 0
+            while (i < words.size) {
+                val n = numberAt(words, i)
+                if (n != null) { nums += n; i = n.end + 1 } else i++
+            }
+        }
+
+        // 1. Two amounts of money compared ("100 grand a video ... now 1.5 million a video").
+        for (x in 0 until nums.size - 1) {
+            val a = nums[x]
+            val b = nums[x + 1]
+            if (used[a.start] || used[b.start]) continue
+            if (b.start - a.end > 16 || a.value == b.value) continue
+            val aMoney = isMoney(words, a)
+            val bMoney = isMoney(words, b)
+            if (!(aMoney && bMoney) && !((aMoney || bMoney) && a.value >= 100 && b.value >= 100)) continue
+            val between = ((a.start - 4).coerceAtLeast(0) until b.start).map { clean(words[it].text) }
+            if (between.none { it in contrast }) continue
+            val prefix = b.prefix.ifEmpty { a.prefix }
+            // Start climbing on the turn ("... now we're spending ...") so the number lands as the amount is said.
+            val turn = ((a.end + 1) until b.start).firstOrNull { clean(words[it].text) in contrast } ?: b.start
+            val reveal = (words[turn].startMs - words[a.start].startMs).coerceIn(0, 6000)
+            add(5, a.start, b.end, Graphic(
+                id(), GraphicType.CHART, at(a.start), reveal + 2300, value = b.value, fromValue = a.value,
+                prefix = prefix, suffix = b.suffix, label = moneyLabel(words, a, b), revealMs = reveal,
+            ))
+        }
+
+        // 2. Durations and ranges: "three or four months", "one to two months", "a couple weeks", "a month or two".
         var i = 0
         while (i < words.size) {
+            if (used[i]) { i++; continue }
+            val w = clean(words[i].text)
+            val next = if (i + 1 < words.size) clean(words[i + 1].text) else ""
+            var lo: Double? = null
+            var hi: Double? = null
+            var unitIdx = -1
+            var labelFrom = -1
+            if ((w == "a" || w == "an") && next == "couple") {
+                val u = if (unitAt(words, i + 2) != null) i + 2 else if (i + 3 < words.size && clean(words[i + 2].text) == "of" && unitAt(words, i + 3) != null) i + 3 else -1
+                if (u > 0) { hi = 2.0; unitIdx = u }
+            } else if ((w == "a" || w == "an" || w == "one" || w == "ek") && unitAt(words, i + 1) != null && i + 3 < words.size && clean(words[i + 2].text) == "or") {
+                val m = numberAt(words, i + 3)
+                if (m != null && m.value in 2.0..12.0) { lo = 1.0; hi = m.value; unitIdx = i + 1; labelFrom = m.end; used[m.end] = true }
+            } else {
+                val n = numberAt(words, i)
+                if (n != null && !n.percent && n.prefix.isEmpty() && n.value in 1.0..1000.0) {
+                    var j = n.end + 1
+                    if (j + 1 < words.size && clean(words[j].text) in setOf("or", "to", "-", "se")) {
+                        val m = numberAt(words, j + 1)
+                        if (m != null && m.value > n.value && m.value <= 1000) { lo = n.value; hi = m.value; j = m.end + 1 }
+                    }
+                    if (unitAt(words, j) != null) { if (hi == null) hi = n.value; unitIdx = j }
+                }
+            }
+            if (unitIdx > 0 && hi != null) {
+                val after = if (unitIdx + 1 < words.size) clean(words[unitIdx + 1].text) else ""
+                if (after == "ago" || after == "pehle" || after == "old") { i = unitIdx + 1; continue } // "two years ago" is context, not a stat
+                val unit = plural(unitAt(words, unitIdx)!!, if (lo != null) 2.0 else hi)
+                val summary = (i - 3..i - 1).any { it >= 0 && clean(words[it].text) in setOf("so", "total", "overall", "altogether") }
+                val label = clauseAfter(words, maxOf(unitIdx, labelFrom))
+                add(if (summary) 3 else 2, i, maxOf(unitIdx, labelFrom), Graphic(id(), GraphicType.COUNTER, at(i), 1900, value = hi, fromValue = lo, suffix = " $unit", label = label))
+                i = unitIdx + 1; continue
+            }
+            i++
+        }
+
+        // 3. Everything else: steps, percentages, list intros, single amounts, callouts.
+        i = 0
+        while (i < words.size) {
+            if (used[i]) { i++; continue }
             val w = clean(words[i].text)
 
             // Ordinal step at the start of a sentence: "First, ..." / "Step two ..."
             val ord = ordinals[w]
             if (ord != null && isSentenceStart(words, i)) {
-                add(i) { at -> Graphic(id(), GraphicType.STEP, at, 1700, value = ord.toDouble(), label = phraseAfter(words, i)) }
+                add(2, i, i, Graphic(id(), GraphicType.STEP, at(i), 1700, value = ord.toDouble(), label = phraseAfter(words, i)))
                 i++; continue
             }
             if (w in stepWords && i + 1 < words.size) {
                 val n = numberAt(words, i + 1)
                 if (n != null && n.value in 1.0..20.0 && !n.percent) {
-                    add(i) { at -> Graphic(id(), GraphicType.STEP, at, 1700, value = n.value, label = "${w.uppercase()} ${n.value.toInt()}".let { lbl -> phraseAfter(words, n.end).ifEmpty { lbl } }) }
+                    add(2, i, n.end, Graphic(id(), GraphicType.STEP, at(i), 1700, value = n.value, label = phraseAfter(words, n.end).ifEmpty { "${w.uppercase()} ${n.value.toInt()}" }))
                     i = n.end + 1; continue
                 }
             }
 
             val n = numberAt(words, i)
             if (n == null) {
-                // Punchy callout words.
                 if (w in callouts && words[i].isKey || (w == "mistake" || w == "secret")) {
                     val prev = if (i > 0) clean(words[i - 1].text) else ""
                     val text = (if (prev in setOf("biggest", "big", "one", "real", "only", "number")) "$prev $w" else w).uppercase()
-                    add(i) { at -> Graphic(id(), GraphicType.CALLOUT, at, 1400, label = text) }
+                    add(1, i, i, Graphic(id(), GraphicType.CALLOUT, at(i), 1400, label = text))
                 }
                 i++; continue
             }
+            if (n.end < words.size && used[n.end]) { i = n.end + 1; continue }
             val isYear = !n.percent && n.prefix.isEmpty() && n.value in 1900.0..2100.0 && n.value % 1 == 0.0
             if (isYear) { i = n.end + 1; continue }
 
@@ -186,36 +327,61 @@ object GraphicDetector {
             val topic = topicNear(words, n.start, n.end)
 
             // "from X to Y"
-            var handled = false
             if (n.end + 2 < words.size && clean(words[n.end + 1].text) == "to") {
                 val m = numberAt(words, n.end + 2)
                 val fromWord = i > 0 && clean(words[i - 1].text) == "from"
                 if (m != null && m.value > n.value && (fromWord || window.any { it in growth })) {
-                    val prefix = m.prefix.ifEmpty { n.prefix }
-                    add(i) { at -> Graphic(id(), GraphicType.CHART, at, 2800, value = m.value, fromValue = n.value, prefix = prefix, suffix = m.suffix, label = (topic ?: "growth").uppercase()) }
-                    i = m.end + 1; handled = true
+                    val reveal = (words[m.start].startMs - words[n.start].startMs).coerceIn(0, 4000)
+                    add(4, n.start, m.end, Graphic(
+                        id(), GraphicType.CHART, at(i), reveal + 2300, value = m.value, fromValue = n.value,
+                        prefix = m.prefix.ifEmpty { n.prefix }, suffix = m.suffix, label = (topic ?: "growth").uppercase(), revealMs = reveal,
+                    ))
+                    i = m.end + 1; continue
                 }
             }
-            if (handled) continue
 
             when {
                 n.percent && n.value in 1.0..100.0 ->
-                    add(i) { at -> Graphic(id(), GraphicType.PERCENT, at, 2300, value = n.value, suffix = "%", label = (topic ?: "").uppercase()) }
+                    add(3, n.start, n.end, Graphic(id(), GraphicType.PERCENT, at(i), 2300, value = n.value, suffix = "%", label = (topic ?: clauseAfter(words, n.end, 3)).uppercase()))
                 n.value in 2.0..20.0 && !n.percent && n.prefix.isEmpty() && n.end + 1 < words.size &&
                     (listNouns.contains(clean(words[n.end + 1].text)) || (n.end + 2 < words.size && listNouns.contains(clean(words[n.end + 2].text)))) -> {
                     val noun = if (listNouns.contains(clean(words[n.end + 1].text))) clean(words[n.end + 1].text) else "${clean(words[n.end + 1].text)} ${clean(words[n.end + 2].text)}"
-                    add(i) { at -> Graphic(id(), GraphicType.COUNTER, at, 1800, value = n.value, label = noun.uppercase()) }
+                    add(2, n.start, n.end, Graphic(id(), GraphicType.COUNTER, at(i), 1800, value = n.value, label = noun.uppercase()))
                 }
+                isMoney(words, n) && (n.prefix.isNotEmpty() || n.value >= 1000) ->
+                    add(3, n.start, n.end, Graphic(id(), GraphicType.COUNTER, at(i), 2100, value = n.value, prefix = n.prefix, suffix = n.suffix, label = (topic ?: clauseAfter(words, n.end, 3)).uppercase()))
                 (n.prefix.isNotEmpty() || n.value >= 100) && window.any { it in growth } ->
-                    add(i) { at -> Graphic(id(), GraphicType.CHART, at, 2600, value = n.value, prefix = n.prefix, suffix = n.suffix, label = (topic ?: "revenue").uppercase()) }
-                n.value >= 100 && (topic != null || n.prefix.isNotEmpty()) ->
-                    add(i) { at -> Graphic(id(), GraphicType.COUNTER, at, 2100, value = n.value, prefix = n.prefix, suffix = n.suffix, label = (topic ?: "").uppercase()) }
+                    add(3, n.start, n.end, Graphic(id(), GraphicType.CHART, at(i), 2600, value = n.value, prefix = n.prefix, suffix = n.suffix, label = (topic ?: "revenue").uppercase()))
+                n.value >= 100 && topic != null ->
+                    add(2, n.start, n.end, Graphic(id(), GraphicType.COUNTER, at(i), 2100, value = n.value, prefix = n.prefix, suffix = n.suffix, label = topic.uppercase()))
                 n.suffix == "x" ->
-                    add(i) { at -> Graphic(id(), GraphicType.COUNTER, at, 1900, value = n.value, suffix = "x", label = (topic ?: "faster").uppercase()) }
+                    add(2, n.start, n.end, Graphic(id(), GraphicType.COUNTER, at(i), 1900, value = n.value, suffix = "x", label = (topic ?: "faster").uppercase()))
             }
             i = n.end + 1
         }
-        return out
+
+        // Keep the most important ones when they crowd each other, then trim so none overlap.
+        if (DEBUG) cands.forEach { println("cand p${it.prio} ${it.g.type} @${it.g.atMs} ${it.g.fromValue}->${it.g.value}${it.g.suffix} '${it.g.label}'") }
+        val kept = mutableListOf<Graphic>()
+        fun clashes(g: Graphic) = kept.any { k ->
+            val guard = if (k.revealMs > 0) k.revealMs + 1500 else MIN_GAP_MS
+            val gGuard = if (g.revealMs > 0) g.revealMs + 1500 else MIN_GAP_MS
+            g.atMs in (k.atMs - gGuard + 1) until (k.atMs + guard)
+        }
+        for (c in cands.sortedWith(compareByDescending<Cand> { it.prio }.thenBy { it.g.atMs })) {
+            if (!clashes(c.g)) { kept += c.g; continue }
+            // Crowded: nudge it a little later rather than lose it, if that still lands on its words.
+            val earlier = kept.filter { it.atMs <= c.g.atMs && it.revealMs == 0L }.maxOfOrNull { it.atMs } ?: continue
+            val nudged = c.g.copy(atMs = earlier + MIN_GAP_MS)
+            if (nudged.atMs - c.g.atMs <= MAX_NUDGE_MS && !clashes(nudged)) kept += nudged
+        }
+        kept.sortBy { it.atMs }
+        for (k in 0 until kept.size - 1) {
+            val a = kept[k]
+            val next = kept[k + 1].atMs
+            if (a.atMs + a.durationMs > next - 80) kept[k] = a.copy(durationMs = (next - 80 - a.atMs).coerceAtLeast(MIN_SHOW_MS))
+        }
+        return kept
     }
 
     /** Compact display: 50000 -> 50K, 1250000 -> 1.25M, 12.5 -> 12.5 */
