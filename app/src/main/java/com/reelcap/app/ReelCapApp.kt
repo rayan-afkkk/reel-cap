@@ -23,7 +23,7 @@ class ReelCapApp : Application(), Configuration.Provider {
         super.onCreate()
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_PROCESSING, "Captioning", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_DOWNLOADS, "Model downloads", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_DOWNLOADS, "Setup", NotificationManager.IMPORTANCE_LOW))
     }
 
     @Suppress("DEPRECATION")

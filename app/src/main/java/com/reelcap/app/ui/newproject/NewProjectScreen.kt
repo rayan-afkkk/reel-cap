@@ -214,8 +214,8 @@ fun ModelDownloadCard(model: WhisperModel, state: ModelState, onSelect: (Whisper
             LIcon(Lucide.Download, null, tint = RC.Accent, size = 22.dp)
             Box(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("AI caption model needed", style = RCType.BodyRow)
-                Text("One-time download · ${model.sizeLabel}. Processing continues automatically.", style = RCType.Meta)
+                Text("Finishing setup", style = RCType.BodyRow)
+                Text("One-time setup · ${model.sizeLabel}. Your captions start automatically after.", style = RCType.Meta)
             }
         }
         VSpacer(14.dp)
@@ -230,9 +230,9 @@ fun ModelDownloadCard(model: WhisperModel, state: ModelState, onSelect: (Whisper
             is ModelState.Failed -> {
                 Text(state.message, style = RCType.Meta, color = RC.Danger)
                 VSpacer(10.dp)
-                PrimaryButton("Retry download", onDownload, icon = Lucide.RefreshCw)
+                PrimaryButton("Try again", onDownload, icon = Lucide.RefreshCw)
             }
-            else -> PrimaryButton("Download ${model.label} model", onDownload, icon = Lucide.Download)
+            else -> PrimaryButton("Finish setup", onDownload, icon = Lucide.Download)
         }
     }
 }

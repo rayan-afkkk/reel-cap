@@ -81,12 +81,12 @@ fun SettingsScreen(onReplayOnboarding: () -> Unit, onOpenLicenses: () -> Unit) {
             ListRow(Lucide.Type, "Urdu & Hindi script", subtitle = if (s.script == ScriptMode.ROMAN) "Roman letters (yaar ye dekho)" else "Native script (اردو / हिन्दी)", onClick = { sheet = SheetKind.Script })
             val modelState = modelStates[s.model]
             ListRow(
-                Lucide.Cpu, "AI model",
+                Lucide.Cpu, "Caption quality",
                 subtitle = "${s.model.label} · ${s.model.sizeLabel} · " + when (modelState) {
-                    is ModelState.Ready -> "Downloaded"
-                    is ModelState.Downloading -> "Downloading ${(modelState.progress * 100).toInt()}%"
-                    is ModelState.Failed -> "Download failed"
-                    else -> "Not downloaded"
+                    is ModelState.Ready -> "Ready"
+                    is ModelState.Downloading -> "Setting up ${(modelState.progress * 100).toInt()}%"
+                    is ModelState.Failed -> "Setup failed"
+                    else -> "Not set up"
                 },
                 onClick = { sheet = SheetKind.Model },
             )
@@ -191,8 +191,8 @@ fun <T> OptionSheet(title: String, options: List<T>, selected: T, label: (T) -> 
 @Composable
 private fun ModelSheet(selected: WhisperModel, states: Map<WhisperModel, ModelState>, vm: SettingsViewModel, onDismiss: () -> Unit) {
     RCBottomSheet(onDismiss = onDismiss) {
-        Text("AI caption model", style = RCType.SubTitle, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
-        Text("Bigger models are more accurate, especially for Urdu and Hinglish, but take longer.", style = RCType.Body, modifier = Modifier.padding(horizontal = 22.dp))
+        Text("Caption quality", style = RCType.SubTitle, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
+        Text("Higher quality is more accurate, especially for Urdu and Hinglish, but takes longer to process.", style = RCType.Body, modifier = Modifier.padding(horizontal = 22.dp))
         VSpacer(10.dp)
         WhisperModel.entries.forEach { m ->
             val st = states[m] ?: ModelState.NotDownloaded
@@ -215,7 +215,7 @@ private fun ModelSheet(selected: WhisperModel, states: Map<WhisperModel, ModelSt
                     when (st) {
                         is ModelState.Ready -> Text("Delete", style = RCType.Button, color = RC.Danger, modifier = Modifier.pressScale { vm.deleteModel(m) }.padding(8.dp))
                         is ModelState.Downloading -> Text("Cancel", style = RCType.Button, color = RC.TextSecondary, modifier = Modifier.pressScale { vm.cancelDownload(m) }.padding(8.dp))
-                        else -> Text("Download", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale { vm.download(m) }.padding(8.dp))
+                        else -> Text("Get", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale { vm.download(m) }.padding(8.dp))
                     }
                 }
                 when (st) {

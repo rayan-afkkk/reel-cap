@@ -125,7 +125,7 @@ class ProcessingWorker @AssistedInject constructor(
             } else {
                 currentStep = 1
                 lastProgress = 0f
-                if (!models.isReady(s.model)) currentStatus = "Waiting for the AI model"
+                if (!models.isReady(s.model)) currentStatus = "Finishing setup"
                 val modelFile = models.awaitReady(s.model)
                 currentStatus = "Generating word timings"
                 val transcript = whisper.transcribe(pcm, modelFile, project.language, project.script) { p -> lastProgress = p }
@@ -169,7 +169,7 @@ class ProcessingWorker @AssistedInject constructor(
             fail(e.message ?: "Something went wrong")
         } catch (e: OutOfMemoryError) {
             whisper.release()
-            fail("This video is too long for your phone's memory. Try a shorter clip or the Fast model.")
+            fail("This video is too long for your phone's memory. Try a shorter clip or Fast caption quality.")
         } catch (e: Exception) {
             fail("We couldn't process this video. ${e.message.orEmpty()}".trim())
         } finally {

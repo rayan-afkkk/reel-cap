@@ -42,8 +42,8 @@ class ModelDownloadWorker @AssistedInject constructor(
     private fun foreground(percent: Int, indeterminate: Boolean): ForegroundInfo {
         val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_DOWNLOADS)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Downloading AI caption model")
-            .setContentText("${model.label} · ${model.sizeLabel}")
+            .setContentTitle("Setting up ReelCap")
+            .setContentText("Caption quality: ${model.label} · ${model.sizeLabel}")
             .setProgress(100, percent, indeterminate)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -100,14 +100,14 @@ class ModelDownloadWorker @AssistedInject constructor(
                 }
             }
             if (total > 0 && part.length() < total) throw IOException("Incomplete download")
-            if (!part.renameTo(target)) throw IOException("Could not save model")
+            if (!part.renameTo(target)) throw IOException("Could not finish setup")
             models.setState(model, ModelState.Ready(target.length()))
             Result.success()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             if (runAttemptCount < 3) Result.retry()
-            else Result.failure(workDataOf(KEY_ERROR to "Download failed. Check your connection and try again."))
+            else Result.failure(workDataOf(KEY_ERROR to "Setup failed. Check your connection and try again."))
         }
     }
 

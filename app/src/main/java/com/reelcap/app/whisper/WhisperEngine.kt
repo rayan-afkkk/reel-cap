@@ -48,7 +48,7 @@ class WhisperEngine @Inject constructor() {
         if (handle != 0L) WhisperLib.nativeFree(handle)
         handle = WhisperLib.nativeInit(model.absolutePath)
         loadedPath = if (handle != 0L) model.absolutePath else null
-        if (handle == 0L) throw TranscriptionException("The AI model could not be loaded. Try downloading it again.")
+        if (handle == 0L) throw TranscriptionException("Captions could not start. Open Settings > Caption quality and set it up again.")
     }
 
     /** Releases the loaded model (e.g. on low memory). */

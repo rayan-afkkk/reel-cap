@@ -70,7 +70,7 @@ private val features = listOf(
     "No watermark, ever",
     "4K & 60 fps exports",
     "All caption templates",
-    "Accurate model for Urdu & Hinglish",
+    "Studio-accurate Urdu & Hinglish captions",
     "Custom fonts & brand colors",
 )
 

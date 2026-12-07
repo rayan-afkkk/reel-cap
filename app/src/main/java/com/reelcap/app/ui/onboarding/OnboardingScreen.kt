@@ -207,8 +207,8 @@ private fun ModelCard(vm: OnboardingViewModel) {
             }
             Box(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Download the AI caption model (${card.model.sizeLabel})", style = RCType.BodyRow.copy(fontSize = 15.sp))
-                Text("You can continue while it downloads.", style = RCType.Meta)
+                Text("Get ReelCap ready (${card.model.sizeLabel})", style = RCType.BodyRow.copy(fontSize = 15.sp))
+                Text("One-time setup. You can continue while it finishes.", style = RCType.Meta)
             }
         }
         VSpacer(14.dp)
@@ -224,7 +224,7 @@ private fun ModelCard(vm: OnboardingViewModel) {
             is ModelState.Ready -> Row(verticalAlignment = Alignment.CenterVertically) {
                 LIcon(Lucide.CircleCheck, null, tint = RC.Success, size = 18.dp)
                 Box(Modifier.width(8.dp))
-                Text("Model ready", style = RCType.Body, color = RC.Success)
+                Text("All set", style = RCType.Body, color = RC.Success)
             }
             is ModelState.Downloading -> Column {
                 RCProgressBar(s.progress)
@@ -236,7 +236,7 @@ private fun ModelCard(vm: OnboardingViewModel) {
                 Text("Retry", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale(onClick = vm::download).padding(8.dp))
             }
             ModelState.NotDownloaded -> Text(
-                "Download in background",
+                "Continue setup in background",
                 style = RCType.Button,
                 color = RC.AccentSoft,
                 modifier = Modifier.pressScale(onClick = vm::download).padding(vertical = 6.dp),
