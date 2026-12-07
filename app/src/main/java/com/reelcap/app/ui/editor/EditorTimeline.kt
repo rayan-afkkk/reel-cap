@@ -245,6 +245,15 @@ fun EditorTimeline(
             }
         }
 
+        fun emptyHint(text: String, top: Float, h: Float) {
+            val layout = textMeasurer.measure(text, labelStyle.copy(color = RC.TextSecondary, fontSize = 10.sp))
+            val left = maxOf(xOf(0), 0f) + 2.dp.toPx()
+            val right = minOf(xOf(duration), w)
+            if (right - left < 20f) return
+            drawRoundRect(RC.Surface, Offset(left, top), Size(right - left, h), CornerRadius(r))
+            drawText(layout, topLeft = Offset(maxOf(left, center + 10.dp.toPx()).coerceAtMost(right - layout.size.width - 8.dp.toPx()), top + (h - layout.size.height) / 2))
+        }
+
         // --- Video filmstrip per kept segment (cuts show as gaps).
         val map = state.timeMap
         val tileW = vidH * 0.62f
@@ -317,14 +326,6 @@ fun EditorTimeline(
         // --- B-roll lane.
         val brTop = BROLL_TOP.toPx()
         val brH = BROLL_H.toPx()
-        fun emptyHint(text: String, top: Float, h: Float) {
-            val layout = textMeasurer.measure(text, labelStyle.copy(color = RC.TextSecondary, fontSize = 10.sp))
-            val left = maxOf(xOf(0), 0f) + 2.dp.toPx()
-            val right = minOf(xOf(duration), w)
-            if (right - left < 20f) return
-            drawRoundRect(RC.Surface, Offset(left, top), Size(right - left, h), CornerRadius(r))
-            drawText(layout, topLeft = Offset(maxOf(left, center + 10.dp.toPx()).coerceAtMost(right - layout.size.width - 8.dp.toPx()), top + (h - layout.size.height) / 2))
-        }
         if (state.brolls.isEmpty()) emptyHint("+  Add B-roll", brTop, brH)
         state.brolls.forEach { rb ->
             val d = bdrag?.takeIf { it.first == rb.id }
