@@ -164,7 +164,17 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
                 PillSegmented(listOf(24, 30, 60), p.export.fps, vm::setFps, Modifier.padding(horizontal = 22.dp), label = { "$it fps" })
                 VSpacer(18.dp)
                 ListRow(Lucide.Crop, "Fill 9:16 frame", subtitle = "Crops to a full-screen vertical reel", trailing = RowTrailing.Toggle(p.export.fillVertical, vm::setFillVertical))
-                ListRow(Lucide.Volume2, "Keep original audio", trailing = RowTrailing.Toggle(p.audio.keepOriginal, vm::setKeepAudio))
+                ListRow(Lucide.Volume2, "Keep voice", trailing = RowTrailing.Toggle(p.audio.keepOriginal, vm::setKeepAudio))
+                if (p.audio.keepOriginal) {
+                    var vol by remember(p.audio.volume) { mutableStateOf(p.audio.volume) }
+                    Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
+                        Row {
+                            Text("Voice volume", style = RCType.BodyRow, modifier = Modifier.weight(1f))
+                            Text("${(vol * 100).toInt()}%", style = RCType.Body)
+                        }
+                        com.reelcap.app.ui.components.RCSlider(vol, { vol = it }, 0.2f..2f, onFinished = { vm.setVolume(vol) })
+                    }
+                }
                 if (p.export.resolution == Resolution.P2160) {
                     Text(
                         "4K takes longer and needs a recent phone. If your encoder can't handle it, ReelCap falls back to 1080p.",

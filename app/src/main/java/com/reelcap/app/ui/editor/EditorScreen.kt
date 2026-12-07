@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.reelcap.app.data.Project
+import com.reelcap.app.data.activeAt
 import com.reelcap.app.ui.components.BackButton
 import com.reelcap.app.ui.components.HeaderIconButton
 import com.reelcap.app.ui.components.Shimmer
@@ -72,9 +73,9 @@ import com.reelcap.app.util.Format
 private enum class Panel(val label: String, val icon: LucideIcon) {
     Captions("Captions", Lucide.Captions),
     Style("Style", Lucide.Palette),
+    BRoll("B-roll", Lucide.Film),
     Trim("Trim", Lucide.Scissors),
     Zoom("Zoom", Lucide.ZoomIn),
-    Audio("Audio", Lucide.Volume2),
     Effects("Effects", Lucide.Sparkles),
 }
 
@@ -84,14 +85,39 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     val playing by vm.playing.collectAsStateWithLifecycle()
     val waveform by vm.waveform.collectAsStateWithLifecycle()
     val filmstrip by vm.filmstrip.collectAsStateWithLifecycle()
+    val brollThumbs by vm.brollThumbs.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
     val haptic = rememberHaptic()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pickBRoll = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> if (uri != null) vm.addBRoll(uri) }
+    val addBRoll = {
+        vm.pause()
+        pickBRoll.launch(
+            androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+        )
+    }
+    LaunchedEffect(vm) {
+        com.reelcap.app.ui.navigation.DebugNav.broll.collect { uri ->
+            if (uri != null) { com.reelcap.app.ui.navigation.DebugNav.broll.value = null; vm.addBRoll(uri) }
+        }
+    }
+    LaunchedEffect(message) {
+        message?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show(); vm.clearMessage() }
+    }
 
     var position by remember { mutableLongStateOf(0L) }
     var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(vm) { while (true) withFrameMillis { position = vm.editedPosition() } }
+    LaunchedEffect(vm) {
+        while (true) withFrameMillis {
+            position = vm.editedPosition()
+            vm.syncBRoll(position)
+        }
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.pause(); vm.flush() }
 
     val leave = { vm.pause(); vm.flush(); onBack() }
@@ -148,6 +174,24 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             Text(Format.clock(state.timeMap.editedDurationMs), style = RCType.Meta, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
         }
 
+        // ---------------------------------------------------------------- selected B-roll actions
+        val selectedB = state.brolls.firstOrNull { it.id == state.selectedBRollId }
+        AnimatedVisibility(selectedB != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "B-roll · ${Format.clock((selectedB?.endMs ?: 0) - (selectedB?.startMs ?: 0))}",
+                    style = RCType.Meta, color = RC.TextPrimary, modifier = Modifier.weight(1f),
+                )
+                QuickAction("Edit") { vm.pause(); panel = Panel.BRoll }
+                QuickAction("Delete") { selectedB?.let { haptic.tick(); vm.removeBRoll(it.id) } }
+                QuickAction("Done") { vm.selectBRoll(null) }
+            }
+        }
+
         // ---------------------------------------------------------------- timeline
         EditorTimeline(
             state = state,
@@ -159,6 +203,9 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             onSelect = vm::select,
             onRetime = vm::retimeGroup,
             modifier = Modifier.fillMaxWidth().height(TIMELINE_HEIGHT),
+            brollThumbs = brollThumbs,
+            onSelectBRoll = { id -> haptic.tick(); vm.selectBRoll(id) },
+            onRetimeBRoll = vm::retimeBRoll,
         )
 
         // ---------------------------------------------------------------- toolbar
@@ -191,9 +238,9 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 onChange = vm::setStyle,
                 onDismiss = { panel = null },
             )
+            Panel.BRoll -> BRollPanel(state, brollThumbs, vm, onAdd = addBRoll) { panel = null }
             Panel.Trim -> TrimPanel(project, vm.silenceThreshold, vm) { panel = null }
             Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
-            Panel.Audio -> AudioPanel(project.audio, vm) { panel = null }
             Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
             null -> Unit
         }
@@ -247,6 +294,7 @@ private fun Preview(
         ) {
             PlayerSurface(player = vm.player, modifier = Modifier.requiredSize(pw, ph), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
         }
+        BRollLayer(vm, state, positionMs, fw, fh)
         Canvas(Modifier.fillMaxSize()) {
             drawIntoCanvas { c ->
                 vm.renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), positionMs(), state.timeline, project.style, project.effects)
@@ -264,6 +312,52 @@ private fun Preview(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).clip(RCShapes.Pill)
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 6.dp),
             )
+        }
+    }
+}
+
+@Composable
+private fun QuickAction(label: String, onClick: () -> Unit) {
+    Text(
+        label, style = RCType.NavLabel, color = RC.TextPrimary,
+        modifier = Modifier.clip(RCShapes.Pill).background(RC.Surface).pressScale(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+/** B-roll over the main video: a muted second player for clips, an image with a slow push-in for photos. */
+@Composable
+private fun BRollLayer(vm: EditorViewModel, state: EditorState, positionMs: () -> Long, fw: Dp, fh: Dp) {
+    val t = positionMs()
+    val active = state.brolls.activeAt(t)
+    var lastVideo by remember { mutableStateOf<com.reelcap.app.data.BRoll?>(null) }
+    if (active?.b?.kind == com.reelcap.app.data.BRollKind.VIDEO) lastVideo = active.b
+    val vb = lastVideo
+    val (bw, bh) = if (vb != null && vb.width > 0 && vb.height > 0) {
+        val a = vb.width.toFloat() / vb.height
+        if (a > fw / fh) (fh * a) to fh else fw to (fw / a)
+    } else fw to fh
+    Box(Modifier.size(fw, fh).clipToBounds(), contentAlignment = Alignment.Center) {
+        if (vb != null) {
+            PlayerSurface(
+                player = vm.brollPlayer,
+                modifier = Modifier.requiredSize(bw, bh).graphicsLayer {
+                    alpha = if (active?.b?.kind == com.reelcap.app.data.BRollKind.VIDEO) active.alpha(positionMs()) else 0f
+                },
+                surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
+            )
+        }
+        if (active?.b?.kind == com.reelcap.app.data.BRollKind.IMAGE) {
+            val img by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, active.id) { value = vm.brollImage(active.b) }
+            img?.let {
+                androidx.compose.foundation.Image(
+                    it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        val now = positionMs()
+                        alpha = active.alpha(now)
+                        scaleX = active.scale(now); scaleY = active.scale(now)
+                    },
+                )
+            }
         }
     }
 }

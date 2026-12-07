@@ -156,8 +156,8 @@ fun AutoEditHero(active: Boolean) {
     val zoom = if (tf in 2500f..3600f) 1f + 0.15f * sin(PI * (tf - 2500f) / 1100f).toFloat() else 1f
     val chunks = listOf(1.25f to false, 0.65f to true, 1.0f to false, 0.8f to true, 1.3f to false)
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        PhoneFrame(Modifier.height(230.dp).graphicsLayer { scaleX = zoom; scaleY = zoom }) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        PhoneFrame(Modifier.weight(1f).graphicsLayer { scaleX = zoom; scaleY = zoom }) {
             Speaker(Modifier.fillMaxSize().padding(top = 30.dp))
             if (zoom > 1.01f) {
                 Box(Modifier.align(Alignment.TopEnd).padding(10.dp).clip(RCShapes.Pill).background(RC.Accent).padding(horizontal = 8.dp, vertical = 3.dp)) {
@@ -165,7 +165,7 @@ fun AutoEditHero(active: Boolean) {
                 }
             }
         }
-        Box(Modifier.height(36.dp))
+        Box(Modifier.height(28.dp))
         BoxWithConstraints(Modifier.fillMaxWidth().height(78.dp)) {
             val density = LocalDensity.current
             val totalW = with(density) { maxWidth.toPx() }
@@ -290,7 +290,7 @@ fun ExportHero(active: Boolean) {
     val check = clamp01((tf - 1850f) / 350f)
     val chips = listOf(Lucide.Instagram to "Instagram", Lucide.Tiktok to "TikTok", Lucide.Share2 to "Share")
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(210.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = 12.dp.toPx()
                 val inset = stroke / 2

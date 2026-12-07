@@ -46,6 +46,49 @@ class ProjectRepository @Inject constructor(
     fun thumbFile(id: String) = File(dir(id), "thumb.jpg")
     fun waveformFile(id: String) = File(dir(id), "waveform.bin")
     fun pcmFile(id: String) = File(dir(id), "audio.pcm")
+    fun brollDir(id: String) = File(dir(id), "broll")
+    fun brollFile(projectId: String, b: BRoll) = File(brollDir(projectId), b.file)
+    fun brollThumb(projectId: String, b: BRoll) = File(brollDir(projectId), "${b.id}_thumb.jpg")
+
+    /** Copies a picked photo or video into the project and reads what the editor needs. */
+    suspend fun importBRoll(projectId: String, uri: Uri): BRoll = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val mime = resolver.getType(uri).orEmpty()
+        val isVideo = mime.startsWith("video") || (mime.isEmpty() && uri.toString().lowercase().let { it.endsWith(".mp4") || it.endsWith(".mov") })
+        val bid = UUID.randomUUID().toString().take(12)
+        val ext = if (isVideo) "mp4" else "img"
+        val dir = brollDir(projectId).apply { mkdirs() }
+        val out = File(dir, "$bid.$ext")
+        resolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it, 1 shl 16) } }
+            ?: throw java.io.IOException("Couldn't read that file.")
+        val thumbFile = File(dir, "${bid}_thumb.jpg")
+        if (isVideo) {
+            val r = android.media.MediaMetadataRetriever()
+            try {
+                r.setDataSource(out.absolutePath)
+                val dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                val w = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                val h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                val rot = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                if (dur <= 0 || w <= 0) { out.delete(); throw java.io.IOException("That video couldn't be read.") }
+                r.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { saveThumb(it, thumbFile) }
+                val (dw, dh) = if (rot % 180 == 0) w to h else h to w
+                BRoll(bid, BRollKind.VIDEO, out.name, mediaDurationMs = dur, width = dw, height = dh)
+            } finally {
+                r.release()
+            }
+        } else {
+            val bmp = BRollImages.decode(out, 360) ?: run { out.delete(); throw java.io.IOException("That photo couldn't be read.") }
+            saveThumb(bmp, thumbFile)
+            val (w, h) = BRollImages.size(out)
+            BRoll(bid, BRollKind.IMAGE, out.name, width = w, height = h)
+        }
+    }
+
+    private fun saveThumb(src: Bitmap, file: File) {
+        val scaled = scaleDown(src, 240)
+        file.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+    }
 
     private suspend fun reload() {
         val list = root.listFiles()?.mapNotNull { d ->

@@ -48,7 +48,8 @@ launch --es debug_tab home
 if [ -f test.mp4 ]; then
   adb push test.mp4 /data/local/tmp/test.mp4 >/dev/null
   adb shell chmod 644 /data/local/tmp/test.mp4
-  adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/test.mp4 files/inbox/test.mp4'"
+  for f in broll.mp4 photo.jpg; do [ -f "$f" ] && adb push "$f" /data/local/tmp/"$f" >/dev/null && adb shell chmod 644 /data/local/tmp/"$f"; done
+  adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/test.mp4 /data/local/tmp/broll.mp4 /data/local/tmp/photo.jpg files/inbox/'"
   adb shell am start -n "$ACT" -a android.intent.action.SEND -t video/mp4 \
     --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/test.mp4" >/dev/null
   shot 09_new_project 5
@@ -65,11 +66,18 @@ if [ -f test.mp4 ]; then
   launch --es debug_open editor; shot 12_editor 6
   tap $((W / 2)) $((H * 30 / 100)); shot 13_editor_playing 2.2
   tap $((W / 2)) $((H * 30 / 100)); sleep 1
+
+  # B-roll: a clip at the current playhead, then a photo a few seconds later.
+  INBOX="file:///data/user/0/$PKG/files/inbox"
+  launch --es debug_broll "$INBOX/broll.mp4"; shot 13b_broll_clip 4
+  tap $((W / 2)) $((H * 30 / 100)); sleep 4.5; tap $((W / 2)) $((H * 30 / 100)); sleep 1
+  launch --es debug_broll "$INBOX/photo.jpg"; shot 13c_broll_photo 4
   TOOL_Y=$((H - NAV - $(dp 42)))
+  tap $(( W * 5 / 12 )) "$TOOL_Y"; shot 13d_broll_sheet 3; back; sleep 1
   tool() { tap $(( W * (2 * $1 + 1) / 12 )) "$TOOL_Y"; }
   tool 1; shot 14_style_sheet 3; back; sleep 1
   tool 0; shot 15_captions_sheet 3; back; sleep 1
-  tool 2; shot 16_trim_sheet 3; back; sleep 1
+  tool 3; shot 16_trim_sheet 3; back; sleep 1
   tool 5; shot 17_effects_sheet 3; back; sleep 1
 
   # ---------------------------------------------------------------- home with a project

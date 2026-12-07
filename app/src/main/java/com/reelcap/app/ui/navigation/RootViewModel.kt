@@ -32,6 +32,8 @@ sealed interface LaunchRequest {
 /** Debug-only tab switch requests (CI screenshots). */
 object DebugNav {
     val tab = kotlinx.coroutines.flow.MutableStateFlow<com.reelcap.app.ui.components.Tab?>(null)
+    /** Media to add as B-roll in the open editor. */
+    val broll = kotlinx.coroutines.flow.MutableStateFlow<Uri?>(null)
 }
 
 @HiltViewModel

@@ -144,7 +144,9 @@ class ExportPipeline @Inject constructor(
                 Matrix().apply { if (z != 1f) postScale(z, z, 0f, 0.2f) }
             }
         }
-        video += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, p.effects)))
+        val brolls = com.reelcap.app.data.buildBRolls(p.broll, map)
+        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, p.effects, brolls) { b -> repo.brollFile(p.id, b) }
+        video += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(overlay))
 
         val composition = Composition.Builder(EditedMediaItemSequence(items))
             .setEffects(androidx.media3.transformer.Effects(emptyList(), video))

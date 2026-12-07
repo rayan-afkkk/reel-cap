@@ -104,6 +104,32 @@ enum class Language(val code: String, val label: String) {
 enum class ScriptMode(val label: String) { ROMAN("Roman"), NATIVE("Native") }
 
 @Serializable
+enum class BRollKind { VIDEO, IMAGE }
+
+/**
+ * A cutaway clip or photo shown full-frame over the talking video while the voice keeps playing.
+ * [atMs] is anchored in SOURCE time (like zooms) so cuts keep it on the same words;
+ * [durationMs] is how long it stays on screen in the edited video. B-roll is always muted.
+ */
+@Serializable
+data class BRoll(
+    val id: String,
+    val kind: BRollKind,
+    /** File name inside the project's broll/ folder. */
+    val file: String,
+    val atMs: Long = 0,
+    val durationMs: Long = 3000,
+    /** Where playback starts inside a video clip. */
+    val clipStartMs: Long = 0,
+    /** Length of the media (0 for photos). */
+    val mediaDurationMs: Long = 0,
+    val width: Int = 0,
+    val height: Int = 0,
+) {
+    val maxDurationMs: Long get() = if (kind == BRollKind.VIDEO) (mediaDurationMs - clipStartMs).coerceAtLeast(300) else 15_000
+}
+
+@Serializable
 data class Project(
     val id: String,
     val name: String,
@@ -118,6 +144,7 @@ data class Project(
     /** Effective timeline: trim ∩ (not silence when cutSilences). Kept in sync by [withDerived]. */
     val keepSegments: List<Segment> = emptyList(),
     val zooms: List<Zoom> = emptyList(),
+    val broll: List<BRoll> = emptyList(),
     val style: CaptionStyle = CaptionStyle(),
     val export: ExportSettings = ExportSettings(),
     val effects: Effects = Effects(),

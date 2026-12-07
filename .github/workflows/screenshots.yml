@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: screenshots-${{ github.ref }}
+  group: screenshots-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null
-          scripts/make_test_video.sh test.mp4
+          scripts/make_test_video.sh "$PWD/test.mp4"
 
       - name: Enable KVM
         run: |

@@ -3,13 +3,21 @@ package com.reelcap.app.render
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.PorterDuff
 import androidx.media3.common.util.Size
 import androidx.media3.effect.BitmapOverlay
 import com.reelcap.app.caption.CaptionRenderer
 import com.reelcap.app.caption.CaptionTimeline
 import com.reelcap.app.data.CaptionStyle
+import com.reelcap.app.data.BRoll
+import com.reelcap.app.data.BRollImages
+import com.reelcap.app.data.BRollKind
 import com.reelcap.app.data.Effects
+import com.reelcap.app.data.RenderBRoll
+import com.reelcap.app.data.activeAt
+import java.io.File
 
 /**
  * Draws the captions for each output frame with the same [CaptionRenderer] used by the
@@ -21,7 +29,14 @@ class CaptionOverlay(
     private val timeline: CaptionTimeline,
     private val style: CaptionStyle,
     private val effects: Effects,
+    private val brolls: List<RenderBRoll> = emptyList(),
+    private val fileOf: (BRoll) -> File = { File(it.file) },
 ) : BitmapOverlay() {
+
+    private val images = HashMap<String, Bitmap?>()
+    private val videos = HashMap<String, BRollFrames?>()
+    private val brollPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val matrix = Matrix()
 
     private var width = 0
     private var height = 0
@@ -46,11 +61,33 @@ class CaptionOverlay(
         val bmp = bufs[index]
         val canvas = Canvas(bmp)
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+        val t = presentationTimeUs / 1000
+        brolls.activeAt(t)?.let { drawBRoll(canvas, it, t) }
         renderer.draw(canvas, width, height, presentationTimeUs / 1000, timeline, style, effects)
         return bmp
     }
 
+    private fun drawBRoll(canvas: Canvas, r: RenderBRoll, t: Long) {
+        val frame: Bitmap = when (r.b.kind) {
+            BRollKind.IMAGE -> images.getOrPut(r.id) { BRollImages.decode(fileOf(r.b), (maxOf(width, height) * 1.1f).toInt()) }
+            BRollKind.VIDEO -> videos.getOrPut(r.id) {
+                try { BRollFrames(fileOf(r.b), r.b.mediaDurationMs) } catch (_: Exception) { null }
+            }?.frameAt(r.mediaTimeMs(t))
+        } ?: return
+        // Cover-fit, then the photo push-in around the centre.
+        val cover = maxOf(width.toFloat() / frame.width, height.toFloat() / frame.height) * r.scale(t)
+        matrix.reset()
+        matrix.postScale(cover, cover)
+        matrix.postTranslate((width - frame.width * cover) / 2f, (height - frame.height * cover) / 2f)
+        brollPaint.alpha = (255 * r.alpha(t)).toInt().coerceIn(0, 255)
+        canvas.drawBitmap(frame, matrix, brollPaint)
+    }
+
     override fun release() {
+        videos.values.forEach { it?.release() }
+        videos.clear()
+        images.values.forEach { it?.recycle() }
+        images.clear()
         super.release()
         buffers?.forEach { it.recycle() }
         buffers = null

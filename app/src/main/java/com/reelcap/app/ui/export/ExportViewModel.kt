@@ -69,6 +69,7 @@ class ExportViewModel @Inject constructor(
     fun setFps(fps: Int) = change { it.copy(export = it.export.copy(fps = fps)) }
     fun setFillVertical(on: Boolean) = change { it.copy(export = it.export.copy(fillVertical = on)) }
     fun setKeepAudio(on: Boolean) = change { it.copy(audio = it.audio.copy(keepOriginal = on)) }
+    fun setVolume(v: Float) = change { it.copy(audio = it.audio.copy(volume = v.coerceIn(0f, 2f))) }
 
     fun start() {
         val p = _state.value.project ?: return

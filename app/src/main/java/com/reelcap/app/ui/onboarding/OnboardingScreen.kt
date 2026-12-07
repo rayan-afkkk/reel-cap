@@ -75,7 +75,7 @@ private data class Page(val title: String, val body: String)
 
 private val pages = listOf(
     Page("Captions that pop", "Import any talking video. ReelCap writes animated captions for you, word by word, in seconds."),
-    Page("Auto edits like a pro", "Dead air gets cut automatically and smart zooms land on your key words. No timeline skills needed."),
+    Page("Auto edits like a pro", "Dead air gets cut, smart zooms land on your key words, and B-roll drops in with one tap."),
     Page("Your style, one tap", "Pick from viral caption templates, then change fonts, colors and position. Works in English, Urdu and Hinglish."),
     Page("Ready to post", "Export in up to 4K and share straight to Instagram or TikTok."),
 )
@@ -114,7 +114,8 @@ fun OnboardingScreen(onFinish: () -> Unit, replay: Boolean = false) {
                 val visible = pager.settledPage == page
                 val pageOffset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue
                 Column(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - pageOffset.coerceIn(0f, 1f) * 0.6f }) {
-                    Box(Modifier.fillMaxWidth().weight(0.55f).padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
+                    // Hero takes all the space the text doesn't need, so there are no dead gaps.
+                    Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 22.dp).padding(top = 4.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
                         when (page) {
                             0 -> CaptionsHero(visible)
                             1 -> AutoEditHero(visible)
@@ -122,7 +123,7 @@ fun OnboardingScreen(onFinish: () -> Unit, replay: Boolean = false) {
                             else -> ExportHero(visible)
                         }
                     }
-                    PageText(page, visible, Modifier.weight(0.45f)) {
+                    PageText(page, visible, Modifier) {
                         if (page == pages.lastIndex && !replay) ModelCard(vm)
                     }
                 }
@@ -155,13 +156,13 @@ private fun PageText(page: Int, visible: Boolean, modifier: Modifier, extra: @Co
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 22.dp)
-            .padding(top = 18.dp)
+            .padding(top = 8.dp, bottom = 4.dp)
             .graphicsLayer { alpha = anim.value; translationY = (1f - anim.value) * offset },
     ) {
         Text(pages[page].title, style = RCType.OnboardTitle)
         VSpacer(10.dp)
         Text(pages[page].body, style = RCType.OnboardBody)
-        VSpacer(18.dp)
+        if (page == pages.lastIndex) VSpacer(16.dp)
         extra()
     }
 }

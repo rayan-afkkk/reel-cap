@@ -27,6 +27,11 @@ import com.reelcap.app.data.ProjectRepository
 import com.reelcap.app.data.Segment
 import com.reelcap.app.data.SettingsRepository
 import com.reelcap.app.data.TimeMap
+import com.reelcap.app.data.BRoll
+import com.reelcap.app.data.BRollKind
+import com.reelcap.app.data.RenderBRoll
+import com.reelcap.app.data.activeAt
+import com.reelcap.app.data.buildBRolls
 import com.reelcap.app.data.Word
 import com.reelcap.app.data.Zoom
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,6 +55,9 @@ data class EditorState(
     val canRedo: Boolean = false,
     val selectedGroupId: String? = null,
     val saving: Boolean = false,
+    val brolls: List<RenderBRoll> = emptyList(),
+    val selectedBRollId: String? = null,
+    val importingBRoll: Boolean = false,
 )
 
 @HiltViewModel
@@ -91,6 +99,20 @@ class EditorViewModel @Inject constructor(
             }
         })
     }
+
+    /** Second, always-muted player that shows B-roll video clips in the preview. */
+    val brollPlayer: ExoPlayer = ExoPlayer.Builder(context).build().apply {
+        volume = 0f
+        repeatMode = Player.REPEAT_MODE_OFF
+    }
+    private var brollLoaded: String? = null
+
+    private val _brollThumbs = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
+    val brollThumbs: StateFlow<Map<String, ImageBitmap>> = _brollThumbs.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+    fun clearMessage() { _message.value = null }
 
     init {
         viewModelScope.launch {
@@ -159,10 +181,14 @@ class EditorViewModel @Inject constructor(
         val position = if (old != null) _state.value.timeMap.toSource(editedPosition()) else null
         val map = TimeMap(p.keepSegments)
         val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false)
+        val brolls = buildBRolls(p.broll, map)
         _state.value = _state.value.copy(
             project = p, timeline = timeline, timeMap = map,
             canUndo = undo.isNotEmpty(), canRedo = redo.isNotEmpty(),
+            brolls = brolls,
+            selectedBRollId = _state.value.selectedBRollId?.takeIf { sel -> p.broll.any { it.id == sel } },
         )
+        loadBRollThumbs(p)
         updatePlaylist(p, position?.let { map.toEdited(it) })
         applyAudio(p.audio)
         if (save) scheduleSave(p)
@@ -291,6 +317,101 @@ class EditorViewModel @Inject constructor(
     }
 
     fun setAudio(audio: AudioSettings) = edit { it.copy(audio = audio) }
+
+    // ------------------------------------------------------------ B-roll
+
+    fun selectBRoll(id: String?) { _state.value = _state.value.copy(selectedBRollId = id) }
+
+    /** Imports a photo or clip and drops it in at the playhead (3 s, or the clip's length). */
+    fun addBRoll(uri: android.net.Uri) {
+        if (_state.value.importingBRoll) return
+        _state.value = _state.value.copy(importingBRoll = true)
+        viewModelScope.launch {
+            try {
+                val b = repo.importBRoll(id, uri)
+                val s = _state.value
+                val p = s.project ?: return@launch
+                val at = editedPosition().coerceAtMost((s.timeMap.editedDurationMs - 500).coerceAtLeast(0))
+                val dur = minOf(3000L, b.maxDurationMs, (s.timeMap.editedDurationMs - at).coerceAtLeast(500))
+                val placed = b.copy(atMs = s.timeMap.toSource(at), durationMs = dur)
+                apply(p.copy(broll = p.broll + placed))
+                _state.value = _state.value.copy(selectedBRollId = placed.id)
+                seekEdited(at + com.reelcap.app.data.BROLL_FADE_MS + 40) // past the fade-in so it's visible
+
+            } catch (e: Exception) {
+                _message.value = e.message ?: "Couldn't add that file."
+            } finally {
+                _state.value = _state.value.copy(importingBRoll = false)
+            }
+        }
+    }
+
+    fun removeBRoll(bid: String) = edit { p -> p.copy(broll = p.broll.filterNot { it.id == bid }) }
+
+    private inline fun editBRoll(bid: String, crossinline f: (BRoll, TimeMap) -> BRoll) = edit { p ->
+        val map = _state.value.timeMap
+        p.copy(broll = p.broll.map { if (it.id == bid) f(it, map) else it })
+    }
+
+    /** Timeline drag: new edited start/end. */
+    fun retimeBRoll(bid: String, editedStart: Long, editedEnd: Long) = editBRoll(bid) { b, map ->
+        val dur = (editedEnd - editedStart).coerceIn(300, b.maxDurationMs)
+        b.copy(atMs = map.toSource(editedStart.coerceAtLeast(0)), durationMs = dur)
+    }
+
+    fun setBRollDuration(bid: String, ms: Long) = editBRoll(bid) { b, _ -> b.copy(durationMs = ms.coerceIn(300, b.maxDurationMs)) }
+
+    fun setBRollClipStart(bid: String, ms: Long) = editBRoll(bid) { b, _ ->
+        val start = ms.coerceIn(0, (b.mediaDurationMs - 300).coerceAtLeast(0))
+        val nb = b.copy(clipStartMs = start)
+        nb.copy(durationMs = nb.durationMs.coerceAtMost(nb.maxDurationMs))
+    }
+
+    fun moveBRollToPlayhead(bid: String) {
+        val t = editedPosition()
+        editBRoll(bid) { b, map -> b.copy(atMs = map.toSource(t)) }
+    }
+
+    /** Called every frame by the editor: keeps the B-roll player on the right clip and time. */
+    fun syncBRoll(t: Long) {
+        val r = _state.value.brolls.activeAt(t)
+        if (r == null || r.b.kind != BRollKind.VIDEO) {
+            if (brollPlayer.isPlaying) brollPlayer.pause()
+            return
+        }
+        val target = r.mediaTimeMs(t)
+        if (brollLoaded != r.id) {
+            brollLoaded = r.id
+            brollPlayer.setMediaItem(MediaItem.fromUri(android.net.Uri.fromFile(repo.brollFile(id, r.b))))
+            brollPlayer.prepare()
+            brollPlayer.seekTo(target)
+        } else if (kotlin.math.abs(brollPlayer.currentPosition - target) > if (player.isPlaying) 250 else 40) {
+            brollPlayer.seekTo(target)
+        }
+        if (player.isPlaying && !brollPlayer.isPlaying) brollPlayer.play()
+        else if (!player.isPlaying && brollPlayer.isPlaying) brollPlayer.pause()
+    }
+
+    private val imageCache = HashMap<String, ImageBitmap>()
+
+    /** Preview-sized photo for a B-roll, decoded once. */
+    suspend fun brollImage(b: BRoll): ImageBitmap? {
+        imageCache[b.id]?.let { return it }
+        val img = withContext(Dispatchers.IO) { com.reelcap.app.data.BRollImages.decode(repo.brollFile(id, b), 1280)?.asImageBitmap() }
+        if (img != null) imageCache[b.id] = img
+        return img
+    }
+
+    private fun loadBRollThumbs(p: Project) {
+        val missing = p.broll.filter { it.id !in _brollThumbs.value }
+        if (missing.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = missing.mapNotNull { b ->
+                android.graphics.BitmapFactory.decodeFile(repo.brollThumb(id, b).absolutePath)?.let { b.id to it.asImageBitmap() }
+            }
+            _brollThumbs.value = _brollThumbs.value + loaded
+        }
+    }
     fun setEffects(effects: Effects) = edit { it.copy(effects = effects) }
 
     // ------------------------------------------------------------ filmstrip
@@ -325,6 +446,7 @@ class EditorViewModel @Inject constructor(
     override fun onCleared() {
         _state.value.project?.let { p -> if (saveJob?.isActive == true) appScope.launch { repo.save(p) } }
         player.release()
+        brollPlayer.release()
         super.onCleared()
     }
 }

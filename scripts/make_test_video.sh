@@ -13,3 +13,10 @@ ffmpeg -y -loglevel error \
   -i "$TMP/speech.wav" -t "$DUR" \
   -c:v libx264 -pix_fmt yuv420p -preset veryfast -c:a aac -b:a 128k -shortest "$OUT"
 echo "made $OUT ($DUR s)"
+
+# B-roll samples: a short muted clip and a photo.
+DIR=$(dirname "$OUT")
+ffmpeg -y -loglevel error -f lavfi -i "gradients=s=1080x1920:c0=0x0f4c5c:c1=0xc6ff3d:c2=0x1a1411:n=3:speed=0.03:r=30" -t 4 \
+  -c:v libx264 -pix_fmt yuv420p -preset veryfast "$DIR/broll.mp4"
+ffmpeg -y -loglevel error -f lavfi -i "gradients=s=1600x1200:c0=0xffd23d:c1=0xff6a3d:c2=0x3dd6ff:n=3:type=radial" -frames:v 1 "$DIR/photo.jpg"
+echo "made b-roll samples"

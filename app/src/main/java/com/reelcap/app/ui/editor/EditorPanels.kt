@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.reelcap.app.data.AudioSettings
 import com.reelcap.app.data.Effects
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.TimeMap
@@ -197,21 +196,83 @@ fun ZoomPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismiss
     }
 }
 
-// ------------------------------------------------------------------ Audio
+// ------------------------------------------------------------------ B-roll
 
 @Composable
-fun AudioPanel(audio: AudioSettings, vm: EditorViewModel, onDismiss: () -> Unit) {
-    var volume by remember { mutableFloatStateOf(audio.volume) }
+fun BRollPanel(
+    state: EditorState,
+    thumbs: Map<String, androidx.compose.ui.graphics.ImageBitmap>,
+    vm: EditorViewModel,
+    onAdd: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     RCBottomSheet(onDismiss = onDismiss) {
-        SheetTitle("Audio")
-        ListRow(Lucide.Volume2, "Keep original audio", trailing = RowTrailing.Toggle(audio.keepOriginal) { vm.setAudio(audio.copy(keepOriginal = it)) })
-        Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp)) {
-            Row {
-                Text("Volume", style = RCType.BodyRow, modifier = Modifier.weight(1f))
-                Text("${(volume * 100).toInt()}%", style = RCType.Body)
+        SheetTitle("B-roll") {
+            Text(
+                if (state.importingBRoll) "Adding…" else "Add at playhead",
+                style = RCType.Button, color = RC.AccentSoft,
+                modifier = Modifier.pressScale(enabled = !state.importingBRoll, onClick = onAdd).padding(10.dp),
+            )
+        }
+        Text(
+            "Cut away to your own clips or photos while you keep talking. B-roll is muted so your voice stays clear.",
+            style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
+        )
+        VSpacer(12.dp)
+        if (state.brolls.isEmpty()) {
+            com.reelcap.app.ui.components.DashedActionCard(
+                "Add a clip or photo", "It's placed at the playhead for 3 seconds",
+                onAdd, Modifier.padding(horizontal = 22.dp),
+            )
+            VSpacer(8.dp)
+        }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
+            items(state.brolls, key = { it.id }) { r ->
+                BRollRow(r, thumbs[r.id], r.id == state.selectedBRollId, vm)
             }
-            RCSlider(volume, { volume = it }, 0f..2f, onFinished = { vm.setAudio(audio.copy(volume = volume)) })
-            Text("Above 100% boosts quiet recordings in the export.", style = RCType.Meta, color = RC.TextTertiary)
+        }
+    }
+}
+
+@Composable
+private fun BRollRow(r: com.reelcap.app.data.RenderBRoll, thumb: androidx.compose.ui.graphics.ImageBitmap?, selected: Boolean, vm: EditorViewModel) {
+    val b = r.b
+    val isVideo = b.kind == com.reelcap.app.data.BRollKind.VIDEO
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).bottomLine(RC.Border).padding(vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressScale(scaleTo = 0.99f) { vm.selectBRoll(b.id); vm.seekEdited(r.startMs) }) {
+            Box(Modifier.size(width = 40.dp, height = 56.dp).clip(RCShapes.Tile).background(RC.SurfaceRaised).border(if (selected) 2.dp else 1.dp, if (selected) RC.TextPrimary else RC.Border, RCShapes.Tile)) {
+                thumb?.let { androidx.compose.foundation.Image(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize()) }
+            }
+            Box(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(if (isVideo) "Clip" else "Photo", style = RCType.BodyRow)
+                Text("${Format.clock(r.startMs)} – ${Format.clock(r.endMs)}", style = RCType.Meta)
+            }
+            HeaderIconButton(Lucide.Trash2, "Remove B-roll", { vm.removeBRoll(b.id) }, tint = RC.Danger)
+        }
+        if (selected) {
+            var dur by remember(b.durationMs) { mutableFloatStateOf(b.durationMs.toFloat()) }
+            val maxDur = b.maxDurationMs.coerceAtMost(15_000).toFloat().coerceAtLeast(600f)
+            VSpacer(10.dp)
+            Row {
+                Text("Length", style = RCType.Body, color = RC.TextPrimary, modifier = Modifier.weight(1f))
+                Text("${"%.1f".format(dur / 1000f)} s", style = RCType.Body)
+            }
+            RCSlider(dur.coerceIn(300f, maxDur), { dur = it }, 300f..maxDur, onFinished = { vm.setBRollDuration(b.id, dur.toLong()) })
+            if (isVideo && b.mediaDurationMs > 900) {
+                var start by remember(b.clipStartMs) { mutableFloatStateOf(b.clipStartMs.toFloat()) }
+                val maxStart = (b.mediaDurationMs - 300).toFloat()
+                Row {
+                    Text("Start inside clip", style = RCType.Body, color = RC.TextPrimary, modifier = Modifier.weight(1f))
+                    Text(Format.clock(start.toLong()), style = RCType.Body)
+                }
+                RCSlider(start.coerceIn(0f, maxStart), { start = it }, 0f..maxStart, onFinished = { vm.setBRollClipStart(b.id, start.toLong()) })
+            }
+            VSpacer(6.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton("Move to playhead", { vm.moveBRollToPlayhead(b.id) }, Modifier.weight(1f), kind = ButtonKind.Surface)
+                PrimaryButton("Preview", { vm.seekEdited(r.startMs); vm.togglePlay() }, Modifier.weight(1f), kind = ButtonKind.Cream)
+            }
         }
     }
 }

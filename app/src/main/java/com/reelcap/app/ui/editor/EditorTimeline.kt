@@ -47,12 +47,14 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val CAP_TOP = 8.dp
-private val CAP_H = 36.dp
-private val VID_TOP = 52.dp
-private val VID_H = 48.dp
-private val WAVE_TOP = 108.dp
-private val WAVE_H = 40.dp
-val TIMELINE_HEIGHT = 156.dp
+private val CAP_H = 34.dp
+private val BROLL_TOP = 48.dp
+private val BROLL_H = 30.dp
+private val VID_TOP = 84.dp
+private val VID_H = 44.dp
+private val WAVE_TOP = 134.dp
+private val WAVE_H = 30.dp
+val TIMELINE_HEIGHT = 170.dp
 
 /**
  * Horizontally scrolling multi-track timeline in EDITED time. The playhead stays centred and
@@ -70,6 +72,9 @@ fun EditorTimeline(
     onSelect: (String?) -> Unit,
     onRetime: (String, Long, Long) -> Unit,
     modifier: Modifier = Modifier,
+    brollThumbs: Map<String, ImageBitmap> = emptyMap(),
+    onSelectBRoll: (String?) -> Unit = {},
+    onRetimeBRoll: (String, Long, Long) -> Unit = { _, _, _ -> },
 ) {
     val density = LocalDensity.current
     val haptic = rememberHaptic()
@@ -78,6 +83,7 @@ fun EditorTimeline(
     val minPpm = with(density) { 12.dp.toPx() } / 1000f
     val maxPpm = with(density) { 420.dp.toPx() } / 1000f
     var drag by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
+    var bdrag by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
     var scrubbing by remember { mutableStateOf(false) }
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = remember { TextStyle(fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = RC.TextPrimary) }
@@ -97,6 +103,8 @@ fun EditorTimeline(
                 val edgePx = 16.dp.toPx()
                 val capTop = CAP_TOP.toPx()
                 val capBottom = capTop + CAP_H.toPx()
+                val brTop = BROLL_TOP.toPx()
+                val brBottom = brTop + BROLL_H.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val s = stateRef
@@ -105,11 +113,24 @@ fun EditorTimeline(
                     fun xOf(t: Long) = center + (t - posRef) * ppm.floatValue
                     fun tOf(x: Float) = posRef + ((x - center) / ppm.floatValue).toLong()
 
-                    var mode = 0 // 0 = scrub, 1 = left edge, 2 = right edge
+                    var mode = 0 // 0 scrub, 1/2 caption edges, 3/4 B-roll edges, 5 move B-roll
                     val selId = s.selectedGroupId
+                    val selB = s.selectedBRollId
                     var dStart = 0L
                     var dEnd = 0L
-                    if (selId != null && down.position.y in capTop..capBottom) {
+                    var bMax = Long.MAX_VALUE
+                    if (selB != null && down.position.y in brTop..brBottom) {
+                        s.brolls.firstOrNull { it.id == selB }?.let { r ->
+                            dStart = r.startMs; dEnd = r.endMs; bMax = r.b.maxDurationMs
+                            mode = when {
+                                abs(down.position.x - xOf(r.startMs)) < edgePx -> 3
+                                abs(down.position.x - xOf(r.endMs)) < edgePx -> 4
+                                down.position.x in xOf(r.startMs)..xOf(r.endMs) -> 5
+                                else -> 0
+                            }
+                        }
+                    }
+                    if (mode == 0 && selId != null && down.position.y in capTop..capBottom) {
                         s.timeline.groups.firstOrNull { it.id == selId }?.let { g ->
                             dStart = g.startMs; dEnd = g.endMs
                             mode = when {
@@ -144,6 +165,14 @@ fun EditorTimeline(
                                 }
                                 1 -> { dStart = (dStart + (dx / ppm.floatValue).toLong()).coerceIn(0, dEnd - 120); drag = Triple(selId!!, dStart, dEnd) }
                                 2 -> { dEnd = (dEnd + (dx / ppm.floatValue).toLong()).coerceIn(dStart + 120, duration); drag = Triple(selId!!, dStart, dEnd) }
+                                3 -> { dStart = (dStart + (dx / ppm.floatValue).toLong()).coerceIn(maxOf(0, dEnd - bMax), dEnd - 300); bdrag = Triple(selB!!, dStart, dEnd) }
+                                4 -> { dEnd = (dEnd + (dx / ppm.floatValue).toLong()).coerceIn(dStart + 300, minOf(duration, dStart + bMax)); bdrag = Triple(selB!!, dStart, dEnd) }
+                                5 -> {
+                                    val len = dEnd - dStart
+                                    dStart = (dStart + (dx / ppm.floatValue).toLong()).coerceIn(0, (duration - len).coerceAtLeast(0))
+                                    dEnd = dStart + len
+                                    bdrag = Triple(selB!!, dStart, dEnd)
+                                }
                             }
                         }
                         event.changes.forEach { it.consume() }
@@ -154,12 +183,19 @@ fun EditorTimeline(
                             val t = tOf(down.position.x)
                             val hit = s.timeline.groups.firstOrNull { t in it.startMs..it.endMs }
                             onSelect(hit?.id)
+                        } else if (y in brTop..brBottom) {
+                            val t = tOf(down.position.x)
+                            onSelectBRoll(s.brolls.lastOrNull { t in it.startMs..it.endMs }?.id)
                         } else onSelect(null)
+                    } else if (mode >= 3 && selB != null) {
+                        onRetimeBRoll(selB, dStart, dEnd)
+                        haptic.tick()
                     } else if (mode != 0 && selId != null) {
                         onRetime(selId, dStart, dEnd)
                         haptic.tick()
                     }
                     drag = null
+                    bdrag = null
                     scrubbing = false
                 }
             },
@@ -224,6 +260,52 @@ fun EditorTimeline(
             val rr = xOf(z.endMs)
             if (rr < 0 || l > w) return@forEach
             drawRoundRect(RC.Accent, Offset(l, vidTop + vidH - 5.dp.toPx()), Size((rr - l).coerceAtLeast(4.dp.toPx()), 3.dp.toPx()), CornerRadius(2.dp.toPx()))
+        }
+
+        // --- B-roll lane.
+        val brTop = BROLL_TOP.toPx()
+        val brH = BROLL_H.toPx()
+        if (state.brolls.isEmpty()) {
+            val hint = textMeasurer.measure("B-roll", labelStyle.copy(color = RC.TextTertiary))
+            val hx = maxOf(xOf(0), 0f) + 8.dp.toPx()
+            drawText(hint, topLeft = Offset(hx, brTop + (brH - hint.size.height) / 2))
+        }
+        state.brolls.forEach { rb ->
+            val d = bdrag?.takeIf { it.first == rb.id }
+            val bs = d?.second ?: rb.startMs
+            val be = d?.third ?: rb.endMs
+            if (be < visStart || bs > visEnd) return@forEach
+            val left = xOf(bs) + 1.dp.toPx()
+            val right = xOf(be) - 1.dp.toPx()
+            if (right - left < 2f) return@forEach
+            val selected = rb.id == state.selectedBRollId
+            val clip = Path().apply { addRoundRect(RoundRect(left, brTop, right, brTop + brH, CornerRadius(r))) }
+            clipPath(clip) {
+                drawRect(RC.Navy, Offset(left, brTop), Size(right - left, brH))
+                brollThumbs[rb.id]?.let { img ->
+                    val tw = brH * 0.8f
+                    var x = left
+                    while (x < right) {
+                        if (x + tw >= 0 && x <= w) {
+                            val srcH = (img.width / 0.8f).roundToInt().coerceAtMost(img.height)
+                            val srcY = ((img.height - srcH) / 2).coerceAtLeast(0)
+                            drawImage(
+                                img, srcOffset = IntOffset(0, srcY), srcSize = IntSize(img.width, srcH),
+                                dstOffset = IntOffset(x.roundToInt(), brTop.roundToInt()), dstSize = IntSize(tw.roundToInt() + 1, brH.roundToInt()),
+                                alpha = 0.85f,
+                            )
+                        }
+                        x += tw
+                    }
+                }
+            }
+            drawRoundRect(if (selected) RC.TextPrimary else Color(0xFF3D6A8F), Offset(left, brTop), Size(right - left, brH), CornerRadius(r), style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
+            if (selected) {
+                val hw = 4.dp.toPx()
+                val hh = brH * 0.5f
+                drawRoundRect(RC.TextPrimary, Offset(left - hw / 2, brTop + (brH - hh) / 2), Size(hw, hh), CornerRadius(hw))
+                drawRoundRect(RC.TextPrimary, Offset(right - hw / 2, brTop + (brH - hh) / 2), Size(hw, hh), CornerRadius(hw))
+            }
         }
 
         // --- Captions.
