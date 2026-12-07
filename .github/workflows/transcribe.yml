@@ -22,6 +22,7 @@ jobs:
         env:
           AUDIO: ${{ inputs.audio }}
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
           echo "$AUDIO" | base64 -d > in.ogg
           ffmpeg -loglevel error -y -i in.ogg -ar 16000 -ac 1 -c:a pcm_s16le in.wav
       - name: Transcribe
