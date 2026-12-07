@@ -1,0 +1,230 @@
+package com.reelcap.app.work
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.hilt.work.HiltWorker
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.reelcap.app.MainActivity
+import com.reelcap.app.R
+import com.reelcap.app.ReelCapApp
+import com.reelcap.app.audio.AudioAnalysis
+import com.reelcap.app.audio.AudioDecoder
+import com.reelcap.app.caption.CaptionGrouper
+import com.reelcap.app.caption.EmphasisDetector
+import com.reelcap.app.data.ProjectRepository
+import com.reelcap.app.data.SettingsRepository
+import com.reelcap.app.data.Stage
+import com.reelcap.app.whisper.ModelManager
+import com.reelcap.app.whisper.TranscriptionException
+import com.reelcap.app.whisper.WhisperEngine
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Turns an imported video into a captioned project. Runs as expedited foreground work so it
+ * survives leaving the screen, with a progress notification.
+ *
+ * Steps (mirrored in the UI): 0 extracting audio, 1 word timings, 2 silences & key words, 3 template.
+ */
+@HiltWorker
+class ProcessingWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted params: WorkerParameters,
+    private val projects: ProjectRepository,
+    private val settings: SettingsRepository,
+    private val models: ModelManager,
+    private val whisper: WhisperEngine,
+) : CoroutineWorker(context, params) {
+
+    private val projectId = inputData.getString(KEY_PROJECT)!!
+    private val notificationId = 3000 + (projectId.hashCode() and 0xFFF)
+
+    override suspend fun getForegroundInfo(): ForegroundInfo = foreground("Preparing your reel…", 0)
+
+    private fun foreground(text: String, percent: Int): ForegroundInfo {
+        val open = PendingIntent.getActivity(
+            applicationContext, 0,
+            Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_PROJECT_ID, projectId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_PROCESSING)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle("Captioning your video")
+            .setContentText(text)
+            .setProgress(100, percent, false)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .build()
+        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(notificationId, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else ForegroundInfo(notificationId, n)
+    }
+
+    private var lastPublished = 0L
+
+    private suspend fun publish(step: Int, stepProgress: Float, status: String, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastPublished < 200) return
+        lastPublished = now
+        val weights = floatArrayOf(0.15f, 0.65f, 0.12f, 0.08f)
+        val overall = weights.take(step).sum() + weights[step] * stepProgress.coerceIn(0f, 1f)
+        setProgress(workDataOf(KEY_STEP to step, KEY_PROGRESS to overall, KEY_STATUS to status))
+        runCatching { setForeground(foreground(status, (overall * 100).toInt())) }
+    }
+
+    override suspend fun doWork(): Result = withContext(Dispatchers.Default) {
+        try {
+            runCatching { setForeground(foreground("Preparing your reel…", 0)) }
+            val s = settings.current()
+
+            // 0. Import + extract audio
+            publish(0, 0f, "Extracting audio", force = true)
+            currentStep = 0
+            currentStatus = "Extracting audio"
+            ticker = launch {
+                while (isActive) {
+                    delay(350)
+                    publish(currentStep, lastProgress, currentStatus, force = true)
+                }
+            }
+            var project = projects.importMedia(projectId) { p -> lastProgress = p * 0.4f }
+            projects.save(project.copy(stage = Stage.PROCESSING, errorMessage = null))
+            val pcmFile = projects.pcmFile(projectId)
+            val pcm = AudioAnalysis.readFloats(pcmFile)?.takeIf { it.isNotEmpty() } ?: run {
+                val decoded = AudioDecoder.decode(projects.sourceFile(projectId)) { p -> lastProgress = 0.4f + p * 0.6f }
+                AudioAnalysis.writeFloats(pcmFile, decoded)
+                AudioAnalysis.writeFloats(projects.waveformFile(projectId), AudioAnalysis.waveform(decoded))
+                decoded
+            }
+            lastProgress = 1f
+
+            // 1. Word timings
+            project = projects.load(projectId) ?: return@withContext Result.failure()
+            val words = if (pcm.size < AudioDecoder.SAMPLE_RATE / 2) {
+                emptyList()
+            } else {
+                currentStep = 1
+                lastProgress = 0f
+                if (!models.isReady(s.model)) currentStatus = "Waiting for the AI model"
+                val modelFile = models.awaitReady(s.model)
+                currentStatus = "Generating word timings"
+                val transcript = whisper.transcribe(pcm, modelFile, project.language, project.script) { p -> lastProgress = p }
+                project = project.copy(detectedLanguage = transcript.language)
+                transcript.words
+            }
+            ticker?.cancel()
+            publish(1, 1f, "Generating word timings", force = true)
+
+            // 2. Silences + key words
+            publish(2, 0f, "Detecting silences and key words", force = true)
+            val annotated = AudioAnalysis.annotateRms(pcm, words)
+            project = projects.load(projectId)?.copy(detectedLanguage = project.detectedLanguage) ?: project
+            val groups = EmphasisDetector.markKeys(CaptionGrouper.group(annotated, project.style.wordsPerLine))
+            val keyed = groups.flatMap { it.words }
+            val silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, keyed)
+            val zooms = if (project.autoZoom) EmphasisDetector.autoZooms(groups) else emptyList()
+            publish(2, 1f, "Detecting silences and key words", force = true)
+
+            // 3. Template
+            publish(3, 0.5f, "Applying caption template", force = true)
+            projects.save(
+                project.copy(
+                    words = keyed,
+                    groups = groups,
+                    silences = silences,
+                    zooms = zooms,
+                    stage = Stage.READY,
+                    errorMessage = if (words.isEmpty()) "No speech found. You can still add captions by hand." else null,
+                ).withDerived()
+            )
+            publish(3, 1f, "Your reel is ready", force = true)
+            notifyDone(project.name)
+            Result.success()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: TranscriptionException) {
+            fail(e.message ?: "Something went wrong")
+        } catch (e: OutOfMemoryError) {
+            whisper.release()
+            fail("This video is too long for your phone's memory. Try a shorter clip or the Fast model.")
+        } catch (e: Exception) {
+            fail("We couldn't process this video. ${e.message.orEmpty()}".trim())
+        } finally {
+            ticker?.cancel()
+        }
+    }
+
+    private var ticker: Job? = null
+
+    @Volatile
+    private var lastProgress = 0f
+
+    @Volatile
+    private var currentStep = 0
+
+    @Volatile
+    private var currentStatus = ""
+
+    private suspend fun fail(message: String): Result {
+        projects.update(projectId) { it.copy(stage = Stage.FAILED, errorMessage = message) }
+        return Result.failure(workDataOf(KEY_ERROR to message))
+    }
+
+    private fun notifyDone(name: String) {
+        val open = PendingIntent.getActivity(
+            applicationContext, 1,
+            Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_PROJECT_ID, projectId),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_PROCESSING)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle("Your reel is ready")
+            .setContentText("$name is captioned. Tap to open the editor.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(applicationContext).notify(notificationId + 1, n) }
+    }
+
+    companion object {
+        const val KEY_PROJECT = "project"
+        const val KEY_STEP = "step"
+        const val KEY_PROGRESS = "progress"
+        const val KEY_STATUS = "status"
+        const val KEY_ERROR = "error"
+
+        fun workName(projectId: String) = "process-$projectId"
+
+        fun enqueue(context: Context, projectId: String, restart: Boolean = false) {
+            val request = OneTimeWorkRequestBuilder<ProcessingWorker>()
+                .setInputData(workDataOf(KEY_PROJECT to projectId))
+                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                workName(projectId),
+                if (restart) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                request,
+            )
+        }
+    }
+}

@@ -1,0 +1,213 @@
+// JNI bridge between Kotlin (com.reelcap.app.whisper.WhisperLib) and whisper.cpp.
+// One native handle per loaded model. All calls for a handle are made from a single
+// Kotlin thread (WhisperEngine's dispatcher), except nativeAbort which only flips an atomic.
+
+#include <jni.h>
+#include <android/log.h>
+#include <atomic>
+#include <cstring>
+#include <string>
+#include <vector>
+#include "whisper.h"
+
+#define TAG "ReelCapWhisper"
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, TAG, __VA_ARGS__)
+#define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+
+namespace {
+
+struct Handle {
+    whisper_context *ctx = nullptr;
+    std::atomic<bool> abort{false};
+};
+
+struct ProgressCtx {
+    JNIEnv *env;
+    jobject listener;
+    jmethodID onProgress;
+};
+
+void progress_cb(whisper_context *, whisper_state *, int progress, void *user_data) {
+    auto *p = static_cast<ProgressCtx *>(user_data);
+    if (p == nullptr || p->listener == nullptr) return;
+    p->env->CallVoidMethod(p->listener, p->onProgress, (jint) progress);
+    if (p->env->ExceptionCheck()) p->env->ExceptionClear();
+}
+
+bool abort_cb(void *user_data) {
+    auto *h = static_cast<Handle *>(user_data);
+    return h != nullptr && h->abort.load();
+}
+
+Handle *handle(jlong ptr) { return reinterpret_cast<Handle *>(ptr); }
+
+void silent_log(ggml_log_level, const char *, void *) {}
+
+}  // namespace
+
+extern "C" {
+
+JNIEXPORT jlong JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeInit(JNIEnv *env, jobject, jstring modelPath) {
+    whisper_log_set(silent_log, nullptr);
+    const char *path = env->GetStringUTFChars(modelPath, nullptr);
+    whisper_context_params cparams = whisper_context_default_params();
+    cparams.use_gpu = false;
+    whisper_context *ctx = whisper_init_from_file_with_params(path, cparams);
+    env->ReleaseStringUTFChars(modelPath, path);
+    if (ctx == nullptr) {
+        LOGE("Failed to load model");
+        return 0;
+    }
+    auto *h = new Handle();
+    h->ctx = ctx;
+    return reinterpret_cast<jlong>(h);
+}
+
+JNIEXPORT void JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeFree(JNIEnv *, jobject, jlong ptr) {
+    Handle *h = handle(ptr);
+    if (h == nullptr) return;
+    if (h->ctx != nullptr) whisper_free(h->ctx);
+    delete h;
+}
+
+JNIEXPORT void JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeAbort(JNIEnv *, jobject, jlong ptr) {
+    Handle *h = handle(ptr);
+    if (h != nullptr) h->abort.store(true);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeDetectLanguage(JNIEnv *env, jobject, jlong ptr,
+                                                             jfloatArray pcm, jint nThreads) {
+    Handle *h = handle(ptr);
+    if (h == nullptr) return nullptr;
+    jsize n = env->GetArrayLength(pcm);
+    // Language detection only needs the first 30 s.
+    const jsize maxSamples = 30 * WHISPER_SAMPLE_RATE;
+    if (n > maxSamples) n = maxSamples;
+    jfloat *data = env->GetFloatArrayElements(pcm, nullptr);
+    int lang = -1;
+    if (whisper_pcm_to_mel(h->ctx, data, n, nThreads) == 0) {
+        std::vector<float> probs(whisper_lang_max_id() + 1, 0.0f);
+        lang = whisper_lang_auto_detect(h->ctx, 0, nThreads, probs.data());
+    }
+    env->ReleaseFloatArrayElements(pcm, data, JNI_ABORT);
+    if (lang < 0) return nullptr;
+    return env->NewStringUTF(whisper_lang_str(lang));
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeTranscribe(JNIEnv *env, jobject, jlong ptr,
+                                                         jfloatArray pcm, jstring language,
+                                                         jint nThreads, jstring prompt,
+                                                         jobject listener) {
+    Handle *h = handle(ptr);
+    if (h == nullptr) return -1;
+    h->abort.store(false);
+
+    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    params.n_threads = nThreads;
+    params.print_progress = false;
+    params.print_realtime = false;
+    params.print_special = false;
+    params.print_timestamps = false;
+    params.translate = false;
+    params.no_context = true;
+    params.single_segment = false;
+    // Word level timestamps: one segment per word.
+    params.token_timestamps = true;
+    params.max_len = 1;
+    params.split_on_word = true;
+    params.suppress_blank = true;
+
+    const char *lang = env->GetStringUTFChars(language, nullptr);
+    std::string langStr(lang);
+    env->ReleaseStringUTFChars(language, lang);
+    params.language = langStr.c_str();
+
+    std::string promptStr;
+    if (prompt != nullptr) {
+        const char *p = env->GetStringUTFChars(prompt, nullptr);
+        promptStr = p;
+        env->ReleaseStringUTFChars(prompt, p);
+        if (!promptStr.empty()) params.initial_prompt = promptStr.c_str();
+    }
+
+    ProgressCtx pctx{env, listener, nullptr};
+    if (listener != nullptr) {
+        jclass cls = env->GetObjectClass(listener);
+        pctx.onProgress = env->GetMethodID(cls, "onProgress", "(I)V");
+        params.progress_callback = progress_cb;
+        params.progress_callback_user_data = &pctx;
+    }
+    params.abort_callback = abort_cb;
+    params.abort_callback_user_data = h;
+
+    jsize n = env->GetArrayLength(pcm);
+    jfloat *data = env->GetFloatArrayElements(pcm, nullptr);
+    int rc = whisper_full(h->ctx, params, data, n);
+    env->ReleaseFloatArrayElements(pcm, data, JNI_ABORT);
+    if (h->abort.load()) return -2;
+    return rc;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeDetectedLanguage(JNIEnv *env, jobject, jlong ptr) {
+    Handle *h = handle(ptr);
+    if (h == nullptr) return nullptr;
+    int id = whisper_full_lang_id(h->ctx);
+    if (id < 0) return nullptr;
+    return env->NewStringUTF(whisper_lang_str(id));
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeSegmentCount(JNIEnv *, jobject, jlong ptr) {
+    Handle *h = handle(ptr);
+    return h == nullptr ? 0 : whisper_full_n_segments(h->ctx);
+}
+
+JNIEXPORT jbyteArray JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeSegmentText(JNIEnv *env, jobject, jlong ptr, jint i) {
+    // Returned as raw UTF-8 bytes: whisper can split multi-byte characters across tokens and
+    // NewStringUTF would abort on invalid modified-UTF-8.
+    Handle *h = handle(ptr);
+    const char *text = whisper_full_get_segment_text(h->ctx, i);
+    jsize len = (jsize) strlen(text);
+    jbyteArray out = env->NewByteArray(len);
+    env->SetByteArrayRegion(out, 0, len, reinterpret_cast<const jbyte *>(text));
+    return out;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeSegmentT0(JNIEnv *, jobject, jlong ptr, jint i) {
+    return whisper_full_get_segment_t0(handle(ptr)->ctx, i) * 10;  // centiseconds -> ms
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeSegmentT1(JNIEnv *, jobject, jlong ptr, jint i) {
+    return whisper_full_get_segment_t1(handle(ptr)->ctx, i) * 10;
+}
+
+JNIEXPORT jfloat JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeSegmentProb(JNIEnv *, jobject, jlong ptr, jint i) {
+    whisper_context *ctx = handle(ptr)->ctx;
+    int nTokens = whisper_full_n_tokens(ctx, i);
+    whisper_token eot = whisper_token_eot(ctx);
+    float sum = 0.0f;
+    int count = 0;
+    for (int t = 0; t < nTokens; ++t) {
+        if (whisper_full_get_token_id(ctx, i, t) >= eot) continue;  // skip special tokens
+        sum += whisper_full_get_token_p(ctx, i, t);
+        ++count;
+    }
+    return count == 0 ? 0.0f : sum / (float) count;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeSystemInfo(JNIEnv *env, jobject) {
+    return env->NewStringUTF(whisper_print_system_info());
+}
+
+}  // extern "C"

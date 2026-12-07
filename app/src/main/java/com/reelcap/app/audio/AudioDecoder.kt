@@ -1,0 +1,173 @@
+package com.reelcap.app.audio
+
+import android.media.AudioFormat
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.io.File
+import java.nio.ByteOrder
+
+/** Decodes the audio track of a media file to 16 kHz mono float PCM (Whisper's input format). */
+object AudioDecoder {
+    const val SAMPLE_RATE = 16_000
+
+    suspend fun decode(file: File, onProgress: (Float) -> Unit = {}): FloatArray {
+        val extractor = MediaExtractor()
+        extractor.setDataSource(file.absolutePath)
+        val trackIndex = (0 until extractor.trackCount).firstOrNull {
+            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+        }
+        if (trackIndex == null) {
+            extractor.release()
+            return FloatArray(0)
+        }
+        extractor.selectTrack(trackIndex)
+        val format = extractor.getTrackFormat(trackIndex)
+        val mime = format.getString(MediaFormat.KEY_MIME)!!
+        val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+        var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+        var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        var pcmFloat = false
+
+        val codec = MediaCodec.createDecoderByType(mime)
+        codec.configure(format, null, null, 0)
+        codec.start()
+
+        var resampler = Resampler(sampleRate, SAMPLE_RATE)
+        val out = FloatBuffer()
+        val info = MediaCodec.BufferInfo()
+        var inputDone = false
+        var outputDone = false
+        var mono = FloatArray(8192)
+        try {
+            while (!outputDone) {
+                currentCoroutineContext().ensureActive()
+                if (!inputDone) {
+                    val inIndex = codec.dequeueInputBuffer(10_000)
+                    if (inIndex >= 0) {
+                        val buf = codec.getInputBuffer(inIndex)!!
+                        val size = extractor.readSampleData(buf, 0)
+                        if (size < 0) {
+                            codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(inIndex, 0, size, extractor.sampleTime, 0)
+                            if (durationUs > 0) onProgress((extractor.sampleTime.toFloat() / durationUs).coerceIn(0f, 1f))
+                            extractor.advance()
+                        }
+                    }
+                }
+                val outIndex = codec.dequeueOutputBuffer(info, 10_000)
+                when {
+                    outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                        val of = codec.outputFormat
+                        sampleRate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        pcmFloat = of.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
+                            of.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
+                        resampler = Resampler(sampleRate, SAMPLE_RATE)
+                    }
+                    outIndex >= 0 -> {
+                        if (info.size > 0) {
+                            val buf = codec.getOutputBuffer(outIndex)!!.order(ByteOrder.nativeOrder())
+                            buf.position(info.offset)
+                            buf.limit(info.offset + info.size)
+                            val frames: Int
+                            if (pcmFloat) {
+                                val fb = buf.asFloatBuffer()
+                                frames = fb.remaining() / channels
+                                if (mono.size < frames) mono = FloatArray(frames)
+                                for (f in 0 until frames) {
+                                    var s = 0f
+                                    for (c in 0 until channels) s += fb.get()
+                                    mono[f] = s / channels
+                                }
+                            } else {
+                                val sb = buf.asShortBuffer()
+                                frames = sb.remaining() / channels
+                                if (mono.size < frames) mono = FloatArray(frames)
+                                for (f in 0 until frames) {
+                                    var s = 0f
+                                    for (c in 0 until channels) s += sb.get() / 32768f
+                                    mono[f] = s / channels
+                                }
+                            }
+                            resampler.push(mono, frames, out)
+                        }
+                        codec.releaseOutputBuffer(outIndex, false)
+                        if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+                    }
+                }
+            }
+        } finally {
+            runCatching { codec.stop() }
+            codec.release()
+            extractor.release()
+        }
+        onProgress(1f)
+        return out.toArray()
+    }
+
+    /** Growable float array without boxing. */
+    class FloatBuffer(initial: Int = 1 shl 16) {
+        private var data = FloatArray(initial)
+        var size = 0
+            private set
+
+        fun add(v: Float) {
+            if (size == data.size) data = data.copyOf(data.size * 2)
+            data[size++] = v
+        }
+
+        fun toArray(): FloatArray = data.copyOf(size)
+    }
+
+    /**
+     * Streaming resampler: box-filter averaging when downsampling (cheap anti-aliasing),
+     * linear interpolation when upsampling.
+     */
+    class Resampler(srcRate: Int, dstRate: Int) {
+        private val step = srcRate.toDouble() / dstRate
+        private var pending = FloatArray(16384)
+        private var pendingSize = 0
+        private var base = 0L // absolute index of pending[0]
+        private var pos = 0.0 // absolute input position of next output sample
+
+        fun push(input: FloatArray, n: Int, out: FloatBuffer) {
+            if (pendingSize + n > pending.size) pending = pending.copyOf(maxOf(pending.size * 2, pendingSize + n))
+            System.arraycopy(input, 0, pending, pendingSize, n)
+            pendingSize += n
+            val half = if (step > 1) step / 2 else 0.0
+            while (true) {
+                val hiAbs = pos + half + 1
+                if (hiAbs >= base + pendingSize) break
+                if (step > 1) {
+                    val lo = (pos - half).toLong().coerceAtLeast(base)
+                    val hi = (pos + half).toLong()
+                    var sum = 0f
+                    var cnt = 0
+                    var k = lo
+                    while (k <= hi) { sum += pending[(k - base).toInt()]; cnt++; k++ }
+                    out.add(if (cnt > 0) sum / cnt else 0f)
+                } else {
+                    val i0 = pos.toLong()
+                    val frac = (pos - i0).toFloat()
+                    val a = pending[(i0 - base).toInt()]
+                    val b = pending[(i0 + 1 - base).toInt().coerceAtMost(pendingSize - 1)]
+                    out.add(a + (b - a) * frac)
+                }
+                pos += step
+            }
+            // Drop consumed input, keeping enough history for the next window.
+            val keepFrom = (pos - half - 2).toLong().coerceAtLeast(base)
+            val drop = (keepFrom - base).toInt()
+            if (drop > 0) {
+                System.arraycopy(pending, drop, pending, 0, pendingSize - drop)
+                pendingSize -= drop
+                base += drop
+            }
+        }
+    }
+}

@@ -1,0 +1,161 @@
+package com.reelcap.app.data
+
+import kotlinx.serialization.Serializable
+
+/** A transcribed word. Times are in SOURCE video time (before any cuts). */
+@Serializable
+data class Word(
+    val text: String,
+    val startMs: Long,
+    val endMs: Long,
+    val prob: Float = 1f,
+    val isKey: Boolean = false,
+    val rms: Float = 0f,
+)
+
+/** A caption shown on screen at once (2–4 words). Times in SOURCE time. */
+@Serializable
+data class CaptionGroup(val id: String, val words: List<Word>) {
+    val startMs: Long get() = words.firstOrNull()?.startMs ?: 0
+    val endMs: Long get() = words.lastOrNull()?.endMs ?: 0
+    val text: String get() = words.joinToString(" ") { it.text }
+}
+
+@Serializable
+data class Segment(val startMs: Long, val endMs: Long) {
+    val durationMs: Long get() = (endMs - startMs).coerceAtLeast(0)
+    operator fun contains(t: Long) = t in startMs until endMs
+}
+
+/** A zoom punch-in centred on [atMs] (SOURCE time). */
+@Serializable
+data class Zoom(
+    val id: String,
+    val atMs: Long,
+    val holdMs: Long = 700,
+    val scale: Float = 1.15f,
+    val auto: Boolean = true,
+)
+
+enum class Status { DRAFT, EXPORTED }
+
+enum class Stage { IMPORTING, PROCESSING, READY, FAILED }
+
+enum class CaptionStyleType(val label: String) {
+    BOLD_POP("Bold Pop"), KARAOKE("Karaoke"), MINIMAL("Minimal"), OUTLINE("Outline"), BOX("Box"), GLOW("Glow")
+}
+
+enum class CaptionFont(val label: String) {
+    GEIST_BLACK("Geist Black"), MONTSERRAT("Montserrat"), ANTON("Anton"), BEBAS("Bebas Neue"), POPPINS("Poppins"), INTER("Inter Black")
+}
+
+enum class CaptionSize(val label: String, val factor: Float) {
+    S("S", 0.82f), M("M", 1f), L("L", 1.18f), XL("XL", 1.4f)
+}
+
+enum class CaptionPosition(val label: String, val yFraction: Float) {
+    TOP("Top", 0.22f), MIDDLE("Middle", 0.5f), LOWER_THIRD("Lower third", 0.72f)
+}
+
+enum class CaptionAnimation(val label: String) {
+    POP("Pop"), BOUNCE("Bounce"), FADE("Fade"), SLIDE("Slide"), TYPEWRITER("Typewriter")
+}
+
+@Serializable
+data class CaptionStyle(
+    val type: CaptionStyleType = CaptionStyleType.BOLD_POP,
+    val font: CaptionFont = CaptionFont.GEIST_BLACK,
+    val highlightColor: Int = 0xFFFF8A63.toInt(),
+    val textColor: Int = 0xFFFFFFFF.toInt(),
+    val size: CaptionSize = CaptionSize.M,
+    val position: CaptionPosition = CaptionPosition.LOWER_THIRD,
+    val wordsPerLine: Int = 3,
+    val uppercase: Boolean = true,
+    val animation: CaptionAnimation = CaptionAnimation.POP,
+    val templateId: String? = null,
+)
+
+@Serializable
+data class Effects(
+    val emojiPops: Boolean = false,
+    val progressBar: Boolean = false,
+    val hookText: String = "",
+    val hookDurationMs: Long = 2800,
+)
+
+@Serializable
+data class AudioSettings(val volume: Float = 1f, val keepOriginal: Boolean = true)
+
+enum class Resolution(val label: String, val shortSide: Int) { P720("720p", 720), P1080("1080p", 1080), P2160("4K", 2160) }
+
+@Serializable
+data class ExportSettings(
+    val resolution: Resolution = Resolution.P1080,
+    val fps: Int = 30,
+    /** Crop to a 9:16 frame (reels). When false the original aspect ratio is kept. */
+    val fillVertical: Boolean = true,
+)
+
+enum class Language(val code: String, val label: String) {
+    AUTO("auto", "Auto"), ENGLISH("en", "English"), URDU("ur", "Urdu"), HINDI("hi", "Hindi")
+}
+
+/** How Urdu/Hindi captions are written. */
+enum class ScriptMode(val label: String) { ROMAN("Roman"), NATIVE("Native") }
+
+@Serializable
+data class Project(
+    val id: String,
+    val name: String,
+    val sourceUri: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val durationMs: Long,
+    val status: Status = Status.DRAFT,
+    val stage: Stage = Stage.IMPORTING,
+    val words: List<Word> = emptyList(),
+    val groups: List<CaptionGroup> = emptyList(),
+    /** Effective timeline: trim ∩ (not silence when cutSilences). Kept in sync by [withDerived]. */
+    val keepSegments: List<Segment> = emptyList(),
+    val zooms: List<Zoom> = emptyList(),
+    val style: CaptionStyle = CaptionStyle(),
+    val export: ExportSettings = ExportSettings(),
+    val effects: Effects = Effects(),
+    val audio: AudioSettings = AudioSettings(),
+    val silences: List<Segment> = emptyList(),
+    val cutSilences: Boolean = true,
+    val autoZoom: Boolean = true,
+    val trim: Segment? = null,
+    val language: Language = Language.AUTO,
+    val script: ScriptMode = ScriptMode.ROMAN,
+    val detectedLanguage: String? = null,
+    val fileName: String = "",
+    val sizeBytes: Long = 0,
+    val width: Int = 0,
+    val height: Int = 0,
+    val rotation: Int = 0,
+    val lastExportUri: String? = null,
+    val errorMessage: String? = null,
+) {
+    /** Recomputes [keepSegments] from trim and silences. */
+    fun withDerived(): Project = copy(keepSegments = computeKeepSegments())
+
+    fun computeKeepSegments(): List<Segment> {
+        val bounds = trim ?: Segment(0, durationMs)
+        val cuts = if (cutSilences) silences else emptyList()
+        val result = mutableListOf<Segment>()
+        var cursor = bounds.startMs
+        for (cut in cuts.sortedBy { it.startMs }) {
+            if (cut.endMs <= cursor) continue
+            if (cut.startMs >= bounds.endMs) break
+            if (cut.startMs > cursor) result += Segment(cursor, cut.startMs)
+            cursor = maxOf(cursor, cut.endMs)
+        }
+        if (cursor < bounds.endMs) result += Segment(cursor, bounds.endMs)
+        return result.filter { it.durationMs >= 40 }.ifEmpty { listOf(bounds) }
+    }
+
+    val displayWidth: Int get() = if (rotation % 180 == 0) width else height
+    val displayHeight: Int get() = if (rotation % 180 == 0) height else width
+    val editedDurationMs: Long get() = keepSegments.sumOf { it.durationMs }.takeIf { it > 0 } ?: durationMs
+}

@@ -1,0 +1,191 @@
+package com.reelcap.app.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.OpenableColumns
+import com.reelcap.app.di.AppScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Projects are JSON files in filesDir/projects/<id>/project.json, next to their media. */
+@Singleton
+class ProjectRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    @AppScope private val scope: CoroutineScope,
+) {
+    private val root = File(context.filesDir, "projects").apply { mkdirs() }
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
+    private val writeLock = Mutex()
+
+    private val _projects = MutableStateFlow<List<Project>?>(null)
+    /** All projects, newest first. Null until the first load completes. */
+    val projects: StateFlow<List<Project>?> = _projects.asStateFlow()
+
+    init {
+        scope.launch(Dispatchers.IO) { reload() }
+    }
+
+    fun dir(id: String) = File(root, id)
+    fun sourceFile(id: String) = File(dir(id), "source.mp4")
+    fun thumbFile(id: String) = File(dir(id), "thumb.jpg")
+    fun waveformFile(id: String) = File(dir(id), "waveform.bin")
+    fun pcmFile(id: String) = File(dir(id), "audio.pcm")
+
+    private suspend fun reload() {
+        val list = root.listFiles()?.mapNotNull { d ->
+            val f = File(d, "project.json")
+            if (!f.exists()) null else runCatching { json.decodeFromString(Project.serializer(), f.readText()) }.getOrNull()
+        }.orEmpty()
+        _projects.value = list.sortedByDescending { it.updatedAt }
+    }
+
+    fun get(id: String): Project? = _projects.value?.firstOrNull { it.id == id }
+
+    suspend fun load(id: String): Project? = withContext(Dispatchers.IO) {
+        get(id) ?: runCatching {
+            json.decodeFromString(Project.serializer(), File(dir(id), "project.json").readText())
+        }.getOrNull()
+    }
+
+    suspend fun save(project: Project, touch: Boolean = true): Project = withContext(Dispatchers.IO) {
+        val p = if (touch) project.copy(updatedAt = System.currentTimeMillis()) else project
+        writeLock.withLock {
+            val d = dir(p.id).apply { mkdirs() }
+            val tmp = File(d, "project.json.tmp")
+            tmp.writeText(json.encodeToString(Project.serializer(), p))
+            if (!tmp.renameTo(File(d, "project.json"))) {
+                File(d, "project.json").writeText(tmp.readText())
+                tmp.delete()
+            }
+        }
+        _projects.update { list ->
+            ((list ?: emptyList()).filterNot { it.id == p.id } + p).sortedByDescending { it.updatedAt }
+        }
+        p
+    }
+
+    suspend fun update(id: String, transform: (Project) -> Project): Project? {
+        val current = load(id) ?: return null
+        return save(transform(current))
+    }
+
+    suspend fun delete(id: String) = withContext(Dispatchers.IO) {
+        dir(id).deleteRecursively()
+        _projects.update { it?.filterNot { p -> p.id == id } }
+    }
+
+    /** Re-inserts a project deleted moments ago (undo). Media is gone, so it is only kept in memory until saved. */
+    suspend fun restore(project: Project, files: Map<String, ByteArray>) = withContext(Dispatchers.IO) {
+        val d = dir(project.id).apply { mkdirs() }
+        files.forEach { (name, bytes) -> File(d, name).writeBytes(bytes) }
+        save(project, touch = false)
+    }
+
+    suspend fun duplicate(id: String): Project? = withContext(Dispatchers.IO) {
+        val src = load(id) ?: return@withContext null
+        val newId = UUID.randomUUID().toString()
+        dir(id).copyRecursively(dir(newId), overwrite = true)
+        save(src.copy(id = newId, name = "${src.name} copy", createdAt = System.currentTimeMillis(), status = Status.DRAFT, lastExportUri = null))
+    }
+
+    suspend fun rename(id: String, name: String) {
+        update(id) { it.copy(name = name.trim().ifEmpty { it.name }) }
+    }
+
+    /** Creates a project for a picked video: copies it into app storage and reads its metadata. */
+    suspend fun createFromUri(uri: Uri, settings: Settings): Project = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        val d = dir(id).apply { mkdirs() }
+        var fileName = "Video"
+        var size = 0L
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                c.getString(0)?.let { fileName = it }
+                size = c.getLong(1)
+            }
+        }
+        val now = System.currentTimeMillis()
+        val template = Templates.byId(settings.defaultTemplateId) ?: Templates.all.first()
+        val project = Project(
+            id = id,
+            name = fileName.substringBeforeLast('.').take(40).ifBlank { "New reel" },
+            sourceUri = uri.toString(),
+            createdAt = now,
+            updatedAt = now,
+            durationMs = 0,
+            stage = Stage.IMPORTING,
+            style = template.style,
+            language = settings.language,
+            script = settings.script,
+            cutSilences = settings.cutSilences,
+            autoZoom = settings.autoZoom,
+            export = ExportSettings(resolution = settings.defaultResolution, fps = settings.defaultFps),
+            fileName = fileName,
+            sizeBytes = size,
+        )
+        File(d, "project.json").writeText(json.encodeToString(Project.serializer(), project))
+        save(project, touch = false)
+    }
+
+    /** Copies the picked video into the project folder and fills in metadata + thumbnail. */
+    suspend fun importMedia(id: String, onProgress: (Float) -> Unit): Project = withContext(Dispatchers.IO) {
+        val p = load(id) ?: error("Project not found")
+        val target = sourceFile(id)
+        if (!target.exists() || target.length() == 0L) {
+            val tmp = File(dir(id), "source.tmp")
+            context.contentResolver.openInputStream(Uri.parse(p.sourceUri))?.use { input ->
+                tmp.outputStream().use { out ->
+                    val buf = ByteArray(1 shl 16)
+                    var copied = 0L
+                    while (true) {
+                        val r = input.read(buf)
+                        if (r < 0) break
+                        out.write(buf, 0, r)
+                        copied += r
+                        if (p.sizeBytes > 0) onProgress((copied.toFloat() / p.sizeBytes).coerceIn(0f, 1f))
+                    }
+                }
+            } ?: error("Could not open the video")
+            tmp.renameTo(target)
+        }
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(target.absolutePath)
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+            if (!thumbFile(id).exists()) {
+                retriever.getFrameAtTime(minOf(1_000_000L, duration * 500), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { bmp ->
+                    val scaled = scaleDown(bmp, 480)
+                    thumbFile(id).outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
+                }
+            }
+            save(p.copy(durationMs = duration, width = w, height = h, rotation = rot, sizeBytes = target.length()).withDerived())
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private fun scaleDown(bmp: Bitmap, maxSide: Int): Bitmap {
+        val scale = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
+        if (scale >= 1f) return bmp
+        return Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+    }
+}

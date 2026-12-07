@@ -1,0 +1,60 @@
+package com.reelcap.app.ui.navigation
+
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.reelcap.app.data.EntitlementRepository
+import com.reelcap.app.data.ProjectRepository
+import com.reelcap.app.data.SettingsRepository
+import com.reelcap.app.data.Templates
+import com.reelcap.app.work.ProcessingWorker
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+enum class Gate { Loading, Onboarding, Paywall, Main }
+
+sealed interface LaunchRequest {
+    data class OpenProject(val id: String) : LaunchRequest
+    data class ImportVideo(val uri: Uri) : LaunchRequest
+}
+
+@HiltViewModel
+class RootViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settings: SettingsRepository,
+    private val entitlements: EntitlementRepository,
+    private val projects: ProjectRepository,
+) : ViewModel() {
+
+    val gate: StateFlow<Gate> = combine(settings.settings, entitlements.isPro, entitlements.resolved) { s, pro, resolved ->
+        when {
+            !s.loaded || !resolved -> Gate.Loading
+            !s.onboardingDone -> Gate.Onboarding
+            !pro -> Gate.Paywall
+            else -> Gate.Main
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, Gate.Loading)
+
+    val haptics: StateFlow<Boolean> = settings.settings.map { it.haptics }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    fun finishOnboarding() = viewModelScope.launch { settings.setOnboardingDone(true) }
+
+    /** Creates a project from a picked video and starts processing. */
+    fun createProject(uri: Uri, templateId: String?, onCreated: (String) -> Unit) = viewModelScope.launch {
+        val s = settings.current()
+        var project = projects.createFromUri(uri, s)
+        Templates.byId(templateId)?.let { t -> project = projects.save(project.copy(style = t.style)) }
+        ProcessingWorker.enqueue(context, project.id)
+        onCreated(project.id)
+    }
+
+    fun isReady(id: String): Boolean = projects.get(id)?.stage == com.reelcap.app.data.Stage.READY
+}

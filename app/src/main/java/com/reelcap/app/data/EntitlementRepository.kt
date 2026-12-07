@@ -1,0 +1,250 @@
+package com.reelcap.app.data
+
+import android.app.Activity
+import android.content.Context
+import com.android.billingclient.api.AcknowledgePurchaseParams
+import com.android.billingclient.api.BillingClient
+import com.android.billingclient.api.BillingClient.ProductType
+import com.android.billingclient.api.BillingClientStateListener
+import com.android.billingclient.api.BillingFlowParams
+import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.PendingPurchasesParams
+import com.android.billingclient.api.ProductDetails
+import com.android.billingclient.api.Purchase
+import com.android.billingclient.api.PurchasesUpdatedListener
+import com.android.billingclient.api.QueryProductDetailsParams
+import com.android.billingclient.api.QueryPurchasesParams
+import com.reelcap.app.BuildConfig
+import com.reelcap.app.di.AppScope
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.coroutines.resume
+
+enum class Plan { YEARLY, MONTHLY, LIFETIME }
+
+data class PlanOffer(
+    val plan: Plan,
+    val price: String,
+    val periodLabel: String,
+    val trialLabel: String?,
+    val monthlyEquivalent: String?,
+    val details: ProductDetails,
+    val offerToken: String?,
+)
+
+data class PaywallProducts(val loading: Boolean = true, val offers: List<PlanOffer> = emptyList(), val error: String? = null)
+
+sealed interface PurchaseEvent {
+    data object Success : PurchaseEvent
+    data object Cancelled : PurchaseEvent
+    data class Error(val message: String) : PurchaseEvent
+}
+
+/** Google Play Billing: Pro entitlement (subscription or lifetime), product prices, restore. */
+@Singleton
+class EntitlementRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settings: SettingsRepository,
+    @AppScope private val scope: CoroutineScope,
+) : PurchasesUpdatedListener {
+
+    private val _isPro = MutableStateFlow(false)
+    val isPro: StateFlow<Boolean> = _isPro.asStateFlow()
+
+    /** True once we have either a cached answer or a fresh one from Play. */
+    private val _resolved = MutableStateFlow(false)
+    val resolved: StateFlow<Boolean> = _resolved.asStateFlow()
+
+    private val _products = MutableStateFlow(PaywallProducts())
+    val products: StateFlow<PaywallProducts> = _products.asStateFlow()
+
+    private val _events = MutableStateFlow<PurchaseEvent?>(null)
+    val events: StateFlow<PurchaseEvent?> = _events.asStateFlow()
+
+    private val debugPrefs = context.getSharedPreferences("debug", Context.MODE_PRIVATE)
+    val debugUnlocked: Boolean get() = BuildConfig.DEBUG && debugPrefs.getBoolean("unlocked", false)
+
+    private val client: BillingClient = BillingClient.newBuilder(context)
+        .setListener(this)
+        .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+        .build()
+
+    init {
+        scope.launch {
+            val cached = settings.current().cachedPro
+            _isPro.value = cached || debugUnlocked
+            _resolved.value = true
+            connectAndRefresh()
+        }
+    }
+
+    private suspend fun connect(): Boolean {
+        if (client.isReady) return true
+        return suspendCancellableCoroutine { cont ->
+            client.startConnection(object : BillingClientStateListener {
+                override fun onBillingSetupFinished(result: BillingResult) {
+                    if (cont.isActive) cont.resume(result.responseCode == BillingClient.BillingResponseCode.OK)
+                }
+
+                override fun onBillingServiceDisconnected() {
+                    if (cont.isActive) cont.resume(false)
+                }
+            })
+        }
+    }
+
+    private suspend fun connectAndRefresh() {
+        var attempt = 0
+        while (!connect()) {
+            attempt++
+            if (attempt >= 4) {
+                _products.value = PaywallProducts(loading = false, error = "Google Play is not available right now.")
+                return
+            }
+            delay(1500L * attempt)
+        }
+        refreshPurchases()
+        loadProducts()
+    }
+
+    fun retry() = scope.launch {
+        _products.value = PaywallProducts(loading = true)
+        connectAndRefresh()
+    }
+
+    private suspend fun queryPurchases(type: String): List<Purchase>? = suspendCancellableCoroutine { cont ->
+        client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(type).build()) { result, purchases ->
+            if (cont.isActive) cont.resume(if (result.responseCode == BillingClient.BillingResponseCode.OK) purchases else null)
+        }
+    }
+
+    /** Returns true if Pro is active after the refresh, null if Play could not be reached. */
+    suspend fun refreshPurchases(): Boolean? {
+        if (!connect()) return null
+        val subs = queryPurchases(ProductType.SUBS) ?: return null
+        val inapp = queryPurchases(ProductType.INAPP) ?: return null
+        val all = subs + inapp
+        all.forEach { acknowledge(it) }
+        val pro = all.any { p ->
+            p.purchaseState == Purchase.PurchaseState.PURCHASED &&
+                p.products.any { it == BillingConfig.SUBSCRIPTION_ID || it == BillingConfig.LIFETIME_ID }
+        }
+        setPro(pro || debugUnlocked)
+        return pro
+    }
+
+    private suspend fun setPro(value: Boolean) {
+        _isPro.value = value
+        settings.setCachedPro(value)
+    }
+
+    private fun acknowledge(p: Purchase) {
+        if (p.purchaseState != Purchase.PurchaseState.PURCHASED || p.isAcknowledged) return
+        client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { }
+    }
+
+    private suspend fun queryDetails(id: String, type: String): List<ProductDetails> = suspendCancellableCoroutine { cont ->
+        val params = QueryProductDetailsParams.newBuilder()
+            .setProductList(listOf(QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType(type).build()))
+            .build()
+        client.queryProductDetailsAsync(params) { result, queryResult ->
+            val list = if (result.responseCode == BillingClient.BillingResponseCode.OK) queryResult.productDetailsList else emptyList()
+            if (cont.isActive) cont.resume(list)
+        }
+    }
+
+    private suspend fun loadProducts() {
+        val subs = queryDetails(BillingConfig.SUBSCRIPTION_ID, ProductType.SUBS).firstOrNull()
+        val lifetime = queryDetails(BillingConfig.LIFETIME_ID, ProductType.INAPP).firstOrNull()
+        val offers = mutableListOf<PlanOffer>()
+        subs?.subscriptionOfferDetails?.let { all ->
+            fun pick(basePlan: String): ProductDetails.SubscriptionOfferDetails? {
+                val forPlan = all.filter { it.basePlanId == basePlan }
+                return forPlan.firstOrNull { o -> o.pricingPhases.pricingPhaseList.any { it.priceAmountMicros == 0L } }
+                    ?: forPlan.firstOrNull { it.offerId == null } ?: forPlan.firstOrNull()
+            }
+            pick(BillingConfig.BASE_PLAN_YEARLY)?.let { o ->
+                val phases = o.pricingPhases.pricingPhaseList
+                val recurring = phases.last()
+                val monthly = recurring.priceAmountMicros / 12
+                offers += PlanOffer(
+                    Plan.YEARLY, recurring.formattedPrice, "per year", trialLabel(phases),
+                    formatMicros(monthly, recurring.priceCurrencyCode)?.let { "$it / month" }, subs, o.offerToken,
+                )
+            }
+            pick(BillingConfig.BASE_PLAN_MONTHLY)?.let { o ->
+                val phases = o.pricingPhases.pricingPhaseList
+                offers += PlanOffer(Plan.MONTHLY, phases.last().formattedPrice, "per month", trialLabel(phases), null, subs, o.offerToken)
+            }
+        }
+        @Suppress("DEPRECATION")
+        lifetime?.oneTimePurchaseOfferDetails?.let { d ->
+            offers += PlanOffer(Plan.LIFETIME, d.formattedPrice, "one-time", null, null, lifetime, null)
+        }
+        _products.value = PaywallProducts(
+            loading = false,
+            offers = offers.sortedBy { it.plan.ordinal },
+            error = if (offers.isEmpty()) "Plans could not be loaded. Check your connection and try again." else null,
+        )
+    }
+
+    private fun trialLabel(phases: List<ProductDetails.PricingPhase>): String? {
+        val free = phases.firstOrNull { it.priceAmountMicros == 0L } ?: return null
+        val m = Regex("P(\\d+)([DWMY])").find(free.billingPeriod) ?: return "Free trial"
+        val n = m.groupValues[1].toInt()
+        val unit = when (m.groupValues[2]) { "D" -> "day"; "W" -> "week"; "M" -> "month"; else -> "year" }
+        return "$n-$unit free trial"
+    }
+
+    private fun formatMicros(micros: Long, currency: String): String? = runCatching {
+        val f = java.text.NumberFormat.getCurrencyInstance()
+        f.currency = java.util.Currency.getInstance(currency)
+        f.format(micros / 1_000_000.0)
+    }.getOrNull()
+
+    fun launchPurchase(activity: Activity, offer: PlanOffer) {
+        _events.value = null
+        val pdp = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(offer.details)
+        offer.offerToken?.let { pdp.setOfferToken(it) }
+        val result = client.launchBillingFlow(activity, BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(pdp.build())).build())
+        if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+            _events.value = PurchaseEvent.Error("Couldn't start the purchase. Please try again.")
+        }
+    }
+
+    override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
+        when (result.responseCode) {
+            BillingClient.BillingResponseCode.OK -> scope.launch {
+                purchases?.forEach { acknowledge(it) }
+                val active = purchases?.any { it.purchaseState == Purchase.PurchaseState.PURCHASED } == true
+                if (active) setPro(true)
+                _events.value = if (active) PurchaseEvent.Success else PurchaseEvent.Error("Your purchase is pending. Pro unlocks once it completes.")
+            }
+            BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch {
+                refreshPurchases()
+                _events.value = PurchaseEvent.Success
+            }
+            BillingClient.BillingResponseCode.USER_CANCELED -> _events.value = PurchaseEvent.Cancelled
+            else -> _events.value = PurchaseEvent.Error("Purchase failed. Please try again.")
+        }
+    }
+
+    fun consumeEvent() {
+        _events.value = null
+    }
+
+    /** Debug builds only: sideloaded APKs can't buy through Play, so allow testing past the paywall. */
+    fun debugUnlock() {
+        if (!BuildConfig.DEBUG) return
+        debugPrefs.edit().putBoolean("unlocked", true).apply()
+        _isPro.value = true
+    }
+}

@@ -1,0 +1,356 @@
+package com.reelcap.app.caption
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import com.reelcap.app.data.CaptionAnimation
+import com.reelcap.app.data.CaptionFont
+import com.reelcap.app.data.CaptionStyle
+import com.reelcap.app.data.CaptionStyleType
+import com.reelcap.app.data.Effects
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.min
+import kotlin.math.pow
+
+/**
+ * Draws one caption frame onto an Android [Canvas].
+ *
+ * This single renderer is used by the Compose preview overlay, template thumbnails and the
+ * Media3 export overlay, so exported videos match the preview. Every animation is a pure
+ * function of time: the same (time, timeline, style) always produces the same pixels.
+ * Not thread-safe: use one instance per drawing thread.
+ */
+class CaptionRenderer(private val fonts: CaptionFonts) {
+
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val rect = RectF()
+    private val prevRect = RectF()
+
+    private class WordBox(val text: String, val typeface: Typeface, var x: Float, var baseline: Float, val width: Float, val line: Int)
+    private class Layout(val words: List<WordBox>, val textSize: Float, val top: Float, val bottom: Float, val ascent: Float, val descent: Float)
+
+    private data class LayoutKey(val groupId: String, val w: Int, val h: Int, val style: CaptionStyle, val firstText: String)
+    private val layoutCache = object : LinkedHashMap<LayoutKey, Layout>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LayoutKey, Layout>?) = size > 48
+    }
+
+    fun draw(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        timeMs: Long,
+        timeline: CaptionTimeline,
+        style: CaptionStyle,
+        effects: Effects = Effects(),
+    ) {
+        if (width <= 0 || height <= 0) return
+        if (effects.progressBar && timeline.durationMs > 0) drawProgress(canvas, width, height, timeMs, timeline.durationMs, style)
+        timeline.groupAt(timeMs)?.let { (group, _) -> drawGroup(canvas, width, height, timeMs, group, style, effects) }
+        if (effects.hookText.isNotBlank() && timeMs < effects.hookDurationMs) drawHook(canvas, width, height, timeMs, effects)
+    }
+
+    fun baseTextSize(width: Int, height: Int, style: CaptionStyle): Float {
+        var s = min(width, height) * 0.074f * style.size.factor
+        if (style.type == CaptionStyleType.MINIMAL) s *= 0.8f
+        if (style.font == CaptionFont.ANTON || style.font == CaptionFont.BEBAS) s *= 1.12f
+        return s
+    }
+
+    private fun layout(group: RenderGroup, w: Int, h: Int, style: CaptionStyle): Layout {
+        val key = LayoutKey(group.id, w, h, style, group.words.joinToString("|") { it.text })
+        layoutCache[key]?.let { return it }
+        val textSize = baseTextSize(w, h, style)
+        val maxWidth = w * 0.86f
+        val space = textSize * 0.28f
+        fill.textSize = textSize
+        val measured = group.words.map { word ->
+            val tf = fonts.forText(style.font, word.text)
+            fill.typeface = tf
+            Triple(word.text, tf, fill.measureText(word.text))
+        }
+        // Greedy wrap.
+        val lines = mutableListOf<MutableList<Int>>(mutableListOf())
+        var lineWidth = 0f
+        measured.forEachIndexed { i, (_, _, wWidth) ->
+            val add = if (lines.last().isEmpty()) wWidth else space + wWidth
+            if (lines.last().isNotEmpty() && lineWidth + add > maxWidth) {
+                lines += mutableListOf<Int>()
+                lineWidth = wWidth
+            } else lineWidth += add
+            lines.last() += i
+        }
+        fill.typeface = measured.firstOrNull()?.second ?: Typeface.DEFAULT_BOLD
+        val fm = fill.fontMetrics
+        val urdu = group.rtl
+        val lineHeight = textSize * if (urdu) 1.7f else 1.12f
+        val blockHeight = lineHeight * (lines.size - 1) + (-fm.ascent + fm.descent) * if (urdu) 1f else 0.82f
+        val centerY = h * style.position.yFraction
+        val top = (centerY - blockHeight / 2).coerceIn(h * 0.06f, h * 0.94f - blockHeight)
+        val firstBaseline = top + (-fm.ascent) * if (urdu) 1f else 0.82f
+        val boxes = ArrayList<WordBox>(measured.size)
+        lines.forEachIndexed { li, idxs ->
+            val total = idxs.sumOf { measured[it].third.toDouble() }.toFloat() + space * (idxs.size - 1)
+            var x = (w - total) / 2f
+            val baseline = firstBaseline + li * lineHeight
+            val ordered = if (urdu) idxs.reversed() else idxs
+            val lineBoxes = ordered.map { i ->
+                val (t, tf, ww) = measured[i]
+                WordBox(t, tf, x, baseline, ww, li).also { x += ww + space }
+            }
+            // Keep boxes in word order so indices match the group's words.
+            boxes += if (urdu) lineBoxes.reversed() else lineBoxes
+        }
+        val result = Layout(boxes, textSize, top, top + blockHeight, fm.ascent, fm.descent)
+        layoutCache[key] = result
+        return result
+    }
+
+    private fun drawGroup(canvas: Canvas, w: Int, h: Int, t: Long, group: RenderGroup, style: CaptionStyle, effects: Effects) {
+        val lay = layout(group, w, h, style)
+        val textSize = lay.textSize
+        val gt = (t - group.startMs).coerceAtLeast(0)
+        var alpha = 1f
+        var scale = 1f
+        var dy = 0f
+        when (style.animation) {
+            CaptionAnimation.POP -> { scale = popCurve(gt); alpha = clamp01(gt / 70f) }
+            CaptionAnimation.BOUNCE -> { dy = h * 0.045f * exp(-gt / 120f) * cos(gt / 48f); alpha = clamp01(gt / 90f) }
+            CaptionAnimation.FADE -> alpha = clamp01(gt / 220f)
+            CaptionAnimation.SLIDE -> { dy = h * 0.03f * (1f - easeOutCubic(gt / 240f)); alpha = clamp01(gt / 200f) }
+            CaptionAnimation.TYPEWRITER -> Unit
+        }
+        if (t > group.endMs) alpha *= 1f - clamp01((t - group.endMs) / CaptionTimeline.LINGER_MS.toFloat())
+        if (alpha <= 0.01f) return
+
+        val current = group.words.indexOfLast { it.startMs <= t }
+        val cx = w / 2f
+        val cy = (lay.top + lay.bottom) / 2f
+
+        canvas.save()
+        canvas.translate(0f, dy)
+        canvas.scale(scale, scale, cx, cy)
+
+        val hl = style.highlightColor
+        val textColor = style.textColor
+        val strokeWidth = textSize * 0.075f
+
+        // Box style: sliding highlight box behind the current word.
+        if (style.type == CaptionStyleType.BOX && current >= 0) {
+            val box = lay.words[current]
+            wordRect(box, lay, rect)
+            val prev = lay.words.getOrNull(current - 1)
+            val k = easeOutCubic((t - group.words[current].startMs) / 130f)
+            if (prev != null && prev.line == box.line && k < 1f) {
+                wordRect(prev, lay, prevRect)
+                rect.set(lerp(prevRect.left, rect.left, k), lerp(prevRect.top, rect.top, k), lerp(prevRect.right, rect.right, k), lerp(prevRect.bottom, rect.bottom, k))
+            }
+            boxPaint.color = withAlpha(hl, alpha)
+            val r = textSize * 0.22f
+            canvas.drawRoundRect(rect, r, r, boxPaint)
+        }
+
+        lay.words.forEachIndexed { i, box ->
+            val word = group.words[i]
+            var wordAlpha = alpha
+            if (style.animation == CaptionAnimation.TYPEWRITER) {
+                if (t < word.startMs) return@forEachIndexed
+                wordAlpha *= clamp01((t - word.startMs) / 70f)
+            }
+            val isCurrent = i == current
+            val lt = (t - word.startMs).coerceAtLeast(0)
+            var wordScale = 1f
+            if (isCurrent && style.type != CaptionStyleType.MINIMAL) {
+                val target = if (word.isKey) 1.16f else 1.07f
+                wordScale = 1f + (target - 1f) * springIn(lt)
+            } else if (word.isKey && style.type != CaptionStyleType.MINIMAL) wordScale = 1.08f
+
+            fill.typeface = box.typeface
+            stroke.typeface = box.typeface
+            fill.textSize = textSize
+            stroke.textSize = textSize
+            fill.clearShadowLayer()
+
+            val wx = box.x + box.width / 2f
+            canvas.save()
+            canvas.scale(wordScale, wordScale, wx, box.baseline - textSize * 0.35f)
+
+            when (style.type) {
+                CaptionStyleType.BOLD_POP -> {
+                    val c = if (isCurrent || word.isKey) hl else textColor
+                    drawStroked(canvas, box, c, wordAlpha, strokeWidth, textSize)
+                }
+                CaptionStyleType.KARAOKE -> {
+                    when {
+                        i < current -> drawStroked(canvas, box, hl, wordAlpha, strokeWidth, textSize)
+                        isCurrent -> {
+                            drawStroked(canvas, box, textColor, wordAlpha, strokeWidth, textSize)
+                            val p = clamp01((t - word.startMs).toFloat() / (word.endMs - word.startMs).coerceAtLeast(1))
+                            canvas.save()
+                            canvas.clipRect(box.x - strokeWidth, box.baseline + lay.ascent - strokeWidth, box.x + box.width * p, box.baseline + lay.descent + strokeWidth)
+                            fill.color = withAlpha(hl, wordAlpha)
+                            canvas.drawText(box.text, box.x, box.baseline, fill)
+                            canvas.restore()
+                        }
+                        else -> drawStroked(canvas, box, textColor, wordAlpha, strokeWidth, textSize)
+                    }
+                }
+                CaptionStyleType.MINIMAL -> {
+                    val a = wordAlpha * if (isCurrent || current < 0) 1f else 0.62f
+                    fill.color = withAlpha(if (word.isKey) hl else textColor, a)
+                    fill.setShadowLayer(textSize * 0.12f, 0f, textSize * 0.04f, withAlpha(Color.BLACK, 0.55f * a))
+                    canvas.drawText(box.text, box.x, box.baseline, fill)
+                }
+                CaptionStyleType.OUTLINE -> {
+                    if (isCurrent) {
+                        drawStroked(canvas, box, hl, wordAlpha, strokeWidth * 0.8f, textSize)
+                    } else {
+                        stroke.strokeWidth = textSize * 0.05f
+                        stroke.color = withAlpha(if (word.isKey) hl else textColor, wordAlpha)
+                        canvas.drawText(box.text, box.x, box.baseline, stroke)
+                    }
+                }
+                CaptionStyleType.BOX -> {
+                    if (isCurrent) {
+                        fill.color = withAlpha(contrastOn(hl), wordAlpha)
+                        canvas.drawText(box.text, box.x, box.baseline, fill)
+                    } else {
+                        fill.color = withAlpha(if (word.isKey) hl else textColor, wordAlpha)
+                        fill.setShadowLayer(textSize * 0.1f, 0f, textSize * 0.04f, withAlpha(Color.BLACK, 0.6f * wordAlpha))
+                        canvas.drawText(box.text, box.x, box.baseline, fill)
+                    }
+                }
+                CaptionStyleType.GLOW -> {
+                    if (isCurrent) {
+                        fill.color = withAlpha(hl, wordAlpha)
+                        fill.setShadowLayer(textSize * 0.38f, 0f, 0f, withAlpha(hl, 0.95f * wordAlpha))
+                        canvas.drawText(box.text, box.x, box.baseline, fill)
+                        fill.setShadowLayer(textSize * 0.12f, 0f, 0f, withAlpha(hl, wordAlpha))
+                        canvas.drawText(box.text, box.x, box.baseline, fill)
+                    } else {
+                        fill.color = withAlpha(if (word.isKey) hl else textColor, wordAlpha)
+                        fill.setShadowLayer(textSize * 0.1f, 0f, textSize * 0.03f, withAlpha(Color.BLACK, 0.6f * wordAlpha))
+                        canvas.drawText(box.text, box.x, box.baseline, fill)
+                    }
+                }
+            }
+            canvas.restore()
+        }
+
+        // Emoji pop above the current key word.
+        if (effects.emojiPops && current >= 0) {
+            val word = group.words[current]
+            val emoji = if (word.isKey) EmphasisDetector.emojiFor(word.text) else null
+            if (emoji != null) {
+                val box = lay.words[current]
+                val s = popCurve(t - word.startMs)
+                emojiPaint.textSize = textSize * 1.3f
+                emojiPaint.alpha = (255 * alpha).toInt()
+                val ex = box.x + box.width / 2f
+                val ey = lay.top - textSize * 0.25f
+                canvas.save()
+                canvas.scale(s, s, ex, ey - textSize * 0.4f)
+                canvas.rotate(-8f * exp(-(t - word.startMs) / 160f), ex, ey)
+                canvas.drawText(emoji, ex, ey, emojiPaint)
+                canvas.restore()
+            }
+        }
+        canvas.restore()
+    }
+
+    private fun drawStroked(canvas: Canvas, box: WordBox, color: Int, alpha: Float, strokeWidth: Float, textSize: Float) {
+        stroke.strokeWidth = strokeWidth * 2f
+        stroke.color = withAlpha(Color.BLACK, alpha)
+        stroke.setShadowLayer(textSize * 0.08f, 0f, textSize * 0.05f, withAlpha(Color.BLACK, 0.45f * alpha))
+        canvas.drawText(box.text, box.x, box.baseline, stroke)
+        stroke.clearShadowLayer()
+        fill.color = withAlpha(color, alpha)
+        canvas.drawText(box.text, box.x, box.baseline, fill)
+    }
+
+    private fun wordRect(box: WordBox, lay: Layout, out: RectF) {
+        val padH = lay.textSize * 0.2f
+        val padV = lay.textSize * 0.1f
+        out.set(box.x - padH, box.baseline + lay.ascent * 0.82f - padV, box.x + box.width + padH, box.baseline + lay.descent * 0.7f + padV)
+    }
+
+    private fun drawProgress(canvas: Canvas, w: Int, h: Int, t: Long, total: Long, style: CaptionStyle) {
+        val barH = h * 0.0065f
+        boxPaint.color = Color.argb(70, 255, 255, 255)
+        canvas.drawRect(0f, 0f, w.toFloat(), barH, boxPaint)
+        boxPaint.color = style.highlightColor
+        canvas.drawRect(0f, 0f, w * clamp01(t.toFloat() / total), barH, boxPaint)
+    }
+
+    private fun drawHook(canvas: Canvas, w: Int, h: Int, t: Long, effects: Effects) {
+        val textSize = min(w, h) * 0.062f
+        fill.typeface = fonts.hook
+        fill.textSize = textSize
+        fill.clearShadowLayer()
+        val maxWidth = w * 0.78f
+        val lines = mutableListOf<String>()
+        var line = ""
+        effects.hookText.trim().split(Regex("\\s+")).forEach { token ->
+            val candidate = if (line.isEmpty()) token else "$line $token"
+            if (line.isNotEmpty() && fill.measureText(candidate) > maxWidth) { lines += line; line = token } else line = candidate
+        }
+        if (line.isNotEmpty()) lines += line
+        if (lines.isEmpty()) return
+        val lineH = textSize * 1.18f
+        val widest = lines.maxOf { fill.measureText(it) }
+        val padH = textSize * 0.6f
+        val padV = textSize * 0.45f
+        val cx = w / 2f
+        val top = h * 0.12f
+        rect.set(cx - widest / 2 - padH, top, cx + widest / 2 + padH, top + lineH * lines.size + padV * 2 - textSize * 0.18f)
+        val fadeOut = 1f - clamp01((t - (effects.hookDurationMs - 260)) / 260f)
+        val s = popCurve(t)
+        canvas.save()
+        canvas.scale(s, s, cx, rect.centerY())
+        boxPaint.color = withAlpha(0xFFF2EDE4.toInt(), fadeOut)
+        canvas.drawRoundRect(rect, textSize * 0.4f, textSize * 0.4f, boxPaint)
+        fill.color = withAlpha(Color.BLACK, fadeOut)
+        fill.textAlign = Paint.Align.CENTER
+        lines.forEachIndexed { i, l -> canvas.drawText(l, cx, top + padV + textSize * 0.82f + i * lineH, fill) }
+        fill.textAlign = Paint.Align.LEFT
+        canvas.restore()
+    }
+
+    companion object {
+        /** Scale spring for "pop": 0.6 → ~1.07 → 1.0 in ~250 ms. */
+        fun popCurve(tMs: Long): Float {
+            if (tMs <= 0) return 0.6f
+            val t = tMs.toFloat()
+            return 1f - 0.4f * exp(-t / 62f) * cos(t / 36f)
+        }
+
+        /** 0 → 1 with a small overshoot, used for word emphasis. */
+        fun springIn(tMs: Long): Float {
+            val t = tMs.toFloat()
+            return 1f - exp(-t / 55f) * cos(t / 42f)
+        }
+
+        fun easeOutCubic(x: Float): Float = 1f - (1f - clamp01(x)).pow(3)
+        fun clamp01(x: Float) = x.coerceIn(0f, 1f)
+        fun lerp(a: Float, b: Float, k: Float) = a + (b - a) * k
+
+        fun withAlpha(color: Int, alpha: Float): Int {
+            val a = (Color.alpha(color) * alpha.coerceIn(0f, 1f)).toInt()
+            return (color and 0x00FFFFFF) or (a shl 24)
+        }
+
+        fun contrastOn(color: Int): Int {
+            val l = 0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)
+            return if (l > 150) Color.BLACK else Color.WHITE
+        }
+    }
+}

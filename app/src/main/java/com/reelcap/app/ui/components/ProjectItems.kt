@@ -1,0 +1,136 @@
+package com.reelcap.app.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reelcap.app.data.Project
+import com.reelcap.app.data.Stage
+import com.reelcap.app.data.Status
+import com.reelcap.app.ui.icons.LIcon
+import com.reelcap.app.ui.icons.Lucide
+import com.reelcap.app.ui.theme.RC
+import com.reelcap.app.ui.theme.RCShapes
+import com.reelcap.app.ui.theme.RCType
+import com.reelcap.app.util.Format
+import java.io.File
+
+fun Project.metaLine(): String = when (stage) {
+    Stage.IMPORTING, Stage.PROCESSING -> "Processing…"
+    Stage.FAILED -> "Needs attention"
+    Stage.READY -> "${Format.duration(editedDurationMs)} · Edited ${Format.relative(updatedAt)}"
+}
+
+fun Project.description(): String = when {
+    stage == Stage.FAILED -> errorMessage ?: "Processing failed. Tap to retry."
+    stage != Stage.READY -> "Writing your captions…"
+    groups.isNotEmpty() -> groups.take(4).joinToString(" ") { it.text }
+    else -> "No captions yet"
+}
+
+/** Grid card: thumbnail, title, 2-line description, duration chip + relative time. */
+@Composable
+fun ProjectCard(project: Project, thumb: File?, featured: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val bg = if (featured) RC.Navy else RC.Surface
+    Column(
+        modifier
+            .heightIn(min = 196.dp)
+            .clip(RCShapes.BigCard)
+            .background(bg)
+            .then(if (featured) Modifier else Modifier.border(1.dp, RC.Border, RCShapes.BigCard))
+            .pressScale(onClick = onClick)
+            .padding(14.dp),
+    ) {
+        Thumbnail(thumb, Modifier.fillMaxWidth().aspectRatio(1.35f), RoundedCornerShape(14.dp), contentDescription = project.name)
+        Spacer(Modifier.size(12.dp))
+        Text(project.name, style = RCType.CardTitle.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.size(3.dp))
+        Text(project.description(), style = RCType.Meta, color = if (featured) RC.TextOnCard else RC.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.size(12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.clip(RCShapes.Pill).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                Text(if (project.stage == Stage.READY) Format.duration(project.editedDurationMs) else "…", style = RCType.NavLabel, color = RC.TextPrimary)
+            }
+            Spacer(Modifier.weight(1f))
+            Text(Format.relative(project.updatedAt), style = RCType.NavLabel, color = if (featured) RC.TextOnCard else RC.TextTertiary)
+        }
+    }
+}
+
+/** List row: 54×72 thumbnail, title, meta, status dot, overflow menu. */
+@Composable
+fun ProjectRow(
+    project: Project,
+    thumb: File?,
+    onClick: () -> Unit,
+    onRename: () -> Unit,
+    onDuplicate: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var menu by remember { mutableStateOf(false) }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(RC.Bg)
+            .pressScale(scaleTo = 0.985f, ripple = true, onClick = onClick)
+            .padding(start = 22.dp, end = 8.dp)
+            .bottomLine(RC.Border)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Thumbnail(thumb, Modifier.size(width = 54.dp, height = 72.dp), RoundedCornerShape(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(project.name, style = RCType.BodyRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.size(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val dot = when {
+                    project.stage == Stage.FAILED -> RC.Danger
+                    project.stage != Stage.READY -> RC.Accent
+                    project.status == Status.EXPORTED -> RC.Success
+                    else -> RC.TextSecondary
+                }
+                Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+                HSpacer(7.dp)
+                Text(
+                    (if (project.status == Status.EXPORTED && project.stage == Stage.READY) "Exported · " else "") + project.metaLine(),
+                    style = RCType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Box {
+            HeaderIconButton(Lucide.EllipsisVertical, "More options for ${project.name}", { menu = true }, tint = RC.TextSecondary)
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = RC.SurfaceRaised, shape = RoundedCornerShape(14.dp)) {
+                DropdownMenuItem(text = { Text("Rename", style = RCType.BodyRow) }, leadingIcon = { LIcon(Lucide.Pencil, null, size = 18.dp) }, onClick = { menu = false; onRename() })
+                DropdownMenuItem(text = { Text("Duplicate", style = RCType.BodyRow) }, leadingIcon = { LIcon(Lucide.Copy, null, size = 18.dp) }, onClick = { menu = false; onDuplicate() })
+                DropdownMenuItem(text = { Text("Delete", style = RCType.BodyRow, color = RC.Danger) }, leadingIcon = { LIcon(Lucide.Trash2, null, tint = RC.Danger, size = 18.dp) }, onClick = { menu = false; onDelete() })
+            }
+        }
+    }
+}
