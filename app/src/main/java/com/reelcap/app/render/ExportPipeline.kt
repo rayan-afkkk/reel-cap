@@ -144,7 +144,7 @@ class ExportPipeline @Inject constructor(
                 Matrix().apply { if (z != 1f) postScale(z, z, 0f, 0.2f) }
             }
         }
-        video += OverlayEffect(ImmutableList.of(CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, p.effects)))
+        video += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, p.effects)))
 
         val composition = Composition.Builder(EditedMediaItemSequence(items))
             .setEffects(androidx.media3.transformer.Effects(emptyList(), video))
