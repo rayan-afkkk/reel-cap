@@ -131,18 +131,19 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         c.drawRoundRect(rect, 3 * u, 3 * u, fill)
         label(c, badge, rect.centerX(), rect.bottom - 1.6f * u, 3.6f * u, withAlpha(contrastOn(accent), a * bk), Paint.Align.CENTER, bold = true)
 
-        // Bars
-        val heights = if (g.fromValue != null) {
-            val ratio = (g.fromValue / g.value).toFloat().coerceIn(0.12f, 0.9f)
-            listOf(ratio, 1f)
+        // Bars: a rising run of five, from the "from" value up to the final one when we know both.
+        val heights: List<Float> = if (g.fromValue != null && g.value > 0) {
+            val r0 = (g.fromValue / g.value).toFloat().coerceIn(0.14f, 0.85f)
+            List(5) { i -> r0 + (1f - r0) * (i / 4f).pow(1.35f) }
         } else listOf(0.22f, 0.31f, 0.4f, 0.52f, 0.7f, 1f)
+        val labelled = g.fromValue != null
         val areaTop = t + 22 * u
-        val areaBottom = t + ph - pad - (if (g.fromValue != null) 4.5f * u else 0f)
+        val areaBottom = t + ph - pad - (if (labelled) 4.5f * u else 0f)
         val areaH = areaBottom - areaTop
         val n = heights.size
-        val gap = if (n == 2) 8 * u else 2.2f * u
-        val areaL = l + pad + (if (n == 2) 8 * u else 0f)
-        val areaR = l + pw - pad - (if (n == 2) 8 * u else 0f)
+        val gap = 2.2f * u
+        val areaL = l + pad
+        val areaR = l + pw - pad
         val barW = (areaR - areaL - gap * (n - 1)) / n
         path.reset()
         heights.forEachIndexed { i, hFrac ->
@@ -150,30 +151,28 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
             val bh = max(areaH * hFrac * k, 0.6f * u)
             val bl = areaL + i * (barW + gap)
             rect.set(bl, areaBottom - bh, bl + barW, areaBottom)
-            fill.color = if (i == n - 1) withAlpha(accent, a) else withAlpha(Color.WHITE, 0.22f * a)
+            fill.color = if (i == n - 1) withAlpha(accent, a) else withAlpha(Color.WHITE, (0.16f + 0.1f * i / n) * a)
             c.drawRoundRect(rect, 1.2f * u, 1.2f * u, fill)
             val topY = areaBottom - areaH * hFrac
             if (i == 0) path.moveTo(bl + barW / 2, topY - 2 * u) else path.lineTo(bl + barW / 2, topY - 2 * u)
-            if (n == 2) {
+            if (labelled && (i == 0 || i == n - 1)) {
                 val v = if (i == 0) g.fromValue ?: 0.0 else g.value
                 label(c, GraphicDetector.format(v, g.prefix, g.suffix), bl + barW / 2, areaBottom + 3.8f * u, 3.2f * u, withAlpha(Color.WHITE, 0.7f * a * k), Paint.Align.CENTER)
             }
         }
-        if (n > 2) {
-            // Trend line drawn on progressively, with a dot at the tip.
-            val k = easeOutCubic((lt - 500) / 700f)
-            if (k > 0f) {
-                val pm = PathMeasure(path, false)
-                partial.reset()
-                pm.getSegment(0f, pm.length * k, partial, true)
-                line.strokeWidth = 0.9f * u
-                line.color = withAlpha(Color.WHITE, 0.9f * a)
-                c.drawPath(partial, line)
-                val pos = FloatArray(2)
-                pm.getPosTan(pm.length * k, pos, null)
-                fill.color = withAlpha(Color.WHITE, a)
-                c.drawCircle(pos[0], pos[1], 1.4f * u, fill)
-            }
+        // Trend line drawn on progressively, with a dot at the tip.
+        val tk = easeOutCubic((lt - 500) / 700f)
+        if (tk > 0f) {
+            val pm = PathMeasure(path, false)
+            partial.reset()
+            pm.getSegment(0f, pm.length * tk, partial, true)
+            line.strokeWidth = 0.9f * u
+            line.color = withAlpha(Color.WHITE, 0.9f * a)
+            c.drawPath(partial, line)
+            val pos = FloatArray(2)
+            pm.getPosTan(pm.length * tk, pos, null)
+            fill.color = withAlpha(Color.WHITE, a)
+            c.drawCircle(pos[0], pos[1], 1.4f * u, fill)
         }
     }
 

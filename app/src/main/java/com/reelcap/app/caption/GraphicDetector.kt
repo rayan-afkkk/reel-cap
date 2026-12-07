@@ -13,7 +13,9 @@ import java.util.UUID
  */
 object GraphicDetector {
 
-    private const val MIN_GAP_MS = 2200L
+    /** Minimum time between the START of two graphics; an earlier one is cut short to make room. */
+    private const val MIN_GAP_MS = 1400L
+    private const val MIN_SHOW_MS = 1200L
 
     private val small = mapOf(
         "zero" to 0, "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5, "six" to 6, "seven" to 7,
@@ -121,19 +123,31 @@ object GraphicDetector {
         return prev.endsWith('.') || prev.endsWith('!') || prev.endsWith('?') || prev.endsWith(',') || (words[i].startMs - words[i - 1].endMs) > 450
     }
 
-    private fun phraseAfter(words: List<Word>, i: Int, max: Int = 3): String =
-        words.drop(i + 1).take(max).map { clean(it.text) }.takeWhile { it.isNotEmpty() }.joinToString(" ").uppercase()
+    /** Up to [max] words after [i], stopping at the end of the clause. */
+    private fun phraseAfter(words: List<Word>, i: Int, max: Int = 3): String {
+        val out = mutableListOf<String>()
+        for (w in words.drop(i + 1).take(max)) {
+            val c = clean(w.text)
+            if (c.isEmpty()) break
+            out += c
+            if (w.text.trim().last() in ".,!?;:") break
+        }
+        return out.joinToString(" ").uppercase()
+    }
 
     fun detect(words: List<Word>): List<Graphic> {
         if (words.isEmpty()) return emptyList()
         val out = mutableListOf<Graphic>()
-        var lastEnd = -MIN_GAP_MS
         fun add(atIdx: Int, g: (Long) -> Graphic) {
             val at = (words[atIdx].startMs - 120).coerceAtLeast(0)
-            if (at - lastEnd < MIN_GAP_MS && out.isNotEmpty()) return
-            val graphic = g(at)
-            out += graphic
-            lastEnd = at + graphic.durationMs
+            val prev = out.lastOrNull()
+            if (prev != null) {
+                if (at - prev.atMs < MIN_GAP_MS) return
+                if (prev.atMs + prev.durationMs > at - 80) {
+                    out[out.size - 1] = prev.copy(durationMs = (at - 80 - prev.atMs).coerceAtLeast(MIN_SHOW_MS))
+                }
+            }
+            out += g(at)
         }
         fun id() = UUID.randomUUID().toString().take(10)
 
