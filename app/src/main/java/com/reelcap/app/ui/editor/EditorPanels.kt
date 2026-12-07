@@ -366,7 +366,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
             ) { com.reelcap.app.ui.icons.LIcon(g.type.icon(), null, tint = if (selected) RC.AccentSoft else RC.TextPrimary, size = 18.dp) }
             Box(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("${g.type.label} · ${g.summary()}", style = RCType.BodyRow, maxLines = 1)
+                Text(if (g.type == GraphicType.STEP || g.type == GraphicType.CALLOUT) g.summary() else "${g.type.label} · ${g.summary()}", style = RCType.BodyRow, maxLines = 1)
                 Text(
                     (if (cut) "In a cut part · " else Format.clock(timeMap.toEdited(g.atMs)) + " · ") +
                         (if (g.auto) "Auto · from speech" else "Manual") + (if (g.label.isNotBlank() && g.type != GraphicType.CALLOUT) " · ${g.label}" else ""),

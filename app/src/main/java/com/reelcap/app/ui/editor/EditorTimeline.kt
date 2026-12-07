@@ -237,7 +237,7 @@ fun EditorTimeline(
             val rulerStyle = labelStyle.copy(color = RC.TextTertiary, fontSize = 9.sp)
             while (t <= minOf(duration, visEnd + step)) {
                 val x = xOf(t)
-                val lbl = textMeasurer.measure(com.reelcap.app.util.Format.clock(t), rulerStyle)
+                val lbl = textMeasurer.measure("%d:%02d".format(t / 60_000, (t / 1000) % 60), rulerStyle)
                 drawText(lbl, topLeft = Offset(x - lbl.size.width / 2f, (RULER_H.toPx() - lbl.size.height) / 2))
                 val half = t + step / 2
                 if (half <= duration) drawCircle(RC.TextTertiary.copy(alpha = 0.6f), 1.2.dp.toPx(), Offset(xOf(half), RULER_H.toPx() / 2))

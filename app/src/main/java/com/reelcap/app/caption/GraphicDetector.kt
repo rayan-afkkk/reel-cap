@@ -342,7 +342,7 @@ object GraphicDetector {
 
             when {
                 n.percent && n.value in 1.0..100.0 ->
-                    add(3, n.start, n.end, Graphic(id(), GraphicType.PERCENT, at(i), 2300, value = n.value, suffix = "%", label = (topic ?: clauseAfter(words, n.end, 3)).uppercase()))
+                    add(3, n.start, n.end, Graphic(id(), GraphicType.PERCENT, at(i), 2300, value = n.value, suffix = "%", label = (topic ?: "").uppercase()))
                 n.value in 2.0..20.0 && !n.percent && n.prefix.isEmpty() && n.end + 1 < words.size &&
                     (listNouns.contains(clean(words[n.end + 1].text)) || (n.end + 2 < words.size && listNouns.contains(clean(words[n.end + 2].text)))) -> {
                     val noun = if (listNouns.contains(clean(words[n.end + 1].text))) clean(words[n.end + 1].text) else "${clean(words[n.end + 1].text)} ${clean(words[n.end + 2].text)}"
