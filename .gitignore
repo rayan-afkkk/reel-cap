@@ -11,3 +11,4 @@ app/build/
 *.keystore
 *.jks
 keystore.properties
+screenshots-ci/
