@@ -1,0 +1,183 @@
+package com.reelcap.app.ui.templates
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import com.reelcap.app.caption.CaptionRenderer
+import com.reelcap.app.caption.CaptionTimeline
+import com.reelcap.app.data.CaptionStyle
+import com.reelcap.app.data.CaptionTemplate
+import com.reelcap.app.data.TemplateCategory
+import com.reelcap.app.data.Templates
+import com.reelcap.app.ui.components.EmptyState
+import com.reelcap.app.ui.components.HeaderIconButton
+import com.reelcap.app.ui.components.LargeHeader
+import com.reelcap.app.ui.components.PrimaryButton
+import com.reelcap.app.ui.components.RCBottomSheet
+import com.reelcap.app.ui.components.RCChip
+import com.reelcap.app.ui.components.VSpacer
+import com.reelcap.app.ui.components.pressScale
+import com.reelcap.app.ui.components.rememberLoopClock
+import com.reelcap.app.ui.components.staggeredAppear
+import com.reelcap.app.ui.icons.Lucide
+import com.reelcap.app.ui.navigation.LocalPickVideo
+import com.reelcap.app.ui.projects.SearchField
+import com.reelcap.app.ui.theme.RC
+import com.reelcap.app.ui.theme.RCDimens
+import com.reelcap.app.ui.theme.RCShapes
+import com.reelcap.app.ui.theme.RCType
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+
+@HiltViewModel
+class TemplatesViewModel @Inject constructor(val renderer: CaptionRenderer) : ViewModel()
+
+@Composable
+fun TemplatesScreen() {
+    val vm: TemplatesViewModel = hiltViewModel()
+    val pick = LocalPickVideo.current
+    var category by rememberSaveable { mutableStateOf<TemplateCategory?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var preview by remember { mutableStateOf<CaptionTemplate?>(null) }
+
+    val list = Templates.all.filter { category == null || it.category == category }
+        .filter { query.isBlank() || it.name.contains(query, true) || it.description.contains(query, true) }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        LargeHeader("Templates") {
+            HeaderIconButton(if (searching) Lucide.X else Lucide.Search, if (searching) "Close search" else "Search", {
+                searching = !searching
+                if (!searching) query = ""
+            })
+        }
+        AnimatedVisibility(searching, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            SearchField(query, { query = it }, "Search templates")
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = RCDimens.ScreenPadding, vertical = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { RCChip("All", category == null, { category = null }) }
+            items(TemplateCategory.entries) { c -> RCChip(c.label, category == c, { category = c }) }
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(start = RCDimens.ScreenPadding, end = RCDimens.ScreenPadding, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(RCDimens.GridGap),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (list.isEmpty()) item(span = { GridItemSpan(2) }) { EmptyState(Lucide.LayoutTemplate, "No templates found", "Try another search or category.") }
+            itemsIndexed(list, key = { _, t -> t.id }) { i, t ->
+                Column(Modifier.staggeredAppear(i, t.id).pressScale { preview = t }) {
+                    TemplatePreview(t, vm.renderer, height = 230.dp)
+                    VSpacer(10.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.name, style = RCType.BodyRow, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Use", style = RCType.Button.copy(fontSize = 14.sp), color = RC.AccentSoft, modifier = Modifier.pressScale { pick(t.id) }.padding(6.dp))
+                    }
+                    Text(t.category.label, style = RCType.Meta, color = RC.TextTertiary)
+                }
+            }
+        }
+    }
+
+    preview?.let { t ->
+        RCBottomSheet(onDismiss = { preview = null }) {
+            Column(Modifier.padding(horizontal = 22.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TemplatePreview(t, vm.renderer, height = 300.dp, modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f).padding(top = 4.dp)) {
+                        Text(t.name, style = RCType.CardTitle)
+                        VSpacer(4.dp)
+                        Text(t.description, style = RCType.Body)
+                        VSpacer(14.dp)
+                        Detail("Style", t.style.type.label)
+                        Detail("Font", t.style.font.label)
+                        Detail("Animation", t.style.animation.label)
+                        Detail("Words", "${t.style.wordsPerLine} per caption")
+                        Detail("Position", t.style.position.label)
+                    }
+                }
+                VSpacer(22.dp)
+                PrimaryButton("Use template", onClick = { preview = null; pick(t.id) }, icon = Lucide.Sparkles)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Detail(label: String, value: String) {
+    Row(Modifier.padding(vertical = 3.dp)) {
+        Text(label, style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.weight(1f))
+        Text(value, style = RCType.Meta, color = RC.TextPrimary)
+    }
+}
+
+/** Live looping preview drawn with the real caption renderer. */
+@Composable
+fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height: Dp, modifier: Modifier = Modifier, style: CaptionStyle = template.style) {
+    val timeline = remember(template.id, style.uppercase) { CaptionTimeline.sample(template.sample, wordMs = 360, keyIndex = template.sample.split(" ").size / 2, uppercase = style.uppercase) }
+    val t by rememberLoopClock(timeline.durationMs + 500)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RCShapes.BigCard)
+            .background(Brush.verticalGradient(listOf(Color(0xFF3B2B22), Color(0xFF1A1411), RC.PreviewBg)))
+            .border(1.dp, RC.Border, RCShapes.BigCard),
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            // Silhouette so the caption sits on a "video".
+            val c = Color(0xFF6B4A38).copy(alpha = 0.45f)
+            drawCircle(c, size.width * 0.2f, Offset(size.width / 2, size.height * 0.36f))
+            drawRoundRect(c, Offset(size.width * 0.14f, size.height * 0.56f), Size(size.width * 0.72f, size.height * 0.6f), CornerRadius(size.width * 0.3f))
+            drawIntoCanvas { canvas -> renderer.draw(canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), t, timeline, style) }
+        }
+    }
+}

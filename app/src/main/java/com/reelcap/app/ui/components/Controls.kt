@@ -90,7 +90,7 @@ fun <T> PillSegmented(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RCShapes.Pill)
-                        .semantics { selected = isSel }
+                        .semantics { this.selected = isSel }
                         .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) {
                             if (!isSel) { haptic.tick(); onSelect(option) }
                         },

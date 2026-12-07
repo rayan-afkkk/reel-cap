@@ -154,3 +154,16 @@ fun ConfirmDialog(title: String, message: String, confirmLabel: String, onConfir
         }
     }
 }
+
+@Composable
+fun RCSnackbar(data: androidx.compose.material3.SnackbarData) {
+    Row(
+        Modifier.fillMaxWidth().clip(RCShapes.SmallCard).background(RC.SurfaceRaised).border(1.dp, RC.Border, RCShapes.SmallCard).padding(start = 16.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(data.visuals.message, style = RCType.Body, color = RC.TextPrimary, modifier = Modifier.weight(1f).padding(vertical = 14.dp))
+        data.visuals.actionLabel?.let { label ->
+            Text(label, style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale(onClick = { data.performAction() }).padding(12.dp))
+        }
+    }
+}

@@ -1,7 +1,49 @@
 package com.reelcap.app.ui.tabs
 
-import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.reelcap.app.data.Project
+import com.reelcap.app.ui.components.BottomNav
+import com.reelcap.app.ui.components.Tab
+import com.reelcap.app.ui.home.HomeScreen
+import com.reelcap.app.ui.navigation.LocalPickVideo
+import com.reelcap.app.ui.projects.ProjectsScreen
+import com.reelcap.app.ui.settings.SettingsScreen
+import com.reelcap.app.ui.templates.TemplatesScreen
+import com.reelcap.app.ui.theme.RC
 
 @Composable
-fun TabsScreen(onOpenProject: (com.reelcap.app.data.Project) -> Unit, onReplayOnboarding: () -> Unit, onOpenLicenses: () -> Unit) { Text("Tabs") }
+fun TabsScreen(onOpenProject: (Project) -> Unit, onReplayOnboarding: () -> Unit, onOpenLicenses: () -> Unit) {
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    val pick = LocalPickVideo.current
+    val holder = rememberSaveableStateHolder()
+    Column(Modifier.fillMaxSize().background(RC.Bg)) {
+        Box(Modifier.weight(1f)) {
+            AnimatedContent(tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "tab") { t ->
+                holder.SaveableStateProvider(t.name) {
+                    when (t) {
+                        Tab.Home, Tab.Create -> HomeScreen(onOpenProject = onOpenProject, onOpenTemplates = { tab = Tab.Templates }, onOpenProjects = { tab = Tab.Projects })
+                        Tab.Templates -> TemplatesScreen()
+                        Tab.Projects -> ProjectsScreen(onOpenProject = onOpenProject)
+                        Tab.Settings -> SettingsScreen(onReplayOnboarding = onReplayOnboarding, onOpenLicenses = onOpenLicenses)
+                    }
+                }
+            }
+        }
+        BottomNav(selected = tab, onSelect = { t -> if (t == Tab.Create) pick(null) else tab = t })
+    }
+}
