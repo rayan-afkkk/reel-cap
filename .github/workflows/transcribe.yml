@@ -1,0 +1,38 @@
+name: Transcribe sample
+# Dev tool: transcribes a short clip (passed in as base64 Opus) with the same speech engine the app
+# bundles, so caption and motion-graphic detection can be tuned against real speech.
+on:
+  workflow_dispatch:
+    inputs:
+      audio:
+        description: base64 Ogg Opus audio
+        required: true
+jobs:
+  transcribe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build engine
+        run: |
+          cmake -S app/src/main/cpp/whisper.cpp -B build -DCMAKE_BUILD_TYPE=Release -DWHISPER_BUILD_TESTS=OFF -DGGML_NATIVE=ON >/dev/null
+          cmake --build build -j4 --target whisper-cli >/dev/null
+      - name: Decode audio
+        env:
+          AUDIO: ${{ inputs.audio }}
+        run: |
+          echo "$AUDIO" | base64 -d > in.ogg
+          ffmpeg -loglevel error -y -i in.ogg -ar 16000 -ac 1 -c:a pcm_s16le in.wav
+      - name: Transcribe
+        run: |
+          for m in base small; do
+            curl -sL -o $m.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-$m.bin
+            ./build/bin/whisper-cli -m $m.bin -f in.wav -l en -ml 1 -sow -oj -of out_$m -np >/dev/null 2>&1 || true
+            python3 -c "
+          import json,sys
+          d=json.load(open('out_$m.json'))
+          print('MODEL $m')
+          for s in d['transcription']:
+              t=s['text'].strip()
+              if t: print('W', s['offsets']['from'], s['offsets']['to'], t)
+          "
+          done
