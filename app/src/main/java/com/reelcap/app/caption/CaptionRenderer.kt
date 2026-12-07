@@ -32,6 +32,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         strokeCap = Paint.Cap.ROUND
     }
     private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val graphicRenderer = GraphicRenderer(fonts)
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val rect = RectF()
     private val prevRect = RectF()
@@ -55,6 +56,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     ) {
         if (width <= 0 || height <= 0) return
         if (effects.progressBar && timeline.durationMs > 0) drawProgress(canvas, width, height, timeMs, timeline.durationMs, style)
+        if (timeline.graphics.isNotEmpty()) graphicRenderer.draw(canvas, width, height, timeMs, timeline.graphics, style)
         timeline.groupAt(timeMs)?.let { (group, _) -> drawGroup(canvas, width, height, timeMs, group, style, effects) }
         if (effects.hookText.isNotBlank() && timeMs < effects.hookDurationMs) drawHook(canvas, width, height, timeMs, effects)
     }

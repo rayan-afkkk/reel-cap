@@ -26,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -75,6 +76,7 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
     Style("Style", Lucide.Palette),
     BRoll("B-roll", Lucide.Film),
     Trim("Trim", Lucide.Scissors),
+    Graphics("Graphics", Lucide.ChartColumn),
     Zoom("Zoom", Lucide.ZoomIn),
     Effects("Effects", Lucide.Sparkles),
 }
@@ -101,6 +103,16 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     LaunchedEffect(vm) {
         com.reelcap.app.ui.navigation.DebugNav.broll.collect { uri ->
             if (uri != null) { com.reelcap.app.ui.navigation.DebugNav.broll.value = null; vm.addBRoll(uri) }
+        }
+    }
+    LaunchedEffect(vm) {
+        com.reelcap.app.ui.navigation.DebugNav.graphic.collect { i ->
+            if (i != null) {
+                val p = vm.state.first { it.project != null }.project!!
+                com.reelcap.app.ui.navigation.DebugNav.graphic.value = null
+                android.util.Log.i("ReelCapGraphics", "graphics=" + p.graphics.joinToString { "${it.type}@${it.atMs} ${it.fromValue}->${it.value} '${it.label}'" })
+                p.graphics.getOrNull(i)?.let { vm.selectGraphic(it.id); vm.previewGraphic(it) }
+            }
         }
     }
     LaunchedEffect(vm) {
@@ -254,6 +266,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             )
             Panel.BRoll -> BRollPanel(state, brollThumbs, vm, onAdd = addBRoll, onAuto = autoBRoll) { panel = null }
             Panel.Trim -> TrimPanel(project, vm.silenceThreshold, vm) { panel = null }
+            Panel.Graphics -> GraphicsPanel(project, state, vm) { panel = null }
             Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
             Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
             null -> Unit

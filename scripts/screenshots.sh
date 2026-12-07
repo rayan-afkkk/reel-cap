@@ -76,12 +76,16 @@ if [ -f test.mp4 ]; then
   adb shell "run-as $PKG sh -c 'cp files/inbox/photo.jpg files/inbox/photo2.jpg; cp files/inbox/broll.mp4 files/inbox/broll2.mp4'"
   launch --es debug_auto_broll "$INBOX/photo2.jpg,$INBOX/broll2.mp4"; shot 13e_auto_broll 6
   TOOL_Y=$((H - NAV - $(dp 42)))
-  tap $(( W * 5 / 12 )) "$TOOL_Y"; shot 13d_broll_sheet 3; back; sleep 1
-  tool() { tap $(( W * (2 * $1 + 1) / 12 )) "$TOOL_Y"; }
+  # Toolbar: 0 captions, 1 style, 2 b-roll, 3 graphics, 4 trim, 5 zoom, 6 effects.
+  tool() { tap $(( W * (2 * $1 + 1) / 14 )) "$TOOL_Y"; }
+  tool 2; shot 13d_broll_sheet 3; back; sleep 1
+  # Motion graphics detected from speech: jump to each and capture it.
+  for gi in 0 1 2 3 4; do launch --ei debug_graphic $gi; shot 13g_graphic_$gi 3; done
+  tool 3; shot 13h_graphics_sheet 3; back; sleep 1
   tool 1; shot 14_style_sheet 3; back; sleep 1
   tool 0; shot 15_captions_sheet 3; back; sleep 1
-  tool 3; shot 16_trim_sheet 3; back; sleep 1
-  tool 5; shot 17_effects_sheet 3; back; sleep 1
+  tool 4; shot 16_trim_sheet 3; back; sleep 1
+  tool 6; shot 17_effects_sheet 3; back; sleep 1
 
   # ---------------------------------------------------------------- home with a project
   back; sleep 1.5; back; sleep 1.5
@@ -104,7 +108,7 @@ if [ -f test.mp4 ]; then
   MP4=$(find export -name '*.mp4' | head -1)
   if [ -n "$MP4" ]; then
     ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
-    for t in 1 3 5 8 11; do
+    for t in 1 3 5 8 11 14 16 18 20; do
       ffmpeg -loglevel error -y -ss "$t" -i "$MP4" -frames:v 1 "$OUT/30_export_frame_${t}s.png" && echo "shot 30_export_frame_${t}s"
     done
   else

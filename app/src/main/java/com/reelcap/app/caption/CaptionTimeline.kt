@@ -17,7 +17,12 @@ data class RenderZoom(val startMs: Long, val endMs: Long, val scale: Float)
  * Immutable, render-ready captions in EDITED time. Built once per project change and shared
  * by the live preview and the export overlay so both draw exactly the same thing.
  */
-class CaptionTimeline(val groups: List<RenderGroup>, val zooms: List<RenderZoom>, val durationMs: Long) {
+class CaptionTimeline(
+    val groups: List<RenderGroup>,
+    val zooms: List<RenderZoom>,
+    val durationMs: Long,
+    val graphics: List<RenderGraphic> = emptyList(),
+) {
 
     /** Group visible at [t]: the group whose span contains t, lingering up to 300 ms into gaps. */
     fun groupAt(t: Long): Pair<RenderGroup, Int>? {
@@ -60,7 +65,10 @@ class CaptionTimeline(val groups: List<RenderGroup>, val zooms: List<RenderZoom>
             return if (t < 0.5f) 4 * t * t * t else 1 - Math.pow((-2.0 * t + 2), 3.0).toFloat() / 2
         }
 
-        fun build(groups: List<CaptionGroup>, zooms: List<Zoom>, map: TimeMap, uppercase: Boolean, romanize: Boolean): CaptionTimeline {
+        fun build(
+            groups: List<CaptionGroup>, zooms: List<Zoom>, map: TimeMap, uppercase: Boolean, romanize: Boolean,
+            graphics: List<com.reelcap.app.data.Graphic> = emptyList(),
+        ): CaptionTimeline {
             val render = groups.mapNotNull { g ->
                 val words = g.words.filter { map.isKept(it.startMs, it.endMs) }.map { w ->
                     var text = if (romanize) Transliterator.romanize(w.text) else w.text
@@ -73,7 +81,11 @@ class CaptionTimeline(val groups: List<RenderGroup>, val zooms: List<RenderZoom>
                 val s = map.toEdited(it.atMs)
                 RenderZoom(s, s + it.holdMs, it.scale)
             }
-            return CaptionTimeline(render, rz, map.editedDurationMs)
+            val rg = graphics.filter { map.isKept(it.atMs, it.atMs + 1) }.map {
+                val s = map.toEdited(it.atMs)
+                RenderGraphic(it, s, (s + it.durationMs).coerceAtMost(map.editedDurationMs))
+            }.filter { it.endMs - it.startMs > 300 }.sortedBy { it.startMs }
+            return CaptionTimeline(render, rz, map.editedDurationMs, rg)
         }
 
         /** A looping sample for template previews and onboarding. */

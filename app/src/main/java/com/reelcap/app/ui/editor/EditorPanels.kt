@@ -35,6 +35,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reelcap.app.data.Effects
+import com.reelcap.app.data.Graphic
+import com.reelcap.app.data.GraphicType
+import com.reelcap.app.caption.GraphicDetector
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.TimeMap
 import com.reelcap.app.ui.components.HeaderIconButton
@@ -286,6 +289,164 @@ private fun BRollRow(r: com.reelcap.app.data.RenderBRoll, thumb: androidx.compos
                 PrimaryButton("Move to playhead", { vm.moveBRollToPlayhead(b.id) }, Modifier.weight(1f), kind = ButtonKind.Surface)
                 PrimaryButton("Preview", { vm.seekEdited(r.startMs); vm.togglePlay() }, Modifier.weight(1f), kind = ButtonKind.Cream)
             }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Motion graphics
+
+fun GraphicType.icon() = when (this) {
+    GraphicType.CHART -> Lucide.ChartColumn
+    GraphicType.COUNTER -> Lucide.Hash
+    GraphicType.PERCENT -> Lucide.Percent
+    GraphicType.STEP -> Lucide.ListOrdered
+    GraphicType.CALLOUT -> Lucide.Megaphone
+}
+
+private fun Graphic.summary(): String = when (type) {
+    GraphicType.CHART -> (fromValue?.let { GraphicDetector.format(it, prefix, suffix) + " → " } ?: "") + GraphicDetector.format(value, prefix, suffix)
+    GraphicType.COUNTER -> GraphicDetector.format(value, prefix, suffix)
+    GraphicType.PERCENT -> GraphicDetector.format(value, "", "%")
+    GraphicType.STEP -> "Step ${value.toInt()}"
+    GraphicType.CALLOUT -> label.ifBlank { "Callout" }
+}
+
+@Composable
+fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onDismiss: () -> Unit) {
+    RCBottomSheet(onDismiss = onDismiss) {
+        SheetTitle("Motion graphics")
+        Text(
+            "Animated pop-ups that show up when you mention numbers, growth, percentages, steps or key points.",
+            style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
+        )
+        VSpacer(4.dp)
+        ListRow(Lucide.WandSparkles, "Auto graphics from speech", subtitle = "Revenue, growth, %, steps and more", trailing = RowTrailing.Toggle(project.autoGraphics, vm::setAutoGraphics))
+        Text("Add at playhead", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 8.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            GraphicType.entries.forEach { t ->
+                Column(
+                    Modifier.weight(1f).clip(RCShapes.Tile).background(RC.SurfaceRaised).border(1.dp, RC.Border, RCShapes.Tile)
+                        .pressScale { vm.addGraphicAtPlayhead(t) }.padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    com.reelcap.app.ui.icons.LIcon(t.icon(), null, tint = RC.TextPrimary, size = 18.dp)
+                    Text(t.label, style = RCType.NavLabel, color = RC.TextSecondary)
+                }
+            }
+        }
+        VSpacer(8.dp)
+        if (project.graphics.isEmpty()) {
+            Text(
+                if (project.autoGraphics) "Nothing to animate was found in the speech. Add one at the playhead." else "No graphics yet.",
+                style = RCType.Body, modifier = Modifier.padding(22.dp),
+            )
+        }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            items(project.graphics, key = { it.id }) { g ->
+                GraphicRow(g, state.timeMap, g.id == state.selectedGraphicId, vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: EditorViewModel) {
+    val cut = !timeMap.isKept(g.atMs, g.atMs + 1)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).bottomLine(RC.Border).padding(vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressScale(scaleTo = 0.99f) { vm.selectGraphic(if (selected) null else g.id); vm.previewGraphic(g) }) {
+            Box(
+                Modifier.size(40.dp).clip(RCShapes.Tile).background(if (selected) RC.AccentCircle else RC.SurfaceRaised),
+                contentAlignment = Alignment.Center,
+            ) { com.reelcap.app.ui.icons.LIcon(g.type.icon(), null, tint = if (selected) RC.AccentSoft else RC.TextPrimary, size = 18.dp) }
+            Box(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("${g.type.label} · ${g.summary()}", style = RCType.BodyRow, maxLines = 1)
+                Text(
+                    (if (cut) "In a cut part · " else Format.clock(timeMap.toEdited(g.atMs)) + " · ") +
+                        (if (g.auto) "Auto · from speech" else "Manual") + (if (g.label.isNotBlank() && g.type != GraphicType.CALLOUT) " · ${g.label}" else ""),
+                    style = RCType.Meta, maxLines = 1,
+                )
+            }
+            HeaderIconButton(Lucide.Trash2, "Remove graphic", { vm.removeGraphic(g.id) }, tint = RC.Danger)
+        }
+        if (selected) {
+            VSpacer(10.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                GraphicType.entries.forEach { t ->
+                    val on = t == g.type
+                    Box(
+                        Modifier.clip(RCShapes.Pill).background(if (on) RC.TextPrimary else RC.SurfaceRaised)
+                            .pressScale { vm.updateGraphic(g.id) { it.copy(type = t, suffix = if (t == GraphicType.PERCENT) "%" else it.suffix.takeIf { s -> s != "%" } ?: "") } }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) { Text(t.label, style = RCType.NavLabel, color = if (on) RC.Bg else RC.TextSecondary) }
+                }
+            }
+            VSpacer(10.dp)
+            if (g.type != GraphicType.CALLOUT) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (g.type == GraphicType.CHART) {
+                        GraphicField("From", g.fromValue?.let { GraphicDetector.format(it) } ?: "", Modifier.weight(1f), number = true) { v ->
+                            vm.updateGraphic(g.id) { it.copy(fromValue = parseNumber(v)) }
+                        }
+                    }
+                    GraphicField(if (g.type == GraphicType.CHART) "To" else if (g.type == GraphicType.STEP) "Step" else "Number", GraphicDetector.format(g.value), Modifier.weight(1f), number = true) { v ->
+                        parseNumber(v)?.let { n -> vm.updateGraphic(g.id) { it.copy(value = n) } }
+                    }
+                    if (g.type == GraphicType.CHART || g.type == GraphicType.COUNTER) {
+                        GraphicField("Prefix", g.prefix, Modifier.weight(0.7f)) { v -> vm.updateGraphic(g.id) { it.copy(prefix = v.take(3)) } }
+                    }
+                }
+                VSpacer(10.dp)
+            }
+            GraphicField(if (g.type == GraphicType.CALLOUT) "Text" else "Label", g.label, Modifier.fillMaxWidth()) { v ->
+                vm.updateGraphic(g.id) { it.copy(label = v.uppercase().take(28)) }
+            }
+            VSpacer(10.dp)
+            var dur by remember(g.durationMs) { mutableFloatStateOf(g.durationMs.toFloat()) }
+            Row {
+                Text("Length", style = RCType.Body, color = RC.TextPrimary, modifier = Modifier.weight(1f))
+                Text("${"%.1f".format(dur / 1000f)} s", style = RCType.Body)
+            }
+            RCSlider(dur.coerceIn(1200f, 6000f), { dur = it }, 1200f..6000f, onFinished = { vm.updateGraphic(g.id) { it.copy(durationMs = dur.toLong()) } })
+            VSpacer(6.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton("Move to playhead", { vm.moveGraphicToPlayhead(g.id) }, Modifier.weight(1f), kind = ButtonKind.Surface)
+                PrimaryButton("Preview", { vm.seekEdited((timeMap.toEdited(g.atMs) - 200).coerceAtLeast(0)); vm.togglePlay() }, Modifier.weight(1f), kind = ButtonKind.Cream)
+            }
+        }
+    }
+}
+
+private fun parseNumber(s: String): Double? {
+    val t = s.trim().lowercase().replace(",", "").replace("$", "").replace("%", "")
+    if (t.isEmpty()) return null
+    val mult = when (t.last()) { 'k' -> 1e3; 'm' -> 1e6; 'b' -> 1e9; else -> 1.0 }
+    val core = if (mult != 1.0) t.dropLast(1) else t
+    return core.toDoubleOrNull()?.times(mult)
+}
+
+/** Small labelled text field that commits on Done or when focus leaves. */
+@Composable
+private fun GraphicField(label: String, value: String, modifier: Modifier, number: Boolean = false, onCommit: (String) -> Unit) {
+    var text by remember(value) { mutableStateOf(value) }
+    val focus = LocalFocusManager.current
+    Column(modifier) {
+        Text(label, style = RCType.Meta, color = RC.TextTertiary)
+        VSpacer(4.dp)
+        Box(Modifier.fillMaxWidth().clip(RCShapes.SmallCard).background(RC.SurfaceRaised).border(1.dp, RC.Border, RCShapes.SmallCard).padding(horizontal = 12.dp, vertical = 10.dp)) {
+            BasicTextField(
+                text, { text = it.take(28) },
+                singleLine = true,
+                textStyle = RCType.BodyRow,
+                cursorBrush = SolidColor(RC.Accent),
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Done,
+                    keyboardType = if (number) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Text,
+                ),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && text != value) onCommit(text) },
+            )
         }
     }
 }

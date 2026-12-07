@@ -262,6 +262,18 @@ fun EditorTimeline(
             drawRoundRect(RC.Accent, Offset(l, vidTop + vidH - 5.dp.toPx()), Size((rr - l).coerceAtLeast(4.dp.toPx()), 3.dp.toPx()), CornerRadius(2.dp.toPx()))
         }
 
+        // Motion-graphic markers along the top of the video track.
+        state.timeline.graphics.forEach { g ->
+            val l = xOf(g.startMs)
+            val rr = xOf(g.endMs)
+            if (rr < 0 || l > w) return@forEach
+            val sel = g.g.id == state.selectedGraphicId
+            drawRoundRect(
+                if (sel) RC.TextPrimary else RC.TextPrimary.copy(alpha = 0.7f),
+                Offset(l, vidTop + 2.dp.toPx()), Size((rr - l).coerceAtLeast(4.dp.toPx()), 3.dp.toPx()), CornerRadius(2.dp.toPx()),
+            )
+        }
+
         // --- B-roll lane.
         val brTop = BROLL_TOP.toPx()
         val brH = BROLL_H.toPx()

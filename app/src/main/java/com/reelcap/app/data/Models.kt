@@ -104,6 +104,28 @@ enum class Language(val code: String, val label: String) {
 enum class ScriptMode(val label: String) { ROMAN("Roman"), NATIVE("Native") }
 
 @Serializable
+enum class GraphicType(val label: String) { CHART("Chart"), COUNTER("Counter"), PERCENT("Percent"), STEP("Step"), CALLOUT("Callout") }
+
+/**
+ * An animated pop-up graphic (chart, counter, ring, step badge, callout). [atMs] is in SOURCE
+ * time so it stays on the words that triggered it.
+ */
+@Serializable
+data class Graphic(
+    val id: String,
+    val type: GraphicType,
+    val atMs: Long,
+    val durationMs: Long = 2400,
+    val value: Double = 0.0,
+    /** Starting value for "from X to Y" charts. */
+    val fromValue: Double? = null,
+    val prefix: String = "",
+    val suffix: String = "",
+    val label: String = "",
+    val auto: Boolean = true,
+)
+
+@Serializable
 enum class BRollKind { VIDEO, IMAGE }
 
 /**
@@ -145,6 +167,9 @@ data class Project(
     val keepSegments: List<Segment> = emptyList(),
     val zooms: List<Zoom> = emptyList(),
     val broll: List<BRoll> = emptyList(),
+    val graphics: List<Graphic> = emptyList(),
+    val autoGraphics: Boolean = true,
+    val graphicsDetected: Boolean = false,
     val style: CaptionStyle = CaptionStyle(),
     val export: ExportSettings = ExportSettings(),
     val effects: Effects = Effects(),

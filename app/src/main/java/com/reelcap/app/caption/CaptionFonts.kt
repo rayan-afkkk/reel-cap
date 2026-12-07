@@ -34,6 +34,7 @@ class CaptionFonts @Inject constructor(@ApplicationContext private val context: 
     val devanagari: Typeface get() = load(R.font.noto_sans_devanagari_bold)
     val hook: Typeface get() = load(R.font.geist_black)
     val watermark: Typeface get() = load(R.font.geist_bold)
+    val label: Typeface get() = load(R.font.geist_semibold)
 
     /** Picks a typeface that can draw [text] (native-script captions fall back to Noto). */
     fun forText(font: CaptionFont, text: String): Typeface = when {

@@ -34,6 +34,9 @@ import com.reelcap.app.data.activeAt
 import com.reelcap.app.data.buildBRolls
 import com.reelcap.app.data.Word
 import com.reelcap.app.data.Zoom
+import com.reelcap.app.data.Graphic
+import com.reelcap.app.data.GraphicType
+import com.reelcap.app.caption.GraphicDetector
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +61,7 @@ data class EditorState(
     val brolls: List<RenderBRoll> = emptyList(),
     val selectedBRollId: String? = null,
     val importingBRoll: Boolean = false,
+    val selectedGraphicId: String? = null,
 )
 
 @HiltViewModel
@@ -116,8 +120,13 @@ class EditorViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val p = repo.load(id) ?: return@launch
-            apply(p.withDerived(), pushHistory = false, save = false)
+            var p = repo.load(id) ?: return@launch
+            val needsGraphics = p.autoGraphics && !p.graphicsDetected
+            if (needsGraphics) {
+                // Projects made before motion graphics existed: detect once on open.
+                p = p.copy(graphics = (p.graphics + GraphicDetector.detect(p.groups.flatMap { it.words })).sortedBy { it.atMs }, graphicsDetected = true)
+            }
+            apply(p.withDerived(), pushHistory = false, save = needsGraphics)
             launch(Dispatchers.IO) { AudioAnalysis.readFloats(repo.waveformFile(id))?.let { _waveform.value = it } }
             launch(Dispatchers.IO) { loadFilmstrip(p) }
         }
@@ -180,7 +189,7 @@ class EditorViewModel @Inject constructor(
         }
         val position = if (old != null) _state.value.timeMap.toSource(editedPosition()) else null
         val map = TimeMap(p.keepSegments)
-        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false)
+        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics)
         val brolls = buildBRolls(p.broll, map)
         _state.value = _state.value.copy(
             project = p, timeline = timeline, timeMap = map,
@@ -317,6 +326,53 @@ class EditorViewModel @Inject constructor(
     }
 
     fun setAudio(audio: AudioSettings) = edit { it.copy(audio = audio) }
+
+    // ------------------------------------------------------------ motion graphics
+
+    fun selectGraphic(id: String?) { _state.value = _state.value.copy(selectedGraphicId = id) }
+
+    fun setAutoGraphics(on: Boolean) = edit { p ->
+        val manual = p.graphics.filterNot { it.auto }
+        val auto = if (on) GraphicDetector.detect(p.groups.flatMap { it.words }) else emptyList()
+        p.copy(autoGraphics = on, graphicsDetected = true, graphics = (manual + auto).sortedBy { it.atMs })
+    }
+
+    /** Adds a graphic at the playhead and jumps a little past its pop-in so it is visible. */
+    fun addGraphicAtPlayhead(type: GraphicType) {
+        val pos = editedPosition()
+        val src = _state.value.timeMap.toSource(pos)
+        val g = when (type) {
+            GraphicType.CHART -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 50_000.0, fromValue = 10_000.0, prefix = "$", label = "REVENUE", auto = false)
+            GraphicType.COUNTER -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 3.0, label = "TIPS", auto = false)
+            GraphicType.PERCENT -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 80.0, suffix = "%", auto = false)
+            GraphicType.STEP -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 1.0, label = "FIRST STEP", auto = false)
+            GraphicType.CALLOUT -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 0.0, label = "IMPORTANT", auto = false)
+        }
+        edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
+        _state.value = _state.value.copy(selectedGraphicId = g.id)
+        player.pause()
+        seekEdited(pos + 1300)
+    }
+
+    fun updateGraphic(id: String, transform: (Graphic) -> Graphic) = edit { p ->
+        p.copy(graphics = p.graphics.map { if (it.id == id) transform(it).copy(auto = false) else it })
+    }
+
+    fun moveGraphicToPlayhead(id: String) {
+        val src = _state.value.timeMap.toSource(editedPosition())
+        edit { p -> p.copy(graphics = p.graphics.map { if (it.id == id) it.copy(atMs = src, auto = false) else it }.sortedBy { it.atMs }) }
+    }
+
+    fun removeGraphic(id: String) {
+        edit { p -> p.copy(graphics = p.graphics.filterNot { it.id == id }) }
+        if (_state.value.selectedGraphicId == id) selectGraphic(null)
+    }
+
+    fun previewGraphic(g: Graphic) {
+        val map = _state.value.timeMap
+        player.pause()
+        seekEdited(map.toEdited(g.atMs) + 1300)
+    }
 
     // ------------------------------------------------------------ B-roll
 
