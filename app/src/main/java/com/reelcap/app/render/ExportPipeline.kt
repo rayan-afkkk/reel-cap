@@ -137,10 +137,15 @@ class ExportPipeline @Inject constructor(
 
         val (w, h) = outputSize(p, resolution)
         val video = mutableListOf<Effect>()
-        if (p.export.fps < 60) video += FrameDropEffect.createDefaultFrameDropEffect(p.export.fps.toFloat())
         video += Presentation.createForWidthAndHeight(
             w, h, if (p.export.fillVertical) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
         )
+        // Only drop frames when the source is actually faster than the target. The adaptive
+        // dropper fails on some GPUs (GL 0x506), so use the fixed-ratio one after Presentation.
+        val sourceFps = sourceFrameRate(repo.sourceFile(p.id))
+        if (sourceFps > 0f && p.export.fps < sourceFps - 1f) {
+            video += FrameDropEffect.createSimpleFrameDropEffect(sourceFps, p.export.fps.toFloat())
+        }
         if (timeline.zooms.isNotEmpty()) {
             video += MatrixTransformation { us ->
                 val z = timeline.zoomAt(us / 1000)
@@ -193,6 +198,23 @@ class ExportPipeline @Inject constructor(
             } finally {
                 poller.cancel()
             }
+        }
+    }
+
+    private fun sourceFrameRate(file: File): Float {
+        val ex = android.media.MediaExtractor()
+        return try {
+            ex.setDataSource(file.absolutePath)
+            (0 until ex.trackCount).map { ex.getTrackFormat(it) }
+                .firstOrNull { it.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+                ?.let { f ->
+                    if (!f.containsKey(android.media.MediaFormat.KEY_FRAME_RATE)) 0f
+                    else try { f.getInteger(android.media.MediaFormat.KEY_FRAME_RATE).toFloat() } catch (_: ClassCastException) { f.getFloat(android.media.MediaFormat.KEY_FRAME_RATE) }
+                } ?: 0f
+        } catch (_: Exception) {
+            0f
+        } finally {
+            ex.release()
         }
     }
 

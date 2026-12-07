@@ -346,6 +346,33 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    /** Imports several photos/clips and places them on key moments automatically. */
+    fun autoBRoll(uris: List<android.net.Uri>) {
+        if (uris.isEmpty() || _state.value.importingBRoll) return
+        _state.value = _state.value.copy(importingBRoll = true)
+        viewModelScope.launch {
+            try {
+                val imported = uris.mapNotNull { u -> runCatching { repo.importBRoll(id, u) }.getOrNull() }
+                val s = _state.value
+                val p = s.project ?: return@launch
+                val placed = com.reelcap.app.caption.BRollPlanner.plan(imported, p.groups, s.timeMap, s.brolls)
+                when {
+                    imported.isEmpty() -> _message.value = "Couldn't read those files."
+                    placed.isEmpty() -> _message.value = "No free spots left. Remove some B-roll or use a longer video."
+                    else -> {
+                        apply(p.copy(broll = p.broll + placed))
+                        val skipped = imported.size - placed.size
+                        _message.value = "Added ${placed.size} B-roll" + if (skipped > 0) " · $skipped didn't fit" else ""
+                    }
+                }
+            } catch (e: Exception) {
+                _message.value = e.message ?: "Couldn't add those files."
+            } finally {
+                _state.value = _state.value.copy(importingBRoll = false)
+            }
+        }
+    }
+
     fun removeBRoll(bid: String) = edit { p -> p.copy(broll = p.broll.filterNot { it.id == bid }) }
 
     private inline fun editBRoll(bid: String, crossinline f: (BRoll, TimeMap) -> BRoll) = edit { p ->

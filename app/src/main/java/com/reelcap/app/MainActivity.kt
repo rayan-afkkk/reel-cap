@@ -98,6 +98,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("debug_unlock", false)) entitlements.debugUnlock()
         intent.getStringExtra("debug_tab")?.let { name -> Tab.entries.firstOrNull { it.name.equals(name, true) }?.let { DebugNav.tab.value = it } }
         intent.getStringExtra("debug_broll")?.let { DebugNav.broll.value = Uri.parse(it) }
+        intent.getStringExtra("debug_auto_broll")?.let { list -> DebugNav.autoBroll.value = list.split(',').map { Uri.parse(it.trim()) } }
         intent.getStringExtra("debug_open")?.let { launchRequests.value = LaunchRequest.OpenLatest(it) }
     }
 

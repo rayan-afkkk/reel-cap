@@ -204,6 +204,7 @@ fun BRollPanel(
     thumbs: Map<String, androidx.compose.ui.graphics.ImageBitmap>,
     vm: EditorViewModel,
     onAdd: () -> Unit,
+    onAuto: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     RCBottomSheet(onDismiss = onDismiss) {
@@ -219,9 +220,21 @@ fun BRollPanel(
             style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
         )
         VSpacer(12.dp)
+        PrimaryButton(
+            if (state.importingBRoll) "Placing B-roll…" else "Auto B-roll from gallery",
+            onAuto,
+            Modifier.fillMaxWidth().padding(horizontal = 22.dp),
+            enabled = !state.importingBRoll,
+            icon = Lucide.WandSparkles,
+            loading = state.importingBRoll,
+        )
+        Text(
+            "Pick up to 12 clips or photos. ReelCap spreads them over your key moments, after the opening hook.",
+            style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+        )
         if (state.brolls.isEmpty()) {
             com.reelcap.app.ui.components.DashedActionCard(
-                "Add a clip or photo", "It's placed at the playhead for 3 seconds",
+                "Or add one at the playhead", "Placed exactly where you are, for 3 seconds",
                 onAdd, Modifier.padding(horizontal = 22.dp),
             )
             VSpacer(8.dp)

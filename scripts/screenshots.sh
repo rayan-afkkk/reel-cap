@@ -72,6 +72,9 @@ if [ -f test.mp4 ]; then
   launch --es debug_broll "$INBOX/broll.mp4"; shot 13b_broll_clip 4
   tap $((W / 2)) $((H * 30 / 100)); sleep 4.5; tap $((W / 2)) $((H * 30 / 100)); sleep 1
   launch --es debug_broll "$INBOX/photo.jpg"; shot 13c_broll_photo 4
+  # Auto B-roll: the app picks the spots.
+  adb shell "run-as $PKG sh -c 'cp files/inbox/photo.jpg files/inbox/photo2.jpg; cp files/inbox/broll.mp4 files/inbox/broll2.mp4'"
+  launch --es debug_auto_broll "$INBOX/photo2.jpg,$INBOX/broll2.mp4"; shot 13e_auto_broll 6
   TOOL_Y=$((H - NAV - $(dp 42)))
   tap $(( W * 5 / 12 )) "$TOOL_Y"; shot 13d_broll_sheet 3; back; sleep 1
   tool() { tap $(( W * (2 * $1 + 1) / 12 )) "$TOOL_Y"; }
@@ -94,6 +97,19 @@ if [ -f test.mp4 ]; then
     sleep 5
   done
   shot 22_export_done 3
+
+  # Pull the exported file and grab frames from it to check the real output.
+  mkdir -p export
+  adb pull /sdcard/Movies/ReelCap/ export/ >/dev/null 2>&1 || true
+  MP4=$(find export -name '*.mp4' | head -1)
+  if [ -n "$MP4" ]; then
+    ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
+    for t in 1 3 5 8 11; do
+      ffmpeg -loglevel error -y -ss "$t" -i "$MP4" -frames:v 1 "$OUT/30_export_frame_${t}s.png" && echo "shot 30_export_frame_${t}s"
+    done
+  else
+    echo "EXPORT no file found"
+  fi
 else
   echo "no test.mp4, skipping project screens"
 fi

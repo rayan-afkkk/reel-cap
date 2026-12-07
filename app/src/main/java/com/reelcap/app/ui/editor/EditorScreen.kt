@@ -103,6 +103,20 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             if (uri != null) { com.reelcap.app.ui.navigation.DebugNav.broll.value = null; vm.addBRoll(uri) }
         }
     }
+    LaunchedEffect(vm) {
+        com.reelcap.app.ui.navigation.DebugNav.autoBroll.collect { uris ->
+            if (uris != null) { com.reelcap.app.ui.navigation.DebugNav.autoBroll.value = null; vm.autoBRoll(uris) }
+        }
+    }
+    val pickMany = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(12),
+    ) { uris -> if (uris.isNotEmpty()) vm.autoBRoll(uris) }
+    val autoBRoll = {
+        vm.pause()
+        pickMany.launch(
+            androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo),
+        )
+    }
     LaunchedEffect(message) {
         message?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show(); vm.clearMessage() }
     }
@@ -238,7 +252,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 onChange = vm::setStyle,
                 onDismiss = { panel = null },
             )
-            Panel.BRoll -> BRollPanel(state, brollThumbs, vm, onAdd = addBRoll) { panel = null }
+            Panel.BRoll -> BRollPanel(state, brollThumbs, vm, onAdd = addBRoll, onAuto = autoBRoll) { panel = null }
             Panel.Trim -> TrimPanel(project, vm.silenceThreshold, vm) { panel = null }
             Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
             Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
