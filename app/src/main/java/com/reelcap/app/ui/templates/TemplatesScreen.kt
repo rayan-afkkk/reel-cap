@@ -162,8 +162,16 @@ private fun Detail(label: String, value: String) {
 /** Live looping preview drawn with the real caption renderer. */
 @Composable
 fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height: Dp, modifier: Modifier = Modifier, style: CaptionStyle = template.style) {
-    val timeline = remember(template.id, style.uppercase) { CaptionTimeline.sample(template.sample, wordMs = 360, keyIndex = template.sample.split(" ").size / 2, uppercase = style.uppercase) }
-    val t by rememberLoopClock(timeline.durationMs + 500)
+    val timeline = remember(template.id, style.uppercase, style.wordsPerLine) {
+        CaptionTimeline.sample(
+            template.sample, wordMs = 360, keyIndex = template.sample.split(" ").size / 2,
+            uppercase = style.uppercase, wordsPerLine = style.wordsPerLine,
+        )
+    }
+    // Hold the last caption briefly instead of fading to an empty card between loops.
+    val lastEnd = timeline.groups.lastOrNull()?.endMs ?: 1L
+    val clock by rememberLoopClock(lastEnd + 900)
+    val t = clock.coerceAtMost(lastEnd - 1)
     Box(
         modifier
             .fillMaxWidth()

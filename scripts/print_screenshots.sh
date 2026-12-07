@@ -15,3 +15,7 @@ for f in "$TMP"/*.jpg; do
   while IFS= read -r line; do n=$((n + 1)); echo "SHOT $name $n/$total $line"; done < "$TMP/b64"
   sleep 1
 done
+
+if [ -f "$DIR/logcat.txt" ]; then
+  grep -E "Transformer|VideoFrameProcessor|ExportException|FrameProcessing|GlUtil|GlProgram|OverlayEffect|BitmapOverlay|reelcap|AndroidRuntime|FATAL|Caused by|	at " "$DIR/logcat.txt" | tail -300 | sed 's/^/LOGCAT /' || true
+fi

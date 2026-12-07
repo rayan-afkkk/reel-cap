@@ -73,7 +73,8 @@ if [ -f test.mp4 ]; then
   tool 5; shot 17_effects_sheet 3; back; sleep 1
 
   # ---------------------------------------------------------------- home with a project
-  launch --es debug_tab home; back; sleep 1; launch --es debug_tab home; shot 18_home 4
+  back; sleep 1.5; back; sleep 1.5
+  launch --es debug_tab home; shot 18_home 4
   launch --es debug_tab projects; shot 19_projects 3
 
   # ---------------------------------------------------------------- export

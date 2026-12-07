@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.addPathNodes
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.reelcap.app.ui.theme.RC
@@ -30,17 +30,16 @@ class LucideIcon(val name: String, val paths: List<String>) {
             viewportWidth = 24f,
             viewportHeight = 24f,
         )
-        val parser = PathParser()
         paths.forEach { d ->
             builder.addPath(
-                pathData = parser.parsePathString(d).toNodes(),
+                // addPathNodes returns a fresh list (PathParser.toNodes() exposes its internal buffer).
+                pathData = addPathNodes(d),
                 fill = null,
                 stroke = SolidColor(Color.Black),
                 strokeLineWidth = strokeWidth,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
-            parser.clear()
         }
         builder.build()
     }

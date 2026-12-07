@@ -71,7 +71,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         layoutCache[key]?.let { return it }
         val textSize = baseTextSize(w, h, style)
         val maxWidth = w * 0.86f
-        val space = textSize * 0.28f
+        val space = textSize * 0.3f
         fill.textSize = textSize
         val measured = group.words.map { word ->
             val tf = fonts.forText(style.font, word.text)
@@ -144,14 +144,39 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val textColor = style.textColor
         val strokeWidth = textSize * 0.075f
 
+        // Per-word scale; neighbours on the same line are pushed apart so scaled words never overlap.
+        val scales = FloatArray(lay.words.size) { i ->
+            val word = group.words[i]
+            val lt = (t - word.startMs).coerceAtLeast(0)
+            when {
+                style.type == CaptionStyleType.MINIMAL -> 1f
+                i == current -> 1f + ((if (word.isKey) 1.16f else 1.07f) - 1f) * springIn(lt)
+                word.isKey -> 1.08f
+                else -> 1f
+            }
+        }
+        val shifts = FloatArray(lay.words.size)
+        lay.words.indices.groupBy { lay.words[it].line }.values.forEach { idxs ->
+            val ordered = idxs.sortedBy { lay.words[it].x }
+            val extras = ordered.map { (scales[it] - 1f) * lay.words[it].width }
+            val half = extras.sum() / 2f
+            var acc = 0f
+            ordered.forEachIndexed { k, i ->
+                shifts[i] = acc + extras[k] / 2f - half
+                acc += extras[k]
+            }
+        }
+
         // Box style: sliding highlight box behind the current word.
         if (style.type == CaptionStyleType.BOX && current >= 0) {
             val box = lay.words[current]
             wordRect(box, lay, rect)
+            rect.offset(shifts[current], 0f)
             val prev = lay.words.getOrNull(current - 1)
             val k = easeOutCubic((t - group.words[current].startMs) / 130f)
             if (prev != null && prev.line == box.line && k < 1f) {
                 wordRect(prev, lay, prevRect)
+                prevRect.offset(shifts[current - 1], 0f)
                 rect.set(lerp(prevRect.left, rect.left, k), lerp(prevRect.top, rect.top, k), lerp(prevRect.right, rect.right, k), lerp(prevRect.bottom, rect.bottom, k))
             }
             boxPaint.color = withAlpha(hl, alpha)
@@ -167,12 +192,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
                 wordAlpha *= clamp01((t - word.startMs) / 70f)
             }
             val isCurrent = i == current
-            val lt = (t - word.startMs).coerceAtLeast(0)
-            var wordScale = 1f
-            if (isCurrent && style.type != CaptionStyleType.MINIMAL) {
-                val target = if (word.isKey) 1.16f else 1.07f
-                wordScale = 1f + (target - 1f) * springIn(lt)
-            } else if (word.isKey && style.type != CaptionStyleType.MINIMAL) wordScale = 1.08f
+            val wordScale = scales[i]
 
             fill.typeface = box.typeface
             stroke.typeface = box.typeface
@@ -182,6 +202,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
 
             val wx = box.x + box.width / 2f
             canvas.save()
+            canvas.translate(shifts[i], 0f)
             canvas.scale(wordScale, wordScale, wx, box.baseline - textSize * 0.35f)
 
             when (style.type) {
@@ -255,7 +276,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
                 val s = popCurve(t - word.startMs)
                 emojiPaint.textSize = textSize * 1.3f
                 emojiPaint.alpha = (255 * alpha).toInt()
-                val ex = box.x + box.width / 2f
+                val ex = box.x + box.width / 2f + shifts[current]
                 val ey = lay.top - textSize * 0.25f
                 canvas.save()
                 canvas.scale(s, s, ex, ey - textSize * 0.4f)

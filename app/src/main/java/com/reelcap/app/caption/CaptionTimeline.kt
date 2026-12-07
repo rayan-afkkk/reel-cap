@@ -77,12 +77,12 @@ class CaptionTimeline(val groups: List<RenderGroup>, val zooms: List<RenderZoom>
         }
 
         /** A looping sample for template previews and onboarding. */
-        fun sample(text: String, wordMs: Long = 380, keyIndex: Int = -1, uppercase: Boolean = true): CaptionTimeline {
+        fun sample(text: String, wordMs: Long = 380, keyIndex: Int = -1, uppercase: Boolean = true, wordsPerLine: Int = 3): CaptionTimeline {
             val tokens = text.split(" ")
             val words = tokens.mapIndexed { i, t ->
                 RenderWord(if (uppercase) t.uppercase() else t, i * wordMs, (i + 1) * wordMs, i == keyIndex)
             }
-            val groups = words.chunked(3).mapIndexed { i, ws -> RenderGroup("s$i", ws.first().startMs, ws.last().endMs, ws) }
+            val groups = words.chunked(wordsPerLine.coerceAtLeast(1)).mapIndexed { i, ws -> RenderGroup("s$i", ws.first().startMs, ws.last().endMs, ws) }
             return CaptionTimeline(groups, emptyList(), words.size * wordMs + 600)
         }
     }
