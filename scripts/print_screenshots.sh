@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
-# Prints the screenshots as base64 lines ("B64:...") in the job log, so they can be
-# recovered from the log when artifact downloads aren't reachable.
+# Prints each screenshot as numbered base64 lines ("SHOT <file> <n>/<total> <data>") in the job
+# log, so images can be recovered from the log when artifact downloads aren't reachable.
 set -euo pipefail
 DIR=${1:-screenshots}
 TMP=$(mktemp -d)
-for f in "$DIR"/*.png; do ffmpeg -loglevel error -y -i "$f" -q:v 3 "$TMP/$(basename "${f%.png}").jpg"; done
-cp "$DIR"/*.txt "$TMP"/ 2>/dev/null || true
-tar czf - -C "$TMP" . | base64 -w 0 | fold -w 4000 | sed 's/^/B64:/'
-echo
+for f in "$DIR"/*.png; do
+  ffmpeg -loglevel error -y -i "$f" -vf scale=720:-2 -q:v 4 "$TMP/$(basename "${f%.png}").jpg"
+done
+for f in "$TMP"/*.jpg; do
+  name=$(basename "$f")
+  base64 -w 1500 "$f" > "$TMP/b64"
+  total=$(wc -l < "$TMP/b64")
+  n=0
+  while IFS= read -r line; do n=$((n + 1)); echo "SHOT $name $n/$total $line"; done < "$TMP/b64"
+  sleep 1
+done
