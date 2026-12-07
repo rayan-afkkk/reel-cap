@@ -1,0 +1,298 @@
+package com.reelcap.app.ui.editor
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reelcap.app.ui.components.rememberHaptic
+import com.reelcap.app.ui.theme.Geist
+import com.reelcap.app.ui.theme.RC
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private val CAP_TOP = 8.dp
+private val CAP_H = 36.dp
+private val VID_TOP = 52.dp
+private val VID_H = 48.dp
+private val WAVE_TOP = 108.dp
+private val WAVE_H = 40.dp
+val TIMELINE_HEIGHT = 156.dp
+
+/**
+ * Horizontally scrolling multi-track timeline in EDITED time. The playhead stays centred and
+ * content scrolls under it. Pinch to zoom, drag to scrub, tap a caption to select it and drag
+ * the selected caption's edges to retime.
+ */
+@Composable
+fun EditorTimeline(
+    state: EditorState,
+    positionMs: Long,
+    waveform: FloatArray,
+    filmstrip: List<Pair<Long, ImageBitmap>>,
+    onScrubStart: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onSelect: (String?) -> Unit,
+    onRetime: (String, Long, Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val haptic = rememberHaptic()
+    val touchSlop = LocalViewConfiguration.current.touchSlop
+    val ppm = remember { mutableFloatStateOf(with(density) { 72.dp.toPx() } / 1000f) }
+    val minPpm = with(density) { 12.dp.toPx() } / 1000f
+    val maxPpm = with(density) { 420.dp.toPx() } / 1000f
+    var drag by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
+    var scrubbing by remember { mutableStateOf(false) }
+    val textMeasurer = rememberTextMeasurer()
+    val labelStyle = remember { TextStyle(fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = RC.TextPrimary) }
+
+    val stateRef by rememberUpdatedState(state)
+    val posRef by rememberUpdatedState(positionMs)
+
+    val currentGroup = state.timeline.groupAt(positionMs)?.second
+    LaunchedEffect(currentGroup) { if (scrubbing && currentGroup != null) haptic.tick() }
+
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(TIMELINE_HEIGHT)
+            .semantics { contentDescription = "Timeline. Drag to scrub, pinch to zoom." }
+            .pointerInput(Unit) {
+                val edgePx = 16.dp.toPx()
+                val capTop = CAP_TOP.toPx()
+                val capBottom = capTop + CAP_H.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val s = stateRef
+                    val duration = s.timeline.durationMs
+                    val center = size.width / 2f
+                    fun xOf(t: Long) = center + (t - posRef) * ppm.floatValue
+                    fun tOf(x: Float) = posRef + ((x - center) / ppm.floatValue).toLong()
+
+                    var mode = 0 // 0 = scrub, 1 = left edge, 2 = right edge
+                    val selId = s.selectedGroupId
+                    var dStart = 0L
+                    var dEnd = 0L
+                    if (selId != null && down.position.y in capTop..capBottom) {
+                        s.timeline.groups.firstOrNull { it.id == selId }?.let { g ->
+                            dStart = g.startMs; dEnd = g.endMs
+                            mode = when {
+                                abs(down.position.x - xOf(g.startMs)) < edgePx -> 1
+                                abs(down.position.x - xOf(g.endMs)) < edgePx -> 2
+                                else -> 0
+                            }
+                        }
+                    }
+                    var moved = false
+                    var totalDx = 0f
+                    var pos = posRef.toFloat()
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+                        if (pressed.size >= 2) {
+                            val z = event.calculateZoom()
+                            ppm.floatValue = (ppm.floatValue * z).coerceIn(minPpm, maxPpm)
+                            moved = true
+                        } else {
+                            val dx = pressed.first().positionChange().x
+                            totalDx += dx
+                            if (!moved && abs(totalDx) > touchSlop) {
+                                moved = true
+                                if (mode == 0) { scrubbing = true; onScrubStart() }
+                            }
+                            if (moved) when (mode) {
+                                0 -> {
+                                    pos = (pos - dx / ppm.floatValue).coerceIn(0f, duration.toFloat())
+                                    onSeek(pos.toLong())
+                                }
+                                1 -> { dStart = (dStart + (dx / ppm.floatValue).toLong()).coerceIn(0, dEnd - 120); drag = Triple(selId!!, dStart, dEnd) }
+                                2 -> { dEnd = (dEnd + (dx / ppm.floatValue).toLong()).coerceIn(dStart + 120, duration); drag = Triple(selId!!, dStart, dEnd) }
+                            }
+                        }
+                        event.changes.forEach { it.consume() }
+                    }
+                    if (!moved) {
+                        val y = down.position.y
+                        if (y in capTop..capBottom) {
+                            val t = tOf(down.position.x)
+                            val hit = s.timeline.groups.firstOrNull { t in it.startMs..it.endMs }
+                            onSelect(hit?.id)
+                        } else onSelect(null)
+                    } else if (mode != 0 && selId != null) {
+                        onRetime(selId, dStart, dEnd)
+                        haptic.tick()
+                    }
+                    drag = null
+                    scrubbing = false
+                }
+            },
+    ) {
+        val w = size.width
+        val center = w / 2f
+        val p = ppm.floatValue
+        fun xOf(t: Long) = center + (t - positionMs) * p
+        val duration = state.timeline.durationMs
+        val visStart = positionMs - (center / p).toLong()
+        val visEnd = positionMs + (center / p).toLong()
+
+        val capTop = CAP_TOP.toPx()
+        val capH = CAP_H.toPx()
+        val vidTop = VID_TOP.toPx()
+        val vidH = VID_H.toPx()
+        val waveTop = WAVE_TOP.toPx()
+        val waveH = WAVE_H.toPx()
+        val r = 8.dp.toPx()
+
+        // --- Video filmstrip per kept segment (cuts show as gaps).
+        val map = state.timeMap
+        val tileW = vidH * 0.62f
+        map.segments.forEachIndexed { i, seg ->
+            val segStart = map.offsetOf(i)
+            val segEnd = segStart + seg.durationMs
+            if (segEnd < visStart || segStart > visEnd) return@forEachIndexed
+            val gap = if (map.segments.size > 1) 1.5.dp.toPx() else 0f
+            val left = xOf(segStart) + (if (i > 0) gap else 0f)
+            val right = xOf(segEnd) - (if (i < map.segments.lastIndex) gap else 0f)
+            if (right <= left) return@forEachIndexed
+            val clip = Path().apply { addRoundRect(RoundRect(left, vidTop, right, vidTop + vidH, CornerRadius(r))) }
+            clipPath(clip) {
+                drawRect(RC.SurfaceRaised, Offset(left, vidTop), Size(right - left, vidH))
+                if (filmstrip.isNotEmpty()) {
+                    var x = left
+                    while (x < right) {
+                        if (x + tileW >= 0 && x <= w) {
+                            val tEdited = positionMs + ((x + tileW / 2 - center) / p).toLong()
+                            val src = map.toSource(tEdited.coerceIn(segStart, segEnd))
+                            val frame = nearestFrame(filmstrip, src)
+                            val img = frame.second
+                            val srcH = (img.width / 0.62f).roundToInt().coerceAtMost(img.height)
+                            val srcY = ((img.height - srcH) / 2).coerceAtLeast(0)
+                            drawImage(
+                                img,
+                                srcOffset = IntOffset(0, srcY),
+                                srcSize = IntSize(img.width, srcH),
+                                dstOffset = IntOffset(x.roundToInt(), vidTop.roundToInt()),
+                                dstSize = IntSize(tileW.roundToInt() + 1, vidH.roundToInt()),
+                            )
+                        }
+                        x += tileW
+                    }
+                }
+            }
+            drawRoundRect(RC.Border, Offset(left, vidTop), Size(right - left, vidH), CornerRadius(r), style = Stroke(1.dp.toPx()))
+        }
+        // Zoom markers along the bottom of the video track.
+        state.timeline.zooms.forEach { z ->
+            val l = xOf(z.startMs)
+            val rr = xOf(z.endMs)
+            if (rr < 0 || l > w) return@forEach
+            drawRoundRect(RC.Accent, Offset(l, vidTop + vidH - 5.dp.toPx()), Size((rr - l).coerceAtLeast(4.dp.toPx()), 3.dp.toPx()), CornerRadius(2.dp.toPx()))
+        }
+
+        // --- Captions.
+        state.timeline.groups.forEach { g ->
+            val d = drag?.takeIf { it.first == g.id }
+            val gs = d?.second ?: g.startMs
+            val ge = d?.third ?: g.endMs
+            if (ge < visStart || gs > visEnd) return@forEach
+            val left = xOf(gs) + 1.dp.toPx()
+            val right = xOf(ge) - 1.dp.toPx()
+            if (right - left < 2f) return@forEach
+            val selected = g.id == state.selectedGroupId
+            drawRoundRect(if (selected) RC.AccentCircle else RC.AccentTint, Offset(left, capTop), Size(right - left, capH), CornerRadius(r))
+            drawRoundRect(if (selected) RC.Accent else RC.AccentBorder, Offset(left, capTop), Size(right - left, capH), CornerRadius(r), style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
+            val textW = (right - left - 14.dp.toPx()).toInt()
+            if (textW > 12) {
+                val layout = textMeasurer.measure(
+                    g.words.joinToString(" ") { it.text }, labelStyle, overflow = TextOverflow.Ellipsis, maxLines = 1,
+                    constraints = Constraints(maxWidth = textW),
+                )
+                drawText(layout, topLeft = Offset(left + 7.dp.toPx(), capTop + (capH - layout.size.height) / 2))
+            }
+            if (selected) {
+                val hw = 4.dp.toPx()
+                val hh = capH * 0.5f
+                drawRoundRect(RC.TextPrimary, Offset(left - hw / 2, capTop + (capH - hh) / 2), Size(hw, hh), CornerRadius(hw))
+                drawRoundRect(RC.TextPrimary, Offset(right - hw / 2, capTop + (capH - hh) / 2), Size(hw, hh), CornerRadius(hw))
+            }
+        }
+
+        // --- Waveform.
+        if (waveform.isNotEmpty() && duration > 0) {
+            val step = 3.dp.toPx()
+            val barW = 1.6.dp.toPx()
+            var x = 0f
+            val mid = waveTop + waveH / 2
+            while (x < w) {
+                val t = positionMs + ((x - center) / p).toLong()
+                if (t in 0..duration) {
+                    val src = map.toSource(t)
+                    val amp = waveform.getOrElse((src / 20).toInt()) { 0f }
+                    val h = (amp * waveH).coerceAtLeast(1.5.dp.toPx())
+                    drawLine(
+                        if (x < center) RC.AccentSoft.copy(alpha = 0.85f) else RC.TextTertiary,
+                        Offset(x, mid - h / 2), Offset(x, mid + h / 2), barW,
+                    )
+                }
+                x += step
+            }
+        }
+
+        // --- Start/end shading outside the timeline.
+        val startX = xOf(0)
+        if (startX > 0) drawRect(Color.Black.copy(alpha = 0.35f), Offset.Zero, Size(startX, size.height))
+        val endX = xOf(duration)
+        if (endX < w) drawRect(Color.Black.copy(alpha = 0.35f), Offset(endX, 0f), Size(w - endX, size.height))
+
+        // --- Playhead.
+        drawLine(Color.White, Offset(center, 0f), Offset(center, size.height), 2.dp.toPx())
+        drawCircle(Color.White, 5.dp.toPx(), Offset(center, 3.dp.toPx()))
+    }
+}
+
+private fun nearestFrame(frames: List<Pair<Long, ImageBitmap>>, src: Long): Pair<Long, ImageBitmap> {
+    var lo = 0
+    var hi = frames.lastIndex
+    while (lo < hi) {
+        val mid = (lo + hi + 1) ushr 1
+        if (frames[mid].first <= src) lo = mid else hi = mid - 1
+    }
+    return frames[lo]
+}

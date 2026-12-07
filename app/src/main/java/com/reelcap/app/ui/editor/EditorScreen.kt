@@ -1,7 +1,269 @@
 package com.reelcap.app.ui.editor
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
+import com.reelcap.app.data.Project
+import com.reelcap.app.ui.components.BackButton
+import com.reelcap.app.ui.components.HeaderIconButton
+import com.reelcap.app.ui.components.Shimmer
+import com.reelcap.app.ui.components.TextInputDialog
+import com.reelcap.app.ui.components.bottomLine
+import com.reelcap.app.ui.components.pressScale
+import com.reelcap.app.ui.components.rememberHaptic
+import com.reelcap.app.ui.components.topLine
+import com.reelcap.app.ui.icons.LIcon
+import com.reelcap.app.ui.icons.Lucide
+import com.reelcap.app.ui.icons.LucideIcon
+import com.reelcap.app.ui.style.CaptionStyleSheet
+import com.reelcap.app.ui.theme.RC
+import com.reelcap.app.ui.theme.RCShapes
+import com.reelcap.app.ui.theme.RCType
+import com.reelcap.app.util.Format
+
+private enum class Panel(val label: String, val icon: LucideIcon) {
+    Captions("Captions", Lucide.Captions),
+    Style("Style", Lucide.Palette),
+    Trim("Trim", Lucide.Scissors),
+    Zoom("Zoom", Lucide.ZoomIn),
+    Audio("Audio", Lucide.Volume2),
+    Effects("Effects", Lucide.Sparkles),
+}
 
 @Composable
-fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit) { Text("Editor") }
+fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewModel = hiltViewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val playing by vm.playing.collectAsStateWithLifecycle()
+    val waveform by vm.waveform.collectAsStateWithLifecycle()
+    val filmstrip by vm.filmstrip.collectAsStateWithLifecycle()
+    val haptic = rememberHaptic()
+
+    var position by remember { mutableLongStateOf(0L) }
+    var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
+    var renaming by remember { mutableStateOf(false) }
+    var editingGroup by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(vm) { while (true) withFrameMillis { position = vm.editedPosition() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.pause(); vm.flush() }
+
+    val leave = { vm.pause(); vm.flush(); onBack() }
+    BackHandler(onBack = leave)
+
+    val project = state.project
+    Column(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding().navigationBarsPadding()) {
+        // ---------------------------------------------------------------- top bar
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 8.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            BackButton(leave)
+            Column(Modifier.weight(1f).pressScale(enabled = project != null) { renaming = true }.padding(horizontal = 6.dp)) {
+                Text(project?.name ?: "", style = RCType.BodyRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (state.saving) "Saving…" else "Saved", style = RCType.NavLabel, color = RC.TextTertiary)
+            }
+            HeaderIconButton(Lucide.Undo2, "Undo", { haptic.tick(); vm.undo() }, tint = if (state.canUndo) RC.TextPrimary else RC.TextTertiary.copy(alpha = 0.5f))
+            HeaderIconButton(Lucide.Redo2, "Redo", { haptic.tick(); vm.redo() }, tint = if (state.canRedo) RC.TextPrimary else RC.TextTertiary.copy(alpha = 0.5f))
+            Box(Modifier.width(6.dp))
+            Row(
+                Modifier.clip(RCShapes.Pill).background(RC.Accent)
+                    .pressScale(enabled = project != null) { vm.pause(); vm.flush(); onExport(vm.id) }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LIcon(Lucide.Download, null, tint = RC.Bg, size = 16.dp)
+                Box(Modifier.width(6.dp))
+                Text("Export", style = RCType.Button.copy(fontSize = RCType.NavLabel.fontSize * 1.2f), color = RC.Bg)
+            }
+        }
+
+        // ---------------------------------------------------------------- preview
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(RC.PreviewBg).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+            if (project == null) {
+                Shimmer(Modifier.size(maxHeight * 9f / 16f, maxHeight))
+            } else {
+                Preview(
+                    vm = vm, project = project, state = state, positionMs = { position },
+                    maxW = maxWidth, maxH = maxHeight,
+                    onTap = { haptic.tick(); vm.togglePlay() },
+                    onDoubleTap = {
+                        vm.pause()
+                        state.timeline.groupAt(vm.editedPosition())?.first?.let { editingGroup = it.id }
+                    },
+                )
+            }
+        }
+
+        // ---------------------------------------------------------------- transport
+        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(Format.clock(position), style = RCType.Meta, color = RC.TextPrimary, modifier = Modifier.weight(1f))
+            Box(
+                Modifier.size(46.dp).clip(CircleShape).background(RC.TextPrimary).pressScale(scaleTo = 0.9f) { haptic.tick(); vm.togglePlay() },
+                contentAlignment = Alignment.Center,
+            ) { LIcon(if (playing) Lucide.Pause else Lucide.Play, if (playing) "Pause" else "Play", tint = RC.Bg, size = 20.dp) }
+            Text(Format.clock(state.timeMap.editedDurationMs), style = RCType.Meta, modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+
+        // ---------------------------------------------------------------- timeline
+        EditorTimeline(
+            state = state,
+            positionMs = position,
+            waveform = waveform,
+            filmstrip = filmstrip,
+            onScrubStart = { vm.pause() },
+            onSeek = { vm.seekEdited(it); position = it },
+            onSelect = vm::select,
+            onRetime = vm::retimeGroup,
+            modifier = Modifier.fillMaxWidth().height(TIMELINE_HEIGHT),
+        )
+
+        // ---------------------------------------------------------------- toolbar
+        Row(Modifier.fillMaxWidth().height(84.dp).topLine(RC.Border).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Panel.entries.forEach { p ->
+                Column(
+                    Modifier.weight(1f).pressScale(enabled = project != null) { haptic.tick(); vm.pause(); panel = p }.padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val active = panel == p
+                    Box(
+                        Modifier.size(38.dp).clip(RCShapes.Tile).background(if (active) RC.AccentCircle else RC.Surface),
+                        contentAlignment = Alignment.Center,
+                    ) { LIcon(p.icon, null, tint = if (active) RC.AccentSoft else RC.TextPrimary, size = 19.dp) }
+                    Text(p.label, style = RCType.NavLabel, color = if (active) RC.TextPrimary else RC.TextSecondary)
+                }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------- sheets & dialogs
+    if (project != null) {
+        when (panel) {
+            Panel.Captions -> CaptionsPanel(project, state.timeMap, vm) { panel = null }
+            Panel.Style -> CaptionStyleSheet(
+                style = project.style,
+                sampleText = state.timeline.groupAt(position)?.first?.words?.joinToString(" ") { it.text } ?: "Your captions look like this",
+                renderer = vm.renderer,
+                onChange = vm::setStyle,
+                onDismiss = { panel = null },
+            )
+            Panel.Trim -> TrimPanel(project, vm.silenceThreshold, vm) { panel = null }
+            Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
+            Panel.Audio -> AudioPanel(project.audio, vm) { panel = null }
+            Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
+            null -> Unit
+        }
+        if (renaming) {
+            TextInputDialog("Rename project", project.name, onDismiss = { renaming = false }, onConfirm = { vm.rename(it); renaming = false })
+        }
+        editingGroup?.let { gid ->
+            val g = project.groups.firstOrNull { it.id == gid }
+            if (g == null) editingGroup = null else TextInputDialog(
+                "Edit caption", g.text, singleLine = false,
+                onDismiss = { editingGroup = null },
+                onConfirm = { vm.setGroupText(gid, it); editingGroup = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun Preview(
+    vm: EditorViewModel,
+    project: Project,
+    state: EditorState,
+    positionMs: () -> Long,
+    maxW: Dp,
+    maxH: Dp,
+    onTap: () -> Unit,
+    onDoubleTap: () -> Unit,
+) {
+    val vw = project.displayWidth.coerceAtLeast(1).toFloat()
+    val vh = project.displayHeight.coerceAtLeast(1).toFloat()
+    val videoAspect = vw / vh
+    val frameAspect = if (project.export.fillVertical) 9f / 16f else videoAspect
+    // Fit frame inside available box
+    val (fw, fh) = if (maxW / maxH > frameAspect) (maxH * frameAspect) to maxH else maxW to (maxW / frameAspect)
+    // Video fills (crops) the frame
+    val (pw, ph) = if (videoAspect > frameAspect) (fh * videoAspect) to fh else fw to (fw / videoAspect)
+    val playing by vm.playing.collectAsStateWithLifecycle()
+
+    Box(
+        Modifier.size(fw, fh).clip(RCShapes.Tile).background(androidx.compose.ui.graphics.Color.Black)
+            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onDoubleTap() }) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.fillMaxSize().clipToBounds().graphicsLayer {
+                val z = state.timeline.zoomAt(positionMs())
+                scaleX = z; scaleY = z
+                transformOrigin = TransformOrigin(0.5f, 0.4f)
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            PlayerSurface(player = vm.player, modifier = Modifier.requiredSize(pw, ph), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            drawIntoCanvas { c ->
+                vm.renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), positionMs(), state.timeline, project.style, project.effects)
+            }
+        }
+        AnimatedVisibility(!playing, enter = fadeIn(), exit = fadeOut()) {
+            Box(Modifier.size(56.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                LIcon(Lucide.Play, null, tint = RC.TextPrimary, size = 24.dp)
+            }
+        }
+        if (project.groups.isEmpty()) {
+            Text(
+                "No speech found. Add captions from the Captions tool.",
+                style = RCType.Meta, color = RC.TextPrimary,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).clip(RCShapes.Pill)
+                    .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+    }
+}

@@ -1,0 +1,139 @@
+package com.reelcap.app.ui.newproject
+
+import android.content.Context
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.reelcap.app.caption.CaptionGrouper
+import com.reelcap.app.caption.EmphasisDetector
+import com.reelcap.app.data.Language
+import com.reelcap.app.data.Project
+import com.reelcap.app.data.ProjectRepository
+import com.reelcap.app.data.ScriptMode
+import com.reelcap.app.data.SettingsRepository
+import com.reelcap.app.data.Stage
+import com.reelcap.app.data.Templates
+import com.reelcap.app.whisper.ModelManager
+import com.reelcap.app.whisper.ModelState
+import com.reelcap.app.whisper.WhisperModel
+import com.reelcap.app.work.ProcessingWorker
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+import javax.inject.Inject
+
+data class NewProjectUiState(
+    val project: Project? = null,
+    val step: Int = 0,
+    val progress: Float = 0f,
+    val status: String = "Preparing…",
+    val running: Boolean = false,
+    val model: WhisperModel = WhisperModel.BASE,
+    val modelState: ModelState = ModelState.NotDownloaded,
+) {
+    val done: Boolean get() = project?.stage == Stage.READY
+    val failed: Boolean get() = project?.stage == Stage.FAILED
+}
+
+@HiltViewModel
+class NewProjectViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    savedState: SavedStateHandle,
+    private val repo: ProjectRepository,
+    private val models: ModelManager,
+    private val settings: SettingsRepository,
+) : ViewModel() {
+    val id: String = checkNotNull(savedState["id"])
+    private val workManager = WorkManager.getInstance(context)
+
+    val state: StateFlow<NewProjectUiState> = combine(
+        repo.projects.map { list -> list?.firstOrNull { it.id == id } },
+        workManager.getWorkInfosForUniqueWorkFlow(ProcessingWorker.workName(id)),
+        settings.settings,
+        models.states,
+    ) { project, infos, s, modelStates ->
+        val info = infos.firstOrNull()
+        val running = info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED
+        val step = info?.progress?.getInt(ProcessingWorker.KEY_STEP, 0) ?: 0
+        val progress = info?.progress?.getFloat(ProcessingWorker.KEY_PROGRESS, 0f) ?: 0f
+        val status = info?.progress?.getString(ProcessingWorker.KEY_STATUS)
+        NewProjectUiState(
+            project = project,
+            step = if (project?.stage == Stage.READY) 4 else step,
+            progress = if (project?.stage == Stage.READY) 1f else progress,
+            status = when {
+                project?.stage == Stage.READY -> "Your reel is ready"
+                project?.stage == Stage.FAILED -> "Something went wrong"
+                status != null -> status
+                else -> "Preparing…"
+            },
+            running = running,
+            model = s.model,
+            modelState = modelStates[s.model] ?: ModelState.NotDownloaded,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NewProjectUiState())
+
+    init {
+        // Re-attach processing if the app was killed mid-way.
+        viewModelScope.launch {
+            val p = repo.load(id) ?: return@launch
+            if (p.stage == Stage.IMPORTING || p.stage == Stage.PROCESSING) ProcessingWorker.enqueue(context, id)
+        }
+    }
+
+    fun thumb(): File = repo.thumbFile(id)
+
+    private fun restartTranscription() {
+        viewModelScope.launch { repo.update(id) { it.copy(stage = Stage.PROCESSING, errorMessage = null) } }
+        ProcessingWorker.enqueue(context, id, restart = true)
+    }
+
+    fun setLanguage(language: Language) = viewModelScope.launch {
+        val p = repo.load(id) ?: return@launch
+        if (p.language == language) return@launch
+        repo.save(p.copy(language = language))
+        restartTranscription()
+    }
+
+    fun setScript(script: ScriptMode) = viewModelScope.launch {
+        val p = repo.load(id) ?: return@launch
+        if (p.script == script) return@launch
+        repo.save(p.copy(script = script))
+        restartTranscription()
+    }
+
+    fun setTemplate(templateId: String) = viewModelScope.launch {
+        val t = Templates.byId(templateId) ?: return@launch
+        repo.update(id) { p ->
+            val regrouped = if (p.stage == Stage.READY && t.style.wordsPerLine != p.style.wordsPerLine) {
+                EmphasisDetector.markKeys(CaptionGrouper.group(p.groups.flatMap { it.words }, t.style.wordsPerLine))
+            } else p.groups
+            p.copy(style = t.style, groups = regrouped)
+        }
+    }
+
+    fun setCutSilences(on: Boolean) = viewModelScope.launch { repo.update(id) { it.copy(cutSilences = on).withDerived() } }
+
+    fun setAutoZoom(on: Boolean) = viewModelScope.launch {
+        repo.update(id) { p ->
+            val zooms = if (on) (p.zooms.filterNot { it.auto } + EmphasisDetector.autoZooms(p.groups)) else p.zooms.filterNot { it.auto }
+            p.copy(autoZoom = on, zooms = zooms)
+        }
+    }
+
+    fun selectModel(m: WhisperModel) = viewModelScope.launch {
+        settings.setModel(m)
+        // The worker waits for the model chosen when it started; restart so it uses the new one.
+        if (!state.value.done) restartTranscription()
+    }
+    fun downloadModel() = models.download(state.value.model)
+    fun retry() = restartTranscription()
+}

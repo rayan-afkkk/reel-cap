@@ -1,0 +1,240 @@
+package com.reelcap.app.render
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Matrix
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.ChannelMixingAudioProcessor
+import androidx.media3.common.audio.ChannelMixingMatrix
+import androidx.media3.effect.FrameDropEffect
+import androidx.media3.effect.MatrixTransformation
+import androidx.media3.effect.OverlayEffect
+import androidx.media3.effect.Presentation
+import androidx.media3.common.Effect
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
+import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
+import com.google.common.collect.ImmutableList
+import com.reelcap.app.caption.CaptionFonts
+import com.reelcap.app.caption.CaptionRenderer
+import com.reelcap.app.caption.CaptionTimeline
+import com.reelcap.app.data.Project
+import com.reelcap.app.data.ProjectRepository
+import com.reelcap.app.data.Resolution
+import com.reelcap.app.data.TimeMap
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.math.roundToInt
+
+class ExportFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+@Singleton
+class ExportPipeline @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val repo: ProjectRepository,
+    private val fonts: CaptionFonts,
+) {
+
+    /** Output frame size for a project at [resolution]. Always even. */
+    fun outputSize(p: Project, resolution: Resolution): Pair<Int, Int> {
+        val short = resolution.shortSide
+        val (w, h) = if (p.export.fillVertical) {
+            short to (short * 16f / 9f).roundToInt()
+        } else {
+            val vw = p.displayWidth.coerceAtLeast(1).toFloat()
+            val vh = p.displayHeight.coerceAtLeast(1).toFloat()
+            if (vw <= vh) short to (short * vh / vw).roundToInt() else (short * vw / vh).roundToInt() to short
+        }
+        return (w / 2 * 2) to (h / 2 * 2)
+    }
+
+    fun bitrate(resolution: Resolution, fps: Int): Int {
+        val base = when (resolution) { Resolution.P720 -> 6_000_000; Resolution.P1080 -> 12_000_000; Resolution.P2160 -> 35_000_000 }
+        return if (fps >= 60) (base * 1.5f).toInt() else base
+    }
+
+    fun estimateBytes(p: Project, resolution: Resolution, fps: Int, withAudio: Boolean): Long {
+        val bits = bitrate(resolution, fps).toLong() + if (withAudio) 128_000 else 0
+        return bits * p.editedDurationMs / 8 / 1000
+    }
+
+    /**
+     * Renders [p] to an MP4 and saves it to Movies/ReelCap. Returns the MediaStore uri.
+     * Falls back to 1080p once if the device encoder refuses the requested size.
+     */
+    suspend fun export(p: Project, onProgress: (Float) -> Unit): Uri {
+        val out = File(context.cacheDir, "export/${p.id}.mp4").apply { parentFile?.mkdirs(); delete() }
+        try {
+            try {
+                render(p, p.export.resolution, out, onProgress)
+            } catch (e: ExportException) {
+                if (p.export.resolution == Resolution.P2160 && e.errorCode in ENCODER_ERRORS) {
+                    out.delete()
+                    render(p, Resolution.P1080, out, onProgress)
+                } else throw e
+            }
+            onProgress(1f)
+            return withContext(Dispatchers.IO) { publish(out, p.name) }
+        } catch (e: ExportException) {
+            throw ExportFailure(friendly(e), e)
+        } finally {
+            out.delete()
+        }
+    }
+
+    private suspend fun render(p: Project, resolution: Resolution, out: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.Main) {
+        val source = Uri.fromFile(repo.sourceFile(p.id))
+        val segments = p.keepSegments.ifEmpty { listOf(com.reelcap.app.data.Segment(0, p.durationMs)) }
+        val map = TimeMap(segments)
+        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false)
+
+        val audioProcessors = mutableListOf<AudioProcessor>()
+        val volume = p.audio.volume
+        if (p.audio.keepOriginal && kotlin.math.abs(volume - 1f) > 0.01f) {
+            audioProcessors += ChannelMixingAudioProcessor().apply {
+                for (ch in 1..2) putChannelMixingMatrix(ChannelMixingMatrix.create(ch, ch).scaleBy(volume))
+            }
+        }
+
+        val items = segments.map { seg ->
+            val mi = MediaItem.Builder()
+                .setUri(source)
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs(seg.startMs).setEndPositionMs(seg.endMs).build(),
+                )
+                .build()
+            EditedMediaItem.Builder(mi)
+                .setRemoveAudio(!p.audio.keepOriginal)
+                .setEffects(androidx.media3.transformer.Effects(audioProcessors.toList(), emptyList()))
+                .build()
+        }
+
+        val (w, h) = outputSize(p, resolution)
+        val video = mutableListOf<Effect>()
+        if (p.export.fps < 60) video += FrameDropEffect.createDefaultFrameDropEffect(p.export.fps.toFloat())
+        video += Presentation.createForWidthAndHeight(
+            w, h, if (p.export.fillVertical) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
+        )
+        if (timeline.zooms.isNotEmpty()) {
+            video += MatrixTransformation { us ->
+                val z = timeline.zoomAt(us / 1000)
+                // Matches the preview's TransformOrigin(0.5, 0.4): NDC y is up, 0.4 from top = +0.2.
+                Matrix().apply { if (z != 1f) postScale(z, z, 0f, 0.2f) }
+            }
+        }
+        video += OverlayEffect(ImmutableList.of(CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, p.effects)))
+
+        val composition = Composition.Builder(EditedMediaItemSequence(items))
+            .setEffects(androidx.media3.transformer.Effects(emptyList(), video))
+            .build()
+
+        val encoderFactory = DefaultEncoderFactory.Builder(context)
+            .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bitrate(resolution, p.export.fps)).build())
+            .setEnableFallback(true)
+            .build()
+
+        val done = CompletableDeferred<Unit>()
+        val transformer = Transformer.Builder(context)
+            .setVideoMimeType(MimeTypes.VIDEO_H264)
+            .setAudioMimeType(MimeTypes.AUDIO_AAC)
+            .setEncoderFactory(encoderFactory)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    done.complete(Unit)
+                }
+
+                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                    done.completeExceptionally(exportException)
+                }
+            })
+            .build()
+        transformer.start(composition, out.absolutePath)
+        coroutineScope {
+            val poller = launch {
+                val holder = ProgressHolder()
+                while (isActive) {
+                    if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) onProgress(holder.progress / 100f * 0.97f)
+                    delay(200)
+                }
+            }
+            try {
+                done.await()
+            } catch (c: CancellationException) {
+                transformer.cancel()
+                throw c
+            } finally {
+                poller.cancel()
+            }
+        }
+    }
+
+    private fun publish(file: File, name: String): Uri {
+        val resolver = context.contentResolver
+        val display = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "ReelCap" }.take(60) + " " + System.currentTimeMillis() / 1000 + ".mp4"
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, display)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            if (Build.VERSION.SDK_INT >= 29) {
+                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/ReelCap")
+                put(MediaStore.Video.Media.IS_PENDING, 1)
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "ReelCap").apply { mkdirs() }
+                @Suppress("DEPRECATION")
+                put(MediaStore.Video.Media.DATA, File(dir, display).absolutePath)
+            }
+        }
+        val collection = if (Build.VERSION.SDK_INT >= 29) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        else MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+        val uri = resolver.insert(collection, values) ?: throw ExportFailure("Couldn't save to your gallery.")
+        try {
+            resolver.openOutputStream(uri)?.use { o -> file.inputStream().use { it.copyTo(o, 1 shl 16) } }
+                ?: throw ExportFailure("Couldn't save to your gallery.")
+            if (Build.VERSION.SDK_INT >= 29) {
+                resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+            }
+        } catch (t: Throwable) {
+            resolver.delete(uri, null, null)
+            throw t
+        }
+        return uri
+    }
+
+    private fun friendly(e: ExportException): String = when (e.errorCode) {
+        in ENCODER_ERRORS -> "Your phone's video encoder couldn't handle these settings. Try 1080p or 30 fps."
+        ExportException.ERROR_CODE_DECODER_INIT_FAILED, ExportException.ERROR_CODE_DECODING_FAILED,
+        ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "This video's format couldn't be decoded on this phone."
+        ExportException.ERROR_CODE_IO_FILE_NOT_FOUND, ExportException.ERROR_CODE_IO_NO_PERMISSION -> "The source video is missing. Re-import it and try again."
+        else -> "Export failed (${e.errorCodeName}). Try again, or lower the resolution."
+    }
+
+    private companion object {
+        val ENCODER_ERRORS = setOf(
+            ExportException.ERROR_CODE_ENCODER_INIT_FAILED,
+            ExportException.ERROR_CODE_ENCODING_FAILED,
+            ExportException.ERROR_CODE_ENCODING_FORMAT_UNSUPPORTED,
+        )
+    }
+}

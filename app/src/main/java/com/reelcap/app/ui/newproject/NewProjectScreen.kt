@@ -1,7 +1,238 @@
 package com.reelcap.app.ui.newproject
 
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.reelcap.app.data.Language
+import com.reelcap.app.data.ScriptMode
+import com.reelcap.app.data.Stage
+import com.reelcap.app.data.Templates
+import com.reelcap.app.ui.components.ListRow
+import com.reelcap.app.ui.components.PillSegmented
+import com.reelcap.app.ui.components.PrimaryButton
+import com.reelcap.app.ui.components.RCProgressBar
+import com.reelcap.app.ui.components.RowTrailing
+import com.reelcap.app.ui.components.SectionLabel
+import com.reelcap.app.ui.components.SubHeader
+import com.reelcap.app.ui.components.Thumbnail
+import com.reelcap.app.ui.components.VSpacer
+import com.reelcap.app.ui.components.pressScale
+import com.reelcap.app.ui.icons.LIcon
+import com.reelcap.app.ui.icons.Lucide
+import com.reelcap.app.ui.settings.OptionSheet
+import com.reelcap.app.ui.theme.RC
+import com.reelcap.app.ui.theme.RCDimens
+import com.reelcap.app.ui.theme.RCShapes
+import com.reelcap.app.ui.theme.RCType
+import com.reelcap.app.util.Format
+import com.reelcap.app.whisper.ModelState
+import com.reelcap.app.whisper.WhisperModel
+
+private val steps = listOf("Extracting audio", "Generating word timings", "Detecting silences and key words", "Applying caption template")
 
 @Composable
-fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) { Text("New") }
+fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
+    val vm: NewProjectViewModel = hiltViewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val project = state.project
+    var sheet by remember { mutableStateOf<String?>(null) }
+
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        SubHeader("New project", onBack)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            // Video info
+            Row(Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Thumbnail(if (project != null && project.durationMs > 0) vm.thumb() else null, Modifier.size(width = 54.dp, height = 72.dp), RoundedCornerShape(12.dp))
+                Box(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(project?.fileName?.ifBlank { null } ?: "Video", style = RCType.BodyRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        if (project == null || project.durationMs == 0L) "Importing…"
+                        else "${Format.duration(project.durationMs)} · ${project.displayWidth}×${project.displayHeight} · ${Format.bytes(project.sizeBytes)}",
+                        style = RCType.Meta,
+                    )
+                }
+            }
+
+            AnimatedVisibility(state.modelState !is ModelState.Ready, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                ModelDownloadCard(state.model, state.modelState, vm::selectModel, vm::downloadModel)
+            }
+
+            // Progress card
+            Column(
+                Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 10.dp).fillMaxWidth()
+                    .clip(RCShapes.BigCard).background(RC.Surface).border(1.dp, RC.Border, RCShapes.BigCard).padding(18.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(state.status, style = RCType.CardTitle.copy(fontSize = 16.sp), modifier = Modifier.weight(1f))
+                    Text("${(state.progress * 100).toInt()}%", style = RCType.CardTitle.copy(fontSize = 16.sp), color = if (state.done) RC.Success else RC.AccentSoft)
+                }
+                VSpacer(12.dp)
+                RCProgressBar(state.progress, color = if (state.done) RC.Success else RC.Accent)
+                VSpacer(16.dp)
+                steps.forEachIndexed { i, label ->
+                    val stepState = when {
+                        state.failed && i == state.step -> StepState.Failed
+                        i < state.step || state.done -> StepState.Done
+                        i == state.step -> StepState.Current
+                        else -> StepState.Upcoming
+                    }
+                    StepRow(label, stepState)
+                }
+                if (state.failed) {
+                    VSpacer(10.dp)
+                    Text(project?.errorMessage ?: "Processing failed.", style = RCType.Body, color = RC.Danger)
+                    VSpacer(12.dp)
+                    PrimaryButton("Try again", vm::retry, kind = com.reelcap.app.ui.components.ButtonKind.Surface, icon = Lucide.RefreshCw)
+                }
+                if (state.done && project?.errorMessage != null) {
+                    VSpacer(10.dp)
+                    Text(project.errorMessage, style = RCType.Meta)
+                }
+            }
+
+            // Options
+            if (project != null) {
+                SectionLabel("Options")
+                ListRow(Lucide.Globe, "Language", trailing = RowTrailing.Value(project.language.label), onClick = { sheet = "language" })
+                if (project.language != Language.ENGLISH) {
+                    ListRow(Lucide.Type, "Script", subtitle = "For Urdu and Hindi speech", trailing = RowTrailing.Value(project.script.label), onClick = { sheet = "script" })
+                }
+                ListRow(Lucide.LayoutTemplate, "Template", trailing = RowTrailing.Value(Templates.byId(project.style.templateId)?.name ?: "Custom"), onClick = { sheet = "template" })
+                ListRow(Lucide.Scissors, "Cut silences", trailing = RowTrailing.Toggle(project.cutSilences, vm::setCutSilences))
+                ListRow(Lucide.ZoomIn, "Auto zoom", trailing = RowTrailing.Toggle(project.autoZoom, vm::setAutoZoom), divider = false)
+            }
+            VSpacer(16.dp)
+        }
+        Box(Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 12.dp)) {
+            PrimaryButton("Open in editor", onClick = { onOpenEditor(vm.id) }, enabled = state.done, icon = Lucide.Sparkles)
+        }
+    }
+
+    when (sheet) {
+        "language" -> OptionSheet("Language", Language.entries, project?.language ?: Language.AUTO, { it.label }, { vm.setLanguage(it); sheet = null }, { sheet = null })
+        "script" -> OptionSheet(
+            "Script", ScriptMode.entries, project?.script ?: ScriptMode.ROMAN,
+            { if (it == ScriptMode.ROMAN) "Roman · yaar ye dekho" else "Native · اردو / हिन्दी" },
+            { vm.setScript(it); sheet = null }, { sheet = null },
+        )
+        "template" -> OptionSheet("Template", Templates.all, Templates.byId(project?.style?.templateId) ?: Templates.all.first(), { it.name }, { vm.setTemplate(it.id); sheet = null }, { sheet = null })
+    }
+}
+
+private enum class StepState { Done, Current, Upcoming, Failed }
+
+@Composable
+private fun StepRow(label: String, state: StepState) {
+    val color by animateColorAsState(
+        when (state) {
+            StepState.Done -> RC.TextPrimary
+            StepState.Current -> RC.TextPrimary
+            StepState.Upcoming -> RC.TextTertiary
+            StepState.Failed -> RC.Danger
+        },
+        label = "stepColor",
+    )
+    Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+            when (state) {
+                StepState.Done -> Box(Modifier.size(20.dp).clip(CircleShape).background(RC.Success), contentAlignment = Alignment.Center) {
+                    LIcon(Lucide.Check, null, tint = RC.Bg, size = 13.dp, strokeWidth = 3f)
+                }
+                StepState.Current -> {
+                    val pulse = rememberInfiniteTransition(label = "pulse")
+                    val s by pulse.animateFloat(0.7f, 1.6f, infiniteRepeatable(tween(900), RepeatMode.Restart), label = "s")
+                    Box(Modifier.size(12.dp).graphicsLayer { scaleX = s; scaleY = s; alpha = (1.6f - s) / 0.9f }.clip(CircleShape).background(RC.Accent.copy(alpha = 0.5f)))
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(RC.Accent))
+                }
+                StepState.Upcoming -> Box(Modifier.size(10.dp).clip(CircleShape).border(1.5.dp, RC.TextTertiary, CircleShape))
+                StepState.Failed -> LIcon(Lucide.TriangleAlert, null, tint = RC.Danger, size = 18.dp)
+            }
+        }
+        Box(Modifier.width(12.dp))
+        Text(label, style = RCType.Body, color = color)
+    }
+}
+
+@Composable
+fun ModelDownloadCard(model: WhisperModel, state: ModelState, onSelect: (WhisperModel) -> Unit, onDownload: () -> Unit) {
+    Column(
+        Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 10.dp).fillMaxWidth()
+            .clip(RCShapes.BigCard).background(RC.AccentTint).border(1.dp, RC.AccentBorder, RCShapes.BigCard).padding(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LIcon(Lucide.Download, null, tint = RC.Accent, size = 22.dp)
+            Box(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("AI caption model needed", style = RCType.BodyRow)
+                Text("One-time download · ${model.sizeLabel}. Processing continues automatically.", style = RCType.Meta)
+            }
+        }
+        VSpacer(14.dp)
+        PillSegmented(WhisperModel.entries, model, onSelect, label = { it.label }, height = 40.dp)
+        VSpacer(14.dp)
+        when (state) {
+            is ModelState.Downloading -> {
+                RCProgressBar(state.progress)
+                VSpacer(6.dp)
+                Text("${(state.progress * 100).toInt()}% · ${Format.bytes(state.downloadedBytes)} of ${Format.bytes(state.totalBytes)}", style = RCType.Meta)
+            }
+            is ModelState.Failed -> {
+                Text(state.message, style = RCType.Meta, color = RC.Danger)
+                VSpacer(10.dp)
+                PrimaryButton("Retry download", onDownload, icon = Lucide.RefreshCw)
+            }
+            else -> PrimaryButton("Download ${model.label} model", onDownload, icon = Lucide.Download)
+        }
+    }
+}
