@@ -66,3 +66,7 @@ jobs:
           name: ReelCap-screenshots
           path: screenshots/
           if-no-files-found: warn
+
+      - name: Print screenshots to log
+        if: always()
+        run: scripts/print_screenshots.sh screenshots
