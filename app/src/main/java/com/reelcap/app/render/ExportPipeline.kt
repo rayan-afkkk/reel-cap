@@ -98,7 +98,11 @@ class ExportPipeline @Inject constructor(
             onProgress(1f)
             return withContext(Dispatchers.IO) { publish(out, p.name) }
         } catch (e: ExportException) {
-            throw ExportFailure(friendly(e), e)
+            android.util.Log.e("ReelCapExport", "Export failed: ${e.errorCodeName}", e)
+            var root: Throwable = e
+            while (root.cause != null && root.cause !== root) root = root.cause!!
+            val detail = if (com.reelcap.app.BuildConfig.DEBUG) "\n\n[debug] ${root.javaClass.simpleName}: ${root.message}" else ""
+            throw ExportFailure(friendly(e) + detail, e)
         } finally {
             out.delete()
         }

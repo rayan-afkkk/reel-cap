@@ -17,5 +17,5 @@ for f in "$TMP"/*.jpg; do
 done
 
 if [ -f "$DIR/logcat.txt" ]; then
-  grep -E "Transformer|VideoFrameProcessor|ExportException|FrameProcessing|GlUtil|GlProgram|OverlayEffect|BitmapOverlay|reelcap|AndroidRuntime|FATAL|Caused by|	at " "$DIR/logcat.txt" | tail -300 | sed 's/^/LOGCAT /' || true
+  grep -E "Transformer|VideoFrameProcessor|ExportException|FrameProcessing|GlUtil|GlProgram|OverlayEffect|BitmapOverlay|reelcap|ReelCap|AndroidRuntime|FATAL|Caused by|	at " "$DIR/logcat.txt" | tail -300 | sed 's/^/LOGCAT /' || true
 fi
