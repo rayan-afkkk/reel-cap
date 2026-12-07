@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Drives the debug APK on an emulator and saves screenshots to ./screenshots.
+# Uses the debug-only launch extras handled in MainActivity.handleDebugIntent.
+set -u
+PKG=com.reelcap.app.debug
+ACT=$PKG/com.reelcap.app.MainActivity
+OUT=screenshots
+mkdir -p "$OUT"
+
+adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+
+# Clean status bar.
+adb shell settings put global sysui_demo_allowed 1
+adb shell am broadcast -a com.android.systemui.demo -e command enter >/dev/null
+adb shell am broadcast -a com.android.systemui.demo -e command clock -e hhmm 0941 >/dev/null
+adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false >/dev/null
+adb shell am broadcast -a com.android.systemui.demo -e command notifications -e visible false >/dev/null
+
+read -r W H < <(adb shell wm size | grep -o '[0-9]*x[0-9]*' | tail -1 | tr 'x' ' ')
+DPI=$(adb shell wm density | grep -o '[0-9]*' | tail -1)
+dp() { echo $(( $1 * DPI / 160 )); }
+NAV=$(dp 24)   # gesture navigation inset
+echo "screen ${W}x${H} @ ${DPI}dpi"
+
+shot() { sleep "${2:-0}"; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
+launch() { adb shell am start -n "$ACT" "$@" >/dev/null; }
+tap() { adb shell input tap "$1" "$2"; }
+back() { adb shell input keyevent 4; }
+swipe_left() { adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 100)) $((H / 2)) 220; }
+project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json 2>/dev/null'" 2>/dev/null; }
+
+# ---------------------------------------------------------------- onboarding
+launch; shot 01_onboarding_captions 12
+swipe_left; shot 02_onboarding_auto_edit 4
+swipe_left; shot 03_onboarding_style 4
+swipe_left; shot 04_onboarding_export 4
+
+# ---------------------------------------------------------------- paywall
+launch --ez debug_onboarding_done true --es debug_model tiny; shot 05_paywall 6
+
+# ---------------------------------------------------------------- tabs
+launch --ez debug_unlock true; shot 06_home_empty 6
+launch --es debug_tab templates; shot 07_templates 5
+launch --es debug_tab settings; shot 08_settings 3
+launch --es debug_tab home
+
+# ---------------------------------------------------------------- import + processing
+if [ -f test.mp4 ]; then
+  adb push test.mp4 /data/local/tmp/test.mp4 >/dev/null
+  adb shell chmod 644 /data/local/tmp/test.mp4
+  adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/test.mp4 files/inbox/test.mp4'"
+  adb shell am start -n "$ACT" -a android.intent.action.SEND -t video/mp4 \
+    --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/test.mp4" >/dev/null
+  shot 09_new_project 5
+  shot 10_processing 15
+  for _ in $(seq 1 60); do
+    j=$(project_json)
+    if echo "$j" | grep -q '"stage":"READY"'; then echo "processing ready"; break; fi
+    if echo "$j" | grep -q '"stage":"FAILED"'; then echo "processing FAILED"; echo "$j" | grep -o '"errorMessage":"[^"]*"'; break; fi
+    sleep 5
+  done
+  shot 11_new_project_done 2
+
+  # ---------------------------------------------------------------- editor
+  launch --es debug_open editor; shot 12_editor 6
+  tap $((W / 2)) $((H * 30 / 100)); shot 13_editor_playing 2.2
+  tap $((W / 2)) $((H * 30 / 100)); sleep 1
+  TOOL_Y=$((H - NAV - $(dp 42)))
+  tool() { tap $(( W * (2 * $1 + 1) / 12 )) "$TOOL_Y"; }
+  tool 1; shot 14_style_sheet 3; back; sleep 1
+  tool 0; shot 15_captions_sheet 3; back; sleep 1
+  tool 2; shot 16_trim_sheet 3; back; sleep 1
+  tool 5; shot 17_effects_sheet 3; back; sleep 1
+
+  # ---------------------------------------------------------------- home with a project
+  launch --es debug_tab home; back; sleep 1; launch --es debug_tab home; shot 18_home 4
+  launch --es debug_tab projects; shot 19_projects 3
+
+  # ---------------------------------------------------------------- export
+  launch --es debug_open export; shot 20_export 5
+  tap $((W / 2)) $((H - NAV - $(dp 40)))
+  shot 21_exporting 6
+  for _ in $(seq 1 40); do
+    if project_json | grep -q '"status":"EXPORTED"'; then echo "export done"; break; fi
+    sleep 5
+  done
+  shot 22_export_done 3
+else
+  echo "no test.mp4, skipping project screens"
+fi
+
+adb logcat -d -b crash > "$OUT/crash-log.txt" || true
+adb logcat -d -t 3000 > "$OUT/logcat.txt" || true
+echo "done: $(ls "$OUT" | wc -l) files"

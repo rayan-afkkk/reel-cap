@@ -29,6 +29,11 @@ import com.reelcap.app.ui.theme.RC
 @Composable
 fun TabsScreen(onOpenProject: (Project) -> Unit, onReplayOnboarding: () -> Unit, onOpenLicenses: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.reelcap.app.ui.navigation.DebugNav.tab.collect { t ->
+            if (t != null) { tab = t; com.reelcap.app.ui.navigation.DebugNav.tab.value = null }
+        }
+    }
     val pick = LocalPickVideo.current
     val holder = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize().background(RC.Bg)) {

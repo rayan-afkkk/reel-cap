@@ -1,0 +1,68 @@
+name: Screenshots
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache native build (x86_64)
+        uses: actions/cache@v4
+        with:
+          path: app/.cxx
+          key: cxx-x86_64-${{ hashFiles('app/src/main/cpp/CMakeLists.txt', 'app/src/main/cpp/*.cpp', '.gitmodules') }}-${{ github.sha }}
+          restore-keys: cxx-x86_64-${{ hashFiles('app/src/main/cpp/CMakeLists.txt', 'app/src/main/cpp/*.cpp', '.gitmodules') }}-
+
+      - name: Build x86_64 debug APK
+        run: ./gradlew --no-daemon assembleDebug -Pabis=x86_64
+
+      - name: Make test video
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null
+          scripts/make_test_video.sh test.mp4
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run app on emulator and capture screens
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 6000M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/screenshots.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ReelCap-screenshots
+          path: screenshots/
+          if-no-files-found: warn

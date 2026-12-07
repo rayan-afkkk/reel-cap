@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -24,6 +25,13 @@ enum class Gate { Loading, Onboarding, Paywall, Main }
 sealed interface LaunchRequest {
     data class OpenProject(val id: String) : LaunchRequest
     data class ImportVideo(val uri: Uri) : LaunchRequest
+    /** Debug only: open the most recent project in "editor", "export" or "new". */
+    data class OpenLatest(val target: String) : LaunchRequest
+}
+
+/** Debug-only tab switch requests (CI screenshots). */
+object DebugNav {
+    val tab = kotlinx.coroutines.flow.MutableStateFlow<com.reelcap.app.ui.components.Tab?>(null)
 }
 
 @HiltViewModel
@@ -55,6 +63,9 @@ class RootViewModel @Inject constructor(
         ProcessingWorker.enqueue(context, project.id)
         onCreated(project.id)
     }
+
+    suspend fun latestProjectId(): String? =
+        projects.projects.first { it != null }?.maxByOrNull { it.updatedAt }?.id
 
     fun isReady(id: String): Boolean = projects.get(id)?.stage == com.reelcap.app.data.Stage.READY
 }

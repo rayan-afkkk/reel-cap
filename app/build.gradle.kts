@@ -30,7 +30,9 @@ android {
         versionName = "1.0.0"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            // -Pabis=x86_64 overrides the ABIs (the CI screenshot job runs on an x86_64 emulator).
+            val abiOverride = (project.findProperty("abis") as String?).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+            abiFilters += abiOverride.ifEmpty { listOf("arm64-v8a", "armeabi-v7a") }
         }
         externalNativeBuild {
             cmake {

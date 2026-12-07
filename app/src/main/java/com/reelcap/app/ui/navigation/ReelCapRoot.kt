@@ -101,6 +101,15 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
         when (val r = request) {
             is LaunchRequest.OpenProject -> nav.navigate(if (vm.isReady(r.id)) Routes.editor(r.id) else Routes.new(r.id))
             is LaunchRequest.ImportVideo -> vm.createProject(r.uri, null) { id -> nav.navigate(Routes.new(id)) }
+            is LaunchRequest.OpenLatest -> vm.latestProjectId()?.let { id ->
+                nav.navigate(
+                    when (r.target) {
+                        "export" -> Routes.export(id)
+                        "new" -> Routes.new(id)
+                        else -> Routes.editor(id)
+                    },
+                )
+            }
             null -> return@LaunchedEffect
         }
         onLaunchHandled()

@@ -16,7 +16,11 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.reelcap.app.data.EntitlementRepository
 import com.reelcap.app.data.SettingsRepository
+import com.reelcap.app.ui.components.Tab
+import com.reelcap.app.ui.navigation.DebugNav
 import com.reelcap.app.ui.navigation.LaunchRequest
+import com.reelcap.app.whisper.WhisperModel
+import kotlinx.coroutines.launch
 import com.reelcap.app.ui.navigation.ReelCapRoot
 import com.reelcap.app.ui.theme.ReelCapTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -68,6 +72,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent ?: return
+        if (BuildConfig.DEBUG) handleDebugIntent(intent)
         intent.getStringExtra(EXTRA_PROJECT_ID)?.let {
             launchRequests.value = LaunchRequest.OpenProject(it)
             return
@@ -77,6 +82,22 @@ class MainActivity : ComponentActivity() {
             else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
             if (uri != null) launchRequests.value = LaunchRequest.ImportVideo(uri)
         }
+    }
+
+    /**
+     * Debug-build launch hooks used by the CI screenshot job, e.g.
+     * `am start -n <pkg>/com.reelcap.app.MainActivity --ez debug_unlock true --es debug_tab templates`.
+     */
+    private fun handleDebugIntent(intent: Intent) {
+        val onboardingDone = intent.getBooleanExtra("debug_onboarding_done", false)
+        val model = intent.getStringExtra("debug_model")?.let { m -> WhisperModel.entries.firstOrNull { it.name.equals(m, true) } }
+        if (onboardingDone || model != null) lifecycleScope.launch {
+            if (onboardingDone) settings.setOnboardingDone(true)
+            if (model != null) settings.setModel(model)
+        }
+        if (intent.getBooleanExtra("debug_unlock", false)) entitlements.debugUnlock()
+        intent.getStringExtra("debug_tab")?.let { name -> Tab.entries.firstOrNull { it.name.equals(name, true) }?.let { DebugNav.tab.value = it } }
+        intent.getStringExtra("debug_open")?.let { launchRequests.value = LaunchRequest.OpenLatest(it) }
     }
 
     companion object {
