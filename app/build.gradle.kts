@@ -43,6 +43,14 @@ android {
     }
 
     signingConfigs {
+        // Fixed debug key (committed on purpose, debug-only, not secret) so every CI debug APK has the
+        // same signature and installs as an update over the previous one.
+        getByName("debug") {
+            storeFile = file("ci-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         val storeFilePath = signingValue("storeFile", "RELEASE_KEYSTORE_PATH")
         if (storeFilePath != null) {
             create("release") {

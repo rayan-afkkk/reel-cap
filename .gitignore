@@ -9,6 +9,7 @@
 .cxx
 app/build/
 *.keystore
+!app/ci-debug.keystore
 *.jks
 keystore.properties
 screenshots-ci/
