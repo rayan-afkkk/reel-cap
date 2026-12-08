@@ -319,6 +319,7 @@ fun GraphicType.icon() = when (this) {
     GraphicType.PERCENT -> Lucide.Percent
     GraphicType.STEP -> Lucide.ListOrdered
     GraphicType.CALLOUT -> Lucide.Megaphone
+    GraphicType.TEXT -> Lucide.Type
 }
 
 fun Graphic.summary(): String = when (type) {
@@ -327,6 +328,7 @@ fun Graphic.summary(): String = when (type) {
     GraphicType.PERCENT -> GraphicDetector.format(value, "", "%")
     GraphicType.STEP -> "Step ${value.toInt()}"
     GraphicType.CALLOUT -> label.ifBlank { "Callout" }
+    GraphicType.TEXT -> label.ifBlank { "Text" }
 }
 
 @Composable
@@ -391,7 +393,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
             ) { com.reelcap.app.ui.icons.LIcon(g.type.icon(), null, tint = if (selected) RC.AccentSoft else RC.TextPrimary, size = 18.dp) }
             Box(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (g.type == GraphicType.STEP || g.type == GraphicType.CALLOUT) g.summary() else "${g.type.label} · ${g.summary()}", style = RCType.BodyRow, maxLines = 1)
+                Text(if (g.type == GraphicType.STEP || g.type == GraphicType.CALLOUT || g.type == GraphicType.TEXT) g.summary() else "${g.type.label} · ${g.summary()}", style = RCType.BodyRow, maxLines = 1)
                 Text(
                     (if (cut) "In a cut part · " else Format.clock(timeMap.toEdited(g.atMs)) + " · ") +
                         (if (g.auto) "Auto · from speech" else "Manual") + (if (g.label.isNotBlank() && g.type != GraphicType.CALLOUT) " · ${g.label}" else ""),
@@ -434,7 +436,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                     modifier = Modifier.pressScale { vm.resetGraphicTransform(g.id) }.padding(vertical = 8.dp),
                 )
             } else VSpacer(10.dp)
-            if (g.type != GraphicType.CALLOUT) {
+            if (g.type != GraphicType.CALLOUT && g.type != GraphicType.TEXT) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (g.type == GraphicType.CHART) {
                         GraphicField("From", g.fromValue?.let { GraphicDetector.format(it) } ?: "", Modifier.weight(1f), number = true) { v ->
@@ -450,8 +452,8 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                 }
                 VSpacer(10.dp)
             }
-            GraphicField(if (g.type == GraphicType.CALLOUT) "Text" else "Label", g.label, Modifier.fillMaxWidth()) { v ->
-                vm.updateGraphic(g.id) { it.copy(label = v.uppercase().take(28)) }
+            GraphicField(if (g.type == GraphicType.CALLOUT || g.type == GraphicType.TEXT) "Text" else "Label", g.label, Modifier.fillMaxWidth()) { v ->
+                vm.updateGraphic(g.id) { it.copy(label = if (g.type == GraphicType.TEXT) v.take(80) else v.uppercase().take(28)) }
             }
             VSpacer(10.dp)
             var dur by remember(g.durationMs) { mutableFloatStateOf(g.durationMs.toFloat()) }

@@ -153,6 +153,11 @@ class ExportPipeline @Inject constructor(
                 Matrix().apply { if (z != 1f) postScale(z, z, 0f, 0.2f) }
             }
         }
+        if (!p.grade.isIdentity) {
+            // Grade the speaker video only: B-roll, captions and graphics are drawn on top, untouched.
+            val m = ColorMath.forMedia3(ColorMath.matrix(p.grade))
+            video += androidx.media3.effect.RgbMatrix { _, _ -> m }
+        }
         val brolls = com.reelcap.app.data.buildBRolls(p.broll, map)
         val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, p.effects, brolls) { b -> repo.brollFile(p.id, b) }
         video += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(overlay))

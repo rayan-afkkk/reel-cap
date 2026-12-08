@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,10 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -88,12 +93,16 @@ import com.reelcap.app.ui.theme.RCType
 import com.reelcap.app.util.Format
 
 private val SheetTop = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+/** Main tools scroll sideways; about 6.5 fit so the cut-off one hints there is more. */
+private val ToolWidth = 60.dp
 
 private enum class Panel(val label: String, val icon: LucideIcon) {
     Captions("Captions", Lucide.Captions),
     Style("Style", Lucide.Palette),
+    Text("Text", Lucide.Type),
     Graphics("Graphics", Lucide.ChartColumn),
     BRoll("B-roll", Lucide.Film),
+    Color("Color", Lucide.Contrast),
     Zoom("Zoom", Lucide.ZoomIn),
     Trim("Trim", Lucide.Scissors),
     Effects("Effects", Lucide.Sparkles),
@@ -160,6 +169,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
     var renaming by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<String?>(null) }
+    var addingText by remember { mutableStateOf(false) }
 
     LaunchedEffect(vm) {
         while (true) withFrameMillis {
@@ -261,7 +271,8 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             Panel.Graphics -> GraphicsPanel(project, state, vm) { panel = null }
                             Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
-                            null -> Unit
+                            Panel.Color -> FiltersPanel(project.grade, vm) { panel = null }
+                            Panel.Text, null -> Unit
                         }
                     }
                 }
@@ -335,9 +346,15 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 ToolItem(Lucide.Palette, "Style") { vm.pause(); panel = Panel.Style }
                                 ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.deleteGroup(selGroup.id) }
                             }
-                            else -> Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            else -> Row(
+                                Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Panel.entries.forEach { p ->
-                                    ToolItem(p.icon, p.label, active = panel == p, enabled = project != null) { haptic.tick(); vm.pause(); panel = p }
+                                    ToolItem(p.icon, p.label, active = panel == p, enabled = project != null, width = ToolWidth) {
+                                        haptic.tick(); vm.pause()
+                                        if (p == Panel.Text) addingText = true else panel = p
+                                    }
                                 }
                             }
                         }
@@ -355,7 +372,29 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             if (c) { com.reelcap.app.ui.navigation.DebugNav.closeIdeas.value = false; vm.closeBRollIdeas() }
         }
     }
+    LaunchedEffect(vm, project != null) {
+        if (project == null) return@LaunchedEffect
+        launch {
+            com.reelcap.app.ui.navigation.DebugNav.text.collect { t ->
+                if (t != null) { com.reelcap.app.ui.navigation.DebugNav.text.value = null; vm.addTextAtPlayhead(t) }
+            }
+        }
+        com.reelcap.app.ui.navigation.DebugNav.grade.collect { g ->
+            if (g != null) {
+                com.reelcap.app.ui.navigation.DebugNav.grade.value = null
+                val k = com.reelcap.app.data.ColorFilterKind.entries.firstOrNull { it.name.equals(g, true) } ?: com.reelcap.app.data.ColorFilterKind.NONE
+                vm.setGrade(com.reelcap.app.data.ColorGrade(filter = k))
+            }
+        }
+    }
     if (project != null) {
+        if (addingText) {
+            TextInputDialog(
+                "Add text", "", singleLine = false,
+                onDismiss = { addingText = false },
+                onConfirm = { t -> addingText = false; if (t.isNotBlank()) { haptic.tick(); vm.addTextAtPlayhead(t.trim()) } },
+            )
+        }
         if (renaming) {
             TextInputDialog("Rename project", project.name, onDismiss = { renaming = false }, onConfirm = { vm.rename(it); renaming = false })
         }
@@ -396,12 +435,27 @@ private fun Preview(
             .pointerInput(vm) { previewGestures(vm, onTap, onDoubleTap) },
         contentAlignment = Alignment.Center,
     ) {
+        val liveGrade by vm.liveGrade.collectAsStateWithLifecycle()
+        val grade = liveGrade ?: project.grade
+        val gradeMatrix = remember(grade) { if (grade.isIdentity) null else com.reelcap.app.render.ColorMath.forAndroid(com.reelcap.app.render.ColorMath.matrix(grade)) }
+        val gradeEffect = remember(gradeMatrix) { gradeMatrix?.let(::colorEffect) }
         Box(
             Modifier.fillMaxSize().clipToBounds().graphicsLayer {
                 val z = state.timeline.zoomAt(positionMs())
                 scaleX = z; scaleY = z
                 transformOrigin = TransformOrigin(0.5f, 0.4f)
-            },
+                renderEffect = gradeEffect
+            }.then(
+                // Before Android 12 there is no RenderEffect: tint the frame through a filtered layer instead.
+                if (gradeMatrix != null && gradeEffect == null) Modifier.drawWithContent {
+                    val paint = androidx.compose.ui.graphics.Paint().apply {
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.colorMatrix(androidx.compose.ui.graphics.ColorMatrix(gradeMatrix))
+                    }
+                    drawIntoCanvas { it.saveLayer(androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size), paint) }
+                    drawContent()
+                    drawIntoCanvas { it.restore() }
+                } else Modifier
+            ),
             contentAlignment = Alignment.Center,
         ) {
             PlayerSurface(player = vm.player, modifier = Modifier.requiredSize(pw, ph), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
@@ -453,6 +507,7 @@ private fun androidx.compose.foundation.layout.RowScope.ToolItem(
     active: Boolean = false,
     enabled: Boolean = true,
     danger: Boolean = false,
+    width: Dp = Dp.Unspecified,
     onClick: () -> Unit,
 ) {
     val tint = when {
@@ -461,7 +516,7 @@ private fun androidx.compose.foundation.layout.RowScope.ToolItem(
         else -> RC.TextPrimary
     }
     Column(
-        Modifier.weight(1f).fillMaxHeight().pressScale(enabled = enabled, scaleTo = 0.92f, onClick = onClick),
+        (if (width == Dp.Unspecified) Modifier.weight(1f) else Modifier.width(width)).fillMaxHeight().pressScale(enabled = enabled, scaleTo = 0.92f, onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -626,3 +681,8 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewG
         }
     }
 }
+
+private fun colorEffect(m: FloatArray): androidx.compose.ui.graphics.RenderEffect? =
+    if (android.os.Build.VERSION.SDK_INT >= 31) {
+        android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(m)).asComposeRenderEffect()
+    } else null

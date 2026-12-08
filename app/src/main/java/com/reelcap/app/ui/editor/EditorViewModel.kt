@@ -454,11 +454,25 @@ class EditorViewModel @Inject constructor(
             GraphicType.PERCENT -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 80.0, suffix = "%", auto = false)
             GraphicType.STEP -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 1.0, label = "FIRST STEP", auto = false)
             GraphicType.CALLOUT -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 0.0, label = "IMPORTANT", auto = false)
+            GraphicType.TEXT -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3000, label = "Your text", auto = false, design = 0)
         }
         edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
         selectGraphic(g.id)
         player.pause()
         seekEdited(pos + 1300)
+    }
+
+    /** Free text on the video, placed at the playhead and selected so it can be dragged into place. */
+    fun addTextAtPlayhead(text: String) {
+        val clean = text.trim().take(80)
+        if (clean.isEmpty()) return
+        val pos = editedPosition()
+        val src = _state.value.timeMap.toSource(pos)
+        val g = Graphic(UUID.randomUUID().toString().take(10), GraphicType.TEXT, src, 3000, label = clean, auto = false, design = 0, y = 0.4f)
+        edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
+        player.pause()
+        seekEdited(pos + 700)
+        selectGraphic(g.id)
     }
 
     fun updateGraphic(id: String, transform: (Graphic) -> Graphic) = edit { p ->
@@ -605,6 +619,13 @@ class EditorViewModel @Inject constructor(
         }
     }
     fun setEffects(effects: Effects) = edit { it.copy(effects = effects) }
+
+    fun setGrade(grade: com.reelcap.app.data.ColorGrade) = edit { it.copy(grade = grade) }
+
+    /** Slider drags: show the change live, save it once on release through [setGrade]. */
+    private val _liveGrade = MutableStateFlow<com.reelcap.app.data.ColorGrade?>(null)
+    val liveGrade: StateFlow<com.reelcap.app.data.ColorGrade?> = _liveGrade
+    fun previewGrade(grade: com.reelcap.app.data.ColorGrade?) { _liveGrade.value = grade }
 
     // ------------------------------------------------------------ filmstrip
 

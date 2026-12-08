@@ -144,6 +144,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 2 -> bubble(canvas, cx, cy, u, lt, g, alpha)
                 else -> callout(canvas, cx, cy, u, lt, g, alpha)
             }
+            GraphicType.TEXT -> freeText(canvas, cx, cy, u, g, alpha, design)
         }
         canvas.restore()
         if (!bounds.isEmpty) lastBox = GraphicBox(g.id, cx, cy, RectF(bounds), CARD_SCALE * userScale, g.rotation)
@@ -645,6 +646,42 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
             c.drawPath(partial, line)
         }
         label(c, lbl, rect.right + 3.5f * u, cy + ls * 0.36f, ls, withAlpha(fg, a * clamp01((lt - 120) / 240f)), bold = true)
+    }
+
+    // ------------------------------------------------------------------ TEXT
+
+    /** Free text: bold with a shadow, on a card, or outlined like a caption. Supports line breaks. */
+    private fun freeText(c: Canvas, cx: Float, cy: Float, u: Float, g: Graphic, a: Float, design: Int) {
+        val lines = g.label.ifBlank { "Text" }.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Text") }
+        val longest = lines.maxBy { measure(it, 9 * u, true) }
+        val size = fit(longest, 9 * u, 120 * u, true)
+        val lh = size * 1.18f
+        val widths = lines.map { measure(it, size, true) }
+        val maxW = widths.max()
+        val totalH = lh * lines.size
+        val top = cy - totalH / 2
+        val padX = 4 * u
+        val padY = 2 * u
+        when (design) {
+            1 -> panel(c, cx - maxW / 2 - padX, top - padY, cx + maxW / 2 + padX, top + totalH + padY, u, a, radius = 4f)
+            else -> record(cx - maxW / 2 - padX, top - padY, cx + maxW / 2 + padX, top + totalH + padY)
+        }
+        lines.forEachIndexed { i, s ->
+            val base = top + lh * i + size * 0.92f
+            when (design) {
+                1 -> label(c, s, cx, base, size, withAlpha(fg, a), Paint.Align.CENTER, bold = true)
+                2 -> {
+                    text.typeface = fonts.hook; text.textSize = size; text.letterSpacing = -0.02f; text.textAlign = Paint.Align.CENTER
+                    text.style = Paint.Style.STROKE; text.strokeWidth = size * 0.16f; text.strokeJoin = Paint.Join.ROUND
+                    text.color = withAlpha(Color.BLACK, a)
+                    c.drawText(s, cx, base, text)
+                    text.style = Paint.Style.FILL
+                    text.color = withAlpha(Color.WHITE, a)
+                    c.drawText(s, cx, base, text)
+                }
+                else -> label(c, s, cx, base, size, withAlpha(Color.WHITE, a), Paint.Align.CENTER, bold = true, shadow = true)
+            }
+        }
     }
 
     // ------------------------------------------------------------------ CALLOUT

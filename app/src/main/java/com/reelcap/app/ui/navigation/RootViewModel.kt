@@ -40,6 +40,9 @@ object DebugNav {
     val graphic = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     val clearSelection = kotlinx.coroutines.flow.MutableStateFlow(false)
     val closeIdeas = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Text overlay to add at the playhead, and a color filter to apply (screenshot runs). */
+    val text = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val grade = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** Onboarding step to jump to, with sample answers filled in (screenshot runs). */
     val onboardingStep = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
 }

@@ -82,18 +82,35 @@ if [ -f test.mp4 ]; then
   adb shell "run-as $PKG sh -c 'cp files/inbox/photo.jpg files/inbox/photo2.jpg; cp files/inbox/broll.mp4 files/inbox/broll2.mp4'"
   launch --es debug_auto_broll "$INBOX/photo2.jpg,$INBOX/broll2.mp4"; shot 13e_auto_broll 6
   TOOL_Y=$((H - NAV - $(dp 42)))
-  # Toolbar: 0 captions, 1 style, 2 graphics, 3 b-roll, 4 zoom, 5 trim, 6 effects.
-  tool() { tap $(( W * (2 * $1 + 1) / 14 )) "$TOOL_Y"; }
+  # Toolbar scrolls sideways: 60dp per tool at the app's 0.9 UI scale, 4dp padding, 9 tools.
+  # 0 captions, 1 style, 2 text, 3 graphics, 4 b-roll, 5 color, 6 zoom, 7 trim, 8 effects.
+  SW=$(( W * 1600 / (DPI * 9) ))   # screen width in the app's dp
+  tool() {
+    local cx=$(( 34 + 60 * $1 )) off=0
+    if [ $(( cx + 30 )) -gt "$SW" ]; then
+      adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 250; sleep 1
+      off=$(( 548 - SW ))
+    fi
+    tap $(( (cx - off) * 9 * DPI / 1440 )) "$TOOL_Y"
+  }
   launch --es debug_clear 1; sleep 1
-  tool 3; shot 13d_broll_sheet 3; back; sleep 1
+  shot 12b_toolbar 1
+  tool 4; shot 13d_broll_sheet 3; back; sleep 1
   # Motion graphics detected from speech: jump to each and capture it.
   for gi in 0 1 2 3 4 5 6 7; do launch --ei debug_graphic $gi; shot 13g_graphic_$gi 3; done
   launch --es debug_clear 1; sleep 1
-  tool 2; shot 13h_graphics_sheet 3; back; sleep 1
+  tool 3; shot 13h_graphics_sheet 3; back; sleep 1
   tool 1; shot 14_style_sheet 3; back; sleep 1
   tool 0; shot 15_captions_sheet 3; back; sleep 1
-  tool 5; shot 16_trim_sheet 3; back; sleep 1
-  tool 6; shot 17_effects_sheet 3; back; sleep 1
+  tool 7; shot 16_trim_sheet 3; back; sleep 1
+  tool 8; shot 17_effects_sheet 3; back; sleep 1
+  tool 2; shot 17b_text_dialog 2; back; sleep 1
+  launch --es debug_text "'Save this for later'"; shot 17c_text_overlay 3
+  launch --es debug_clear 1; sleep 1
+  launch --es debug_grade golden; sleep 1
+  tool 5; shot 17d_color_sheet 3; back; sleep 1
+  launch --es debug_grade noir; shot 17e_color_noir 2
+  launch --es debug_grade none; sleep 1
 
   # ---------------------------------------------------------------- home with a project
   back; sleep 1.5; back; sleep 1.5

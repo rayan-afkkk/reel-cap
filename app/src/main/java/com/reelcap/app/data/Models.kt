@@ -84,6 +84,25 @@ data class Effects(
     val graphicLook: GraphicLook = GraphicLook.AUTO,
 )
 
+enum class ColorFilterKind(val label: String) {
+    NONE("Original"), VIVID("Vivid"), WARM("Warm"), COOL("Cool"), GOLDEN("Golden"),
+    CINEMA("Cinema"), FADE("Fade"), MATTE("Matte"), MONO("B&W"), NOIR("Noir"),
+}
+
+/** Color look for the main video: a preset filter plus fine adjustments, each -1..1 (0 = untouched). */
+@Serializable
+data class ColorGrade(
+    val filter: ColorFilterKind = ColorFilterKind.NONE,
+    val intensity: Float = 1f,
+    val brightness: Float = 0f,
+    val contrast: Float = 0f,
+    val saturation: Float = 0f,
+    val warmth: Float = 0f,
+) {
+    val isIdentity: Boolean get() = (filter == ColorFilterKind.NONE || intensity <= 0f) &&
+        brightness == 0f && contrast == 0f && saturation == 0f && warmth == 0f
+}
+
 @Serializable
 data class AudioSettings(val volume: Float = 1f, val keepOriginal: Boolean = true)
 
@@ -111,6 +130,7 @@ enum class GraphicType(val label: String, val designs: List<String>) {
     PERCENT("Percent", listOf("Ring", "Bar", "Gauge")),
     STEP("Step", listOf("Badge", "Numeral", "Checklist")),
     CALLOUT("Callout", listOf("Tag", "Highlight", "Bubble")),
+    TEXT("Text", listOf("Bold", "Box", "Outline")),
 }
 
 /** Colour theme for all motion graphics in a project. */
@@ -195,6 +215,7 @@ data class Project(
     val style: CaptionStyle = CaptionStyle(),
     val export: ExportSettings = ExportSettings(),
     val effects: Effects = Effects(),
+    val grade: ColorGrade = ColorGrade(),
     val audio: AudioSettings = AudioSettings(),
     val silences: List<Segment> = emptyList(),
     val cutSilences: Boolean = true,

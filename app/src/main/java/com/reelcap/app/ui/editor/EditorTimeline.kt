@@ -319,7 +319,7 @@ fun EditorTimeline(
             val textW = (right - left - 12.dp.toPx()).toInt()
             if (textW > 12) {
                 val txt = when (rg.g.type) {
-                    com.reelcap.app.data.GraphicType.CALLOUT, com.reelcap.app.data.GraphicType.STEP -> rg.g.summary()
+                    com.reelcap.app.data.GraphicType.CALLOUT, com.reelcap.app.data.GraphicType.STEP, com.reelcap.app.data.GraphicType.TEXT -> rg.g.summary()
                     else -> rg.g.type.label + " · " + rg.g.summary()
                 }
                 val layout = textMeasurer.measure(txt, labelStyle.copy(color = GfxText, fontSize = 10.sp), overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = textW))
