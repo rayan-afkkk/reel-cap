@@ -44,7 +44,7 @@ fun PhoneFrame(modifier: Modifier = Modifier, content: @Composable BoxScope.() -
             .clip(shape)
             .background(
                 Brush.radialGradient(
-                    listOf(Color(0xFF4A3426), Color(0xFF241A15), RC.PreviewBg),
+                    listOf(Color(0xFF4A3426), Color(0xFF241A15), RC.VideoBg),
                     radius = 900f,
                 )
             )

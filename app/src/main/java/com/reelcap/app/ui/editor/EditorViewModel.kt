@@ -77,6 +77,9 @@ class EditorViewModel @Inject constructor(
 
     val silenceThreshold: Float get() = settings.settings.value.silenceThresholdDb
 
+    /** First-frame thumbnail, used for the blurred editor backdrop. */
+    fun thumb(): java.io.File = repo.thumbFile(id)
+
     private val _state = MutableStateFlow(EditorState())
     val state: StateFlow<EditorState> = _state.asStateFlow()
 

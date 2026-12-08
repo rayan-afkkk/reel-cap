@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.reelcap.app.ui.components.glass
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -74,10 +75,10 @@ import kotlin.math.sin
 private data class Page(val title: String, val body: String)
 
 private val pages = listOf(
-    Page("Captions that pop", "Import any talking video. ReelCap writes animated captions for you, word by word, in seconds."),
-    Page("Auto edits like a pro", "Dead air gets cut, smart zooms land on your key words, and B-roll drops in with one tap."),
-    Page("Your style, one tap", "Pick from viral caption templates, then change fonts, colors and position. Works in English, Urdu and Hinglish."),
-    Page("Ready to post", "Export in up to 4K and share straight to Instagram or TikTok."),
+    Page("Captions on every word", "Your words appear as you say them, in English, Roman Urdu or Urdu script. Pick a style and it\u2019s done."),
+    Page("Pauses cut, zooms added", "Dead air and \u201cumm\u201ds are trimmed for you, and the camera punches in when you hit a key word."),
+    Page("Numbers turn into graphics", "Say a price, a count or a step and a clean chart or counter pops up on screen. Edit any of them in a tap."),
+    Page("Your clips, placed for you", "Pick photos and clips from your gallery. They drop in muted, right where they fit."),
 )
 
 @Composable
@@ -91,15 +92,15 @@ fun OnboardingScreen(onFinish: () -> Unit, replay: Boolean = false) {
     LaunchedEffect(pager.settledPage) { haptic.tick() }
 
     Box(Modifier.fillMaxSize().background(RC.Bg)) {
-        GlowBackground(pagePosition = { pager.currentPage + pager.currentPageOffsetFraction })
 
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                com.reelcap.app.ui.components.Wordmark(Modifier.weight(1f), size = 20.sp)
                 if (!last) {
-                    Box(Modifier.size(width = 72.dp, height = 44.dp).pressScale(onClick = onFinish), contentAlignment = Alignment.Center) {
-                        Text("Skip", style = RCType.Button, color = RC.TextSecondary)
-                    }
+                    Box(
+                        Modifier.height(38.dp).clip(RCShapes.Pill).background(RC.Surface).pressScale(onClick = onFinish).padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("Skip", style = RCType.Button.copy(fontSize = 14.sp), color = RC.TextPrimary) }
                 }
             }
             HorizontalPager(
@@ -115,12 +116,23 @@ fun OnboardingScreen(onFinish: () -> Unit, replay: Boolean = false) {
                 val pageOffset = ((pager.currentPage - page) + pager.currentPageOffsetFraction).absoluteValue
                 Column(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - pageOffset.coerceIn(0f, 1f) * 0.6f }) {
                     // Hero takes all the space the text doesn't need, so there are no dead gaps.
-                    Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 22.dp).padding(top = 4.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp).padding(top = 4.dp, bottom = 8.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(30.dp)).background(heroBackdrop(page)),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         when (page) {
-                            0 -> CaptionsHero(visible)
-                            1 -> AutoEditHero(visible)
-                            2 -> StyleHero(visible, vm.renderer)
-                            else -> ExportHero(visible)
+                            0 -> {
+                                Box(Modifier.fillMaxSize().padding(top = 14.dp, bottom = 70.dp), contentAlignment = Alignment.Center) { CaptionsHero(visible) }
+                                FeatureChip(Lucide.Captions, "Word by word", Modifier.align(Alignment.TopStart).padding(14.dp))
+                                ScriptCard(Modifier.align(Alignment.BottomCenter).padding(14.dp))
+                            }
+                            1 -> {
+                                AutoEditHero(visible)
+                                FeatureChip(Lucide.ZoomIn, "Zoom on key words", Modifier.align(Alignment.TopEnd).padding(14.dp))
+                            }
+                            2 -> GraphicsHero(visible)
+                            else -> BRollHero(visible)
                         }
                     }
                     PageText(page, visible, Modifier) {
@@ -128,17 +140,37 @@ fun OnboardingScreen(onFinish: () -> Unit, replay: Boolean = false) {
                     }
                 }
             }
-            Column(Modifier.padding(horizontal = 22.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Indicator(count = pages.size, current = pager.currentPage)
-                VSpacer(18.dp)
-                AnimatedContent(last, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) }, label = "cta") { isLast ->
-                    PrimaryButton(
-                        text = if (isLast) (if (replay) "Done" else "Get started") else "Next",
-                        onClick = {
-                            if (isLast) onFinish() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1, animationSpec = spring(0.85f, Spring.StiffnessLow)) }
-                        },
-                    )
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 10.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Indicator(count = pages.size, current = pager.currentPage) }
+                Row(
+                    Modifier.height(56.dp).clip(RCShapes.Pill).background(if (last) RC.Accent else RC.TextPrimary)
+                        .pressScale {
+                            if (last) onFinish() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1, animationSpec = spring(0.85f, Spring.StiffnessLow)) }
+                        }
+                        .padding(horizontal = 26.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(if (last) (if (replay) "Done" else "Get started") else "Continue", style = RCType.Button, color = RC.OnInk)
+                    Box(Modifier.width(8.dp))
+                    LIcon(Lucide.ChevronRight, null, tint = RC.OnInk, size = 18.dp, strokeWidth = 2.4f)
                 }
+            }
+        }
+    }
+}
+
+/** The three caption scripts, Roman Urdu picked. */
+@Composable
+private fun ScriptCard(modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth().glass(androidx.compose.foundation.shape.RoundedCornerShape(20.dp)).padding(10.dp)) {
+        Text("Caption script", style = RCType.Meta.copy(fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("English" to false, "Roman Urdu" to true, "\u0627\u0631\u062f\u0648" to false).forEach { (label, on) ->
+                Box(
+                    Modifier.weight(1f).height(36.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                        .background(if (on) RC.TextPrimary else Color.White.copy(alpha = 0.7f)),
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, style = RCType.NavLabel.copy(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = if (on) RC.OnInk else RC.TextPrimary) }
             }
         }
     }

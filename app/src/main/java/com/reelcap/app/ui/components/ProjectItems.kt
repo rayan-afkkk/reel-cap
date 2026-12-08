@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -73,7 +74,7 @@ fun ProjectCard(project: Project, thumb: File?, featured: Boolean, onClick: () -
         Text(project.description(), style = RCType.Meta, color = if (featured) RC.TextOnCard else RC.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Spacer(Modifier.size(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clip(RCShapes.Pill).background(Color.White.copy(alpha = 0.1f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+            Box(Modifier.clip(RCShapes.Pill).background(RC.SurfaceRaised).padding(horizontal = 9.dp, vertical = 4.dp)) {
                 Text(if (project.stage == Stage.READY) Format.duration(project.editedDurationMs) else "…", style = RCType.NavLabel, color = RC.TextPrimary)
             }
             Spacer(Modifier.weight(1f))
@@ -132,5 +133,33 @@ fun ProjectRow(
                 DropdownMenuItem(text = { Text("Delete", style = RCType.BodyRow, color = RC.Danger) }, leadingIcon = { LIcon(Lucide.Trash2, null, tint = RC.Danger, size = 18.dp) }, onClick = { menu = false; onDelete() })
             }
         }
+    }
+}
+
+/** Home grid card: tall frame with glass tags on it, then the name and when it was edited. */
+@Composable
+fun ReelCard(project: Project, thumb: File?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.pressScale(scaleTo = 0.97f, onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(0.64f)) {
+            Thumbnail(thumb, Modifier.matchParentSize(), RoundedCornerShape(18.dp), contentDescription = project.name)
+            val busy = project.stage == Stage.IMPORTING || project.stage == Stage.PROCESSING
+            if (project.stage == Stage.READY) GlassTag(Format.duration(project.editedDurationMs), Modifier.align(Alignment.TopStart).padding(8.dp))
+            when {
+                busy -> Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).height(30.dp).glassDark(RoundedCornerShape(15.dp)).padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), color = Color.White, strokeWidth = 2.dp, trackColor = Color.White.copy(alpha = 0.3f))
+                    HSpacer(8.dp)
+                    Text("Processing", style = RCType.NavLabel.copy(fontSize = 11.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = Color.White)
+                }
+                project.stage == Stage.FAILED -> GlassTag("Needs attention", Modifier.align(Alignment.TopEnd).padding(8.dp), icon = Lucide.TriangleAlert)
+                project.status == Status.EXPORTED -> GlassTag("Exported", Modifier.align(Alignment.TopEnd).padding(8.dp), icon = Lucide.Check)
+                else -> GlassTag("Draft", Modifier.align(Alignment.TopEnd).padding(8.dp))
+            }
+        }
+        Spacer(Modifier.size(8.dp))
+        Text(project.name, style = RCType.BodyRow.copy(fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+        Text(Format.relative(project.updatedAt), style = RCType.Meta.copy(fontSize = 12.sp), modifier = Modifier.padding(horizontal = 2.dp))
     }
 }

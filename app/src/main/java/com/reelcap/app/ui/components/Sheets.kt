@@ -50,13 +50,17 @@ fun RCBottomSheet(
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (LocalDockedSheet.current) {
+        DockedSheet(onDismiss, content)
+        return
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = RC.Surface,
         contentColor = RC.TextPrimary,
         shape = RCShapes.Sheet,
-        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f),
+        scrimColor = RC.TextPrimary.copy(alpha = 0.35f),
         dragHandle = {
             Box(Modifier.padding(top = 10.dp, bottom = 6.dp).size(width = 40.dp, height = 4.dp).clip(RCShapes.Pill).background(RC.Border))
         },
@@ -165,5 +169,32 @@ fun RCSnackbar(data: androidx.compose.material3.SnackbarData) {
         data.visuals.actionLabel?.let { label ->
             Text(label, style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale(onClick = { data.performAction() }).padding(12.dp))
         }
+    }
+}
+
+/**
+ * When true, [RCBottomSheet] renders as a frosted panel docked in place (the editor shrinks its
+ * preview to make room) instead of a modal sheet over everything.
+ */
+val LocalDockedSheet = androidx.compose.runtime.compositionLocalOf { false }
+
+@Composable
+private fun DockedSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(RCShapes.Sheet, strong = true, elevation = 0.dp)
+            .navigationBarsPadding()
+            .padding(bottom = 10.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().padding(top = 6.dp, end = 10.dp)) {
+            Box(Modifier.align(Alignment.TopCenter).size(width = 36.dp, height = 4.dp).clip(RCShapes.Pill).background(RC.TextPrimary.copy(alpha = 0.18f)))
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 4.dp).size(36.dp).clip(CircleShape).background(RC.TextPrimary).pressScale(scaleTo = 0.9f, onClick = onDismiss),
+                contentAlignment = Alignment.Center,
+            ) { LIcon(Lucide.Check, "Done", tint = RC.OnInk, size = 18.dp, strokeWidth = 2.6f) }
+        }
+        content()
     }
 }

@@ -159,7 +159,7 @@ fun PrimaryButton(
     }
     val fg = when (kind) {
         ButtonKind.Accent -> Color.White
-        ButtonKind.Cream -> Color.Black
+        ButtonKind.Cream -> RC.OnInk
         ButtonKind.Surface -> RC.TextPrimary
     }
     val alpha by animateFloatAsState(if (enabled) 1f else 0.4f, label = "btnAlpha")
@@ -199,7 +199,7 @@ fun RCProgressBar(progress: Float, modifier: Modifier = Modifier, color: Color =
 @Composable
 fun RCChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val bg by animateColorAsState(if (selected) RC.TextPrimary else RC.Surface, label = "chipBg")
-    val fg by animateColorAsState(if (selected) Color.Black else RC.TextSecondary, label = "chipFg")
+    val fg by animateColorAsState(if (selected) RC.OnInk else RC.TextSecondary, label = "chipFg")
     val haptic = rememberHaptic()
     Box(
         modifier
@@ -237,7 +237,7 @@ fun RCSlider(value: Float, onValueChange: (Float) -> Unit, valueRange: ClosedFlo
 
 /** Small pill (e.g. "BEST VALUE"). */
 @Composable
-fun Badge(text: String, modifier: Modifier = Modifier, bg: Color = RC.TextPrimary, fg: Color = Color.Black) {
+fun Badge(text: String, modifier: Modifier = Modifier, bg: Color = RC.TextPrimary, fg: Color = RC.OnInk) {
     Box(modifier.clip(RCShapes.Pill).background(bg).padding(horizontal = 9.dp, vertical = 3.dp)) {
         Text(text, style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = fg)
     }

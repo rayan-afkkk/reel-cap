@@ -23,6 +23,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.reelcap.app.ui.components.glass
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,6 +77,8 @@ import com.reelcap.app.ui.theme.RC
 import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
 import com.reelcap.app.util.Format
+
+private val SheetTop = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 
 private enum class Panel(val label: String, val icon: LucideIcon) {
     Captions("Captions", Lucide.Captions),
@@ -156,137 +164,164 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     BackHandler(onBack = leave)
 
     val project = state.project
-    Column(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding().navigationBarsPadding()) {
-        // ---------------------------------------------------------------- top bar
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(start = 6.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            HeaderIconButton(Lucide.X, "Close", leave)
-            Column(
-                Modifier.weight(1f).pressScale(enabled = project != null) { renaming = true }.padding(horizontal = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+    val dockMax = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.52f).dp
+    Box(Modifier.fillMaxSize().background(RC.Bg)) {
+        com.reelcap.app.ui.components.BlurredBackdrop(remember(vm) { vm.thumb().takeIf { it.exists() } }, Modifier.fillMaxSize(), veil = 0.22f)
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            // ------------------------------------------------------------ glass top bar
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).height(44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(project?.name ?: "", style = RCType.BodyRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (state.saving) "Saving…" else "Saved", style = RCType.NavLabel, color = RC.TextTertiary)
-            }
-            Text(
-                "Export",
-                style = RCType.Button.copy(fontSize = RCType.NavLabel.fontSize * 1.2f), color = RC.Bg,
-                modifier = Modifier.clip(RCShapes.Pill).background(RC.Accent)
-                    .pressScale(enabled = project != null) { vm.pause(); vm.flush(); onExport(vm.id) }
-                    .padding(horizontal = 18.dp, vertical = 9.dp),
-            )
-        }
-
-        // ---------------------------------------------------------------- preview
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(RC.PreviewBg).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-            if (project == null) {
-                Shimmer(Modifier.size(maxHeight * 9f / 16f, maxHeight))
-            } else {
-                Preview(
-                    vm = vm, project = project, state = state, positionMs = { position },
-                    maxW = maxWidth, maxH = maxHeight,
-                    onTap = { haptic.tick(); vm.togglePlay() },
-                    onDoubleTap = {
-                        vm.pause()
-                        state.timeline.groupAt(vm.editedPosition())?.first?.let { editingGroup = it.id }
-                    },
+                Box(
+                    Modifier.size(44.dp).glass(CircleShape).pressScale(scaleTo = 0.9f, onClick = leave),
+                    contentAlignment = Alignment.Center,
+                ) { LIcon(Lucide.X, "Close", size = 20.dp) }
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().glass(RCShapes.Pill).pressScale(enabled = project != null) { renaming = true }.padding(horizontal = 14.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(project?.name ?: "", style = RCType.BodyRow.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (state.saving) "Saving…" else "Saved", style = RCType.NavLabel.copy(fontSize = 11.sp), color = RC.TextSecondary)
+                }
+                Text(
+                    "Export",
+                    style = RCType.Button.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = RC.OnInk,
+                    modifier = Modifier.shadow(10.dp, RCShapes.Pill, ambientColor = RC.Accent, spotColor = RC.Accent).clip(RCShapes.Pill).background(RC.Accent)
+                        .pressScale(enabled = project != null) { vm.pause(); vm.flush(); onExport(vm.id) }
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
                 )
             }
-        }
 
-        // ---------------------------------------------------------------- transport
-        Row(Modifier.fillMaxWidth().height(46.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).padding(start = 6.dp)) {
-                Text(Format.clock(position), style = RCType.Meta, color = RC.TextPrimary)
-                Text(" / " + Format.clock(state.timeMap.editedDurationMs), style = RCType.Meta, color = RC.TextTertiary)
+            // ------------------------------------------------------------ preview
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+                if (project == null) {
+                    Shimmer(Modifier.size(maxHeight * 9f / 16f, maxHeight))
+                } else {
+                    Preview(
+                        vm = vm, project = project, state = state, positionMs = { position },
+                        maxW = maxWidth, maxH = maxHeight,
+                        onTap = { haptic.tick(); vm.togglePlay() },
+                        onDoubleTap = {
+                            vm.pause()
+                            state.timeline.groupAt(vm.editedPosition())?.first?.let { editingGroup = it.id }
+                        },
+                    )
+                }
             }
-            Box(
-                Modifier.size(44.dp).clip(CircleShape).pressScale(scaleTo = 0.9f) { haptic.tick(); vm.togglePlay() },
-                contentAlignment = Alignment.Center,
-            ) { LIcon(if (playing) Lucide.Pause else Lucide.Play, if (playing) "Pause" else "Play", tint = RC.TextPrimary, size = 26.dp) }
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End) {
+
+            // ------------------------------------------------------------ glass transport
+            Row(
+                Modifier.align(Alignment.CenterHorizontally).padding(bottom = 10.dp).height(48.dp).width(316.dp)
+                    .glass(RCShapes.Pill).padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(Modifier.weight(1f)) {
+                    Text(Format.clock(position), style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = RC.TextPrimary)
+                    Text(" / " + Format.clock(state.timeMap.editedDurationMs), style = RCType.Meta, color = RC.TextSecondary)
+                }
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(RC.TextPrimary).pressScale(scaleTo = 0.9f) { haptic.tick(); vm.togglePlay() },
+                    contentAlignment = Alignment.Center,
+                ) { LIcon(if (playing) Lucide.Pause else Lucide.Play, if (playing) "Pause" else "Play", tint = RC.OnInk, size = 18.dp, strokeWidth = 2.4f) }
+                Box(Modifier.width(6.dp))
                 HeaderIconButton(Lucide.Undo2, "Undo", { haptic.tick(); vm.undo() }, tint = if (state.canUndo) RC.TextPrimary else RC.TextTertiary.copy(alpha = 0.4f))
                 HeaderIconButton(Lucide.Redo2, "Redo", { haptic.tick(); vm.redo() }, tint = if (state.canRedo) RC.TextPrimary else RC.TextTertiary.copy(alpha = 0.4f))
             }
-        }
 
-        // ---------------------------------------------------------------- timeline
-        EditorTimeline(
-            state = state,
-            positionMs = position,
-            waveform = waveform,
-            filmstrip = filmstrip,
-            onScrubStart = { vm.pause() },
-            onSeek = { vm.seekEdited(it); position = it },
-            onSelect = vm::select,
-            onRetime = vm::retimeGroup,
-            modifier = Modifier.fillMaxWidth().height(TIMELINE_HEIGHT),
-            brollThumbs = brollThumbs,
-            onSelectBRoll = { id -> haptic.tick(); vm.selectBRoll(id) },
-            onRetimeBRoll = vm::retimeBRoll,
-            onSelectGraphic = { id -> haptic.tick(); vm.selectGraphic(id) },
-            onEmptyLane = { lane ->
-                vm.pause()
-                panel = when (lane) {
-                    Lane.CAPTIONS -> Panel.Captions
-                    Lane.GRAPHICS -> Panel.Graphics
-                    Lane.BROLL -> Panel.BRoll
+            if (project != null && panel != null) {
+                // ---------------------------------------------------------- docked tool panel
+                Box(Modifier.fillMaxWidth().heightIn(max = dockMax)) {
+                    androidx.compose.runtime.CompositionLocalProvider(com.reelcap.app.ui.components.LocalDockedSheet provides true) {
+                        when (panel) {
+                            Panel.Captions -> CaptionsPanel(project, state.timeMap, vm) { panel = null }
+                            Panel.Style -> CaptionStyleSheet(
+                                style = project.style,
+                                sampleText = state.timeline.groupAt(position)?.first?.words?.joinToString(" ") { it.text } ?: "Your captions look like this",
+                                renderer = vm.renderer,
+                                onChange = vm::setStyle,
+                                onDismiss = { panel = null },
+                            )
+                            Panel.BRoll -> BRollPanel(state, brollThumbs, vm, onAdd = addBRoll, onAuto = autoBRoll) { panel = null }
+                            Panel.Trim -> TrimPanel(project, vm.silenceThreshold, vm) { panel = null }
+                            Panel.Graphics -> GraphicsPanel(project, state, vm) { panel = null }
+                            Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
+                            Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
+                            null -> Unit
+                        }
+                    }
                 }
-            },
-        )
+            } else {
+                // ---------------------------------------------------------- timeline sheet
+                Column(
+                    Modifier.fillMaxWidth()
+                        .shadow(16.dp, SheetTop, ambientColor = RC.TextPrimary.copy(alpha = 0.1f), spotColor = RC.TextPrimary.copy(alpha = 0.12f))
+                        .clip(SheetTop).background(RC.Bg).navigationBarsPadding().padding(top = 6.dp),
+                ) {
+                    EditorTimeline(
+                        state = state,
+                        positionMs = position,
+                        waveform = waveform,
+                        filmstrip = filmstrip,
+                        onScrubStart = { vm.pause() },
+                        onSeek = { vm.seekEdited(it); position = it },
+                        onSelect = vm::select,
+                        onRetime = vm::retimeGroup,
+                        modifier = Modifier.fillMaxWidth().height(TIMELINE_HEIGHT),
+                        brollThumbs = brollThumbs,
+                        onSelectBRoll = { id -> haptic.tick(); vm.selectBRoll(id) },
+                        onRetimeBRoll = vm::retimeBRoll,
+                        onSelectGraphic = { id -> haptic.tick(); vm.selectGraphic(id) },
+                        onEmptyLane = { lane ->
+                            vm.pause()
+                            panel = when (lane) {
+                                Lane.CAPTIONS -> Panel.Captions
+                                Lane.GRAPHICS -> Panel.Graphics
+                                Lane.BROLL -> Panel.BRoll
+                            }
+                        },
+                    )
 
-        // ---------------------------------------------------------------- toolbar
-        // Changes with the selection: main tools when nothing is selected, otherwise that item's actions.
-        val selGroup = state.timeline.groups.firstOrNull { it.id == state.selectedGroupId }
-        val selB = state.brolls.firstOrNull { it.id == state.selectedBRollId }
-        val selG = project?.graphics?.firstOrNull { it.id == state.selectedGraphicId }
-        Box(Modifier.fillMaxWidth().height(72.dp).topLine(RC.Border)) {
-            when {
-                selB != null -> ContextBar("B-roll", { vm.clearSelection() }) {
-                    ToolItem(Lucide.SlidersHorizontal, "Adjust") { vm.pause(); panel = Panel.BRoll }
-                    ToolItem(Lucide.LocateFixed, "Move here") { haptic.tick(); vm.moveBRollToPlayhead(selB.id) }
-                    ToolItem(Lucide.Play, "Preview") { vm.seekEdited(selB.startMs); vm.togglePlay() }
-                    ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeBRoll(selB.id); vm.clearSelection() }
-                }
-                selG != null -> ContextBar("Graphic", { vm.clearSelection() }) {
-                    ToolItem(Lucide.Pencil, "Edit") { vm.pause(); panel = Panel.Graphics }
-                    ToolItem(Lucide.LocateFixed, "Move here") { haptic.tick(); vm.moveGraphicToPlayhead(selG.id) }
-                    ToolItem(Lucide.Play, "Preview") { vm.seekEdited((state.timeMap.toEdited(selG.atMs) - 200).coerceAtLeast(0)); vm.togglePlay() }
-                    ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeGraphic(selG.id) }
-                }
-                selGroup != null -> ContextBar("Caption", { vm.clearSelection() }) {
-                    ToolItem(Lucide.Pencil, "Edit text") { vm.pause(); editingGroup = selGroup.id }
-                    ToolItem(Lucide.Split, "Split") { haptic.tick(); vm.splitGroup(selGroup.id) }
-                    ToolItem(Lucide.Merge, "Merge") { haptic.tick(); vm.mergeWithNext(selGroup.id) }
-                    ToolItem(Lucide.Palette, "Style") { vm.pause(); panel = Panel.Style }
-                    ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.deleteGroup(selGroup.id) }
-                }
-                else -> Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Panel.entries.forEach { p ->
-                        ToolItem(p.icon, p.label, active = panel == p, enabled = project != null) { haptic.tick(); vm.pause(); panel = p }
+                    // Toolbar: main tools when nothing is selected, otherwise that item's actions.
+                    val selGroup = state.timeline.groups.firstOrNull { it.id == state.selectedGroupId }
+                    val selB = state.brolls.firstOrNull { it.id == state.selectedBRollId }
+                    val selG = project?.graphics?.firstOrNull { it.id == state.selectedGraphicId }
+                    Box(Modifier.fillMaxWidth().height(72.dp).topLine(RC.Border)) {
+                        when {
+                            selB != null -> ContextBar("B-roll", { vm.clearSelection() }) {
+                                ToolItem(Lucide.SlidersHorizontal, "Adjust") { vm.pause(); panel = Panel.BRoll }
+                                ToolItem(Lucide.LocateFixed, "Move here") { haptic.tick(); vm.moveBRollToPlayhead(selB.id) }
+                                ToolItem(Lucide.Eye, "Preview") { vm.seekEdited(selB.startMs); vm.togglePlay() }
+                                ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeBRoll(selB.id); vm.clearSelection() }
+                            }
+                            selG != null -> ContextBar("Graphic", { vm.clearSelection() }) {
+                                ToolItem(Lucide.Pencil, "Edit") { vm.pause(); panel = Panel.Graphics }
+                                ToolItem(Lucide.LocateFixed, "Move here") { haptic.tick(); vm.moveGraphicToPlayhead(selG.id) }
+                                ToolItem(Lucide.Eye, "Preview") { vm.seekEdited((state.timeMap.toEdited(selG.atMs) - 200).coerceAtLeast(0)); vm.togglePlay() }
+                                ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeGraphic(selG.id) }
+                            }
+                            selGroup != null -> ContextBar("Caption", { vm.clearSelection() }) {
+                                ToolItem(Lucide.Pencil, "Edit text") { vm.pause(); editingGroup = selGroup.id }
+                                ToolItem(Lucide.Split, "Split") { haptic.tick(); vm.splitGroup(selGroup.id) }
+                                ToolItem(Lucide.Merge, "Merge") { haptic.tick(); vm.mergeWithNext(selGroup.id) }
+                                ToolItem(Lucide.Palette, "Style") { vm.pause(); panel = Panel.Style }
+                                ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.deleteGroup(selGroup.id) }
+                            }
+                            else -> Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Panel.entries.forEach { p ->
+                                    ToolItem(p.icon, p.label, active = panel == p, enabled = project != null) { haptic.tick(); vm.pause(); panel = p }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
     }
 
-    // -------------------------------------------------------------------- sheets & dialogs
+    // -------------------------------------------------------------------- dialogs
     if (project != null) {
-        when (panel) {
-            Panel.Captions -> CaptionsPanel(project, state.timeMap, vm) { panel = null }
-            Panel.Style -> CaptionStyleSheet(
-                style = project.style,
-                sampleText = state.timeline.groupAt(position)?.first?.words?.joinToString(" ") { it.text } ?: "Your captions look like this",
-                renderer = vm.renderer,
-                onChange = vm::setStyle,
-                onDismiss = { panel = null },
-            )
-            Panel.BRoll -> BRollPanel(state, brollThumbs, vm, onAdd = addBRoll, onAuto = autoBRoll) { panel = null }
-            Panel.Trim -> TrimPanel(project, vm.silenceThreshold, vm) { panel = null }
-            Panel.Graphics -> GraphicsPanel(project, state, vm) { panel = null }
-            Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
-            Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
-            null -> Unit
-        }
         if (renaming) {
             TextInputDialog("Rename project", project.name, onDismiss = { renaming = false }, onConfirm = { vm.rename(it); renaming = false })
         }
@@ -323,7 +358,7 @@ private fun Preview(
     val playing by vm.playing.collectAsStateWithLifecycle()
 
     Box(
-        Modifier.size(fw, fh).clip(RCShapes.Tile).background(androidx.compose.ui.graphics.Color.Black)
+        Modifier.size(fw, fh).shadow(18.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.Black)
             .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onDoubleTap() }) },
         contentAlignment = Alignment.Center,
     ) {
@@ -343,15 +378,10 @@ private fun Preview(
                 vm.renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), positionMs(), state.timeline, project.style, project.effects)
             }
         }
-        AnimatedVisibility(!playing, enter = fadeIn(), exit = fadeOut()) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                LIcon(Lucide.Play, null, tint = RC.TextPrimary, size = 24.dp)
-            }
-        }
         if (project.groups.isEmpty()) {
             Text(
                 "No speech found. Add captions from the Captions tool.",
-                style = RCType.Meta, color = RC.TextPrimary,
+                style = RCType.Meta, color = androidx.compose.ui.graphics.Color.White,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).clip(RCShapes.Pill)
                     .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f)).padding(horizontal = 12.dp, vertical = 6.dp),
             )

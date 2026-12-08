@@ -182,7 +182,7 @@ fun AutoEditHero(active: Boolean) {
                 chunks.forEachIndexed { i, (_, silent) ->
                     val w = widths[i] * unit
                     if (w < 1f) return@forEachIndexed
-                    val base = if (silent) lerpColor(Color(0xFF3A3632), RC.Danger.copy(alpha = 0.75f), red) else RC.AccentTint
+                    val base = if (silent) lerpColor(Color(0xFF8A8A93), RC.Danger.copy(alpha = 0.85f), red) else RC.TextPrimary.copy(alpha = 0.85f)
                     val alpha = if (silent) 1f - cut else 1f
                     drawRoundRect(base.copy(alpha = base.alpha * alpha), Offset(xs[i], 0f), Size(w, h), CornerRadius(12.dp.toPx()))
                     // waveform bars

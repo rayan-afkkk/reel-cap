@@ -60,8 +60,8 @@ import com.reelcap.app.util.Format
 
 @Composable
 private fun SheetTitle(title: String, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 4.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = RCType.SubTitle, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = if (com.reelcap.app.ui.components.LocalDockedSheet.current) 56.dp else 12.dp, top = 0.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = RCType.SubTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), modifier = Modifier.weight(1f))
         trailing()
     }
 }

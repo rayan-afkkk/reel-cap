@@ -113,7 +113,7 @@ fun SettingsScreen(onReplayOnboarding: () -> Unit, onOpenLicenses: () -> Unit) {
             ListRow(Lucide.FileText, "Open-source licenses", onClick = onOpenLicenses)
             ListRow(Lucide.RotateCcw, "Restore purchases", onClick = vm::restore)
             ListRow(Lucide.Info, "Version", trailing = RowTrailing.Value(BuildConfig.VERSION_NAME), divider = false)
-            VSpacer(32.dp)
+            VSpacer(com.reelcap.app.ui.components.NavBarClearance)
         }
     }
 

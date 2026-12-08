@@ -107,7 +107,7 @@ fun TemplatesScreen() {
         }
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = RCDimens.ScreenPadding, end = RCDimens.ScreenPadding, bottom = 24.dp),
+            contentPadding = PaddingValues(start = RCDimens.ScreenPadding, end = RCDimens.ScreenPadding, bottom = com.reelcap.app.ui.components.NavBarClearance),
             horizontalArrangement = Arrangement.spacedBy(RCDimens.GridGap),
             verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier.fillMaxSize(),
@@ -177,7 +177,7 @@ fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height
             .fillMaxWidth()
             .height(height)
             .clip(RCShapes.BigCard)
-            .background(Brush.verticalGradient(listOf(Color(0xFF3B2B22), Color(0xFF1A1411), RC.PreviewBg)))
+            .background(Brush.verticalGradient(listOf(Color(0xFF3B2B22), Color(0xFF1A1411), RC.VideoBg)))
             .border(1.dp, RC.Border, RCShapes.BigCard),
     ) {
         Canvas(Modifier.fillMaxSize()) {

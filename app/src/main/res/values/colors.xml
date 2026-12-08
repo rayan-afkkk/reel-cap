@@ -1,6 +1,6 @@
 <resources>
-    <color name="rc_bg">#FF000000</color>
-    <color name="rc_accent">#FFFF6A3D</color>
+    <color name="rc_bg">#FFFFFFFF</color>
+    <color name="rc_accent">#FFE0301E</color>
     <color name="rc_cream">#FFF2EDE4</color>
-    <color name="ic_launcher_background">#FFFF6A3D</color>
+    <color name="ic_launcher_background">#FFE0301E</color>
 </resources>

@@ -71,12 +71,16 @@ fun CaptionStyleSheet(
     RCBottomSheet(onDismiss = onDismiss) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Caption style", style = RCType.SubTitle, modifier = Modifier.weight(1f))
-            Text("Done", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale(onClick = onDismiss).padding(10.dp))
+            if (!com.reelcap.app.ui.components.LocalDockedSheet.current) {
+                Text("Done", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale(onClick = onDismiss).padding(10.dp))
+            } else androidx.compose.foundation.layout.Spacer(Modifier.width(44.dp))
         }
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
-            // Live preview
-            LivePreview(style, sampleText, renderer, Modifier.fillMaxWidth().height(200.dp))
-            VSpacer(18.dp)
+            // Live preview (the docked editor already shows the real video above)
+            if (!com.reelcap.app.ui.components.LocalDockedSheet.current) {
+                LivePreview(style, sampleText, renderer, Modifier.fillMaxWidth().height(200.dp))
+                VSpacer(18.dp)
+            }
 
             // Style grid (3 columns)
             CaptionStyleType.entries.chunked(3).forEach { row ->
@@ -145,7 +149,7 @@ private fun LivePreview(style: CaptionStyle, sampleText: String, renderer: Capti
     }
     val t by rememberLoopClock(timeline.durationMs + 400)
     Box(
-        modifier.clip(RCShapes.Card).background(Brush.verticalGradient(listOf(Color(0xFF3B2B22), RC.PreviewBg))).border(1.dp, RC.Border, RCShapes.Card),
+        modifier.clip(RCShapes.Card).background(Brush.verticalGradient(listOf(Color(0xFF3B2B22), RC.VideoBg))).border(1.dp, RC.Border, RCShapes.Card),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -167,7 +171,7 @@ private fun StyleTile(type: CaptionStyleType, base: CaptionStyle, renderer: Capt
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(10.dp)).background(RC.PreviewBg)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(10.dp)).background(RC.VideoBg)) {
             Canvas(Modifier.fillMaxSize()) {
                 drawIntoCanvas {
                     renderer.draw(

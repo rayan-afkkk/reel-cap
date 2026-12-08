@@ -231,7 +231,7 @@ private fun Done(project: Project?, uri: Uri?, onHome: () -> Unit) {
         burst.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
     }
     val pieces = remember {
-        val colors = listOf(RC.Accent, RC.AccentSoft, Color(0xFFC6FF3D), Color(0xFFFFD23D), RC.TextPrimary, Color(0xFF3DD6FF))
+        val colors = listOf(RC.Accent, RC.AccentSoft, Color(0xFF2F6BFF), Color(0xFFFFD23D), RC.TextPrimary, Color(0xFF3DD6FF))
         List(36) { i -> Triple(i * 10f + Random.nextFloat() * 8f, 0.55f + Random.nextFloat() * 0.6f, colors[i % colors.size]) }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {

@@ -103,7 +103,7 @@ fun ProjectsScreen(onOpenProject: (Project) -> Unit) {
                     if (state.query.isNotBlank()) "No matches" else "No projects yet",
                     if (state.query.isNotBlank()) "Try a different word." else "Tap + to caption your first video.",
                 )
-                else -> LazyColumn(Modifier.fillMaxSize()) {
+                else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = com.reelcap.app.ui.components.NavBarClearance)) {
                     itemsIndexed(state.visible, key = { _, p -> p.id }) { i, p ->
                         val dismiss = rememberSwipeToDismissBoxState(
                             confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.EndToStart) { delete(p); true } else false },

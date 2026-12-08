@@ -60,9 +60,9 @@ val TIMELINE_HEIGHT = 166.dp
 
 enum class Lane { CAPTIONS, GRAPHICS, BROLL }
 
-private val GfxFill = Color(0xFF2B2414)
-private val GfxBorder = Color(0xFF5C4A1E)
-private val GfxText = Color(0xFFF5C451)
+private val GfxFill = RC.GfxFill
+private val GfxBorder = RC.GfxBorder
+private val GfxText = RC.GfxText
 
 /**
  * Horizontally scrolling multi-track timeline in EDITED time. The playhead stays centred and
@@ -311,7 +311,7 @@ fun EditorTimeline(
             if (right - left < 2f) return@forEach
             val sel = rg.g.id == state.selectedGraphicId
             drawRoundRect(GfxFill, Offset(left, gTop), Size(right - left, gH), CornerRadius(r))
-            drawRoundRect(if (sel) GfxText else GfxBorder, Offset(left, gTop), Size(right - left, gH), CornerRadius(r), style = Stroke(if (sel) 2.dp.toPx() else 1.dp.toPx()))
+            drawRoundRect(if (sel) RC.TextPrimary else GfxBorder, Offset(left, gTop), Size(right - left, gH), CornerRadius(r), style = Stroke(if (sel) 2.dp.toPx() else 1.dp.toPx()))
             val textW = (right - left - 12.dp.toPx()).toInt()
             if (textW > 12) {
                 val txt = when (rg.g.type) {
@@ -338,7 +338,7 @@ fun EditorTimeline(
             val selected = rb.id == state.selectedBRollId
             val clip = Path().apply { addRoundRect(RoundRect(left, brTop, right, brTop + brH, CornerRadius(r))) }
             clipPath(clip) {
-                drawRect(RC.Navy, Offset(left, brTop), Size(right - left, brH))
+                drawRect(RC.BrollFill, Offset(left, brTop), Size(right - left, brH))
                 brollThumbs[rb.id]?.let { img ->
                     val tw = brH * 0.8f
                     var x = left
@@ -356,7 +356,7 @@ fun EditorTimeline(
                     }
                 }
             }
-            drawRoundRect(if (selected) RC.TextPrimary else Color(0xFF3D6A8F), Offset(left, brTop), Size(right - left, brH), CornerRadius(r), style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
+            drawRoundRect(if (selected) RC.TextPrimary else RC.BrollBorder, Offset(left, brTop), Size(right - left, brH), CornerRadius(r), style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
             if (selected) {
                 val hw = 4.dp.toPx()
                 val hh = brH * 0.5f
@@ -376,8 +376,8 @@ fun EditorTimeline(
             val right = xOf(ge) - 1.dp.toPx()
             if (right - left < 2f) return@forEach
             val selected = g.id == state.selectedGroupId
-            drawRoundRect(if (selected) RC.AccentCircle else RC.AccentTint, Offset(left, capTop), Size(right - left, capH), CornerRadius(r))
-            drawRoundRect(if (selected) RC.Accent else RC.AccentBorder, Offset(left, capTop), Size(right - left, capH), CornerRadius(r), style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
+            drawRoundRect(if (selected) RC.Bg else RC.Surface, Offset(left, capTop), Size(right - left, capH), CornerRadius(r))
+            drawRoundRect(if (selected) RC.TextPrimary else Color(0xFFD9D9DF), Offset(left, capTop), Size(right - left, capH), CornerRadius(r), style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
             val textW = (right - left - 14.dp.toPx()).toInt()
             if (textW > 12) {
                 val layout = textMeasurer.measure(
@@ -415,12 +415,13 @@ fun EditorTimeline(
 
         // --- Start/end shading outside the timeline.
         val startX = xOf(0)
-        if (startX > 0) drawRect(Color.Black.copy(alpha = 0.35f), Offset.Zero, Size(startX, size.height))
+        if (startX > 0) drawRect(RC.Bg.copy(alpha = 0.7f), Offset.Zero, Size(startX, size.height))
         val endX = xOf(duration)
-        if (endX < w) drawRect(Color.Black.copy(alpha = 0.35f), Offset(endX, 0f), Size(w - endX, size.height))
+        if (endX < w) drawRect(RC.Bg.copy(alpha = 0.7f), Offset(endX, 0f), Size(w - endX, size.height))
 
         // --- Playhead.
-        drawLine(Color.White, Offset(center, RULER_H.toPx() - 2.dp.toPx()), Offset(center, size.height), 2.dp.toPx())
+        drawLine(RC.TextPrimary, Offset(center, RULER_H.toPx() - 2.dp.toPx()), Offset(center, size.height), 2.dp.toPx())
+        drawCircle(RC.TextPrimary, 4.5.dp.toPx(), Offset(center, RULER_H.toPx() - 2.dp.toPx()))
     }
 }
 

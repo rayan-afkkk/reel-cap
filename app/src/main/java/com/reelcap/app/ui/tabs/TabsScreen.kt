@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import dev.chrisbanes.haze.hazeSource
 import com.reelcap.app.data.Project
 import com.reelcap.app.ui.components.BottomNav
 import com.reelcap.app.ui.components.Tab
@@ -36,8 +37,9 @@ fun TabsScreen(onOpenProject: (Project) -> Unit, onReplayOnboarding: () -> Unit,
     }
     val pick = LocalPickVideo.current
     val holder = rememberSaveableStateHolder()
-    Column(Modifier.fillMaxSize().background(RC.Bg)) {
-        Box(Modifier.weight(1f)) {
+    val hazeState = androidx.compose.runtime.remember { dev.chrisbanes.haze.HazeState() }
+    Box(Modifier.fillMaxSize().background(RC.Bg)) {
+        Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "tab") { t ->
                 holder.SaveableStateProvider(t.name) {
                     when (t) {
@@ -49,6 +51,12 @@ fun TabsScreen(onOpenProject: (Project) -> Unit, onReplayOnboarding: () -> Unit,
                 }
             }
         }
-        BottomNav(selected = tab, onSelect = { t -> if (t == Tab.Create) pick(null) else tab = t })
+        BottomNav(
+            selected = tab,
+            onSelect = { t -> if (t == Tab.Create) pick(null) else tab = t },
+            hazeState = hazeState,
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+        )
     }
 }
+
