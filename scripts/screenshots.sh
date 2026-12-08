@@ -22,7 +22,15 @@ dp() { echo $(( $1 * DPI / 160 )); }
 NAV=$(dp 24)   # gesture navigation inset
 echo "screen ${W}x${H} @ ${DPI}dpi"
 
-shot() { sleep "${2:-0}"; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
+# The emulator's launcher sometimes hangs and its "isn't responding" dialog covers the app.
+# Killing the hung launcher dismisses that dialog.
+clear_anr() {
+  if adb shell dumpsys window 2>/dev/null | grep -q "Application Not Responding"; then
+    adb shell am force-stop com.google.android.apps.nexuslauncher >/dev/null 2>&1 || true
+    sleep 1
+  fi
+}
+shot() { sleep "${2:-0}"; clear_anr; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
 launch() { adb shell am start -n "$ACT" "$@" >/dev/null; }
 tap() { adb shell input tap "$1" "$2"; }
 back() { adb shell input keyevent 4; }

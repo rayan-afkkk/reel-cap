@@ -471,14 +471,15 @@ class EditorViewModel @Inject constructor(
 
     /** Screenshot runs: a fresh graphic of [type] with [design], shown mid-animation without the selection frame. */
     fun debugAddGraphic(type: GraphicType, design: Int) {
-        val pos = editedPosition()
         edit { p -> p.copy(graphics = emptyList()) }
         addGraphicAtPlayhead(type)
         val id = _state.value.selectedGraphicId ?: return
-        updateGraphic(id) { it.copy(design = design) }
+        // Always at 1 s, so repeated calls never run past the end of a short video.
+        val at = _state.value.timeMap.toSource(1000)
+        updateGraphic(id) { it.copy(design = design, atMs = at) }
         clearSelection()
         player.pause()
-        seekEdited(pos + 1600)
+        seekEdited(2600)
     }
 
     /** Free text on the video, placed at the playhead and selected so it can be dragged into place. */
