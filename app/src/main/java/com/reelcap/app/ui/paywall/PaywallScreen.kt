@@ -58,6 +58,11 @@ import com.reelcap.app.ui.components.PrimaryButton
 import com.reelcap.app.ui.components.Shimmer
 import com.reelcap.app.ui.components.VSpacer
 import com.reelcap.app.ui.components.pressScale
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import com.reelcap.app.ui.components.glass
 import com.reelcap.app.ui.components.rememberHaptic
 import com.reelcap.app.ui.components.staggeredAppear
 import com.reelcap.app.ui.icons.LIcon
@@ -67,11 +72,11 @@ import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
 
 private val features = listOf(
-    "No watermark, ever",
-    "4K & 60 fps exports",
-    "All caption templates",
-    "Studio-accurate Urdu & Hinglish captions",
-    "Custom fonts & brand colors",
+    Lucide.Captions to "Unlimited captioned exports",
+    Lucide.TrendingUp to "Charts, counters and steps from speech",
+    Lucide.Scissors to "Pause cuts, zooms and B-roll",
+    Lucide.Download to "Up to 4K, no watermark",
+    Lucide.Globe to "Urdu, Hindi and Hinglish captions",
 )
 
 /**
@@ -93,108 +98,102 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
     if (onClose != null) BackHandler(onBack = onClose)
     LaunchedEffect(isPro) { if (isPro) onClose?.invoke() }
 
-    val float = rememberInfiniteTransition(label = "crown")
-    val dy by float.animateFloat(-5f, 5f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "dy")
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(RC.Bg)
-            .background(Brush.verticalGradient(listOf(RC.AccentTint, RC.Bg), endY = 900f)),
-    ) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp),
-        ) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-                if (onClose != null) HeaderIconButton(Lucide.X, "Close", onClose, tint = RC.TextSecondary)
-                else Box(Modifier.size(44.dp))
+    Box(Modifier.fillMaxSize().background(RC.Bg)) {
+        PaywallMosaic(Modifier.fillMaxWidth().height(330.dp))
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onClose != null) Box(
+                    Modifier.size(44.dp).glass(CircleShape).pressScale(scaleTo = 0.9f, onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) { LIcon(Lucide.X, "Close", size = 20.dp) }
+                Box(Modifier.weight(1f))
+                Text(
+                    if (restoring) "Restoring…" else "Restore",
+                    style = RCType.Button.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    modifier = Modifier.glass(RCShapes.Pill).pressScale(onClick = vm::restore).padding(horizontal = 14.dp, vertical = 10.dp),
+                )
             }
-            Box(
-                Modifier.size(64.dp).graphicsLayer { translationY = dy * density }.clip(RoundedCornerShape(18.dp)).background(RC.Accent),
-                contentAlignment = Alignment.Center,
-            ) { LIcon(Lucide.Crown, null, tint = Color.White, size = 32.dp, strokeWidth = 2f) }
-            VSpacer(22.dp)
-            Text(
-                "Make every reel look pro",
-                style = RCType.ScreenTitle.copy(fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.045).em, lineHeight = 36.sp),
-            )
-            VSpacer(8.dp)
-            Text("Unlock ReelCap to caption, auto-edit and export your videos.", style = RCType.OnboardBody)
-            VSpacer(22.dp)
-            features.forEachIndexed { i, f ->
-                Row(Modifier.padding(vertical = 7.dp).staggeredAppear(i), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(24.dp).clip(CircleShape).background(RC.Accent), contentAlignment = Alignment.Center) {
-                        LIcon(Lucide.Check, null, tint = Color.White, size = 14.dp, strokeWidth = 3f)
+            VSpacer(150.dp)
+            Column(
+                Modifier.fillMaxWidth().glass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomStart = 0.dp, bottomEnd = 0.dp), strong = true, elevation = 0.dp)
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+            ) {
+                Badge("PRO", bg = RC.Accent, fg = Color.White)
+                VSpacer(10.dp)
+                Text(
+                    "Every reel, finished for you",
+                    style = RCType.ScreenTitle.copy(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em, lineHeight = 33.sp),
+                )
+                VSpacer(16.dp)
+                features.forEachIndexed { i, (icon, f) ->
+                    Row(Modifier.padding(vertical = 5.dp).staggeredAppear(i), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(RC.AccentTint), contentAlignment = Alignment.Center) {
+                            LIcon(icon, null, tint = RC.Accent, size = 16.dp, strokeWidth = 2.2f)
+                        }
+                        Box(Modifier.width(12.dp))
+                        Text(f, style = RCType.BodyRow.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
                     }
-                    Box(Modifier.width(12.dp))
-                    Text(f, style = RCType.BodyRow)
                 }
-            }
-            VSpacer(24.dp)
-            when {
-                products.loading -> repeat(3) { Shimmer(Modifier.fillMaxWidth().padding(vertical = 5.dp).size(height = 74.dp, width = 1.dp), RCShapes.Card) }
-                products.offers.isEmpty() -> Column(
-                    Modifier.fillMaxWidth().clip(RCShapes.Card).background(RC.Surface).border(1.dp, RC.Border, RCShapes.Card).padding(18.dp),
-                ) {
-                    Text("Plans unavailable", style = RCType.CardTitle)
-                    VSpacer(4.dp)
-                    Text(products.error ?: "Plans could not be loaded.", style = RCType.Body)
-                    VSpacer(14.dp)
-                    PrimaryButton("Try again", vm::retry, kind = ButtonKind.Surface, icon = Lucide.RefreshCw)
+                VSpacer(18.dp)
+                when {
+                    products.loading -> repeat(3) { Shimmer(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(66.dp), RCShapes.Card) }
+                    products.offers.isEmpty() -> Column(
+                        Modifier.fillMaxWidth().clip(RCShapes.Card).background(Color.White).border(1.dp, RC.Border, RCShapes.Card).padding(18.dp),
+                    ) {
+                        Text("Plans unavailable", style = RCType.CardTitle)
+                        VSpacer(4.dp)
+                        Text(products.error ?: "Plans could not be loaded.", style = RCType.Body)
+                        VSpacer(14.dp)
+                        PrimaryButton("Try again", vm::retry, kind = ButtonKind.Surface, icon = Lucide.RefreshCw)
+                    }
+                    else -> products.offers.forEach { offer ->
+                        PlanCard(offer, offer.plan == selected) { vm.select(offer.plan) }
+                        VSpacer(10.dp)
+                    }
                 }
-                else -> products.offers.forEach { offer ->
-                    PlanCard(offer, offer.plan == selected) { vm.select(offer.plan) }
-                    VSpacer(10.dp)
-                }
-            }
-            VSpacer(14.dp)
-            val selectedOffer = products.offers.firstOrNull { it.plan == selected }
-            PrimaryButton(
-                text = if (selectedOffer?.trialLabel != null) "Start ${selectedOffer.trialLabel}" else "Continue",
-                onClick = { activity?.let(vm::purchase) },
-                kind = ButtonKind.Cream,
-                enabled = products.offers.isNotEmpty(),
-            )
-            if (selectedOffer != null) {
                 VSpacer(8.dp)
-                Text(
-                    when (selectedOffer.plan) {
-                        Plan.LIFETIME -> "One payment, yours forever."
-                        else -> "${selectedOffer.price} ${selectedOffer.periodLabel}${if (selectedOffer.trialLabel != null) " after the trial" else ""}. Cancel anytime in Google Play."
-                    },
-                    style = RCType.Meta,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            VSpacer(16.dp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (restoring) "Restoring…" else "Restore purchase",
-                    style = RCType.Meta.copy(fontWeight = FontWeight.Medium),
-                    color = RC.TextSecondary,
-                    modifier = Modifier.pressScale(onClick = vm::restore).padding(10.dp),
-                )
-                Text("·", style = RCType.Meta)
+                val selectedOffer = products.offers.firstOrNull { it.plan == selected }
+                Box(
+                    Modifier.fillMaxWidth().height(56.dp)
+                        .shadow(12.dp, RCShapes.Pill, ambientColor = RC.Accent, spotColor = RC.Accent)
+                        .clip(RCShapes.Pill).background(if (products.offers.isNotEmpty()) RC.Accent else RC.Accent.copy(alpha = 0.4f))
+                        .pressScale(enabled = products.offers.isNotEmpty()) { activity?.let(vm::purchase) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (selectedOffer?.trialLabel != null) "Start ${selectedOffer.trialLabel}" else "Start Pro", style = RCType.Button.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                }
+                if (selectedOffer != null) {
+                    VSpacer(8.dp)
+                    Text(
+                        when (selectedOffer.plan) {
+                            Plan.LIFETIME -> "One payment, yours forever."
+                            else -> "${selectedOffer.price} ${selectedOffer.periodLabel}${if (selectedOffer.trialLabel != null) " after the trial" else ""}. Cancel anytime in Google Play."
+                        },
+                        style = RCType.Meta,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Text(
                     "Terms",
                     style = RCType.Meta.copy(fontWeight = FontWeight.Medium),
                     color = RC.TextSecondary,
-                    modifier = Modifier.pressScale {
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().pressScale {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BillingConfig.TERMS_URL))) }
                     }.padding(10.dp),
                 )
+                if (BuildConfig.DEBUG && onClose == null) {
+                    Text(
+                        "Skip paywall (debug build only)",
+                        style = RCType.Meta,
+                        color = RC.TextTertiary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().pressScale(onClick = vm::debugUnlock).padding(12.dp),
+                    )
+                }
+                VSpacer(12.dp)
             }
-            if (BuildConfig.DEBUG && onClose == null) {
-                Text(
-                    "Skip paywall (debug build only)",
-                    style = RCType.Meta,
-                    color = RC.TextTertiary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().pressScale(onClick = vm::debugUnlock).padding(12.dp),
-                )
-            }
-            VSpacer(24.dp)
         }
     }
 
@@ -208,36 +207,61 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
 @Composable
 private fun PlanCard(offer: PlanOffer, selected: Boolean, onClick: () -> Unit) {
     val haptic = rememberHaptic()
-    val border by animateColorAsState(if (selected) RC.Accent else RC.Border, label = "border")
-    val bg by animateColorAsState(if (selected) RC.AccentTint else RC.Surface, label = "bg")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RCShapes.Card)
-            .background(bg)
-            .border(if (selected) 1.5.dp else 1.dp, border, RCShapes.Card)
-            .pressScale { haptic.tick(); onClick() }
-            .padding(horizontal = 16.dp, vertical = 15.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(22.dp).clip(CircleShape).border(2.dp, if (selected) RC.Accent else RC.SwitchOff, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) { if (selected) Box(Modifier.size(11.dp).clip(CircleShape).background(RC.Accent)) }
-        Box(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+    val border by animateColorAsState(if (selected) RC.TextPrimary else RC.Border, label = "border")
+    val bg by animateColorAsState(if (selected) Color.White else Color.White.copy(alpha = 0.55f), label = "bg")
+    val shape = RoundedCornerShape(18.dp)
+    Box {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(bg)
+                .border(if (selected) 2.dp else 1.dp, border, shape)
+                .pressScale { haptic.tick(); onClick() }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(22.dp).clip(CircleShape).background(if (selected) RC.TextPrimary else Color.Transparent)
+                    .border(if (selected) 0.dp else 1.5.dp, RC.SwitchOff, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { if (selected) LIcon(Lucide.Check, null, tint = Color.White, size = 13.dp, strokeWidth = 3f) }
+            Box(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
                 Text(
                     when (offer.plan) { Plan.YEARLY -> "Yearly"; Plan.MONTHLY -> "Monthly"; Plan.LIFETIME -> "Lifetime" },
-                    style = RCType.CardTitle.copy(fontSize = 17.sp),
+                    style = RCType.CardTitle.copy(fontSize = 16.sp),
                 )
-                if (offer.plan == Plan.YEARLY) { Box(Modifier.width(8.dp)); Badge("BEST VALUE") }
+                Text(offer.trialLabel ?: offer.monthlyEquivalent ?: if (offer.plan == Plan.LIFETIME) "Pay once, keep forever" else "Cancel anytime", style = RCType.Meta.copy(fontSize = 12.sp))
             }
-            Text(offer.trialLabel ?: offer.monthlyEquivalent ?: if (offer.plan == Plan.LIFETIME) "Pay once" else "Billed monthly", style = RCType.Meta)
+            Column(horizontalAlignment = Alignment.End) {
+                Text(offer.price, style = RCType.CardTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold))
+                Text(offer.periodLabel, style = RCType.Meta.copy(fontSize = 11.sp))
+            }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(offer.price, style = RCType.CardTitle.copy(fontSize = 17.sp))
-            Text(offer.periodLabel, style = RCType.Meta)
+        if (offer.plan == Plan.YEARLY) Badge("Best value", Modifier.align(Alignment.TopEnd).padding(end = 14.dp).offset(y = (-9).dp), bg = RC.Accent, fg = Color.White)
+    }
+}
+
+/** Fanned-out reel frames behind the paywall sheet. */
+@Composable
+private fun PaywallMosaic(modifier: Modifier = Modifier) {
+    Box(modifier.background(Brush.verticalGradient(listOf(Color(0xFFEBDCCB), Color(0xFFD9C0A8))))) {
+        val frames = listOf(
+            Triple(-34, 44, -9f), Triple(56, 16, -4f), Triple(140, -2, 0f), Triple(224, 16, 4f), Triple(316, 44, 9f),
+        )
+        val caps = listOf("", "NO PAUSES", "1.5 MILLION", "", "")
+        frames.forEachIndexed { i, (x, y, r) ->
+            Box(
+                Modifier.offset(x.dp, (y + 30).dp).size(110.dp, 196.dp).rotate(r)
+                    .shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+                    .background(Brush.radialGradient(listOf(Color(0xFF6E5241), Color(0xFF2E221B), RC.VideoBg), radius = 420f)),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                if (caps[i].isNotEmpty()) com.reelcap.app.ui.onboarding.VideoCaption(
+                    caps[i].split(" "), if (i == 2) 1 else -1, Modifier.padding(bottom = 30.dp), size = 11f,
+                )
+            }
         }
     }
 }

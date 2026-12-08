@@ -42,6 +42,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import com.reelcap.app.ui.components.BlurredBackdrop
+import com.reelcap.app.ui.components.glass
+import com.reelcap.app.ui.components.glassDark
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -87,21 +93,43 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
         if (Build.VERSION.SDK_INT >= 33) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    val hasThumb = project != null && project.durationMs > 0
+    Box(Modifier.fillMaxSize()) {
+    BlurredBackdrop(if (hasThumb) vm.thumb() else null, Modifier.fillMaxSize(), veil = 0.55f)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        SubHeader("New project", onBack)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).glass(CircleShape).pressScale(scaleTo = 0.9f, onClick = onBack), contentAlignment = Alignment.Center) {
+                LIcon(Lucide.ChevronLeft, "Back", size = 22.dp)
+            }
+            Text(
+                if (state.done) "Ready to edit" else "Making your reel",
+                style = RCType.CardTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold),
+                modifier = Modifier.weight(1f).padding(start = 12.dp),
+            )
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            // Video info
-            Row(Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Thumbnail(if (project != null && project.durationMs > 0) vm.thumb() else null, Modifier.size(width = 54.dp, height = 72.dp), RoundedCornerShape(12.dp))
-                Box(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(project?.fileName?.ifBlank { null } ?: "Video", style = RCType.BodyRow, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        if (project == null || project.durationMs == 0L) "Importing…"
-                        else "${Format.duration(project.durationMs)} · ${project.displayWidth}×${project.displayHeight} · ${Format.bytes(project.sizeBytes)}",
-                        style = RCType.Meta,
+            // Video hero
+            Column(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box {
+                    Thumbnail(
+                        if (hasThumb) vm.thumb() else null,
+                        Modifier.size(width = 132.dp, height = 228.dp).shadow(18.dp, RoundedCornerShape(18.dp)),
+                        RoundedCornerShape(18.dp),
                     )
+                    if (!state.done && !state.failed) Box(
+                        Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).glassDark(RCShapes.Pill).padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) { Text("${(state.progress * 100).toInt()}%", style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = Color.White) }
                 }
+                VSpacer(12.dp)
+                Text(
+                    project?.fileName?.ifBlank { null } ?: "Video", style = RCType.BodyRow.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 40.dp),
+                )
+                Text(
+                    if (project == null || project.durationMs == 0L) "Importing…"
+                    else "${Format.duration(project.durationMs)} · ${project.displayWidth}×${project.displayHeight} · ${Format.bytes(project.sizeBytes)}",
+                    style = RCType.Meta,
+                )
             }
 
             AnimatedVisibility(state.modelState !is ModelState.Ready, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -111,7 +139,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
             // Progress card
             Column(
                 Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 10.dp).fillMaxWidth()
-                    .clip(RCShapes.BigCard).background(RC.Surface).border(1.dp, RC.Border, RCShapes.BigCard).padding(18.dp),
+                    .glass(RCShapes.BigCard, strong = true, elevation = 6.dp).padding(18.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(state.status, style = RCType.CardTitle.copy(fontSize = 16.sp), modifier = Modifier.weight(1f))
@@ -142,8 +170,10 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
             }
 
             // Options
-            if (project != null) {
-                SectionLabel("Options")
+            if (project != null) Column(
+                Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 10.dp).fillMaxWidth()
+                    .glass(RCShapes.BigCard, strong = true, elevation = 6.dp).padding(vertical = 6.dp),
+            ) {
                 ListRow(Lucide.Globe, "Language", trailing = RowTrailing.Value(project.language.label), onClick = { sheet = "language" })
                 if (project.language != Language.ENGLISH) {
                     ListRow(Lucide.Type, "Script", subtitle = "For Urdu and Hindi speech", trailing = RowTrailing.Value(project.script.label), onClick = { sheet = "script" })
@@ -157,6 +187,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
         Box(Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 12.dp)) {
             PrimaryButton("Open in editor", onClick = { onOpenEditor(vm.id) }, enabled = state.done, icon = Lucide.Sparkles)
         }
+    }
     }
 
     when (sheet) {
@@ -187,7 +218,7 @@ private fun StepRow(label: String, state: StepState) {
         Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
             when (state) {
                 StepState.Done -> Box(Modifier.size(20.dp).clip(CircleShape).background(RC.Success), contentAlignment = Alignment.Center) {
-                    LIcon(Lucide.Check, null, tint = RC.Bg, size = 13.dp, strokeWidth = 3f)
+                    LIcon(Lucide.Check, null, tint = Color.White, size = 13.dp, strokeWidth = 3f)
                 }
                 StepState.Current -> {
                     val pulse = rememberInfiniteTransition(label = "pulse")

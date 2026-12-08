@@ -119,7 +119,7 @@ fun GraphicsHero(active: Boolean) {
         PhoneFrame(Modifier.weight(1f)) {
             Column(
                 Modifier.align(Alignment.TopCenter).padding(top = 22.dp).width(132.dp)
-                    .graphicsLayer { scaleX = pop; scaleY = pop; alpha = c01(pop) }
+                    .graphicsLayer { scaleX = pop; scaleY = pop; alpha = if (t < 450) 0f else 1f }
                     .clip(RoundedCornerShape(12.dp)).background(Color.White).padding(10.dp),
             ) {
                 Text("SPEND PER VIDEO", style = RCType.NavLabel.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.06.em), color = RC.TextSecondary)

@@ -61,6 +61,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.Resolution
 import com.reelcap.app.ui.components.ButtonKind
+import com.reelcap.app.ui.components.BlurredBackdrop
+import com.reelcap.app.ui.components.glass
+import androidx.compose.ui.draw.shadow
 import com.reelcap.app.ui.components.ConfirmDialog
 import com.reelcap.app.ui.components.ErrorSheet
 import com.reelcap.app.ui.components.ListRow
@@ -106,7 +109,11 @@ fun ExportScreen(onBack: () -> Unit, onHome: () -> Unit, vm: ExportViewModel = h
         onDispose { view.keepScreenOn = false }
     }
 
-    Box(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding().navigationBarsPadding()) {
+    val ctx = LocalContext.current
+    val backdrop = remember(state.project?.id) { state.project?.let { java.io.File(ctx.filesDir, "projects/${it.id}/thumb.jpg") } }
+    Box(Modifier.fillMaxSize()) {
+    BlurredBackdrop(backdrop, Modifier.fillMaxSize(), veil = 0.5f)
+    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         AnimatedContent(
             targetState = when (phase) { is ExportPhase.Rendering -> 1; is ExportPhase.Done -> 2; else -> 0 },
             transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) },
@@ -118,6 +125,7 @@ fun ExportScreen(onBack: () -> Unit, onHome: () -> Unit, vm: ExportViewModel = h
                 else -> Setup(state, vm, onBack)
             }
         }
+    }
     }
 
     if (phase is ExportPhase.Failed) {
@@ -142,7 +150,7 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
             if (p != null) {
                 Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val thumb = remember(p.id) { java.io.File(context.filesDir, "projects/${p.id}/thumb.jpg") }
-                    Thumbnail(thumb, Modifier.width(64.dp).aspectRatio(9f / 16f))
+                    Thumbnail(thumb, Modifier.width(64.dp).aspectRatio(9f / 16f).shadow(10.dp, RCShapes.Tile), RCShapes.Tile)
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(p.name, style = RCType.CardTitle, maxLines = 2)
@@ -151,7 +159,8 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
                         Text("About ${Format.bytes(state.estimatedBytes)}", style = RCType.Meta, color = RC.TextTertiary)
                     }
                 }
-                VSpacer(18.dp)
+                VSpacer(10.dp)
+                Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().glass(RCShapes.BigCard, strong = true, elevation = 6.dp).padding(vertical = 16.dp)) {
                 SectionLabel("RESOLUTION", Modifier.padding(horizontal = 22.dp))
                 VSpacer(10.dp)
                 PillSegmented(
@@ -181,6 +190,7 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
                         style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
                     )
                 }
+                }
             }
         }
         PrimaryButton(
@@ -198,7 +208,8 @@ private fun Rendering(progress: Float, onCancel: () -> Unit) {
         Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = 10.dp.toPx()
-                drawArc(RC.SurfaceRaised, 0f, 360f, false, style = Stroke(stroke))
+                drawCircle(Color.White.copy(alpha = 0.6f), radius = size.minDimension / 2f - stroke)
+                drawArc(Color.White, 0f, 360f, false, style = Stroke(stroke))
                 drawArc(RC.Accent, -90f, 360f * animated.coerceIn(0f, 1f), false, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -251,7 +262,7 @@ private fun Done(project: Project?, uri: Uri?, onHome: () -> Unit) {
             Box(
                 Modifier.size(96.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).background(RC.Accent),
                 contentAlignment = Alignment.Center,
-            ) { LIcon(Lucide.Check, null, tint = RC.Bg, size = 44.dp, strokeWidth = 3f) }
+            ) { LIcon(Lucide.Check, null, tint = Color.White, size = 44.dp, strokeWidth = 3f) }
         }
         VSpacer(18.dp)
         Text("Your reel is ready", style = RCType.OnboardTitle, textAlign = TextAlign.Center)
@@ -266,7 +277,7 @@ private fun Done(project: Project?, uri: Uri?, onHome: () -> Unit) {
             }
             VSpacer(12.dp)
         }
-        PrimaryButton("Back to home", onHome, Modifier.fillMaxWidth(), kind = ButtonKind.Cream)
+        PrimaryButton("Back to home", onHome, Modifier.fillMaxWidth(), kind = ButtonKind.Accent)
         VSpacer(14.dp)
     }
 }
@@ -274,7 +285,7 @@ private fun Done(project: Project?, uri: Uri?, onHome: () -> Unit) {
 @Composable
 private fun ShareTile(icon: LucideIcon, label: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.height(84.dp).clip(RCShapes.Card).background(RC.Surface).pressScale(onClick = onClick).padding(12.dp),
+        modifier.height(84.dp).glass(RCShapes.Card, strong = true, elevation = 4.dp).pressScale(onClick = onClick).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         LIcon(icon, null, size = 24.dp)
