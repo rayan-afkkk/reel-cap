@@ -91,7 +91,7 @@ if [ -f test.mp4 ]; then
       adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 250; sleep 1
       off=$(( 548 - SW ))
     fi
-    tap $(( (cx - off) * 9 * DPI / 1440 )) "$TOOL_Y"
+    tap $(( (cx - off) * 9 * DPI / 1600 )) "$TOOL_Y"
   }
   launch --es debug_clear 1; sleep 1
   shot 12b_toolbar 1
