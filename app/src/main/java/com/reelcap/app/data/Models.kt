@@ -134,6 +134,24 @@ enum class GraphicType(val label: String, val designs: List<String>) {
     STEP("Step", listOf("Badge", "Numeral", "Checklist")),
     CALLOUT("Callout", listOf("Tag", "Highlight", "Bubble")),
     TEXT("Text", listOf("Bold", "Box", "Outline")),
+    /** Two things side by side: names in [Graphic.label] as "A | B", amounts in fromValue (A) and value (B). */
+    COMPARE("Compare", listOf("Versus", "Before/After", "Bars")),
+    /** A score: value out of fromValue (5 or 10 when unset). */
+    RATING("Rating", listOf("Stars", "Score", "Meter")),
+    /** Followers, likes or views counting up; label is a handle or short text. */
+    SOCIAL("Social", listOf("Followers", "Likes", "Views")),
+    /** A few items revealed one by one; label holds one item per line. */
+    LIST("List", listOf("Bullets", "Cards", "Numbered")),
+    /** "Follow for more" style prompt, usually at the end. */
+    CTA("Call to action", listOf("Follow", "Subscribe", "Save")),
+    /** A quote on screen; label is the quote, prefix the name. */
+    QUOTE("Quote", listOf("Card", "Big", "Post")),
+    ;
+
+    /** Shows its text as typed (not forced to capitals) and allows longer text. */
+    val freeform: Boolean get() = this == TEXT || this == LIST || this == QUOTE || this == CTA || this == COMPARE || this == SOCIAL
+    /** Has a number the user can edit. */
+    val numeric: Boolean get() = this != CALLOUT && this != TEXT && this != LIST && this != CTA && this != QUOTE
 }
 
 /** Colour theme for all motion graphics in a project. */

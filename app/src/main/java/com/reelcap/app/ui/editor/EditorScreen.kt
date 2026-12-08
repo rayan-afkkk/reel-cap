@@ -375,6 +375,14 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     LaunchedEffect(vm, project != null) {
         if (project == null) return@LaunchedEffect
         launch {
+            com.reelcap.app.ui.navigation.DebugNav.addGraphic.collect { spec ->
+                if (spec == null) return@collect
+                com.reelcap.app.ui.navigation.DebugNav.addGraphic.value = null
+                val type = com.reelcap.app.data.GraphicType.entries.firstOrNull { it.name.equals(spec.substringBefore(':'), true) } ?: return@collect
+                vm.debugAddGraphic(type, spec.substringAfter(':', "0").toIntOrNull() ?: 0)
+            }
+        }
+        launch {
             com.reelcap.app.ui.navigation.DebugNav.text.collect { t ->
                 if (t != null) { com.reelcap.app.ui.navigation.DebugNav.text.value = null; vm.addTextAtPlayhead(t) }
             }

@@ -209,6 +209,15 @@ object GraphicDetector {
         return if (per != null && per.length > 2 && per !in fillers) "$what PER ${per.uppercase()}" else what
     }
 
+    private val ctaWords = setOf("follow", "subscribe", "save")
+    /** Word after a number -> (social design, label): followers/subscribers/views use the views card, likes the heart. */
+    private val socialWords = mapOf(
+        "followers" to (2 to "followers"), "follower" to (2 to "followers"),
+        "subscribers" to (2 to "subscribers"), "subs" to (2 to "subscribers"),
+        "views" to (2 to "views"),
+        "likes" to (1 to ""),
+    )
+
     fun detect(words: List<Word>): List<Graphic> {
         if (words.isEmpty()) return emptyList()
         val cands = mutableListOf<Cand>()
@@ -219,6 +228,9 @@ object GraphicDetector {
             cands += Cand(g, prio, first, last)
             for (k in first..last.coerceAtMost(words.lastIndex)) used[k] = true
         }
+
+        val endMs = words.last().endMs
+        var ctaAdded = false
 
         // All number mentions, in order.
         val nums = mutableListOf<Num>()
@@ -312,6 +324,22 @@ object GraphicDetector {
 
             val n = numberAt(words, i)
             if (n == null) {
+                // "iPhone vs Android", "renting versus buying"
+                if ((w == "vs" || w == "versus") && i > 0 && i + 1 < words.size && !used[i - 1]) {
+                    val left = clean(words[i - 1].text); val right = clean(words[i + 1].text)
+                    if (left.length > 1 && right.length > 1) {
+                        add(3, i - 1, i + 1, Graphic(id(), GraphicType.COMPARE, at(i - 1), 2200, label = "${left.replaceFirstChar { it.uppercase() }} | ${right.replaceFirstChar { it.uppercase() }}", design = 0))
+                        i += 2; continue
+                    }
+                }
+                // "Follow for more", "subscribe", "save this" near the end.
+                if (!ctaAdded && w in ctaWords && words[i].startMs > endMs * 0.6) {
+                    val design = when (w) { "subscribe" -> 1; "save" -> 2; else -> 0 }
+                    val text = when (w) { "subscribe" -> "SUBSCRIBE"; "save" -> "Save this for later"; else -> "Follow for more" }
+                    add(3, i, i, Graphic(id(), GraphicType.CTA, at(i), 2400, label = text, design = design))
+                    ctaAdded = true
+                    i++; continue
+                }
                 if (w in callouts && words[i].isKey || (w == "mistake" || w == "secret")) {
                     val prev = if (i > 0) clean(words[i - 1].text) else ""
                     val text = (if (prev in setOf("biggest", "big", "one", "real", "only", "number")) "$prev $w" else w).uppercase()
@@ -338,6 +366,27 @@ object GraphicDetector {
                     ))
                     i = m.end + 1; continue
                 }
+            }
+
+            val next1 = if (n.end + 1 < words.size) clean(words[n.end + 1].text) else ""
+            val next2 = if (n.end + 2 < words.size) clean(words[n.end + 2].text) else ""
+            val social = socialWords[next1] ?: socialWords[next2]
+            if (!n.percent && social != null && n.value >= 10) {
+                val (design, lbl) = social
+                add(4, n.start, n.end + 1, Graphic(id(), GraphicType.SOCIAL, at(i), 2600, value = n.value, label = lbl, design = design))
+                i = n.end + 1; continue
+            }
+            // "4.8 out of 5", "9 out of 10", "5 stars"
+            if (!n.percent && next1 == "out" && next2 == "of") {
+                val m = numberAt(words, n.end + 3)
+                if (m != null && m.value in 3.0..10.0 && n.value <= m.value) {
+                    add(4, n.start, m.end, Graphic(id(), GraphicType.RATING, at(i), 2400, value = n.value, fromValue = m.value, label = (topic ?: "").uppercase(), design = if (m.value == 5.0) 0 else 1))
+                    i = m.end + 1; continue
+                }
+            }
+            if (!n.percent && (next1 == "stars" || next1 == "star") && n.value in 1.0..5.0) {
+                add(4, n.start, n.end + 1, Graphic(id(), GraphicType.RATING, at(i), 2400, value = n.value, fromValue = 5.0, label = (topic ?: "").uppercase(), design = 0))
+                i = n.end + 1; continue
             }
 
             when {

@@ -43,6 +43,8 @@ object DebugNav {
     /** Text overlay to add at the playhead, and a color filter to apply (screenshot runs). */
     val text = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val grade = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** "TYPE:design" graphic to add at the playhead (screenshot runs). */
+    val addGraphic = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** Onboarding step to jump to, with sample answers filled in (screenshot runs). */
     val onboardingStep = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     /** Forces dark (true) or light (false) over the Appearance setting (screenshot runs). */

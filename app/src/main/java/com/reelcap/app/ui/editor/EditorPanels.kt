@@ -320,6 +320,12 @@ fun GraphicType.icon() = when (this) {
     GraphicType.STEP -> Lucide.ListOrdered
     GraphicType.CALLOUT -> Lucide.Megaphone
     GraphicType.TEXT -> Lucide.Type
+    GraphicType.COMPARE -> Lucide.Split
+    GraphicType.RATING -> Lucide.Star
+    GraphicType.SOCIAL -> Lucide.Users
+    GraphicType.LIST -> Lucide.List
+    GraphicType.CTA -> Lucide.Heart
+    GraphicType.QUOTE -> Lucide.MessageSquare
 }
 
 fun Graphic.summary(): String = when (type) {
@@ -329,6 +335,12 @@ fun Graphic.summary(): String = when (type) {
     GraphicType.STEP -> "Step ${value.toInt()}"
     GraphicType.CALLOUT -> label.ifBlank { "Callout" }
     GraphicType.TEXT -> label.ifBlank { "Text" }
+    GraphicType.COMPARE -> label.split('|').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" vs ").ifBlank { "Before vs after" }
+    GraphicType.RATING -> GraphicDetector.format(value) + "/" + GraphicDetector.format(fromValue?.takeIf { it > 0 } ?: if (value <= 5) 5.0 else 10.0)
+    GraphicType.SOCIAL -> GraphicDetector.format(value) + (if (label.isNotBlank()) " · $label" else "")
+    GraphicType.LIST -> label.split('\n', ';').map { it.trim() }.filter { it.isNotEmpty() }.let { if (it.isEmpty()) "List" else "${it.first()} +${it.size - 1}" }
+    GraphicType.CTA -> label.ifBlank { "Follow for more" }
+    GraphicType.QUOTE -> "“" + label.ifBlank { "Quote" }.take(30) + "”"
 }
 
 @Composable
@@ -393,7 +405,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
             ) { com.reelcap.app.ui.icons.LIcon(g.type.icon(), null, tint = if (selected) RC.AccentSoft else RC.TextPrimary, size = 18.dp) }
             Box(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (g.type == GraphicType.STEP || g.type == GraphicType.CALLOUT || g.type == GraphicType.TEXT) g.summary() else "${g.type.label} · ${g.summary()}", style = RCType.BodyRow, maxLines = 1)
+                Text(if (g.type == GraphicType.STEP || g.type == GraphicType.CALLOUT || g.type.freeform) g.summary() else "${g.type.label} · ${g.summary()}", style = RCType.BodyRow, maxLines = 1)
                 Text(
                     (if (cut) "In a cut part · " else Format.clock(timeMap.toEdited(g.atMs)) + " · ") +
                         (if (g.auto) "Auto · from speech" else "Manual") + (if (g.label.isNotBlank() && g.type != GraphicType.CALLOUT) " · ${g.label}" else ""),
@@ -404,14 +416,14 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
         }
         if (selected) {
             VSpacer(10.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 GraphicType.entries.forEach { t ->
                     val on = t == g.type
                     Box(
                         Modifier.clip(RCShapes.Pill).background(if (on) RC.TextPrimary else RC.SurfaceRaised)
                             .pressScale { vm.updateGraphic(g.id) { it.copy(type = t, suffix = if (t == GraphicType.PERCENT) "%" else it.suffix.takeIf { s -> s != "%" } ?: "") } }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) { Text(t.label, style = RCType.NavLabel, color = if (on) Color.White else RC.TextSecondary) }
+                    ) { Text(t.label, style = RCType.NavLabel, color = if (on) RC.OnInk else RC.TextSecondary) }
                 }
             }
             VSpacer(10.dp)
@@ -436,24 +448,47 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                     modifier = Modifier.pressScale { vm.resetGraphicTransform(g.id) }.padding(vertical = 8.dp),
                 )
             } else VSpacer(10.dp)
-            if (g.type != GraphicType.CALLOUT && g.type != GraphicType.TEXT) {
+            if (g.type.numeric) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (g.type == GraphicType.CHART) {
-                        GraphicField("From", g.fromValue?.let { GraphicDetector.format(it) } ?: "", Modifier.weight(1f), number = true) { v ->
+                    val fromLabel = when (g.type) { GraphicType.CHART -> "From"; GraphicType.COMPARE -> "Left"; GraphicType.RATING -> "Out of"; else -> null }
+                    if (fromLabel != null && g.type != GraphicType.RATING) {
+                        GraphicField(fromLabel, g.fromValue?.let { GraphicDetector.format(it) } ?: "", Modifier.weight(1f), number = true) { v ->
                             vm.updateGraphic(g.id) { it.copy(fromValue = parseNumber(v)) }
                         }
                     }
-                    GraphicField(if (g.type == GraphicType.CHART) "To" else if (g.type == GraphicType.STEP) "Step" else "Number", GraphicDetector.format(g.value), Modifier.weight(1f), number = true) { v ->
+                    val valueLabel = when (g.type) {
+                        GraphicType.CHART -> "To"; GraphicType.STEP -> "Step"; GraphicType.COMPARE -> "Right"
+                        GraphicType.RATING -> "Score"; else -> "Number"
+                    }
+                    GraphicField(valueLabel, GraphicDetector.format(g.value), Modifier.weight(1f), number = true) { v ->
                         parseNumber(v)?.let { n -> vm.updateGraphic(g.id) { it.copy(value = n) } }
                     }
-                    if (g.type == GraphicType.CHART || g.type == GraphicType.COUNTER) {
+                    if (g.type == GraphicType.RATING) {
+                        GraphicField("Out of", g.fromValue?.let { GraphicDetector.format(it) } ?: "", Modifier.weight(1f), number = true) { v ->
+                            vm.updateGraphic(g.id) { it.copy(fromValue = parseNumber(v)) }
+                        }
+                    }
+                    if (g.type == GraphicType.CHART || g.type == GraphicType.COUNTER || g.type == GraphicType.COMPARE) {
                         GraphicField("Prefix", g.prefix, Modifier.weight(0.7f)) { v -> vm.updateGraphic(g.id) { it.copy(prefix = v.take(3)) } }
                     }
                 }
                 VSpacer(10.dp)
             }
-            GraphicField(if (g.type == GraphicType.CALLOUT || g.type == GraphicType.TEXT) "Text" else "Label", g.label, Modifier.fillMaxWidth()) { v ->
-                vm.updateGraphic(g.id) { it.copy(label = if (g.type == GraphicType.TEXT) v.take(80) else v.uppercase().take(28)) }
+            if (g.type == GraphicType.QUOTE) {
+                GraphicField("Name", g.prefix, Modifier.fillMaxWidth(), maxLen = 30) { v -> vm.updateGraphic(g.id) { it.copy(prefix = v.trim()) } }
+                VSpacer(10.dp)
+            }
+            val textLabel = when (g.type) {
+                GraphicType.CALLOUT, GraphicType.TEXT, GraphicType.CTA -> "Text"
+                GraphicType.COMPARE -> "Names (left | right)"
+                GraphicType.SOCIAL -> "Handle or text"
+                GraphicType.LIST -> "Items (one per line)"
+                GraphicType.QUOTE -> "Quote"
+                else -> "Label"
+            }
+            val multi = g.type == GraphicType.LIST || g.type == GraphicType.QUOTE || g.type == GraphicType.TEXT
+            GraphicField(textLabel, g.label, Modifier.fillMaxWidth(), maxLen = if (g.type.freeform) 160 else 28, multiLine = multi) { v ->
+                vm.updateGraphic(g.id) { it.copy(label = if (g.type.freeform) v.take(160) else v.uppercase().take(28)) }
             }
             VSpacer(10.dp)
             var dur by remember(g.durationMs) { mutableFloatStateOf(g.durationMs.toFloat()) }
@@ -481,7 +516,7 @@ private fun parseNumber(s: String): Double? {
 
 /** Small labelled text field that commits on Done or when focus leaves. */
 @Composable
-private fun GraphicField(label: String, value: String, modifier: Modifier, number: Boolean = false, onCommit: (String) -> Unit) {
+private fun GraphicField(label: String, value: String, modifier: Modifier, number: Boolean = false, maxLen: Int = 28, multiLine: Boolean = false, onCommit: (String) -> Unit) {
     var text by remember(value) { mutableStateOf(value) }
     val focus = LocalFocusManager.current
     Column(modifier) {
@@ -489,12 +524,13 @@ private fun GraphicField(label: String, value: String, modifier: Modifier, numbe
         VSpacer(4.dp)
         Box(Modifier.fillMaxWidth().clip(RCShapes.SmallCard).background(RC.SurfaceRaised).border(1.dp, RC.Border, RCShapes.SmallCard).padding(horizontal = 12.dp, vertical = 10.dp)) {
             BasicTextField(
-                text, { text = it.take(28) },
-                singleLine = true,
+                text, { text = it.take(maxLen) },
+                singleLine = !multiLine,
+                maxLines = if (multiLine) 5 else 1,
                 textStyle = RCType.BodyRow,
                 cursorBrush = SolidColor(RC.Accent),
                 keyboardOptions = KeyboardOptions(
-                    imeAction = ImeAction.Done,
+                    imeAction = if (multiLine) ImeAction.Default else ImeAction.Done,
                     keyboardType = if (number) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Text,
                 ),
                 keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),

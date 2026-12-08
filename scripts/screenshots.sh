@@ -149,6 +149,13 @@ if [ -f test.mp4 ]; then
     echo "EXPORT no file found"
   fi
 
+  # ---------------------------------------------------------------- newer graphic types, every design
+  back; sleep 1.5
+  launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
+  for spec in COMPARE:0 COMPARE:1 COMPARE:2 RATING:0 RATING:1 RATING:2 SOCIAL:0 SOCIAL:1 SOCIAL:2 LIST:0 LIST:1 LIST:2 CTA:0 CTA:1 CTA:2 QUOTE:0 QUOTE:1 QUOTE:2; do
+    launch --es debug_add_graphic "$spec"; shot "60_gfx_${spec/:/_}" 2.5
+  done
+
   # ---------------------------------------------------------------- dark mode
   back; sleep 1.5
   launch --ez debug_dark true --es debug_tab home; shot 40_dark_home 4
@@ -156,7 +163,7 @@ if [ -f test.mp4 ]; then
   launch --es debug_tab templates; shot 42_dark_templates 3
   launch --es debug_tab settings; shot 43_dark_settings 2.5
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; shot 44_dark_editor 2
-  launch --ei debug_graphic 2; shot 45_dark_editor_graphic 3
+  launch --es debug_add_graphic QUOTE:2; shot 45_dark_editor_graphic 3
   launch --es debug_clear 1; sleep 1
   tool 1; shot 46_dark_style 3; back; sleep 1
   tool 5; shot 47_dark_color 3; back; sleep 1

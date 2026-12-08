@@ -455,11 +455,29 @@ class EditorViewModel @Inject constructor(
             GraphicType.STEP -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 1.0, label = "FIRST STEP", auto = false)
             GraphicType.CALLOUT -> Graphic(UUID.randomUUID().toString().take(10), type, src, value = 0.0, label = "IMPORTANT", auto = false)
             GraphicType.TEXT -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3000, label = "Your text", auto = false, design = 0)
+            GraphicType.COMPARE -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3000, value = 50_000.0, fromValue = 10_000.0, prefix = "$", label = "Before | After", auto = false)
+            GraphicType.RATING -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2600, value = 4.8, fromValue = 5.0, label = "Customer rating", auto = false)
+            GraphicType.SOCIAL -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2800, value = 10_000.0, label = "@" + (_state.value.project?.name ?: "you").lowercase().filter { it.isLetterOrDigit() }.take(14).ifEmpty { "you" }, auto = false)
+            GraphicType.LIST -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3600, label = "First point\nSecond point\nThird point", auto = false)
+            GraphicType.CTA -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2600, label = "Follow for more", auto = false)
+            GraphicType.QUOTE -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3600, label = "Your quote here", auto = false)
         }
         edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
         selectGraphic(g.id)
         player.pause()
         seekEdited(pos + 1300)
+    }
+
+    /** Screenshot runs: a fresh graphic of [type] with [design], shown mid-animation without the selection frame. */
+    fun debugAddGraphic(type: GraphicType, design: Int) {
+        val pos = editedPosition()
+        edit { p -> p.copy(graphics = emptyList()) }
+        addGraphicAtPlayhead(type)
+        val id = _state.value.selectedGraphicId ?: return
+        updateGraphic(id) { it.copy(design = design) }
+        clearSelection()
+        player.pause()
+        seekEdited(pos + 1600)
     }
 
     /** Free text on the video, placed at the playhead and selected so it can be dragged into place. */

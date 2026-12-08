@@ -277,4 +277,20 @@ class GraphicDetectorTest {
         assertEquals(10_000.0, chart.fromValue!!, 0.1)
         assertEquals(50_000.0, chart.value, 0.1)
     }
+
+    @Test fun social_rating_compare_and_cta() {
+        val words = ("This page hit twenty thousand followers last month. Customers rate it 4.8 out of 5. " +
+            "So which is better, renting vs buying? I tested both for a whole year and the answer surprised me. " +
+            "If this helped you, follow for more.")
+            .split(" ").mapIndexed { i, t -> w(t, i * 400L, i * 400L + 350) }
+        val g = GraphicDetector.detect(words)
+        val social = g.first { it.type == GraphicType.SOCIAL }
+        assertEquals(20_000.0, social.value, 0.1)
+        assertEquals("followers", social.label)
+        val rating = g.first { it.type == GraphicType.RATING }
+        assertEquals(4.8, rating.value, 0.01)
+        assertEquals(5.0, rating.fromValue!!, 0.01)
+        assertEquals("Renting | Buying", g.first { it.type == GraphicType.COMPARE }.label)
+        assertTrue(g.any { it.type == GraphicType.CTA && it.label == "Follow for more" })
+    }
 }

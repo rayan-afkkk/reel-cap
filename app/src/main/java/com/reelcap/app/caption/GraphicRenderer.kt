@@ -145,6 +145,36 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 else -> callout(canvas, cx, cy, u, lt, g, alpha)
             }
             GraphicType.TEXT -> freeText(canvas, cx, cy, u, g, alpha, design)
+            GraphicType.COMPARE -> when (design) {
+                1 -> beforeAfter(canvas, cx, cy, u, lt, g, alpha)
+                2 -> compareBars(canvas, cx, cy, u, lt, g, alpha)
+                else -> versus(canvas, cx, cy, u, lt, g, alpha)
+            }
+            GraphicType.RATING -> when (design) {
+                1 -> score(canvas, cx, cy, u, lt, g, alpha)
+                2 -> meter(canvas, cx, cy, u, lt, g, alpha)
+                else -> stars(canvas, cx, cy, u, lt, g, alpha)
+            }
+            GraphicType.SOCIAL -> when (design) {
+                1 -> likes(canvas, cx, cy, u, lt, g, alpha)
+                2 -> views(canvas, cx, cy, u, lt, g, alpha)
+                else -> followers(canvas, cx, cy, u, lt, g, alpha)
+            }
+            GraphicType.LIST -> when (design) {
+                1 -> listPills(canvas, cx, cy, u, lt, g, alpha)
+                2 -> listCard(canvas, cx, cy, u, lt, g, alpha, numbered = true)
+                else -> listCard(canvas, cx, cy, u, lt, g, alpha, numbered = false)
+            }
+            GraphicType.CTA -> when (design) {
+                1 -> ctaSubscribe(canvas, cx, cy, u, lt, g, alpha)
+                2 -> ctaSave(canvas, cx, cy, u, lt, g, alpha)
+                else -> ctaFollow(canvas, cx, cy, u, lt, g, alpha)
+            }
+            GraphicType.QUOTE -> when (design) {
+                1 -> quoteBig(canvas, cx, cy, u, lt, g, alpha)
+                2 -> quotePost(canvas, cx, cy, u, lt, g, alpha)
+                else -> quoteCard(canvas, cx, cy, u, lt, g, alpha)
+            }
         }
         canvas.restore()
         if (!bounds.isEmpty) lastBox = GraphicBox(g.id, cx, cy, RectF(bounds), CARD_SCALE * userScale, g.rotation)
@@ -746,5 +776,538 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         record(l, t, r, b + 5 * u)
         val k = clamp01((lt - 100) / 220f)
         label(c, s, cx, cy + size * 0.26f, size, withAlpha(fg, a * k), Paint.Align.CENTER, bold = true)
+    }
+
+    // ------------------------------------------------------------------ shared bits for the newer types
+
+    /** A colour that pops on the current look (the accent, or brand red when the accent is plain white/ink). */
+    private fun hot(): Int = if (acc == Color.WHITE || acc == 0xFF111114.toInt()) 0xFFE0301E.toInt() else acc
+
+    private fun wrap(s: String, size: Float, maxW: Float, bold: Boolean, maxLines: Int): List<String> {
+        val out = mutableListOf<String>()
+        var cur = ""
+        for (w in s.split(' ').filter { it.isNotEmpty() }) {
+            val next = if (cur.isEmpty()) w else "$cur $w"
+            if (measure(next, size, bold) <= maxW || cur.isEmpty()) cur = next else { out += cur; cur = w }
+        }
+        if (cur.isNotEmpty()) out += cur
+        if (out.size > maxLines) {
+            val kept = out.take(maxLines).toMutableList()
+            kept[maxLines - 1] = kept[maxLines - 1].trimEnd('.', ',') + "…"
+            return kept
+        }
+        return out
+    }
+
+    private fun starPath(p: Path, cx: Float, cy: Float, r: Float) {
+        p.reset()
+        for (i in 0 until 10) {
+            val rr = if (i % 2 == 0) r else r * 0.45f
+            val ang = Math.toRadians(-90.0 + i * 36.0)
+            val x = cx + (rr * cos(ang)).toFloat(); val y = cy + (rr * sin(ang)).toFloat()
+            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        }
+        p.close()
+    }
+
+    private fun heartPath(p: Path, cx: Float, cy: Float, s: Float) {
+        p.reset()
+        p.moveTo(cx, cy + s * 0.9f)
+        p.cubicTo(cx - s * 1.3f, cy + s * 0.05f, cx - s * 0.95f, cy - s * 0.95f, cx, cy - s * 0.35f)
+        p.cubicTo(cx + s * 0.95f, cy - s * 0.95f, cx + s * 1.3f, cy + s * 0.05f, cx, cy + s * 0.9f)
+        p.close()
+    }
+
+    private fun checkMark(c: Canvas, x: Float, y: Float, s: Float, color: Int, k: Float = 1f) {
+        path.reset()
+        path.moveTo(x - s * 0.5f, y)
+        path.lineTo(x - s * 0.12f, y + s * 0.38f)
+        path.lineTo(x + s * 0.55f, y - s * 0.4f)
+        val pm = PathMeasure(path, false)
+        partial.reset()
+        pm.getSegment(0f, pm.length * k, partial, true)
+        line.shader = null
+        line.strokeWidth = s * 0.22f
+        line.color = color
+        c.drawPath(partial, line)
+    }
+
+    private fun names(g: Graphic, a: String, b: String): Pair<String, String> {
+        val parts = g.label.split('|').map { it.trim() }
+        return (parts.getOrNull(0)?.takeIf { it.isNotEmpty() } ?: a) to (parts.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: b)
+    }
+
+    private fun fmt(v: Double?, g: Graphic): String = v?.let { GraphicDetector.format(it, g.prefix, g.suffix) } ?: ""
+
+    // ------------------------------------------------------------------ COMPARE
+
+    /** Two cards slide in from the sides with a "VS" badge between them. */
+    private fun versus(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val (na, nb) = names(g, "THEM", "YOU")
+        val cw = 34 * u; val ch = if (g.fromValue != null || g.value != 0.0) 26 * u else 18 * u
+        val gap = 5 * u
+        val k = easeOutCubic(lt / 380f)
+        val off = (1f - k) * 14 * u
+        val t = cy - ch / 2
+        listOf(Triple(cx - gap / 2 - cw - off, na, g.fromValue), Triple(cx + gap / 2 + off, nb, g.value.takeIf { g.fromValue != null || it != 0.0 })).forEachIndexed { i, (l, name, v) ->
+            panel(c, l, t, l + cw, t + ch, u, a)
+            val nameSize = fit(name.uppercase(), 4.2f * u, cw - 6 * u, false)
+            label(c, name.uppercase(), l + cw / 2, t + 7 * u, nameSize, withAlpha(fg, 0.7f * a), Paint.Align.CENTER)
+            if (v != null) {
+                val vs = fmt(countUp(lt, 0.0, v, delay = 250L + i * 200, dur = 800), g)
+                label(c, vs, l + cw / 2, t + ch - 6 * u, fit(vs, 9 * u, cw - 6 * u, true), withAlpha(if (i == 1) hot() else fg, a), Paint.Align.CENTER, bold = true)
+            }
+        }
+        val bk = easeOutCubic((lt - 260) / 300f)
+        if (bk > 0f) {
+            val r = 6.5f * u * (0.6f + 0.4f * bk)
+            fill.color = withAlpha(hot(), a * bk)
+            fill.setShadowLayer(2 * u, 0f, 0.6f * u, withAlpha(Color.BLACK, 0.4f * a))
+            c.drawCircle(cx, cy, r, fill)
+            fill.clearShadowLayer()
+            label(c, "VS", cx, cy + 2 * u, 5.5f * u, withAlpha(contrastOn(hot()), a * bk), Paint.Align.CENTER, bold = true)
+        }
+    }
+
+    /** Before → after on one card, the arrow drawing itself across. */
+    private fun beforeAfter(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val (na, nb) = names(g, "BEFORE", "AFTER")
+        val pw = 72 * u; val ph = 28 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a)
+        val colW = (pw - 16 * u) / 2
+        val lc = l + 4 * u + colW / 2
+        val rc = l + pw - 4 * u - colW / 2
+        label(c, na.uppercase(), lc, t + 8 * u, fit(na.uppercase(), 3.6f * u, colW, false), withAlpha(fg, 0.6f * a), Paint.Align.CENTER)
+        label(c, nb.uppercase(), rc, t + 8 * u, fit(nb.uppercase(), 3.6f * u, colW, false), withAlpha(hot(), a), Paint.Align.CENTER)
+        val va = fmt(g.fromValue, g).ifEmpty { "—" }
+        val vb = fmt(countUp(lt, g.fromValue ?: 0.0, g.value, delay = 650, dur = 800), g).ifEmpty { "—" }
+        label(c, va, lc, t + ph - 6 * u, fit(va, 8 * u, colW, true), withAlpha(fg, 0.55f * a), Paint.Align.CENTER, bold = true)
+        val bk = clamp01((lt - 600) / 200f)
+        label(c, vb, rc, t + ph - 6 * u, fit(vb, 9.5f * u, colW, true), withAlpha(fg, a * bk), Paint.Align.CENTER, bold = true)
+        // Arrow
+        val ak = easeOutCubic((lt - 250) / 420f)
+        val ax0 = cx - 4 * u; val ax1 = cx - 4 * u + 8 * u * ak
+        line.shader = null; line.strokeWidth = 1.1f * u; line.color = withAlpha(hot(), a)
+        c.drawLine(ax0, cy, ax1, cy, line)
+        if (ak > 0.9f) {
+            c.drawLine(ax1, cy, ax1 - 2.4f * u, cy - 2.4f * u, line)
+            c.drawLine(ax1, cy, ax1 - 2.4f * u, cy + 2.4f * u, line)
+        }
+    }
+
+    /** Two horizontal bars sized by the amounts; the bigger one in the accent. */
+    private fun compareBars(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val (na, nb) = names(g, "BEFORE", "AFTER")
+        val va = g.fromValue ?: 0.0; val vb = g.value
+        val mx = max(max(va, vb), 1e-9)
+        val pw = 68 * u; val ph = 32 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a)
+        val nameW = 20 * u
+        listOf(Triple(na, va, 0), Triple(nb, vb, 1)).forEach { (name, v, i) ->
+            val rowY = t + 6 * u + i * 12 * u
+            label(c, name.uppercase(), l + 5 * u, rowY + 5.5f * u, fit(name.uppercase(), 3.6f * u, nameW - 2 * u, false), withAlpha(fg, 0.75f * a))
+            val k = easeOutCubic((lt - 150 - i * 180) / 650f)
+            val barL = l + 5 * u + nameW
+            val full = pw - 10 * u - nameW - 14 * u
+            val bw = max(full * (v / mx).toFloat() * k, 1.5f * u)
+            rect.set(barL, rowY + 1.2f * u, barL + bw, rowY + 7.2f * u)
+            fill.color = withAlpha(if (v >= mx) hot() else fg, (if (v >= mx) 1f else 0.3f) * a)
+            c.drawRoundRect(rect, 3 * u, 3 * u, fill)
+            val vs = fmt(v * k, g)
+            label(c, vs, rect.right + 2 * u, rowY + 5.8f * u, fit(vs, 4.2f * u, 14 * u, true), withAlpha(fg, a), bold = true)
+        }
+    }
+
+    // ------------------------------------------------------------------ RATING
+
+    private fun ratingMax(g: Graphic): Double = g.fromValue?.takeIf { it > 0 } ?: if (g.value <= 5.0) 5.0 else 10.0
+
+    /** Five stars filling one by one with the score beside them. */
+    private fun stars(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val mx = ratingMax(g)
+        val score = (g.value / mx * 5).toFloat().coerceIn(0f, 5f)
+        val pw = 70 * u; val ph = if (g.label.isNotBlank()) 26 * u else 19 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a)
+        val r = 4.2f * u
+        val rowY = t + 9.5f * u
+        val gold = 0xFFFFC23D.toInt()
+        for (i in 0 until 5) {
+            val sx = l + 7 * u + i * 9.6f * u
+            starPath(path, sx, rowY, r)
+            fill.color = withAlpha(fg, 0.16f * a)
+            c.drawPath(path, fill)
+            val k = easeOutCubic((lt - 150 - i * 120) / 260f)
+            val part = (score - i).coerceIn(0f, 1f) * k
+            if (part > 0f) {
+                c.save()
+                c.clipRect(sx - r, rowY - r, sx - r + 2 * r * part, rowY + r)
+                fill.color = withAlpha(gold, a)
+                c.drawPath(path, fill)
+                c.restore()
+            }
+        }
+        val shown = GraphicDetector.format(countUp(lt, 0.0, g.value, delay = 150, dur = 700))
+        label(c, shown, l + pw - 5 * u, rowY + 3 * u, 8 * u, withAlpha(fg, a), Paint.Align.RIGHT, bold = true)
+        if (g.label.isNotBlank()) label(c, g.label.uppercase(), l + 7 * u - r, t + ph - 4 * u, fit(g.label.uppercase(), 3.4f * u, pw - 10 * u, false), withAlpha(fg, 0.65f * a))
+    }
+
+    /** Big "9/10" score. */
+    private fun score(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val mx = ratingMax(g)
+        val v = GraphicDetector.format(countUp(lt, 0.0, g.value, delay = 120, dur = 700))
+        val tail = "/" + GraphicDetector.format(mx)
+        val vs = 18 * u; val ts = 8 * u
+        val vw = measure(v, vs, true); val tw = measure(tail, ts, true)
+        val pw = max(vw + tw + 12 * u, 40 * u)
+        val ph = if (g.label.isNotBlank()) 34 * u else 26 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a, radius = 7f)
+        val x0 = cx - (vw + tw) / 2
+        val base = t + 6 * u + vs * 0.78f
+        label(c, v, x0, base, vs, withAlpha(hot(), a), bold = true)
+        label(c, tail, x0 + vw + 0.5f * u, base, ts, withAlpha(fg, 0.55f * a), bold = true)
+        if (g.label.isNotBlank()) label(c, g.label.uppercase(), cx, t + ph - 4.5f * u, fit(g.label.uppercase(), 3.6f * u, pw - 8 * u, false), withAlpha(fg, 0.7f * a), Paint.Align.CENTER)
+    }
+
+    /** Ten segments lighting up to the score. */
+    private fun meter(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val mx = ratingMax(g)
+        val lit = (g.value / mx * 10).toFloat().coerceIn(0f, 10f)
+        val pw = 70 * u; val ph = 24 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a)
+        label(c, g.label.ifBlank { "RATING" }.uppercase(), l + 5 * u, t + 7.5f * u, fit(g.label.ifBlank { "RATING" }.uppercase(), 3.6f * u, pw * 0.6f, false), withAlpha(fg, 0.7f * a))
+        val shown = GraphicDetector.format(g.value) + "/" + GraphicDetector.format(mx)
+        label(c, shown, l + pw - 5 * u, t + 8 * u, 5 * u, withAlpha(fg, a), Paint.Align.RIGHT, bold = true)
+        val segW = (pw - 10 * u - 9 * 1.2f * u) / 10
+        for (i in 0 until 10) {
+            val sl = l + 5 * u + i * (segW + 1.2f * u)
+            rect.set(sl, t + ph - 10 * u, sl + segW, t + ph - 5 * u)
+            val k = clamp01((lt - 150 - i * 70) / 160f)
+            val on = (lit - i).coerceIn(0f, 1f) * k
+            fill.color = withAlpha(fg, 0.14f * a); c.drawRoundRect(rect, 1.2f * u, 1.2f * u, fill)
+            if (on > 0f) {
+                fill.color = withAlpha(hot(), a * on)
+                c.drawRoundRect(rect, 1.2f * u, 1.2f * u, fill)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ SOCIAL
+
+    /** Profile chip: avatar, handle, follower count and a Follow button that flips to Following. */
+    private fun followers(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val handle = g.label.ifBlank { "@yourname" }
+        val pw = 76 * u; val ph = 22 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a, radius = 11f)
+        val ar = 7 * u
+        val acx = l + 4 * u + ar
+        fill.color = withAlpha(hot(), a); c.drawCircle(acx, cy, ar, fill)
+        val initial = handle.trimStart('@').take(1).uppercase().ifEmpty { "R" }
+        label(c, initial, acx, cy + 2.4f * u, 7 * u, withAlpha(contrastOn(hot()), a), Paint.Align.CENTER, bold = true)
+        val tx = acx + ar + 3.5f * u
+        label(c, handle, tx, cy - 1.2f * u, fit(handle, 4.4f * u, 30 * u, true), withAlpha(fg, a), bold = true)
+        val n = GraphicDetector.format(countUp(lt, g.value * 0.6, g.value, delay = 200, dur = 1100)) + " followers"
+        label(c, n, tx, cy + 5 * u, fit(n, 3.4f * u, 30 * u, false), withAlpha(fg, 0.65f * a))
+        val followed = lt > 1100
+        val bw = 20 * u
+        rect.set(l + pw - 4 * u - bw, cy - 4.5f * u, l + pw - 4 * u, cy + 4.5f * u)
+        val press = if (lt in 950L..1150L) 0.92f else 1f
+        c.save(); c.scale(press, press, rect.centerX(), rect.centerY())
+        fill.color = withAlpha(if (followed) fg else hot(), (if (followed) 0.16f else 1f) * a)
+        c.drawRoundRect(rect, 4.5f * u, 4.5f * u, fill)
+        label(c, if (followed) "Following" else "Follow", rect.centerX(), cy + 1.5f * u, fit("Following", 3.6f * u, bw - 3 * u, true), withAlpha(if (followed) fg else contrastOn(hot()), a), Paint.Align.CENTER, bold = true)
+        c.restore()
+    }
+
+    /** A heart that pops, little hearts floating up, and the like count. */
+    private fun likes(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val n = GraphicDetector.format(countUp(lt, g.value * 0.5, g.value, delay = 150, dur = 1100))
+        val ns = 9 * u
+        val nw = measure(n, ns, true)
+        val pw = nw + 26 * u; val ph = 20 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a, radius = 10f)
+        val hk = CaptionRenderer.popCurve(lt)
+        val hx = l + 10 * u
+        heartPath(path, hx, cy, 5 * u * hk)
+        fill.color = withAlpha(0xFFFF3B5C.toInt(), a)
+        c.drawPath(path, fill)
+        for (i in 0 until 3) {
+            val st = 300L + i * 260
+            val p = clamp01((lt - st) / 900f)
+            if (p <= 0f || p >= 1f) continue
+            heartPath(path, hx + (i - 1) * 3 * u + sin(p * 6f + i) * 1.5f * u, cy - 4 * u - p * 14 * u, 2.2f * u)
+            fill.color = withAlpha(0xFFFF3B5C.toInt(), a * (1f - p))
+            c.drawPath(path, fill)
+        }
+        record(l, cy - 20 * u, l + pw, t + ph)
+        label(c, n, hx + 7 * u, cy + ns * 0.36f, ns, withAlpha(fg, a), bold = true)
+        if (g.label.isNotBlank()) label(c, g.label.uppercase(), cx, t + ph + 5 * u, fit(g.label.uppercase(), 3.6f * u, 70 * u, false), withAlpha(Color.WHITE, a), Paint.Align.CENTER, shadow = true)
+    }
+
+    /** Eye icon, view count and a rising arrow. */
+    private fun views(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val n = GraphicDetector.format(countUp(lt, 0.0, g.value, delay = 150, dur = 1200))
+        val lbl = g.label.ifBlank { "views" }
+        val ns = 10 * u
+        val nw = measure(n, ns, true)
+        val pw = max(nw + 30 * u, 54 * u); val ph = 24 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a)
+        // Eye
+        val ex = l + 9 * u
+        path.reset()
+        path.moveTo(ex - 5 * u, cy)
+        path.quadTo(ex, cy - 5.5f * u, ex + 5 * u, cy)
+        path.quadTo(ex, cy + 5.5f * u, ex - 5 * u, cy)
+        line.shader = null; line.strokeWidth = 0.9f * u; line.color = withAlpha(fg, a)
+        c.drawPath(path, line)
+        fill.color = withAlpha(hot(), a); c.drawCircle(ex, cy, 1.9f * u, fill)
+        label(c, n, ex + 8 * u, cy + 1 * u, ns, withAlpha(fg, a), bold = true)
+        label(c, lbl.lowercase(), ex + 8 * u, cy + 7 * u, fit(lbl.lowercase(), 3.4f * u, pw - 20 * u, false), withAlpha(fg, 0.6f * a))
+        // Trend arrow
+        val k = easeOutCubic((lt - 500) / 400f)
+        if (k > 0f) {
+            val ax = l + pw - 6 * u; val ay = cy - 3 * u
+            line.color = withAlpha(UP, a * k); line.strokeWidth = 1.1f * u
+            c.drawLine(ax - 5 * u, ay + 5 * u, ax, ay, line)
+            c.drawLine(ax, ay, ax - 2.6f * u, ay, line)
+            c.drawLine(ax, ay, ax, ay + 2.6f * u, line)
+        }
+    }
+
+    // ------------------------------------------------------------------ LIST
+
+    private fun items(g: Graphic): List<String> =
+        g.label.split('\n', ';').map { it.trim() }.filter { it.isNotEmpty() }.take(5).ifEmpty { listOf("First point", "Second point", "Third point") }
+
+    /** Items revealed one after another, with accent dots or numbers. */
+    private fun listCard(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float, numbered: Boolean) {
+        val list = items(g)
+        val size = list.minOf { fit(it, 5 * u, 56 * u, true) }
+        val rowH = size * 1.9f
+        val pw = 72 * u
+        val ph = rowH * list.size + 6 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a)
+        val each = ((g.durationMs - 600) / list.size.coerceAtLeast(1)).coerceIn(180L, 450L)
+        list.forEachIndexed { i, s ->
+            val k = easeOutCubic((lt - 120 - i * each) / 260f)
+            if (k <= 0f) return@forEachIndexed
+            val rowCy = t + 3 * u + rowH * i + rowH / 2
+            val x0 = l + 5 * u - (1f - k) * 4 * u
+            if (numbered) {
+                fill.color = withAlpha(hot(), a * k); c.drawCircle(x0 + 3 * u, rowCy, 3 * u, fill)
+                label(c, "${i + 1}", x0 + 3 * u, rowCy + 1.4f * u, 3.8f * u, withAlpha(contrastOn(hot()), a * k), Paint.Align.CENTER, bold = true)
+            } else {
+                fill.color = withAlpha(hot(), a * k); c.drawCircle(x0 + 1.6f * u, rowCy, 1.6f * u, fill)
+            }
+            label(c, s, x0 + (if (numbered) 9 else 6) * u, rowCy + size * 0.36f, size, withAlpha(fg, a * k), bold = true)
+        }
+    }
+
+    /** Each item on its own pill, sliding in from the left. */
+    private fun listPills(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val list = items(g)
+        val size = list.minOf { fit(it, 5 * u, 60 * u, true) }
+        val rowH = size * 2.2f
+        val gap = 2 * u
+        val total = list.size * rowH + (list.size - 1) * gap
+        val each = ((g.durationMs - 600) / list.size.coerceAtLeast(1)).coerceIn(180L, 450L)
+        list.forEachIndexed { i, s ->
+            val k = easeOutCubic((lt - 100 - i * each) / 300f)
+            if (k <= 0f) return@forEachIndexed
+            val tw = measure(s, size, true)
+            val top = cy - total / 2 + i * (rowH + gap)
+            val off = (1f - k) * -16 * u
+            val l = cx - tw / 2 - 5 * u + off
+            if (i == list.lastIndex || i == 0) record(cx - 40 * u, top, cx + 40 * u, top + rowH)
+            rect.set(l, top, l + tw + 10 * u, top + rowH)
+            fill.color = withAlpha(if (i % 2 == 0) panelColor else hot(), a * k)
+            fill.setShadowLayer(2 * u, 0f, 0.6f * u, withAlpha(Color.BLACK, 0.35f * a))
+            c.drawRoundRect(rect, rowH / 2, rowH / 2, fill)
+            fill.clearShadowLayer()
+            label(c, s, rect.centerX(), top + rowH / 2 + size * 0.36f, size, withAlpha(if (i % 2 == 0) fg else contrastOn(hot()), a * k), Paint.Align.CENTER, bold = true)
+        }
+    }
+
+    // ------------------------------------------------------------------ CTA
+
+    private fun ctaText(g: Graphic, def: String) = g.label.ifBlank { def }
+
+    /** A Follow pill that gets tapped and turns into Following. */
+    private fun ctaFollow(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val tapped = lt > 900
+        val s = if (tapped) "Following" else ctaText(g, "Follow for more")
+        val size = 6 * u
+        val tw = measure(s, size, true)
+        val pw = tw + 18 * u; val ph = 15 * u
+        val press = if (lt in 780L..960L) 0.9f else 1f
+        c.save(); c.scale(press, press, cx, cy)
+        rect.set(cx - pw / 2, cy - ph / 2, cx + pw / 2, cy + ph / 2)
+        record(rect.left, rect.top, rect.right, rect.bottom + 6 * u)
+        fill.color = withAlpha(if (tapped) panelColor else hot(), a)
+        fill.setShadowLayer(3 * u, 0f, u, withAlpha(Color.BLACK, 0.45f * a))
+        c.drawRoundRect(rect, ph / 2, ph / 2, fill)
+        fill.clearShadowLayer()
+        val ink = if (tapped) fg else contrastOn(hot())
+        val ix = rect.left + 7 * u
+        if (tapped) checkMark(c, ix, cy, 4 * u, withAlpha(ink, a), easeOutCubic((lt - 900) / 250f))
+        else { line.shader = null; line.strokeWidth = 1.1f * u; line.color = withAlpha(ink, a); c.drawLine(ix - 2.2f * u, cy, ix + 2.2f * u, cy, line); c.drawLine(ix, cy - 2.2f * u, ix, cy + 2.2f * u, line) }
+        label(c, s, ix + 5 * u, cy + size * 0.36f, size, withAlpha(ink, a), bold = true)
+        c.restore()
+        // A fingertip taps it.
+        val fk = clamp01((lt - 400) / 400f)
+        if (lt < 1300 && fk > 0f) {
+            val fx = cx + pw * 0.3f + (1f - fk) * 10 * u
+            val fy = cy + ph * 0.4f + (1f - fk) * 10 * u
+            fill.color = withAlpha(Color.WHITE, 0.9f * a * (1f - clamp01((lt - 1100) / 200f)))
+            fill.setShadowLayer(2 * u, 0f, 0.6f * u, withAlpha(Color.BLACK, 0.5f * a))
+            c.drawCircle(fx, fy, 3.2f * u, fill)
+            fill.clearShadowLayer()
+            if (lt in 800L..1100L) {
+                border.strokeWidth = 0.6f * u; border.color = withAlpha(Color.WHITE, a * (1f - (lt - 800) / 300f))
+                c.drawCircle(fx, fy, 3.2f * u + (lt - 800) / 300f * 5 * u, border)
+            }
+        }
+    }
+
+    /** Subscribe pill with a ringing bell, then Subscribed. */
+    private fun ctaSubscribe(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val done = lt > 1000
+        val s = if (done) "SUBSCRIBED" else ctaText(g, "SUBSCRIBE").uppercase()
+        val size = 5.8f * u
+        val tw = measure(s, size, true)
+        val pw = tw + 22 * u; val ph = 15 * u
+        rect.set(cx - pw / 2, cy - ph / 2, cx + pw / 2, cy + ph / 2)
+        record(rect.left, rect.top, rect.right, rect.bottom)
+        fill.color = withAlpha(if (done) 0xFF2A2A30.toInt() else 0xFFE0301E.toInt(), a)
+        fill.setShadowLayer(3 * u, 0f, u, withAlpha(Color.BLACK, 0.45f * a))
+        c.drawRoundRect(rect, 3.5f * u, 3.5f * u, fill)
+        fill.clearShadowLayer()
+        label(c, s, rect.left + 7 * u, cy + size * 0.36f, size, withAlpha(Color.WHITE, a), bold = true)
+        // Bell, swinging
+        val bx = rect.right - 7 * u
+        c.save()
+        c.rotate(18f * sin(lt / 55.0).toFloat() * (1f - clamp01(lt / 1400f)), bx, cy - 3.5f * u)
+        path.reset()
+        path.moveTo(bx - 3 * u, cy + 2 * u)
+        path.quadTo(bx - 3 * u, cy - 3.5f * u, bx, cy - 3.5f * u)
+        path.quadTo(bx + 3 * u, cy - 3.5f * u, bx + 3 * u, cy + 2 * u)
+        path.close()
+        fill.color = withAlpha(Color.WHITE, a); c.drawPath(path, fill)
+        c.drawCircle(bx, cy + 3 * u, 1 * u, fill)
+        c.restore()
+    }
+
+    /** A bookmark that fills in, with "Save this" text. */
+    private fun ctaSave(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val s = ctaText(g, "Save this for later")
+        val size = fit(s, 5.5f * u, 52 * u, true)
+        val tw = measure(s, size, true)
+        val pw = tw + 22 * u; val ph = 18 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a, radius = 9f)
+        val bx = l + 8 * u
+        path.reset()
+        path.moveTo(bx - 3 * u, cy - 4.5f * u)
+        path.lineTo(bx + 3 * u, cy - 4.5f * u)
+        path.lineTo(bx + 3 * u, cy + 4.5f * u)
+        path.lineTo(bx, cy + 2 * u)
+        path.lineTo(bx - 3 * u, cy + 4.5f * u)
+        path.close()
+        val k = easeOutCubic((lt - 500) / 300f)
+        val sc = if (lt in 500L..800L) 1f + 0.25f * sin((lt - 500) / 300f * Math.PI).toFloat() else 1f
+        c.save(); c.scale(sc, sc, bx, cy)
+        line.shader = null; line.strokeWidth = 0.9f * u; line.color = withAlpha(fg, a)
+        c.drawPath(path, line)
+        fill.color = withAlpha(hot(), a * k); c.drawPath(path, fill)
+        c.restore()
+        label(c, s, bx + 6 * u, cy + size * 0.36f, size, withAlpha(fg, a), bold = true)
+    }
+
+    // ------------------------------------------------------------------ QUOTE
+
+    /** Quote on a card with big accent quote marks and the name under it. */
+    private fun quoteCard(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val q = g.label.ifBlank { "Your quote here" }
+        val size = 5.4f * u
+        val lines = wrap(q, size, 62 * u, true, 4)
+        val lh = size * 1.3f
+        val pw = 74 * u
+        val ph = lines.size * lh + (if (g.prefix.isNotBlank()) 22 else 16) * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a)
+        label(c, "“", l + 5 * u, t + 12 * u, 14 * u, withAlpha(hot(), a), bold = true)
+        lines.forEachIndexed { i, s ->
+            val k = clamp01((lt - 150 - i * 160) / 260f)
+            label(c, s, l + 6 * u, t + 13 * u + lh * i, size, withAlpha(fg, a * k), bold = true)
+        }
+        if (g.prefix.isNotBlank()) {
+            val who = "— " + g.prefix
+            label(c, who, l + 6 * u, t + ph - 4.5f * u, fit(who, 3.8f * u, pw - 12 * u, false), withAlpha(fg, 0.65f * a * clamp01((lt - 600) / 260f)))
+        }
+    }
+
+    /** Huge quote straight on the video. */
+    private fun quoteBig(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val q = g.label.ifBlank { "Your quote here" }
+        val size = 8 * u
+        val lines = wrap(q, size, 80 * u, true, 4)
+        val lh = size * 1.18f
+        val total = lines.size * lh
+        val top = cy - total / 2
+        record(cx - 42 * u, top - 12 * u, cx + 42 * u, top + total + (if (g.prefix.isNotBlank()) 8 else 2) * u)
+        label(c, "“", cx, top - 0.5f * u, 18 * u, withAlpha(hot(), a), Paint.Align.CENTER, bold = true, shadow = true)
+        lines.forEachIndexed { i, s ->
+            val k = easeOutCubic((lt - 100 - i * 140) / 280f)
+            c.save(); c.translate(0f, (1f - k) * 3 * u)
+            label(c, s, cx, top + lh * i + size * 0.9f, size, withAlpha(Color.WHITE, a * k), Paint.Align.CENTER, bold = true, shadow = true)
+            c.restore()
+        }
+        if (g.prefix.isNotBlank()) label(c, "— " + g.prefix.uppercase(), cx, top + total + 6 * u, 4 * u, withAlpha(Color.WHITE, 0.85f * a), Paint.Align.CENTER, shadow = true)
+    }
+
+    /** Social-post style card: avatar, name, handle line and the text. No logos. */
+    private fun quotePost(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val q = g.label.ifBlank { "Your quote here" }
+        val name = g.prefix.ifBlank { "You" }
+        val size = 4.8f * u
+        val lines = wrap(q, size, 64 * u, false, 4)
+        val lh = size * 1.35f
+        val pw = 76 * u
+        val ph = 18 * u + lines.size * lh + 10 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        val light = 0xFAFFFFFF.toInt()
+        record(l, t, l + pw, t + ph)
+        rect.set(l, t, l + pw, t + ph)
+        card.color = withAlpha(light, a)
+        card.setShadowLayer(4 * u, 0f, 1.2f * u, withAlpha(Color.BLACK, 0.4f * a))
+        c.drawRoundRect(rect, 5 * u, 5 * u, card)
+        card.clearShadowLayer()
+        val ink = 0xFF111114.toInt()
+        val ar = 5 * u
+        fill.color = withAlpha(hot(), a); c.drawCircle(l + 5 * u + ar, t + 5 * u + ar, ar, fill)
+        label(c, name.take(1).uppercase(), l + 5 * u + ar, t + 5 * u + ar + 1.8f * u, 5 * u, withAlpha(contrastOn(hot()), a), Paint.Align.CENTER, bold = true)
+        label(c, name, l + 13 * u + ar, t + 9 * u, fit(name, 4.4f * u, 40 * u, true), withAlpha(ink, a), bold = true)
+        label(c, "@" + name.lowercase().replace(" ", "") + " · now", l + 13 * u + ar, t + 14 * u, 3.2f * u, withAlpha(ink, 0.5f * a))
+        // Verified tick
+        val vx = l + 13 * u + ar + measure(name, fit(name, 4.4f * u, 40 * u, true), true) + 3.5f * u
+        fill.color = withAlpha(0xFF2F6BFF.toInt(), a); c.drawCircle(vx, t + 7.6f * u, 2 * u, fill)
+        checkMark(c, vx, t + 7.6f * u, 2.2f * u, withAlpha(Color.WHITE, a))
+        lines.forEachIndexed { i, s ->
+            val k = clamp01((lt - 200 - i * 140) / 240f)
+            label(c, s, l + 5 * u, t + 22 * u + lh * i, size, withAlpha(ink, a * k))
+        }
+        // Like count ticks up in the corner.
+        val likes = GraphicDetector.format(countUp(lt, 0.0, 2400.0, delay = 400, dur = 1400))
+        heartPath(path, l + pw - 16 * u, t + ph - 5 * u, 2 * u)
+        fill.color = withAlpha(0xFFFF3B5C.toInt(), a); c.drawPath(path, fill)
+        label(c, likes, l + pw - 12.5f * u, t + ph - 3.6f * u, 3.2f * u, withAlpha(ink, 0.6f * a))
     }
 }

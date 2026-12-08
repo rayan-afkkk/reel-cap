@@ -123,6 +123,7 @@ class MainActivity : ComponentActivity() {
         if (intent.hasExtra("debug_close_ideas")) DebugNav.closeIdeas.value = true
         intent.getStringExtra("debug_text")?.let { DebugNav.text.value = it }
         intent.getStringExtra("debug_grade")?.let { DebugNav.grade.value = it }
+        intent.getStringExtra("debug_add_graphic")?.let { DebugNav.addGraphic.value = it }
         if (intent.hasExtra("debug_clear")) DebugNav.clearSelection.value = true
         if (intent.hasExtra("debug_graphic")) DebugNav.graphic.value = intent.getIntExtra("debug_graphic", 0)
         intent.getStringExtra("debug_auto_broll")?.let { list -> DebugNav.autoBroll.value = list.split(',').map { Uri.parse(it.trim()) } }
