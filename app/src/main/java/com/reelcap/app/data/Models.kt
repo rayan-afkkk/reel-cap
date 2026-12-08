@@ -81,6 +81,7 @@ data class Effects(
     val progressBar: Boolean = false,
     val hookText: String = "",
     val hookDurationMs: Long = 2800,
+    val graphicLook: GraphicLook = GraphicLook.AUTO,
 )
 
 @Serializable
@@ -104,7 +105,16 @@ enum class Language(val code: String, val label: String) {
 enum class ScriptMode(val label: String) { ROMAN("Roman"), NATIVE("Native") }
 
 @Serializable
-enum class GraphicType(val label: String) { CHART("Chart"), COUNTER("Counter"), PERCENT("Percent"), STEP("Step"), CALLOUT("Callout") }
+enum class GraphicType(val label: String, val designs: List<String>) {
+    CHART("Chart", listOf("Bars", "Line", "Candles")),
+    COUNTER("Counter", listOf("Card", "Big", "Ticker")),
+    PERCENT("Percent", listOf("Ring", "Bar", "Gauge")),
+    STEP("Step", listOf("Badge", "Numeral", "Checklist")),
+    CALLOUT("Callout", listOf("Tag", "Highlight", "Bubble")),
+}
+
+/** Colour theme for all motion graphics in a project. */
+enum class GraphicLook(val label: String) { AUTO("Auto"), DARK("Dark"), LIGHT("Light"), COLOR("Color") }
 
 /**
  * An animated pop-up graphic (chart, counter, ring, step badge, callout). [atMs] is in SOURCE
@@ -125,6 +135,14 @@ data class Graphic(
     val suffix: String = "",
     val label: String = "",
     val auto: Boolean = true,
+    /** Centre on screen as a fraction of width/height; negative = default spot. */
+    val x: Float = -1f,
+    val y: Float = -1f,
+    /** User resize and rotation (degrees), set by dragging on the preview. */
+    val scale: Float = 1f,
+    val rotation: Float = 0f,
+    /** Which look of this type (see [GraphicType.designs]); negative = picked automatically per graphic. */
+    val design: Int = -1,
 )
 
 @Serializable
@@ -172,6 +190,8 @@ data class Project(
     val graphics: List<Graphic> = emptyList(),
     val autoGraphics: Boolean = true,
     val graphicsDetected: Boolean = false,
+    /** The "add B-roll to these moments" prompt was shown for this project. */
+    val brollPrompted: Boolean = false,
     val style: CaptionStyle = CaptionStyle(),
     val export: ExportSettings = ExportSettings(),
     val effects: Effects = Effects(),

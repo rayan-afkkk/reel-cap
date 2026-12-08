@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -107,18 +108,20 @@ fun EditorTimeline(
     Canvas(
         modifier
             .fillMaxWidth()
-            .height(TIMELINE_HEIGHT)
+            .heightIn(min = TIMELINE_HEIGHT)
             .semantics { contentDescription = "Timeline. Drag to scrub, pinch to zoom." }
             .pointerInput(Unit) {
                 val edgePx = 16.dp.toPx()
-                val capTop = CAP_TOP.toPx()
-                val capBottom = capTop + CAP_H.toPx()
-                val brTop = BROLL_TOP.toPx()
-                val brBottom = brTop + BROLL_H.toPx()
-                val gTop = GFX_TOP.toPx()
-                val gBottom = gTop + GFX_H.toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // Lanes grow with the timeline when the editing area is made taller.
+                    val k = (size.height / TIMELINE_HEIGHT.toPx()).coerceAtLeast(1f)
+                    val capTop = CAP_TOP.toPx() * k
+                    val capBottom = capTop + CAP_H.toPx() * k
+                    val brTop = BROLL_TOP.toPx() * k
+                    val brBottom = brTop + BROLL_H.toPx() * k
+                    val gTop = GFX_TOP.toPx() * k
+                    val gBottom = gTop + GFX_H.toPx() * k
                     val s = stateRef
                     val duration = s.timeline.durationMs
                     val center = size.width / 2f
@@ -223,10 +226,11 @@ fun EditorTimeline(
         val visStart = positionMs - (center / p).toLong()
         val visEnd = positionMs + (center / p).toLong()
 
-        val capTop = CAP_TOP.toPx()
-        val capH = CAP_H.toPx()
-        val vidTop = VID_TOP.toPx()
-        val vidH = VID_H.toPx()
+        val k = (size.height / TIMELINE_HEIGHT.toPx()).coerceAtLeast(1f)
+        val capTop = CAP_TOP.toPx() * k
+        val capH = CAP_H.toPx() * k
+        val vidTop = VID_TOP.toPx() * k
+        val vidH = VID_H.toPx() * k
         val r = 6.dp.toPx()
 
         // --- Time ruler: labels at a step that keeps them ~64dp apart, dots in between.
@@ -238,9 +242,9 @@ fun EditorTimeline(
             while (t <= minOf(duration, visEnd + step)) {
                 val x = xOf(t)
                 val lbl = textMeasurer.measure("%d:%02d".format(t / 60_000, (t / 1000) % 60), rulerStyle)
-                drawText(lbl, topLeft = Offset(x - lbl.size.width / 2f, (RULER_H.toPx() - lbl.size.height) / 2))
+                drawText(lbl, topLeft = Offset(x - lbl.size.width / 2f, ((RULER_H.toPx() * k) - lbl.size.height) / 2))
                 val half = t + step / 2
-                if (half <= duration) drawCircle(RC.TextTertiary.copy(alpha = 0.6f), 1.2.dp.toPx(), Offset(xOf(half), RULER_H.toPx() / 2))
+                if (half <= duration) drawCircle(RC.TextTertiary.copy(alpha = 0.6f), 1.2.dp.toPx(), Offset(xOf(half), (RULER_H.toPx() * k) / 2))
                 t += step
             }
         }
@@ -301,8 +305,8 @@ fun EditorTimeline(
         }
 
         // --- Graphics lane.
-        val gTop = GFX_TOP.toPx()
-        val gH = GFX_H.toPx()
+        val gTop = GFX_TOP.toPx() * k
+        val gH = GFX_H.toPx() * k
         if (state.timeline.graphics.isEmpty()) emptyHint("+  Add graphic", gTop, gH)
         state.timeline.graphics.forEach { rg ->
             if (rg.endMs < visStart || rg.startMs > visEnd) return@forEach
@@ -324,8 +328,8 @@ fun EditorTimeline(
         }
 
         // --- B-roll lane.
-        val brTop = BROLL_TOP.toPx()
-        val brH = BROLL_H.toPx()
+        val brTop = BROLL_TOP.toPx() * k
+        val brH = BROLL_H.toPx() * k
         if (state.brolls.isEmpty()) emptyHint("+  Add B-roll", brTop, brH)
         state.brolls.forEach { rb ->
             val d = bdrag?.takeIf { it.first == rb.id }
@@ -420,8 +424,8 @@ fun EditorTimeline(
         if (endX < w) drawRect(RC.Bg.copy(alpha = 0.7f), Offset(endX, 0f), Size(w - endX, size.height))
 
         // --- Playhead.
-        drawLine(RC.TextPrimary, Offset(center, RULER_H.toPx() - 2.dp.toPx()), Offset(center, size.height), 2.dp.toPx())
-        drawCircle(RC.TextPrimary, 4.5.dp.toPx(), Offset(center, RULER_H.toPx() - 2.dp.toPx()))
+        drawLine(RC.TextPrimary, Offset(center, (RULER_H.toPx() * k) - 2.dp.toPx()), Offset(center, size.height), 2.dp.toPx())
+        drawCircle(RC.TextPrimary, 4.5.dp.toPx(), Offset(center, (RULER_H.toPx() * k) - 2.dp.toPx()))
     }
 }
 

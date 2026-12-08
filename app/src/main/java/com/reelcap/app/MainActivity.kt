@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("debug_tab")?.let { name -> Tab.entries.firstOrNull { it.name.equals(name, true) }?.let { DebugNav.tab.value = it } }
         intent.getStringExtra("debug_broll")?.let { DebugNav.broll.value = Uri.parse(it) }
         if (intent.hasExtra("debug_step")) DebugNav.onboardingStep.value = intent.getIntExtra("debug_step", 0)
+        if (intent.hasExtra("debug_close_ideas")) DebugNav.closeIdeas.value = true
         if (intent.hasExtra("debug_clear")) DebugNav.clearSelection.value = true
         if (intent.hasExtra("debug_graphic")) DebugNav.graphic.value = intent.getIntExtra("debug_graphic", 0)
         intent.getStringExtra("debug_auto_broll")?.let { list -> DebugNav.autoBroll.value = list.split(',').map { Uri.parse(it.trim()) } }

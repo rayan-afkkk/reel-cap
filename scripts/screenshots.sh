@@ -68,7 +68,8 @@ if [ -f test.mp4 ]; then
   shot 11_new_project_done 2
 
   # ---------------------------------------------------------------- editor
-  launch --es debug_open editor; shot 12_editor 6
+  launch --es debug_open editor; shot 12a_broll_ideas 6
+  launch --ez debug_close_ideas true; shot 12_editor 2
   tap $((W / 2)) $((H * 30 / 100)); shot 13_editor_playing 2.2
   tap $((W / 2)) $((H * 30 / 100)); sleep 1
 

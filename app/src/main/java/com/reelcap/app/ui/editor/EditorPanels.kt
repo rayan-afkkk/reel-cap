@@ -29,6 +29,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
@@ -225,6 +227,20 @@ fun BRollPanel(
             style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
         )
         VSpacer(12.dp)
+        Row(
+            Modifier.padding(horizontal = 22.dp).fillMaxWidth().clip(RCShapes.Card).background(RC.AccentTint)
+                .pressScale(scaleTo = 0.98f) { vm.openBRollIdeas() }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            com.reelcap.app.ui.icons.LIcon(Lucide.Sparkles, null, tint = RC.Accent, size = 20.dp)
+            Box(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Suggested moments", style = RCType.BodyRow.copy(fontWeight = FontWeight.Bold))
+                Text("See where B-roll fits and what to show", style = RCType.Meta)
+            }
+            com.reelcap.app.ui.icons.LIcon(Lucide.ChevronRight, null, tint = RC.Accent, size = 18.dp)
+        }
+        VSpacer(10.dp)
         PrimaryButton(
             if (state.importingBRoll) "Placing B-roll…" else "Auto B-roll from gallery",
             onAuto,
@@ -323,6 +339,15 @@ fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onD
         )
         VSpacer(4.dp)
         ListRow(Lucide.WandSparkles, "Auto graphics from speech", subtitle = "Revenue, growth, %, steps and more", trailing = RowTrailing.Toggle(project.autoGraphics, vm::setAutoGraphics))
+        Text("Look", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 8.dp))
+        com.reelcap.app.ui.components.PillSegmented(
+            com.reelcap.app.data.GraphicLook.entries.toList(), project.effects.graphicLook, vm::setGraphicLook,
+            Modifier.padding(horizontal = 22.dp), label = { it.label }, height = 38.dp,
+        )
+        Text(
+            "Tip: tap a graphic on the video to select it, drag to move, pinch to resize and twist to rotate.",
+            style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp),
+        )
         Text("Add at playhead", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 8.dp))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
@@ -384,10 +409,31 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                         Modifier.clip(RCShapes.Pill).background(if (on) RC.TextPrimary else RC.SurfaceRaised)
                             .pressScale { vm.updateGraphic(g.id) { it.copy(type = t, suffix = if (t == GraphicType.PERCENT) "%" else it.suffix.takeIf { s -> s != "%" } ?: "") } }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) { Text(t.label, style = RCType.NavLabel, color = if (on) RC.Bg else RC.TextSecondary) }
+                    ) { Text(t.label, style = RCType.NavLabel, color = if (on) Color.White else RC.TextSecondary) }
                 }
             }
             VSpacer(10.dp)
+            Text("Design", style = RCType.Meta, color = RC.TextTertiary)
+            VSpacer(6.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val current = if (g.design in 0..2) g.design else kotlin.math.abs(g.id.hashCode() / 7) % 3
+                g.type.designs.forEachIndexed { i, name ->
+                    val on = i == current
+                    Box(
+                        Modifier.weight(1f).clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
+                            .pressScale { vm.updateGraphic(g.id) { it.copy(design = i) }; vm.previewGraphic(g) }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(name, style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary) }
+                }
+            }
+            if (g.x >= 0f || g.y >= 0f || g.scale != 1f || g.rotation != 0f) {
+                Text(
+                    "Reset position and size",
+                    style = RCType.Meta.copy(fontWeight = FontWeight.SemiBold), color = RC.AccentSoft,
+                    modifier = Modifier.pressScale { vm.resetGraphicTransform(g.id) }.padding(vertical = 8.dp),
+                )
+            } else VSpacer(10.dp)
             if (g.type != GraphicType.CALLOUT) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (g.type == GraphicType.CHART) {

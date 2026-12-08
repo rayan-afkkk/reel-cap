@@ -121,6 +121,62 @@ class EditorViewModel @Inject constructor(
     val message: StateFlow<String?> = _message.asStateFlow()
     fun clearMessage() { _message.value = null }
 
+    // ------------------------------------------------------------ B-roll suggestions
+    private val _brollIdeas = MutableStateFlow<List<com.reelcap.app.caption.BRollIdea>>(emptyList())
+    val brollIdeas: StateFlow<List<com.reelcap.app.caption.BRollIdea>> = _brollIdeas.asStateFlow()
+    private val _brollIdeasOpen = MutableStateFlow(false)
+    val brollIdeasOpen: StateFlow<Boolean> = _brollIdeasOpen.asStateFlow()
+    /** idea id -> B-roll id placed for it. */
+    private val _filledIdeas = MutableStateFlow<Map<String, String>>(emptyMap())
+    val filledIdeas: StateFlow<Map<String, String>> = _filledIdeas.asStateFlow()
+    private val _fillingIdea = MutableStateFlow<String?>(null)
+    val fillingIdea: StateFlow<String?> = _fillingIdea.asStateFlow()
+
+    /** Opens the suggestions sheet (recomputing the moments for the current edit). */
+    fun openBRollIdeas() {
+        val p = _state.value.project ?: return
+        val ideas = com.reelcap.app.caption.BRollSuggester.suggest(p.groups, _state.value.timeMap)
+        if (ideas.isEmpty()) { _message.value = "No clear B-roll moments found. Use Auto place instead."; return }
+        _brollIdeas.value = ideas
+        _filledIdeas.value = _filledIdeas.value.filterValues { bid -> p.broll.any { it.id == bid } }
+        _brollIdeasOpen.value = true
+        player.pause()
+    }
+
+    fun closeBRollIdeas() {
+        _brollIdeasOpen.value = false
+        val p = _state.value.project ?: return
+        if (!p.brollPrompted) apply(p.copy(brollPrompted = true), pushHistory = false)
+    }
+
+    /** Imports a photo or clip and drops it exactly on the suggested moment (replacing an earlier pick for it). */
+    fun fillBRollIdea(idea: com.reelcap.app.caption.BRollIdea, uri: android.net.Uri) {
+        if (_fillingIdea.value != null) return
+        _fillingIdea.value = idea.id
+        viewModelScope.launch {
+            try {
+                val b = repo.importBRoll(id, uri)
+                val s = _state.value
+                val p = s.project ?: return@launch
+                val previous = _filledIdeas.value[idea.id]
+                val others = s.brolls.filter { it.id != previous }
+                val start = idea.editedMs
+                val want = when (b.kind) { com.reelcap.app.data.BRollKind.IMAGE -> 2500L; com.reelcap.app.data.BRollKind.VIDEO -> 3000L }.coerceAtMost(b.maxDurationMs)
+                val nextBusy = others.filter { it.startMs >= start }.minOfOrNull { it.startMs } ?: s.timeMap.editedDurationMs
+                if (others.any { start >= it.startMs && start < it.endMs }) { _message.value = "There's already B-roll at that moment."; return@launch }
+                val dur = want.coerceAtMost(nextBusy - start - 200)
+                if (dur < 700) { _message.value = "Not enough room at that moment."; return@launch }
+                val placed = b.copy(atMs = idea.atMs, durationMs = dur)
+                apply(p.copy(broll = p.broll.filterNot { it.id == previous } + placed))
+                _filledIdeas.value = _filledIdeas.value + (idea.id to placed.id)
+            } catch (e: Exception) {
+                _message.value = e.message ?: "Couldn't add that file."
+            } finally {
+                _fillingIdea.value = null
+            }
+        }
+    }
+
     init {
         viewModelScope.launch {
             var p = repo.load(id) ?: return@launch
@@ -130,6 +186,10 @@ class EditorViewModel @Inject constructor(
                 p = p.copy(graphics = (p.graphics + GraphicDetector.detect(p.groups.flatMap { it.words })).sortedBy { it.atMs }, graphicsDetected = true)
             }
             apply(p.withDerived(), pushHistory = false, save = needsGraphics)
+            if (!p.brollPrompted && p.broll.isEmpty()) {
+                val ideas = com.reelcap.app.caption.BRollSuggester.suggest(p.groups, _state.value.timeMap)
+                if (ideas.isNotEmpty()) { _brollIdeas.value = ideas; _brollIdeasOpen.value = true }
+            }
             launch(Dispatchers.IO) { AudioAnalysis.readFloats(repo.waveformFile(id))?.let { _waveform.value = it } }
             launch(Dispatchers.IO) { loadFilmstrip(p) }
         }
@@ -341,7 +401,42 @@ class EditorViewModel @Inject constructor(
 
     fun selectGraphic(id: String?) {
         _state.value = _state.value.copy(selectedGraphicId = id, selectedGroupId = null, selectedBRollId = null)
+        if (id != null) player.pause()
+        // Make sure the graphic is on screen so it can be moved and resized on the preview.
+        val rg = _state.value.timeline.graphics.firstOrNull { it.g.id == id } ?: return
+        val pos = editedPosition()
+        if (pos < rg.startMs + 350 || pos >= rg.endMs - 250) {
+            player.pause()
+            seekEdited((rg.startMs + 900).coerceAtMost(rg.endMs - 300))
+        }
     }
+
+    private var liveBase: Project? = null
+
+    /** Moves/resizes/rotates a graphic while a finger is down: cheap, no history or save until [commitGraphicTransform]. */
+    fun transformGraphicLive(id: String, transform: (Graphic) -> Graphic) {
+        val s = _state.value
+        val p = s.project ?: return
+        if (liveBase == null) liveBase = p
+        val np = p.copy(graphics = p.graphics.map { if (it.id == id) transform(it).copy(auto = false) else it })
+        val timeline = CaptionTimeline.build(np.groups, np.zooms, s.timeMap, np.style.uppercase, romanize = false, graphics = np.graphics)
+        _state.value = s.copy(project = np, timeline = timeline)
+    }
+
+    fun commitGraphicTransform() {
+        val base = liveBase ?: return
+        liveBase = null
+        val p = _state.value.project ?: return
+        undo.addLast(base)
+        if (undo.size > 100) undo.removeFirst()
+        redo.clear()
+        _state.value = _state.value.copy(canUndo = true, canRedo = false)
+        scheduleSave(p)
+    }
+
+    fun resetGraphicTransform(id: String) = updateGraphic(id) { it.copy(x = -1f, y = -1f, scale = 1f, rotation = 0f) }
+
+    fun setGraphicLook(look: com.reelcap.app.data.GraphicLook) = edit { it.copy(effects = it.effects.copy(graphicLook = look)) }
 
     fun setAutoGraphics(on: Boolean) = edit { p ->
         val manual = p.graphics.filterNot { it.auto }

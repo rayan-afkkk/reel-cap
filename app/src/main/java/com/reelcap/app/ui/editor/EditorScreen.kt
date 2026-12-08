@@ -7,6 +7,15 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -164,8 +173,12 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     BackHandler(onBack = leave)
 
     val project = state.project
-    val dockMax = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.52f).dp
-    Box(Modifier.fillMaxSize().background(RC.Bg)) {
+    var sheetFrac by rememberSaveable { mutableFloatStateOf(0.44f) }
+    BoxWithConstraints(Modifier.fillMaxSize().background(RC.Bg)) {
+        val totalH = maxHeight
+        // The editing area below the preview: drag its handle to trade preview size for timeline room.
+        val sheetH = (totalH * sheetFrac).coerceIn(250.dp, totalH * 0.74f)
+        val dockMax = maxOf(sheetH, totalH * 0.5f)
         com.reelcap.app.ui.components.BlurredBackdrop(remember(vm) { vm.thumb().takeIf { it.exists() } }, Modifier.fillMaxSize(), veil = 0.22f)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             // ------------------------------------------------------------ glass top bar
@@ -257,8 +270,22 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 Column(
                     Modifier.fillMaxWidth()
                         .shadow(16.dp, SheetTop, ambientColor = RC.TextPrimary.copy(alpha = 0.1f), spotColor = RC.TextPrimary.copy(alpha = 0.12f))
-                        .clip(SheetTop).background(RC.Bg).navigationBarsPadding().padding(top = 6.dp),
+                        .clip(SheetTop).background(RC.Bg).navigationBarsPadding().height(sheetH),
                 ) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    Box(
+                        Modifier.fillMaxWidth().height(22.dp)
+                            .pointerInput(totalH) {
+                                detectVerticalDragGestures { change, dy ->
+                                    change.consume()
+                                    val dyDp = with(density) { dy.toDp() }
+                                    sheetFrac = ((sheetH - dyDp) / totalH).coerceIn(250.dp / totalH, 0.74f)
+                                }
+                            }
+                            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { sheetFrac = if (sheetFrac > 0.5f) 0.4f else 0.62f }) }
+                            .semantics { contentDescription = "Resize editing area" },
+                        contentAlignment = Alignment.Center,
+                    ) { Box(Modifier.width(40.dp).height(5.dp).clip(RCShapes.Pill).background(RC.SwitchOff)) }
                     EditorTimeline(
                         state = state,
                         positionMs = position,
@@ -268,7 +295,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                         onSeek = { vm.seekEdited(it); position = it },
                         onSelect = vm::select,
                         onRetime = vm::retimeGroup,
-                        modifier = Modifier.fillMaxWidth().height(TIMELINE_HEIGHT),
+                        modifier = Modifier.fillMaxWidth().weight(1f),
                         brollThumbs = brollThumbs,
                         onSelectBRoll = { id -> haptic.tick(); vm.selectBRoll(id) },
                         onRetimeBRoll = vm::retimeBRoll,
@@ -321,6 +348,13 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     }
 
     // -------------------------------------------------------------------- dialogs
+    val ideasOpen by vm.brollIdeasOpen.collectAsStateWithLifecycle()
+    if (project != null && ideasOpen) BRollIdeasSheet(vm, brollThumbs)
+    LaunchedEffect(vm) {
+        com.reelcap.app.ui.navigation.DebugNav.closeIdeas.collect { c ->
+            if (c) { com.reelcap.app.ui.navigation.DebugNav.closeIdeas.value = false; vm.closeBRollIdeas() }
+        }
+    }
     if (project != null) {
         if (renaming) {
             TextInputDialog("Rename project", project.name, onDismiss = { renaming = false }, onConfirm = { vm.rename(it); renaming = false })
@@ -359,7 +393,7 @@ private fun Preview(
 
     Box(
         Modifier.size(fw, fh).shadow(18.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.Black)
-            .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onDoubleTap() }) },
+            .pointerInput(vm) { previewGestures(vm, onTap, onDoubleTap) },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -377,6 +411,9 @@ private fun Preview(
             drawIntoCanvas { c ->
                 vm.renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), positionMs(), state.timeline, project.style, project.effects)
             }
+            // CapCut-style selection frame around the selected graphic, with a resize/rotate handle.
+            val box = vm.renderer.lastGraphicBox
+            if (box != null && box.id == state.selectedGraphicId) drawSelection(box)
         }
         if (project.groups.isEmpty()) {
             Text(
@@ -467,6 +504,124 @@ private fun BRollLayer(vm: EditorViewModel, state: EditorState, positionMs: () -
                         scaleX = active.scale(now); scaleY = active.scale(now)
                     },
                 )
+            }
+        }
+    }
+}
+
+
+/** Dashed frame + corner handles around a selected graphic; the bottom-right handle resizes and rotates. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSelection(box: com.reelcap.app.caption.GraphicBox) {
+    val pad = 3.dp.toPx() / box.scale
+    val r = box.rect
+    val corners = listOf(
+        box.toScreen(r.left - pad, r.top - pad), box.toScreen(r.right + pad, r.top - pad),
+        box.toScreen(r.right + pad, r.bottom + pad), box.toScreen(r.left - pad, r.bottom + pad),
+    ).map { androidx.compose.ui.geometry.Offset(it.first, it.second) }
+    val path = androidx.compose.ui.graphics.Path().apply {
+        moveTo(corners[0].x, corners[0].y); corners.drop(1).forEach { lineTo(it.x, it.y) }; close()
+    }
+    drawPath(path, androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+    drawPath(path, androidx.compose.ui.graphics.Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
+    corners.take(3).forEach { c ->
+        drawCircle(androidx.compose.ui.graphics.Color.White, 4.5.dp.toPx(), c)
+        drawCircle(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.25f), 4.5.dp.toPx(), c, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+    }
+    val h = corners[2]
+    drawCircle(androidx.compose.ui.graphics.Color.White, 12.dp.toPx(), h)
+    drawCircle(RC.Accent, 10.dp.toPx(), h)
+    // Two little arcs = "rotate / resize".
+    val rr = 5.dp.toPx()
+    drawArc(androidx.compose.ui.graphics.Color.White, 200f, 120f, false, androidx.compose.ui.geometry.Offset(h.x - rr, h.y - rr), androidx.compose.ui.geometry.Size(rr * 2, rr * 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+    drawArc(androidx.compose.ui.graphics.Color.White, 20f, 120f, false, androidx.compose.ui.geometry.Offset(h.x - rr, h.y - rr), androidx.compose.ui.geometry.Size(rr * 2, rr * 2), style = androidx.compose.ui.graphics.drawscope.Stroke(1.6.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+}
+
+/**
+ * Preview touch handling. Tap a graphic to select it; drag it to move; pinch and twist (or drag the
+ * corner handle) to resize and rotate. Tapping empty video clears the selection, or plays/pauses.
+ */
+private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewGestures(
+    vm: EditorViewModel,
+    onTap: () -> Unit,
+    onDoubleTap: () -> Unit,
+) {
+    var lastTap = 0L
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val st = vm.state.value
+        val box = vm.renderer.lastGraphicBox
+        val selId = st.selectedGraphicId
+        val slop = 12.dp.toPx()
+        val handleAt = box?.takeIf { it.id == selId }?.let { b -> b.toScreen(b.rect.right, b.rect.bottom) }
+        val onHandle = handleAt != null && kotlin.math.hypot(down.position.x - handleAt.first, down.position.y - handleAt.second) < 26.dp.toPx()
+        val onGraphic = box != null && (onHandle || box.contains(down.position.x, down.position.y, slop))
+        // Pinching anywhere works once a graphic is selected and on screen.
+        val target = when {
+            onGraphic -> box!!.id
+            selId != null && box?.id == selId -> selId
+            else -> null
+        }
+        val g0 = target?.let { id -> st.project?.graphics?.firstOrNull { it.id == id } }
+        val w = size.width.toFloat()
+        val h = size.height.toFloat()
+        var x = (box?.cx ?: 0f) / w
+        var y = (box?.cy ?: 0f) / h
+        var scale = g0?.scale ?: 1f
+        var rot = g0?.rotation ?: 0f
+        val c0x = box?.cx ?: 0f
+        val c0y = box?.cy ?: 0f
+        val d0 = kotlin.math.hypot(down.position.x - c0x, down.position.y - c0y).coerceAtLeast(1f)
+        val a0 = kotlin.math.atan2(down.position.y - c0y, down.position.x - c0x)
+        var travel = 0f
+        var moved = false
+        var multi = false
+        do {
+            val event = awaitPointerEvent()
+            val pressed = event.changes.filter { it.pressed }
+            if (pressed.size > 1) multi = true
+            val pan = event.calculatePan()
+            travel += kotlin.math.hypot(pan.x, pan.y)
+            if (!moved && (travel > viewConfiguration.touchSlop || multi)) {
+                moved = true
+                if (target != null) {
+                    vm.pause()
+                    if (vm.state.value.selectedGraphicId != target) vm.selectGraphic(target)
+                }
+            }
+            if (moved && target != null && g0 != null) {
+                if (onHandle && pressed.size == 1) {
+                    val p = pressed[0].position
+                    val cx = x * w; val cy = y * h
+                    val d = kotlin.math.hypot(p.x - cx, p.y - cy)
+                    val a = kotlin.math.atan2(p.y - cy, p.x - cx)
+                    scale = (g0.scale * d / d0).coerceIn(0.3f, 4f)
+                    rot = g0.rotation + Math.toDegrees((a - a0).toDouble()).toFloat()
+                } else {
+                    x += pan.x / w
+                    y += pan.y / h
+                    scale = (scale * event.calculateZoom()).coerceIn(0.3f, 4f)
+                    rot += event.calculateRotation()
+                }
+                // Snap to straight and to the centre line.
+                val shownRot = ((rot % 360f) + 540f) % 360f - 180f
+                val snapRot = if (kotlin.math.abs(shownRot) < 4f) 0f else shownRot
+                val snapX = if (kotlin.math.abs(x - 0.5f) < 0.015f) 0.5f else x
+                val fx = snapX.coerceIn(0.03f, 0.97f)
+                val fy = y.coerceIn(0.03f, 0.97f)
+                vm.transformGraphicLive(target) { it.copy(x = fx, y = fy, scale = scale, rotation = snapRot) }
+                event.changes.forEach { it.consume() }
+            }
+        } while (event.changes.any { it.pressed })
+
+        if (moved) {
+            if (target != null) vm.commitGraphicTransform()
+        } else {
+            val now = System.currentTimeMillis()
+            when {
+                onGraphic -> vm.selectGraphic(box!!.id)
+                st.selectedGraphicId != null || st.selectedGroupId != null || st.selectedBRollId != null -> vm.clearSelection()
+                now - lastTap < 300 -> { lastTap = 0; onDoubleTap() }
+                else -> { lastTap = now; onTap() }
             }
         }
     }
