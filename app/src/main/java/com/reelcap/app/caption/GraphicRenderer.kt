@@ -654,7 +654,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
     private fun freeText(c: Canvas, cx: Float, cy: Float, u: Float, g: Graphic, a: Float, design: Int) {
         val lines = g.label.ifBlank { "Text" }.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Text") }
         val longest = lines.maxBy { measure(it, 9 * u, true) }
-        val size = fit(longest, 9 * u, 120 * u, true)
+        val size = fit(longest, 12.5f * u, 86 * u, true)
         val lh = size * 1.18f
         val widths = lines.map { measure(it, size, true) }
         val maxW = widths.max()

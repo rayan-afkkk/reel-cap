@@ -150,6 +150,7 @@ if [ -f test.mp4 ]; then
   fi
 
   # ---------------------------------------------------------------- dark mode
+  back; sleep 1.5
   launch --ez debug_dark true --es debug_tab home; shot 40_dark_home 4
   launch --es debug_tab projects; shot 41_dark_projects 2.5
   launch --es debug_tab templates; shot 42_dark_templates 3

@@ -52,7 +52,12 @@ fun ReelCapTheme(content: @Composable () -> Unit) {
         // Fixed UI scale: slightly tighter than stock, and the system font-size setting never resizes the app.
         val d = LocalDensity.current
         val fixed = remember(d.density) { Density(d.density * UiScale, fontScale = 1f) }
-        CompositionLocalProvider(LocalIndication provides ripple(color = RC.TextPrimary), LocalDensity provides fixed) {
+        CompositionLocalProvider(
+            LocalIndication provides ripple(color = RC.TextPrimary),
+            LocalDensity provides fixed,
+            // Styles without a color (Button, NavLabel) follow the theme instead of Material's default black.
+            androidx.compose.material3.LocalContentColor provides RC.TextPrimary,
+        ) {
             content()
         }
     }
