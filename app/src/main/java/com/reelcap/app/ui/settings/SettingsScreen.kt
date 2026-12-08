@@ -167,10 +167,10 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
 
             GroupLabel("Support")
             Group {
-                SRow(Lucide.Star, "Rate ReelCap") { openStore(context) }
+                SRow(Lucide.Star, "Rate Edio") { openStore(context) }
                 SRow(Lucide.Mail, "Help & feedback") {
                     runCatching {
-                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${BillingConfig.SUPPORT_EMAIL}?subject=" + Uri.encode("ReelCap ${BuildConfig.VERSION_NAME} feedback"))))
+                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${BillingConfig.SUPPORT_EMAIL}?subject=" + Uri.encode("Edio ${BuildConfig.VERSION_NAME} feedback"))))
                     }
                 }
                 SRow(Lucide.RotateCcw, "Restore purchases", last = true, onClick = vm::restore)
@@ -312,7 +312,7 @@ private fun ProCard(isPro: Boolean, onClick: () -> Unit) {
             LIcon(Lucide.Crown, null, tint = Color.White, size = 22.dp, strokeWidth = 2f)
         }
         Column(Modifier.weight(1f)) {
-            Text(if (isPro) "ReelCap Pro is active" else "Get ReelCap Pro", style = RCType.CardTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = Color.White)
+            Text(if (isPro) "Edio Pro is active" else "Get Edio Pro", style = RCType.CardTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = Color.White)
             Text(if (isPro) "Manage your plan in Google Play" else "4K exports, every template", style = RCType.Meta.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.85f))
         }
         LIcon(Lucide.ChevronRight, null, tint = Color.White, size = 18.dp)

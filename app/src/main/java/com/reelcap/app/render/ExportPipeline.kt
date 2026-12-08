@@ -225,16 +225,16 @@ class ExportPipeline @Inject constructor(
 
     private fun publish(file: File, name: String): Uri {
         val resolver = context.contentResolver
-        val display = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "ReelCap" }.take(60) + " " + System.currentTimeMillis() / 1000 + ".mp4"
+        val display = name.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifEmpty { "Edio" }.take(60) + " " + System.currentTimeMillis() / 1000 + ".mp4"
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, display)
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             if (Build.VERSION.SDK_INT >= 29) {
-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/ReelCap")
+                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Edio")
                 put(MediaStore.Video.Media.IS_PENDING, 1)
             } else {
                 @Suppress("DEPRECATION")
-                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "ReelCap").apply { mkdirs() }
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Edio").apply { mkdirs() }
                 @Suppress("DEPRECATION")
                 put(MediaStore.Video.Media.DATA, File(dir, display).absolutePath)
             }

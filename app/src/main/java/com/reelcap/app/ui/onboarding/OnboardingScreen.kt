@@ -208,7 +208,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         "Talk. We do\nthe editing.",
                         "Captions, cuts, zooms, graphics and B-roll, made for you in minutes.",
                     ) { WelcomeMotion() }
-                    Step.Make -> Question("What kind of videos do you make?", "We'll tune ReelCap for your content.") {
+                    Step.Make -> Question("What kind of videos do you make?", "We'll tune Edio for your content.") {
                         makeOpts.forEachIndexed { i, o -> OptionRow(o, make == i, multi = false) { make = i; autoNext() } }
                     }
                     Step.Platforms -> Question("Where do you post?", "Pick all that apply.") {
@@ -283,7 +283,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             if (step != Step.Building) {
                 val label = when (step) {
                     Step.Welcome -> "Get started"
-                    Step.Result -> "Unlock ReelCap"
+                    Step.Result -> "Unlock Edio"
                     else -> "Continue"
                 }
                 val onAccent = step == Step.Result || step == Step.Welcome
@@ -414,7 +414,7 @@ private fun BuildingStep(items: List<String>, onDone: () -> Unit) {
             Text("${(progress.value * 100).roundToInt()}%", style = RCType.ScreenTitle.copy(fontSize = 36.sp, fontWeight = FontWeight.ExtraBold))
         }
         VSpacer(22.dp)
-        Text("Setting up ReelCap for you", style = RCType.OnboardTitle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold), textAlign = TextAlign.Center)
+        Text("Setting up Edio for you", style = RCType.OnboardTitle.copy(fontSize = 24.sp, fontWeight = FontWeight.ExtraBold), textAlign = TextAlign.Center)
         VSpacer(20.dp)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(RC.Surface).padding(vertical = 6.dp)) {
             items.forEachIndexed { i, label ->
@@ -484,9 +484,9 @@ private fun ResultStep(minutes: Int, vm: OnboardingViewModel) {
         VSpacer(14.dp)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(RC.Surface).padding(14.dp)) {
             when (val s = card.state) {
-                is ModelState.Ready -> Text("ReelCap is ready on this phone", style = RCType.Meta.copy(fontWeight = FontWeight.SemiBold), color = RC.Success)
+                is ModelState.Ready -> Text("Edio is ready on this phone", style = RCType.Meta.copy(fontWeight = FontWeight.SemiBold), color = RC.Success)
                 is ModelState.Downloading -> {
-                    Text("Getting ReelCap ready · ${(s.progress * 100).toInt()}%", style = RCType.Meta.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
+                    Text("Getting Edio ready · ${(s.progress * 100).toInt()}%", style = RCType.Meta.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
                     VSpacer(8.dp)
                     RCProgressBar(s.progress)
                 }
@@ -508,13 +508,13 @@ private fun ResultStep(minutes: Int, vm: OnboardingViewModel) {
     }
 }
 
-/** "Before vs with ReelCap" bars on the result card. */
+/** "Before vs with Edio" bars on the result card. */
 @Composable
 private fun SavingBars(minutes: Int) {
     val a = remember { Animatable(0f) }
     LaunchedEffect(Unit) { delay(300); a.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
     val withRc = (minutes * 0.2f).coerceAtLeast(2f)
-    listOf("Editing now" to minutes.toFloat(), "With ReelCap" to withRc).forEachIndexed { i, (label, m) ->
+    listOf("Editing now" to minutes.toFloat(), "With Edio" to withRc).forEachIndexed { i, (label, m) ->
         Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = RCType.Meta.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.75f), modifier = Modifier.width(92.dp))
             Box(Modifier.weight(1f).height(10.dp)) {

@@ -256,7 +256,7 @@ fun BRollPanel(
             loading = state.importingBRoll,
         )
         Text(
-            "Pick up to 12 clips or photos. ReelCap spreads them over your key moments, after the opening hook.",
+            "Pick up to 12 clips or photos. Edio spreads them over your key moments, after the opening hook.",
             style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
         )
         if (state.brolls.isEmpty()) {

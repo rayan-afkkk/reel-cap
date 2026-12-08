@@ -1,15 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="432" height="432">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#202026"/><stop offset="1" stop-color="#0A0A0C"/></linearGradient>
-    <radialGradient id="glow" cx="54" cy="62" r="34" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#E0301E" stop-opacity="0.45"/><stop offset="1" stop-color="#E0301E" stop-opacity="0"/></radialGradient>
-    <linearGradient id="red" x1="41" y1="58" x2="67" y2="67" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF5B3D"/><stop offset="1" stop-color="#D2210F"/></linearGradient>
-  </defs>
-  <rect width="108" height="108" fill="url(#bg)"/>
-  <rect width="108" height="108" fill="url(#glow)"/>
-  <g fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M30 40 V34 a6 6 0 0 1 6 -6 H42"/><path d="M66 28 H72 a6 6 0 0 1 6 6 V40"/>
-    <path d="M78 68 V74 a6 6 0 0 1 -6 6 H66"/><path d="M42 80 H36 a6 6 0 0 1 -6 -6 V68"/>
-  </g>
-  <rect x="36" y="44" width="36" height="9.5" rx="4.75" fill="#FFFFFF"/>
-  <rect x="41" y="57.5" width="26" height="9.5" rx="4.75" fill="url(#red)"/>
-</svg>
+<svg viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg"><defs>
+<linearGradient id="ebg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#25252C"/><stop offset="1" stop-color="#0A0A0C"/></linearGradient>
+<radialGradient id="eglow" cx="512" cy="540" r="420" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF3B1F" stop-opacity=".35"/><stop offset="1" stop-color="#FF3B1F" stop-opacity="0"/></radialGradient>
+<linearGradient id="er" x1="300" y1="0" x2="740" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF6A45"/><stop offset="1" stop-color="#E0301E"/></linearGradient>
+<filter id="esh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#000" flood-opacity=".5"/></filter></defs>
+<rect width="1024" height="1024" fill="url(#ebg)"/><rect width="1024" height="1024" fill="url(#eglow)"/>
+<g filter="url(#esh)">
+<path d="M718 512 A206 206 0 1 0 676 660" fill="none" stroke="#fff" stroke-width="116" stroke-linecap="round"/>
+<rect x="300" y="454" width="476" height="116" rx="58" fill="url(#er)"/>
+</g></svg>

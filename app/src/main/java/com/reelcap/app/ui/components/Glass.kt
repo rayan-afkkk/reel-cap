@@ -72,20 +72,13 @@ fun GlassTag(text: String, modifier: Modifier = Modifier, icon: LucideIcon? = nu
     }
 }
 
-/** "reel" + a tilted red "cap" box, the same way the app highlights a caption word. */
+/** The Edio wordmark: a red "e" (like the icon) followed by "dio". */
 @Composable
 fun Wordmark(modifier: Modifier = Modifier, size: TextUnit = 24.sp) {
     val style = TextStyle(fontFamily = Geist, fontWeight = FontWeight.Black, fontSize = size, letterSpacing = (-0.04).em, color = RC.TextPrimary)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text("reel", style = style)
-        Box(
-            Modifier
-                .padding(start = 2.dp)
-                .rotate(-4f)
-                .clip(RoundedCornerShape((size.value / 4).dp))
-                .background(RC.Accent)
-                .padding(horizontal = (size.value / 5).dp, vertical = 1.dp),
-        ) { Text("cap", style = style.copy(color = Color.White)) }
+        Text("e", style = style.copy(color = RC.Accent))
+        Text("dio", style = style)
     }
 }
 

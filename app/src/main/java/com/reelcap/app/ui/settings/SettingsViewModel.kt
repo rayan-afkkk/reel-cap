@@ -48,7 +48,7 @@ class SettingsViewModel @Inject constructor(
 
     fun restore() = viewModelScope.launch {
         _message.value = when (entitlements.refreshPurchases()) {
-            true -> "Purchases restored. ReelCap Pro is active."
+            true -> "Purchases restored. Edio Pro is active."
             false -> "No purchases found for this Google account."
             null -> "Couldn't reach Google Play. Check your connection and try again."
         }

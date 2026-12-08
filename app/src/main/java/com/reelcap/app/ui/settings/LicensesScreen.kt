@@ -59,26 +59,26 @@ private val libraries = listOf(
 private const val UPDATED = "8 December 2026"
 
 private val privacy = listOf(
-    "The short version" to "ReelCap edits your videos on your phone. We have no accounts, no servers that receive your videos, and no ads. Your videos, captions and projects never leave your device unless you share or export them yourself.",
+    "The short version" to "Edio edits your videos on your phone. We have no accounts, no servers that receive your videos, and no ads. Your videos, captions and projects never leave your device unless you share or export them yourself.",
     "What stays on your device" to "Videos and photos you pick, the audio we turn into captions, your transcripts, projects, B-roll and exported reels. All of it is stored in the app's private storage or in your gallery when you export. Uninstalling the app removes everything except videos you exported to your gallery.",
     "Captions are made on your phone" to "Speech-to-text runs entirely on your device. During setup the app downloads its caption engine files once from a public file host. That request contains no personal data, only the file being downloaded, plus the standard technical information any web request carries (such as your IP address), which the host may log under its own policy.",
     "Purchases" to "Subscriptions and the lifetime unlock are handled by Google Play. We never see your card or payment details. The app only checks with Google Play whether you have an active purchase.",
     "Permissions" to "Photos and videos: only the items you pick, to edit them. Notifications: to show progress while a reel is processing or exporting. Nothing else.",
-    "Analytics and tracking" to "None. ReelCap does not include analytics, advertising or tracking SDKs, and does not build a profile about you.",
-    "Children" to "ReelCap is not directed at children under 13 and does not knowingly collect information from anyone.",
+    "Analytics and tracking" to "None. Edio does not include analytics, advertising or tracking SDKs, and does not build a profile about you.",
+    "Children" to "Edio is not directed at children under 13 and does not knowingly collect information from anyone.",
     "Changes" to "If this policy changes, the new version will appear in the app with a new date at the top.",
     "Contact" to "Questions about privacy: ${BillingConfig.SUPPORT_EMAIL}",
 )
 
 private val terms = listOf(
-    "Agreement" to "By using ReelCap you agree to these terms. If you do not agree, please do not use the app.",
-    "ReelCap Pro" to "ReelCap requires a Pro purchase to use: a monthly or yearly subscription, or a one-time lifetime unlock. Prices are shown in the app before you buy and are charged by Google Play.",
+    "Agreement" to "By using Edio you agree to these terms. If you do not agree, please do not use the app.",
+    "Edio Pro" to "Edio requires a Pro purchase to use: a monthly or yearly subscription, or a one-time lifetime unlock. Prices are shown in the app before you buy and are charged by Google Play.",
     "Renewal and cancellation" to "Subscriptions renew automatically at the end of each period unless cancelled at least 24 hours before. You can cancel anytime in Google Play → Payments & subscriptions. If a free trial is offered, you are charged when it ends unless you cancel before. Refunds follow Google Play's refund policy.",
-    "Your content" to "You own the videos you edit and the reels you export. ReelCap claims no rights over them. You are responsible for having the rights to the footage, photos and voices you use.",
-    "Acceptable use" to "Don't use ReelCap to create content that is illegal, infringes others' rights, or harms people. Don't reverse-engineer or resell the app.",
+    "Your content" to "You own the videos you edit and the reels you export. Edio claims no rights over them. You are responsible for having the rights to the footage, photos and voices you use.",
+    "Acceptable use" to "Don't use Edio to create content that is illegal, infringes others' rights, or harms people. Don't reverse-engineer or resell the app.",
     "Automatic features" to "Captions, cuts, zooms, graphics and B-roll placement are generated automatically and can contain mistakes. Please review your reel before publishing it.",
     "No warranty" to "The app is provided as is. We work hard to keep it reliable but cannot guarantee it will be error-free or always available.",
-    "Liability" to "To the extent the law allows, ReelCap is not liable for indirect or consequential losses, or for lost content. Keep copies of footage that matters to you.",
+    "Liability" to "To the extent the law allows, Edio is not liable for indirect or consequential losses, or for lost content. Keep copies of footage that matters to you.",
     "Changes" to "We may update these terms. Continuing to use the app after an update means you accept the new terms.",
     "Contact" to BillingConfig.SUPPORT_EMAIL,
 )
@@ -100,7 +100,7 @@ fun LegalScreen(doc: LegalDoc, onBack: () -> Unit) {
             VSpacer(8.dp)
             Text("Open-source licenses", style = RCType.SubTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold))
             VSpacer(4.dp)
-            Text("ReelCap is built with these open-source projects. Thank you to everyone who made them.", style = RCType.Meta)
+            Text("Edio is built with these open-source projects. Thank you to everyone who made them.", style = RCType.Meta)
             VSpacer(10.dp)
             Column(Modifier.fillMaxWidth().clip(RCShapes.Card).background(RC.Surface)) {
                 libraries.forEachIndexed { i, lib ->

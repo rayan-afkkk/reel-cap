@@ -43,7 +43,7 @@ class ModelDownloadWorker @AssistedInject constructor(
     private fun foreground(percent: Int, indeterminate: Boolean): ForegroundInfo {
         val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_DOWNLOADS)
             .branded(applicationContext)
-            .setContentTitle("Setting up ReelCap")
+            .setContentTitle("Setting up Edio")
             .setContentText("Caption quality: ${model.label} · ${model.sizeLabel}")
             .setProgress(100, percent, indeterminate)
             .setOngoing(true)

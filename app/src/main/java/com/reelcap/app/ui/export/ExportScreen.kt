@@ -186,7 +186,7 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
                 }
                 if (p.export.resolution == Resolution.P2160) {
                     Text(
-                        "4K takes longer and needs a recent phone. If your encoder can't handle it, ReelCap falls back to 1080p.",
+                        "4K takes longer and needs a recent phone. If your encoder can't handle it, Edio falls back to 1080p.",
                         style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
                     )
                 }
@@ -218,7 +218,7 @@ private fun Rendering(progress: Float, onCancel: () -> Unit) {
             }
         }
         VSpacer(28.dp)
-        Text("Keep ReelCap open while your reel renders.", style = RCType.Body, textAlign = TextAlign.Center)
+        Text("Keep Edio open while your reel renders.", style = RCType.Body, textAlign = TextAlign.Center)
         VSpacer(28.dp)
         PrimaryButton("Cancel", onCancel, Modifier.width(180.dp), kind = ButtonKind.Surface)
     }
@@ -267,7 +267,7 @@ private fun Done(project: Project?, uri: Uri?, onHome: () -> Unit) {
         VSpacer(18.dp)
         Text("Your reel is ready", style = RCType.OnboardTitle, textAlign = TextAlign.Center)
         VSpacer(8.dp)
-        Text("Saved to Movies/ReelCap in your gallery.", style = RCType.OnboardBody, textAlign = TextAlign.Center)
+        Text("Saved to Movies/Edio in your gallery.", style = RCType.OnboardBody, textAlign = TextAlign.Center)
         Spacer(Modifier.weight(1f))
         if (uri != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
