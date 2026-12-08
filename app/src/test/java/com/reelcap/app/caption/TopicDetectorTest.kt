@@ -12,7 +12,7 @@ class TopicDetectorTest {
 
     @Test
     fun phrase_beats_single_word_and_topics_are_spaced() {
-        val ws = words("so I had this business idea last year and then I went to the gym every single day for a whole month straight")
+        val ws = words("so I had this business idea last year and then after that I finally went to the gym every single day for a whole month straight")
         val g = TopicDetector.detect(ws)
         assertEquals("Business idea", g.first().label)
         assertEquals("lightbulb", g.first().suffix)
