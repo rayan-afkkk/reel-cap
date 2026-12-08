@@ -60,7 +60,7 @@ class ExportPipeline @Inject constructor(
     /** Output frame size for a project at [resolution]. Always even. */
     fun outputSize(p: Project, resolution: Resolution): Pair<Int, Int> {
         val short = resolution.shortSide
-        val (w, h) = if (p.export.fillVertical) {
+        val (w, h) = if (p.fillsVertical) {
             short to (short * 16f / 9f).roundToInt()
         } else {
             val vw = p.displayWidth.coerceAtLeast(1).toFloat()
@@ -138,7 +138,7 @@ class ExportPipeline @Inject constructor(
         val (w, h) = outputSize(p, resolution)
         val video = mutableListOf<Effect>()
         video += Presentation.createForWidthAndHeight(
-            w, h, if (p.export.fillVertical) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
+            w, h, if (p.fillsVertical) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
         )
         // Only drop frames when the source is actually faster than the target. The adaptive
         // dropper fails on some GPUs (GL 0x506), so use the fixed-ratio one after Presentation.

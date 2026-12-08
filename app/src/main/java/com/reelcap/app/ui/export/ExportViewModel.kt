@@ -67,7 +67,7 @@ class ExportViewModel @Inject constructor(
 
     fun setResolution(r: Resolution) = change { it.copy(export = it.export.copy(resolution = r)) }
     fun setFps(fps: Int) = change { it.copy(export = it.export.copy(fps = fps)) }
-    fun setFillVertical(on: Boolean) = change { it.copy(export = it.export.copy(fillVertical = on)) }
+    fun setFillVertical(on: Boolean) = change { it.copy(export = it.export.copy(frame = if (on) com.reelcap.app.data.FrameMode.VERTICAL else com.reelcap.app.data.FrameMode.ORIGINAL)) }
     fun setKeepAudio(on: Boolean) = change { it.copy(audio = it.audio.copy(keepOriginal = on)) }
     fun setVolume(v: Float) = change { it.copy(audio = it.audio.copy(volume = v.coerceIn(0f, 2f))) }
 

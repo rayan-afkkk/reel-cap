@@ -172,7 +172,11 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
                 VSpacer(10.dp)
                 PillSegmented(listOf(24, 30, 60), p.export.fps, vm::setFps, Modifier.padding(horizontal = 22.dp), label = { "$it fps" })
                 VSpacer(18.dp)
-                ListRow(Lucide.Crop, "Fill 9:16 frame", subtitle = "Crops to a full-screen vertical reel", trailing = RowTrailing.Toggle(p.export.fillVertical, vm::setFillVertical))
+                ListRow(
+                    Lucide.Crop, if (p.isLandscape) "Crop to 9:16" else "Fill 9:16 frame",
+                    subtitle = if (p.isLandscape) "Turns your landscape video into a vertical reel" else "Crops to a full-screen vertical reel",
+                    trailing = RowTrailing.Toggle(p.fillsVertical, vm::setFillVertical),
+                )
                 ListRow(Lucide.Volume2, "Keep voice", trailing = RowTrailing.Toggle(p.audio.keepOriginal, vm::setKeepAudio))
                 if (p.audio.keepOriginal) {
                     var vol by remember(p.audio.volume) { mutableStateOf(p.audio.volume) }

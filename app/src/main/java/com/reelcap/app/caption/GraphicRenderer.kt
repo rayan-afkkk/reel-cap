@@ -175,6 +175,11 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 2 -> quotePost(canvas, cx, cy, u, lt, g, alpha)
                 else -> quoteCard(canvas, cx, cy, u, lt, g, alpha)
             }
+            GraphicType.TOPIC -> when (design) {
+                1 -> topicSticker(canvas, cx, cy, u, lt, g, alpha)
+                2 -> topicTag(canvas, cx, cy, u, lt, g, alpha)
+                else -> topicPop(canvas, cx, cy, u, lt, g, alpha)
+            }
         }
         canvas.restore()
         if (!bounds.isEmpty) lastBox = GraphicBox(g.id, cx, cy, RectF(bounds), CARD_SCALE * userScale, g.rotation)
@@ -1309,5 +1314,83 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         heartPath(path, l + pw - 16 * u, t + ph - 5 * u, 2 * u)
         fill.color = withAlpha(0xFFFF3B5C.toInt(), a); c.drawPath(path, fill)
         label(c, likes, l + pw - 12.5f * u, t + ph - 3.6f * u, 3.2f * u, withAlpha(ink, 0.6f * a))
+    }
+
+    // ------------------------------------------------------------------ TOPIC
+
+    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+    }
+
+    /** Overshooting ease for a springy pop. */
+    private fun backOut(x: Float): Float { val t = clamp01(x) - 1f; return 1f + 2.7f * t * t * t + 1.7f * t * t }
+
+    private fun topicIcon(c: Canvas, g: Graphic, cx: Float, cy: Float, size: Float, color: Int, stroke: Float) {
+        iconPaint.color = color; iconPaint.strokeWidth = stroke
+        TopicIcons.draw(c, g.suffix.ifBlank { "lightbulb" }, cx, cy, size, iconPaint)
+    }
+
+    /** A bouncing accent circle with the icon, the topic in a pill underneath. */
+    private fun topicPop(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val r = 11 * u
+        val k = backOut(lt / 380f)
+        val wiggle = if (lt in 300L..1100L) 9f * kotlin.math.sin((lt - 300) / 800f * 4 * Math.PI).toFloat() * (1f - (lt - 300) / 800f) else 0f
+        val s = g.label.ifBlank { "Topic" }
+        val size = fit(s, 5.2f * u, 70 * u, true)
+        val tw = measure(s, size, true)
+        val pw = tw + 12 * u; val ph = 11 * u
+        val py = cy + r + 4 * u
+        record(cx - maxOf(r, pw / 2), cy - r, cx + maxOf(r, pw / 2), py + ph)
+        c.save(); c.rotate(wiggle, cx, cy); c.scale(k, k, cx, cy)
+        fill.color = withAlpha(hot(), a)
+        fill.setShadowLayer(4 * u, 0f, 1.4f * u, withAlpha(Color.BLACK, 0.45f * a))
+        c.drawCircle(cx, cy, r, fill)
+        fill.clearShadowLayer()
+        topicIcon(c, g, cx, cy, 12.5f * u, withAlpha(contrastOn(hot()), a), 1.25f * u)
+        c.restore()
+        val lk = easeOutCubic((lt - 180) / 320f)
+        if (lk > 0f) {
+            c.save(); c.translate(0f, (1f - lk) * 4 * u)
+            panel(c, cx - pw / 2, py, cx + pw / 2, py + ph, u, a * lk, radius = 5.5f)
+            label(c, s, cx, py + ph / 2 + size * 0.36f, size, withAlpha(fg, a * lk), Paint.Align.CENTER, bold = true)
+            c.restore()
+        }
+    }
+
+    /** A tilted white sticker with the icon and the topic, slapped on with a bounce. */
+    private fun topicSticker(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val s = g.label.ifBlank { "Topic" }
+        val size = fit(s, 4.6f * u, 40 * u, true)
+        val w = maxOf(32 * u, measure(s, size, true) + 10 * u); val h = 34 * u
+        val k = backOut(lt / 420f)
+        c.save(); c.rotate(-7f, cx, cy); c.scale(k, k, cx, cy)
+        rect.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+        record(rect.left, rect.top, rect.right, rect.bottom)
+        card.color = withAlpha(Color.WHITE, a)
+        card.setShadowLayer(4 * u, 0.8f * u, 1.6f * u, withAlpha(Color.BLACK, 0.4f * a))
+        c.drawRoundRect(rect, 6 * u, 6 * u, card)
+        card.clearShadowLayer()
+        topicIcon(c, g, cx, cy - 4.5f * u, 15 * u, withAlpha(hot(), a), 1.5f * u)
+        label(c, s, cx, cy + 12 * u, size, withAlpha(0xFF111114.toInt(), a), Paint.Align.CENTER, bold = true)
+        c.restore()
+    }
+
+    /** A pill sliding in from the left: accent icon badge, then the topic. */
+    private fun topicTag(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val s = g.label.ifBlank { "Topic" }
+        val size = fit(s, 5.6f * u, 60 * u, true)
+        val ph = 16 * u
+        val pw = ph + 4 * u + measure(s, size, true) + 7 * u
+        val k = easeOutCubic(lt / 360f)
+        val l = cx - pw / 2 - (1f - k) * 14 * u
+        rect.set(l, cy - ph / 2, l + pw, cy + ph / 2)
+        record(cx - pw / 2, rect.top, cx + pw / 2, rect.bottom)
+        panel(c, rect.left, rect.top, rect.right, rect.bottom, u, a * k, radius = 8f)
+        val bx = rect.left + ph / 2; val br = ph / 2 - 2 * u
+        val bk = backOut((lt - 120) / 360f)
+        fill.color = withAlpha(hot(), a * k)
+        c.drawCircle(bx, cy, br * bk, fill)
+        if (bk > 0.2f) topicIcon(c, g, bx, cy, 8.5f * u * bk, withAlpha(contrastOn(hot()), a * k), 1.0f * u)
+        label(c, s, bx + br + 4 * u, cy + size * 0.36f, size, withAlpha(fg, a * k), bold = true)
     }
 }

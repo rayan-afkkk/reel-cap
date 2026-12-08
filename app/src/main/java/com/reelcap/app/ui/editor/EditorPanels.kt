@@ -355,6 +355,7 @@ fun GraphicType.icon() = when (this) {
     GraphicType.LIST -> Lucide.List
     GraphicType.CTA -> Lucide.Heart
     GraphicType.QUOTE -> Lucide.MessageSquare
+    GraphicType.TOPIC -> Lucide.Lightbulb
 }
 
 fun Graphic.summary(): String = when (type) {
@@ -370,6 +371,7 @@ fun Graphic.summary(): String = when (type) {
     GraphicType.LIST -> label.split('\n', ';').map { it.trim() }.filter { it.isNotEmpty() }.let { if (it.isEmpty()) "List" else "${it.first()} +${it.size - 1}" }
     GraphicType.CTA -> label.ifBlank { "Follow for more" }
     GraphicType.QUOTE -> "“" + label.ifBlank { "Quote" }.take(30) + "”"
+    GraphicType.TOPIC -> label.ifBlank { "Topic" }.take(30)
 }
 
 @Composable
@@ -503,6 +505,21 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                 }
                 VSpacer(10.dp)
             }
+            if (g.type == GraphicType.TOPIC) {
+                Text("Icon", style = RCType.Meta, color = RC.TextTertiary)
+                VSpacer(6.dp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.reelcap.app.caption.TopicIcons.all.forEach { (key, icon) ->
+                        val on = key == g.suffix
+                        Box(
+                            Modifier.size(40.dp).clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
+                                .pressScale { vm.updateGraphic(g.id) { it.copy(suffix = key) } },
+                            contentAlignment = Alignment.Center,
+                        ) { com.reelcap.app.ui.icons.LIcon(icon, key, tint = if (on) Color.White else RC.TextPrimary, size = 20.dp) }
+                    }
+                }
+                VSpacer(10.dp)
+            }
             if (g.type == GraphicType.QUOTE) {
                 GraphicField("Name", g.prefix, Modifier.fillMaxWidth(), maxLen = 30) { v -> vm.updateGraphic(g.id) { it.copy(prefix = v.trim()) } }
                 VSpacer(10.dp)
@@ -517,7 +534,10 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
             }
             val multi = g.type == GraphicType.LIST || g.type == GraphicType.QUOTE || g.type == GraphicType.TEXT
             GraphicField(textLabel, g.label, Modifier.fillMaxWidth(), maxLen = if (g.type.freeform) 160 else 28, multiLine = multi) { v ->
-                vm.updateGraphic(g.id) { it.copy(label = if (g.type.freeform) v.take(160) else v.uppercase().take(28)) }
+                vm.updateGraphic(g.id) {
+                    val icon = if (g.type == GraphicType.TOPIC) com.reelcap.app.caption.TopicDetector.lookup(v)?.second else null
+                    it.copy(label = if (g.type.freeform) v.take(160) else v.uppercase().take(28), suffix = icon ?: it.suffix)
+                }
             }
             VSpacer(10.dp)
             var dur by remember(g.durationMs) { mutableFloatStateOf(g.durationMs.toFloat()) }

@@ -144,7 +144,7 @@ class ProcessingWorker @AssistedInject constructor(
             val keyed = groups.flatMap { it.words }
             val silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, keyed)
             val zooms = if (project.autoZoom) EmphasisDetector.autoZooms(groups) else emptyList()
-            val graphics = if (project.autoGraphics) com.reelcap.app.caption.GraphicDetector.detect(keyed) else emptyList()
+            val graphics = if (project.autoGraphics) com.reelcap.app.caption.GraphicDetector.detectAll(keyed) else emptyList()
             publish(2, 1f, "Detecting silences and key words", force = true)
 
             // 3. Template
@@ -157,6 +157,7 @@ class ProcessingWorker @AssistedInject constructor(
                     zooms = zooms,
                     graphics = graphics,
                     graphicsDetected = true,
+                    topicsDetected = true,
                     stage = Stage.READY,
                     errorMessage = if (words.isEmpty()) "No speech found. You can still add captions by hand." else null,
                 ).withDerived()

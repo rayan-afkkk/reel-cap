@@ -119,9 +119,12 @@ enum class Resolution(val label: String, val shortSide: Int) { P720("720p", 720)
 data class ExportSettings(
     val resolution: Resolution = Resolution.P1080,
     val fps: Int = 30,
-    /** Crop to a 9:16 frame (reels). When false the original aspect ratio is kept. */
-    val fillVertical: Boolean = true,
+    /** AUTO keeps the video's own shape: portrait fills 9:16, landscape stays landscape. */
+    val frame: FrameMode = FrameMode.AUTO,
 )
+
+@Serializable
+enum class FrameMode { AUTO, VERTICAL, ORIGINAL }
 
 enum class Language(val code: String, val label: String) {
     AUTO("auto", "Auto"), ENGLISH("en", "English"), URDU("ur", "Urdu"), HINDI("hi", "Hindi")
@@ -150,12 +153,13 @@ enum class GraphicType(val label: String, val designs: List<String>) {
     CTA("Call to action", listOf("Follow", "Subscribe", "Save")),
     /** A quote on screen; label is the quote, prefix the name. */
     QUOTE("Quote", listOf("Card", "Big", "Post")),
+    TOPIC("Topic", listOf("Icon pop", "Sticker", "Tag")),
     ;
 
     /** Shows its text as typed (not forced to capitals) and allows longer text. */
-    val freeform: Boolean get() = this == TEXT || this == LIST || this == QUOTE || this == CTA || this == COMPARE || this == SOCIAL
+    val freeform: Boolean get() = this == TEXT || this == LIST || this == QUOTE || this == CTA || this == COMPARE || this == SOCIAL || this == TOPIC
     /** Has a number the user can edit. */
-    val numeric: Boolean get() = this != CALLOUT && this != TEXT && this != LIST && this != CTA && this != QUOTE
+    val numeric: Boolean get() = this != CALLOUT && this != TEXT && this != LIST && this != CTA && this != QUOTE && this != TOPIC
 }
 
 /** Colour theme for all motion graphics in a project. */
@@ -245,6 +249,8 @@ data class Project(
     val graphics: List<Graphic> = emptyList(),
     val autoGraphics: Boolean = true,
     val graphicsDetected: Boolean = false,
+    /** Topic pop-ups were added (projects made before them get them once on open). */
+    val topicsDetected: Boolean = false,
     /** The "add B-roll to these moments" prompt was shown for this project. */
     val brollPrompted: Boolean = false,
     val style: CaptionStyle = CaptionStyle(),
@@ -290,5 +296,12 @@ data class Project(
 
     val displayWidth: Int get() = if (rotation % 180 == 0) width else height
     val displayHeight: Int get() = if (rotation % 180 == 0) height else width
+    val isLandscape: Boolean get() = displayWidth > displayHeight && displayHeight > 0
+    /** Whether the edit and export use a 9:16 frame (cropping a landscape video) or the video's own shape. */
+    val fillsVertical: Boolean get() = when (export.frame) {
+        FrameMode.VERTICAL -> true
+        FrameMode.ORIGINAL -> false
+        FrameMode.AUTO -> !isLandscape
+    }
     val editedDurationMs: Long get() = keepSegments.sumOf { it.durationMs }.takeIf { it > 0 } ?: durationMs
 }

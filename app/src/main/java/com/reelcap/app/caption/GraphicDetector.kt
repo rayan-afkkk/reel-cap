@@ -218,6 +218,12 @@ object GraphicDetector {
         "likes" to (1 to ""),
     )
 
+    /** Number graphics plus topic pop-ups, fitted around each other. */
+    fun detectAll(words: List<Word>): List<Graphic> {
+        val main = detect(words)
+        return (main + TopicDetector.detect(words, main)).sortedBy { it.atMs }
+    }
+
     fun detect(words: List<Word>): List<Graphic> {
         if (words.isEmpty()) return emptyList()
         val cands = mutableListOf<Cand>()

@@ -431,7 +431,7 @@ private fun Preview(
     val vw = project.displayWidth.coerceAtLeast(1).toFloat()
     val vh = project.displayHeight.coerceAtLeast(1).toFloat()
     val videoAspect = vw / vh
-    val frameAspect = if (project.export.fillVertical) 9f / 16f else videoAspect
+    val frameAspect = if (project.fillsVertical) 9f / 16f else videoAspect
     // Fit frame inside available box
     val (fw, fh) = if (maxW / maxH > frameAspect) (maxH * frameAspect) to maxH else maxW to (maxW / frameAspect)
     // Video fills (crops) the frame

@@ -160,7 +160,7 @@ if [ -f test.mp4 ]; then
   # ---------------------------------------------------------------- newer graphic types, every design
   back; sleep 1.5
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
-  for spec in COMPARE:0 COMPARE:1 COMPARE:2 RATING:0 RATING:1 RATING:2 SOCIAL:0 SOCIAL:1 SOCIAL:2 LIST:0 LIST:1 LIST:2 CTA:0 CTA:1 CTA:2 QUOTE:0 QUOTE:1 QUOTE:2; do
+  for spec in COMPARE:0 COMPARE:1 COMPARE:2 RATING:0 RATING:1 RATING:2 SOCIAL:0 SOCIAL:1 SOCIAL:2 LIST:0 LIST:1 LIST:2 CTA:0 CTA:1 CTA:2 QUOTE:0 QUOTE:1 QUOTE:2 TOPIC:0 TOPIC:1 TOPIC:2; do
     launch --es debug_add_graphic "$spec"; shot "60_gfx_${spec/:/_}" 2.5
   done
 

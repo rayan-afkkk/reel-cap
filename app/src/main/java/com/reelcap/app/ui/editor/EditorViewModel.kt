@@ -180,16 +180,14 @@ class EditorViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             var p = repo.load(id) ?: return@launch
-            val needsGraphics = p.autoGraphics && !p.graphicsDetected
+            val needsGraphics = p.autoGraphics && (!p.graphicsDetected || !p.topicsDetected)
             if (needsGraphics) {
-                // Projects made before motion graphics existed: detect once on open.
-                p = p.copy(graphics = (p.graphics + GraphicDetector.detect(p.groups.flatMap { it.words })).sortedBy { it.atMs }, graphicsDetected = true)
+                // Projects made before motion graphics (or topic pop-ups) existed: detect once on open.
+                val words = p.groups.flatMap { it.words }
+                val base = if (p.graphicsDetected) p.graphics else (p.graphics + GraphicDetector.detect(words)).sortedBy { it.atMs }
+                p = p.copy(graphics = (base + com.reelcap.app.caption.TopicDetector.detect(words, base)).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
             }
             apply(p.withDerived(), pushHistory = false, save = needsGraphics)
-            if (!p.brollPrompted && p.broll.isEmpty()) {
-                val ideas = com.reelcap.app.caption.BRollSuggester.suggest(p.groups, _state.value.timeMap)
-                if (ideas.isNotEmpty()) { _brollIdeas.value = ideas; _brollIdeasOpen.value = true }
-            }
             launch(Dispatchers.IO) { AudioAnalysis.readFloats(repo.waveformFile(id))?.let { _waveform.value = it } }
             launch(Dispatchers.IO) { loadFilmstrip(p) }
         }
@@ -441,8 +439,8 @@ class EditorViewModel @Inject constructor(
 
     fun setAutoGraphics(on: Boolean) = edit { p ->
         val manual = p.graphics.filterNot { it.auto }
-        val auto = if (on) GraphicDetector.detect(p.groups.flatMap { it.words }) else emptyList()
-        p.copy(autoGraphics = on, graphicsDetected = true, graphics = (manual + auto).sortedBy { it.atMs })
+        val auto = if (on) GraphicDetector.detectAll(p.groups.flatMap { it.words }) else emptyList()
+        p.copy(autoGraphics = on, graphicsDetected = true, topicsDetected = true, graphics = (manual + auto).sortedBy { it.atMs })
     }
 
     /** Adds a graphic at the playhead and jumps a little past its pop-in so it is visible. */
@@ -462,6 +460,7 @@ class EditorViewModel @Inject constructor(
             GraphicType.LIST -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3600, label = "First point\nSecond point\nThird point", auto = false)
             GraphicType.CTA -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2600, label = "Follow for more", auto = false)
             GraphicType.QUOTE -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3600, label = "Your quote here", auto = false)
+            GraphicType.TOPIC -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2200, label = "Business idea", suffix = "lightbulb", auto = false)
         }
         edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
         selectGraphic(g.id)
