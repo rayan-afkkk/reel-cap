@@ -241,7 +241,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(Modifier.weight(1f)) {
-                    Text(Format.clock(position), style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = RC.TextPrimary)
+                    PlayClock { position }
                     Text(" / " + Format.clock(state.timeMap.editedDurationMs), style = RCType.Meta, color = RC.TextSecondary)
                 }
                 Box(
@@ -261,7 +261,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             Panel.Captions -> CaptionsPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Style -> CaptionStyleSheet(
                                 style = project.style,
-                                sampleText = state.timeline.groupAt(position)?.first?.words?.joinToString(" ") { it.text } ?: "Your captions look like this",
+                                sampleText = state.timeline.groupAt(vm.editedPosition())?.first?.words?.joinToString(" ") { it.text } ?: "Your captions look like this",
                                 renderer = vm.renderer,
                                 onChange = vm::setStyle,
                                 onDismiss = { panel = null },
@@ -299,7 +299,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                     ) { Box(Modifier.width(40.dp).height(5.dp).clip(RCShapes.Pill).background(RC.SwitchOff)) }
                     EditorTimeline(
                         state = state,
-                        positionMs = position,
+                        positionMs = { position },
                         waveform = waveform,
                         filmstrip = filmstrip,
                         onScrubStart = { vm.pause() },
@@ -537,10 +537,11 @@ private fun androidx.compose.foundation.layout.RowScope.ToolItem(
 /** B-roll over the main video: a muted second player for clips, an image with a slow push-in for photos. */
 @Composable
 private fun BRollLayer(vm: EditorViewModel, state: EditorState, positionMs: () -> Long, fw: Dp, fh: Dp) {
-    val t = positionMs()
-    val active = state.brolls.activeAt(t)
+    // Only recompose when the B-roll on screen changes, not on every frame of playback.
+    val brolls by androidx.compose.runtime.rememberUpdatedState(state.brolls)
+    val active by remember { androidx.compose.runtime.derivedStateOf { brolls.activeAt(positionMs()) } }
     var lastVideo by remember { mutableStateOf<com.reelcap.app.data.BRoll?>(null) }
-    if (active?.b?.kind == com.reelcap.app.data.BRollKind.VIDEO) lastVideo = active.b
+    active?.b?.takeIf { it.kind == com.reelcap.app.data.BRollKind.VIDEO }?.let { lastVideo = it }
     val vb = lastVideo
     val (bw, bh) = if (vb != null && vb.width > 0 && vb.height > 0) {
         val a = vb.width.toFloat() / vb.height
@@ -551,27 +552,28 @@ private fun BRollLayer(vm: EditorViewModel, state: EditorState, positionMs: () -
             PlayerSurface(
                 player = vm.brollPlayer,
                 modifier = Modifier.requiredSize(bw, bh).graphicsLayer {
-                    val on = active?.b?.kind == com.reelcap.app.data.BRollKind.VIDEO
+                    val cur = active?.takeIf { it.b.kind == com.reelcap.app.data.BRollKind.VIDEO }
                     val now = positionMs()
-                    alpha = if (on) active!!.alpha(now) else 0f
-                    if (on) {
-                        scaleX = active!!.scale(now); scaleY = scaleX
-                        translationX = active.offsetX(now) * fw.toPx()
+                    alpha = cur?.alpha(now) ?: 0f
+                    if (cur != null) {
+                        scaleX = cur.scale(now); scaleY = scaleX
+                        translationX = cur.offsetX(now) * fw.toPx()
                     }
                 },
                 surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
             )
         }
-        if (active?.b?.kind == com.reelcap.app.data.BRollKind.IMAGE) {
-            val img by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, active.id) { value = vm.brollImage(active.b) }
+        val still = active?.takeIf { it.b.kind == com.reelcap.app.data.BRollKind.IMAGE }
+        if (still != null) {
+            val img by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, still.id) { value = vm.brollImage(still.b) }
             img?.let {
                 androidx.compose.foundation.Image(
                     it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().graphicsLayer {
                         val now = positionMs()
-                        alpha = active.alpha(now)
-                        scaleX = active.scale(now); scaleY = active.scale(now)
-                        translationX = active.offsetX(now) * size.width
+                        alpha = still.alpha(now)
+                        scaleX = still.scale(now); scaleY = scaleX
+                        translationX = still.offsetX(now) * size.width
                     },
                 )
             }
@@ -579,6 +581,13 @@ private fun BRollLayer(vm: EditorViewModel, state: EditorState, positionMs: () -
     }
 }
 
+
+/** Playhead clock; recomposes only when the tenth of a second changes. */
+@Composable
+private fun PlayClock(positionMs: () -> Long) {
+    val tenth by remember { androidx.compose.runtime.derivedStateOf { positionMs() / 100 } }
+    Text(Format.clock(tenth * 100), style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = RC.TextPrimary)
+}
 
 /** Dashed frame + corner handles around a selected graphic; the bottom-right handle resizes and rotates. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSelection(box: com.reelcap.app.caption.GraphicBox) {

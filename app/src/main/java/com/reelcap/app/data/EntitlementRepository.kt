@@ -70,7 +70,7 @@ class EntitlementRepository @Inject constructor(
     val events: StateFlow<PurchaseEvent?> = _events.asStateFlow()
 
     private val debugPrefs = context.getSharedPreferences("debug", Context.MODE_PRIVATE)
-    val debugUnlocked: Boolean get() = BuildConfig.DEBUG && debugPrefs.getBoolean("unlocked", false)
+    val debugUnlocked: Boolean get() = BuildConfig.TEST_TOOLS && debugPrefs.getBoolean("unlocked", false)
 
     private val client: BillingClient = BillingClient.newBuilder(context)
         .setListener(this)
@@ -241,9 +241,9 @@ class EntitlementRepository @Inject constructor(
         _events.value = null
     }
 
-    /** Debug builds only: sideloaded APKs can't buy through Play, so allow testing past the paywall. */
+    /** Debug and preview builds only: sideloaded APKs can't buy through Play, so allow testing past the paywall. */
     fun debugUnlock() {
-        if (!BuildConfig.DEBUG) return
+        if (!BuildConfig.TEST_TOOLS) return
         debugPrefs.edit().putBoolean("unlocked", true).apply()
         _isPro.value = true
     }

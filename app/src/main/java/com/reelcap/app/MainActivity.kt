@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent ?: return
-        if (BuildConfig.DEBUG) handleDebugIntent(intent)
+        if (BuildConfig.TEST_TOOLS) handleDebugIntent(intent)
         intent.getStringExtra(EXTRA_PROJECT_ID)?.let {
             launchRequests.value = LaunchRequest.OpenProject(it)
             return

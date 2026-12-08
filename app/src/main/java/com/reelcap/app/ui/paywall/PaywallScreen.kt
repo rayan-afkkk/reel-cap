@@ -189,7 +189,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                         )
                     }
                 }
-                if (BuildConfig.DEBUG && onClose == null) {
+                if (BuildConfig.TEST_TOOLS && onClose == null) {
                     Text(
                         "Skip paywall (debug build only)",
                         style = RCType.Meta,

@@ -28,6 +28,8 @@ android {
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = "1.0.0"
+        // Test tools (paywall skip, debug launch extras): on for debug and preview, never in release.
+        buildConfigField("boolean", "TEST_TOOLS", "false")
 
         ndk {
             // -Pabis=x86_64 overrides the ABIs (the CI screenshot job runs on an x86_64 emulator).
@@ -66,12 +68,23 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            buildConfigField("boolean", "TEST_TOOLS", "true")
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+        // Optimised like release (R8, no debuggable overhead) so it plays as smoothly as the real app,
+        // but keeps the test tools and installs next to the debug build.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "TEST_TOOLS", "true")
         }
     }
 

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,7 +74,7 @@ private val GfxText get() = RC.GfxText
 @Composable
 fun EditorTimeline(
     state: EditorState,
-    positionMs: Long,
+    positionMs: () -> Long,
     waveform: FloatArray,
     filmstrip: List<Pair<Long, ImageBitmap>>,
     onScrubStart: () -> Unit,
@@ -100,9 +101,10 @@ fun EditorTimeline(
     val labelStyle = remember(RC.dark) { TextStyle(fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = RC.TextPrimary) }
 
     val stateRef by rememberUpdatedState(state)
-    val posRef by rememberUpdatedState(positionMs)
+    val posFn by rememberUpdatedState(positionMs)
 
-    val currentGroup = state.timeline.groupAt(positionMs)?.second
+    // Derived so the timeline recomposes only when the caption under the playhead changes.
+    val currentGroup by remember { derivedStateOf { stateRef.timeline.groupAt(posFn())?.second } }
     LaunchedEffect(currentGroup) { if (scrubbing && currentGroup != null) haptic.tick() }
 
     Canvas(
@@ -125,8 +127,8 @@ fun EditorTimeline(
                     val s = stateRef
                     val duration = s.timeline.durationMs
                     val center = size.width / 2f
-                    fun xOf(t: Long) = center + (t - posRef) * ppm.floatValue
-                    fun tOf(x: Float) = posRef + ((x - center) / ppm.floatValue).toLong()
+                    fun xOf(t: Long) = center + (t - posFn()) * ppm.floatValue
+                    fun tOf(x: Float) = posFn() + ((x - center) / ppm.floatValue).toLong()
 
                     var mode = 0 // 0 scrub, 1/2 caption edges, 3/4 B-roll edges, 5 move B-roll
                     val selId = s.selectedGroupId
@@ -157,7 +159,7 @@ fun EditorTimeline(
                     }
                     var moved = false
                     var totalDx = 0f
-                    var pos = posRef.toFloat()
+                    var pos = posFn().toFloat()
                     while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
@@ -218,6 +220,7 @@ fun EditorTimeline(
                 }
             },
     ) {
+        val positionMs = posFn()
         val w = size.width
         val center = w / 2f
         val p = ppm.floatValue

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Drives the debug APK on an emulator and saves screenshots to ./screenshots.
+# Drives the debug APK (and smoke-tests the optimised preview APK) on an emulator and saves screenshots to ./screenshots.
 # Uses the debug-only launch extras handled in MainActivity.handleDebugIntent.
 set -u
 PKG=com.reelcap.app.debug
@@ -180,6 +180,21 @@ if [ -f test.mp4 ]; then
   launch --ez debug_dark false; sleep 1
 else
   echo "no test.mp4, skipping project screens"
+fi
+
+# ---------------------------------------------------------------- optimised preview build smoke test
+# R8-shrunk build: make sure it starts and gets through onboarding to the paywall without crashing.
+PREVIEW_APK=app/build/outputs/apk/preview/app-preview.apk
+if [ -f "$PREVIEW_APK" ]; then
+  PPKG=com.reelcap.app.preview
+  adb install -r -g "$PREVIEW_APK" >/dev/null
+  adb logcat -c || true
+  pstart() { adb shell am start -n "$PPKG/com.reelcap.app.MainActivity" "$@" >/dev/null; }
+  pstart; shot 90_preview_launch 6
+  pstart --ei debug_step 7; shot 91_preview_onboarding 3
+  pstart --ez debug_onboarding_done true --es debug_model tiny; shot 92_preview_paywall 5
+  if adb shell pidof "$PPKG" >/dev/null; then echo "preview build: running"; else echo "preview build: NOT RUNNING"; fi
+  adb logcat -d -b crash > "$OUT/preview-crash-log.txt" || true
 fi
 
 adb logcat -d -b crash > "$OUT/crash-log.txt" || true

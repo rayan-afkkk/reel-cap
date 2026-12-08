@@ -147,7 +147,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         scope.launch { delay(340); if (stepIdx == at) go(1) }
     }
 
-    if (com.reelcap.app.BuildConfig.DEBUG) {
+    if (com.reelcap.app.BuildConfig.TEST_TOOLS) {
         val jump by com.reelcap.app.ui.navigation.DebugNav.onboardingStep.collectAsStateWithLifecycle()
         LaunchedEffect(jump) {
             val j = jump ?: return@LaunchedEffect
