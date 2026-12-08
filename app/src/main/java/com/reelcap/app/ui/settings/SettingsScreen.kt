@@ -4,6 +4,25 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import com.reelcap.app.ui.components.RCSwitch
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,7 +81,7 @@ import com.reelcap.app.whisper.WhisperModel
 private enum class SheetKind { Language, Script, Model, Template, Quality, Fps }
 
 @Composable
-fun SettingsScreen(onReplayOnboarding: () -> Unit, onOpenLicenses: () -> Unit) {
+fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
     val vm: SettingsViewModel = hiltViewModel()
     val s by vm.settings.collectAsStateWithLifecycle()
     val modelStates by vm.modelStates.collectAsStateWithLifecycle()
@@ -70,50 +89,86 @@ fun SettingsScreen(onReplayOnboarding: () -> Unit, onOpenLicenses: () -> Unit) {
     val message by vm.message.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var sheet by remember { mutableStateOf<SheetKind?>(null) }
+    var editingOpen by rememberSaveable { mutableStateOf(false) }
+    var exportOpen by rememberSaveable { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        LargeHeader("Settings")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().background(RC.Surface).statusBarsPadding()) {
+        Text(
+            "Settings",
+            style = RCType.ScreenTitle.copy(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em),
+            modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp),
+        )
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+            VSpacer(8.dp)
             ProCard(isPro) { openSubscriptions(context) }
 
-            SectionLabel("Captions")
-            ListRow(Lucide.Globe, "Language", trailing = RowTrailing.Value(s.language.label), onClick = { sheet = SheetKind.Language })
-            ListRow(Lucide.Type, "Urdu & Hindi script", subtitle = if (s.script == ScriptMode.ROMAN) "Roman letters (yaar ye dekho)" else "Native script (اردو / हिन्दी)", onClick = { sheet = SheetKind.Script })
-            val modelState = modelStates[s.model]
-            ListRow(
-                Lucide.Cpu, "Caption quality",
-                subtitle = "${s.model.label} · ${s.model.sizeLabel} · " + when (modelState) {
-                    is ModelState.Ready -> "Ready"
-                    is ModelState.Downloading -> "Setting up ${(modelState.progress * 100).toInt()}%"
-                    is ModelState.Failed -> "Setup failed"
-                    else -> "Not set up"
-                },
-                onClick = { sheet = SheetKind.Model },
-            )
-            ListRow(Lucide.LayoutTemplate, "Default template", trailing = RowTrailing.Value(Templates.byId(s.defaultTemplateId)?.name ?: "Bold Pop"), onClick = { sheet = SheetKind.Template })
+            GroupLabel("Captions")
+            Group {
+                SRow(Lucide.Globe, "Language", value = s.language.label) { sheet = SheetKind.Language }
+                SRow(Lucide.Type, "Urdu & Hindi script", value = if (s.script == ScriptMode.ROMAN) "Roman" else "Native") { sheet = SheetKind.Script }
+                val modelState = modelStates[s.model]
+                SRow(
+                    Lucide.Cpu, "Caption quality",
+                    value = s.model.label,
+                    subtitle = when (modelState) {
+                        is ModelState.Ready -> "Ready on this phone"
+                        is ModelState.Downloading -> "Setting up ${(modelState.progress * 100).toInt()}%"
+                        is ModelState.Failed -> "Setup failed, tap to retry"
+                        else -> "Needs a one-time setup (${s.model.sizeLabel})"
+                    },
+                ) { sheet = SheetKind.Model }
+                SRow(Lucide.LayoutTemplate, "Default template", value = Templates.byId(s.defaultTemplateId)?.name ?: "Bold Pop", last = true) { sheet = SheetKind.Template }
+            }
 
-            SectionLabel("Editing")
-            ListRow(Lucide.Scissors, "Auto cut silences", trailing = RowTrailing.Toggle(s.cutSilences, vm::setCutSilences))
-            ThresholdRow(s.silenceThresholdDb, vm::setThreshold)
-            ListRow(Lucide.ZoomIn, "Auto zoom", trailing = RowTrailing.Toggle(s.autoZoom, vm::setAutoZoom))
-            ListRow(Lucide.Vibrate, "Haptic feedback", trailing = RowTrailing.Toggle(s.haptics, vm::setHaptics))
-
-            SectionLabel("Export")
-            ListRow(Lucide.Film, "Default quality", trailing = RowTrailing.Value(s.defaultResolution.label), onClick = { sheet = SheetKind.Quality })
-            ListRow(Lucide.Gauge, "Default frame rate", trailing = RowTrailing.Value("${s.defaultFps} fps"), onClick = { sheet = SheetKind.Fps })
-
-            SectionLabel("About")
-            ListRow(Lucide.CirclePlay, "View onboarding again", onClick = onReplayOnboarding)
-            ListRow(Lucide.Star, "Rate the app", onClick = { openStore(context) })
-            ListRow(Lucide.Mail, "Help & feedback", onClick = {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${BillingConfig.SUPPORT_EMAIL}?subject=" + Uri.encode("ReelCap ${BuildConfig.VERSION_NAME} feedback"))))
+            GroupLabel("Editing")
+            Group {
+                ExpandHeader(Lucide.SlidersHorizontal, "Editing defaults", "Silence cuts, auto zoom, haptics", editingOpen) { editingOpen = !editingOpen }
+                AnimatedVisibility(editingOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    Column {
+                        Divider()
+                        SRow(Lucide.Scissors, "Auto cut silences", toggle = s.cutSilences, onToggle = vm::setCutSilences)
+                        ThresholdRow(s.silenceThresholdDb, vm::setThreshold)
+                        SRow(Lucide.ZoomIn, "Auto zoom", toggle = s.autoZoom, onToggle = vm::setAutoZoom)
+                        SRow(Lucide.Vibrate, "Haptic feedback", toggle = s.haptics, onToggle = vm::setHaptics, last = true)
+                    }
                 }
-            })
-            ListRow(Lucide.FileText, "Open-source licenses", onClick = onOpenLicenses)
-            ListRow(Lucide.RotateCcw, "Restore purchases", onClick = vm::restore)
-            ListRow(Lucide.Info, "Version", trailing = RowTrailing.Value(BuildConfig.VERSION_NAME), divider = false)
-            VSpacer(com.reelcap.app.ui.components.NavBarClearance)
+            }
+            VSpacer(10.dp)
+            Group {
+                ExpandHeader(Lucide.Film, "Export defaults", "${s.defaultResolution.label} · ${s.defaultFps} fps", exportOpen) { exportOpen = !exportOpen }
+                AnimatedVisibility(exportOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    Column {
+                        Divider()
+                        SRow(Lucide.Film, "Quality", value = s.defaultResolution.label) { sheet = SheetKind.Quality }
+                        SRow(Lucide.Gauge, "Frame rate", value = "${s.defaultFps} fps", last = true) { sheet = SheetKind.Fps }
+                    }
+                }
+            }
+
+            GroupLabel("Support")
+            Group {
+                SRow(Lucide.Star, "Rate ReelCap") { openStore(context) }
+                SRow(Lucide.Mail, "Help & feedback") {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${BillingConfig.SUPPORT_EMAIL}?subject=" + Uri.encode("ReelCap ${BuildConfig.VERSION_NAME} feedback"))))
+                    }
+                }
+                SRow(Lucide.RotateCcw, "Restore purchases", last = true, onClick = vm::restore)
+            }
+
+            GroupLabel("Legal")
+            Group {
+                SRow(Lucide.ShieldCheck, "Privacy Policy") { onOpenLegal(LegalDoc.Privacy) }
+                SRow(Lucide.ScrollText, "Terms of Use", subtitle = "Includes open-source licenses", last = true) { onOpenLegal(LegalDoc.Terms) }
+            }
+
+            VSpacer(26.dp)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                com.reelcap.app.ui.components.Wordmark(size = 18.sp)
+                VSpacer(6.dp)
+                Text("Version ${BuildConfig.VERSION_NAME}", style = RCType.Meta, color = RC.TextTertiary)
+            }
+            VSpacer(com.reelcap.app.ui.components.NavBarClearance + 8.dp)
         }
     }
 
@@ -133,43 +188,129 @@ fun SettingsScreen(onReplayOnboarding: () -> Unit, onOpenLicenses: () -> Unit) {
     message?.let { ErrorSheet("Restore purchases", it, onDismiss = vm::clearMessage, icon = Lucide.RotateCcw) }
 }
 
+private val GroupShape = RoundedCornerShape(20.dp)
+
+@Composable
+private fun GroupLabel(text: String) {
+    Text(
+        text.uppercase(),
+        style = RCType.Section.copy(fontSize = 11.sp, letterSpacing = 0.08.em),
+        color = RC.TextTertiary,
+        modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun Group(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(GroupShape).background(Color.White).border(1.dp, RC.Border, GroupShape), content = content)
+}
+
+@Composable
+private fun Divider() {
+    Box(Modifier.fillMaxWidth().padding(start = 58.dp).height(1.dp).background(RC.Divider))
+}
+
+@Composable
+private fun IconTile(icon: com.reelcap.app.ui.icons.LucideIcon) {
+    Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(RC.Surface), contentAlignment = Alignment.Center) {
+        LIcon(icon, null, tint = RC.TextPrimary, size = 16.dp, strokeWidth = 2f)
+    }
+}
+
+@Composable
+private fun SRow(
+    icon: com.reelcap.app.ui.icons.LucideIcon,
+    title: String,
+    subtitle: String? = null,
+    value: String? = null,
+    toggle: Boolean? = null,
+    onToggle: ((Boolean) -> Unit)? = null,
+    last: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
+    val click: (() -> Unit)? = onClick ?: if (toggle != null && onToggle != null) ({ onToggle(!toggle) }) else null
+    Column {
+        Row(
+            Modifier.fillMaxWidth()
+                .then(if (click != null) Modifier.clickable(onClick = click) else Modifier)
+                .padding(horizontal = 14.dp, vertical = if (subtitle != null) 11.dp else 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconTile(icon)
+            Box(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = RCType.BodyRow.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+                if (subtitle != null) Text(subtitle, style = RCType.Meta.copy(fontSize = 12.sp), maxLines = 1)
+            }
+            when {
+                toggle != null && onToggle != null -> RCSwitch(toggle, onToggle, description = title)
+                value != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(value, style = RCType.Body.copy(fontSize = 14.sp), color = RC.TextSecondary, maxLines = 1)
+                    Box(Modifier.width(4.dp))
+                    LIcon(Lucide.ChevronRight, null, tint = RC.TextTertiary, size = 16.dp)
+                }
+                else -> LIcon(Lucide.ChevronRight, null, tint = RC.TextTertiary, size = 16.dp)
+            }
+        }
+        if (!last) Divider()
+    }
+}
+
+@Composable
+private fun ExpandHeader(icon: com.reelcap.app.ui.icons.LucideIcon, title: String, subtitle: String, open: Boolean, onClick: () -> Unit) {
+    val rot by animateFloatAsState(if (open) 180f else 0f, label = "chev")
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconTile(icon)
+        Box(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = RCType.BodyRow.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
+            Text(subtitle, style = RCType.Meta.copy(fontSize = 12.sp), maxLines = 1)
+        }
+        Box(Modifier.size(28.dp).clip(CircleShape).background(RC.Surface), contentAlignment = Alignment.Center) {
+            LIcon(Lucide.ChevronDown, if (open) "Collapse" else "Expand", size = 16.dp, modifier = Modifier.rotate(rot))
+        }
+    }
+}
+
 @Composable
 private fun ProCard(isPro: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
-            .padding(horizontal = RCDimens.ScreenPadding, vertical = 18.dp)
             .fillMaxWidth()
-            .clip(RCShapes.BigCard)
-            .background(RC.Surface)
-            .border(1.dp, RC.Border, RCShapes.BigCard)
+            .shadow(14.dp, GroupShape, ambientColor = RC.Accent, spotColor = RC.Accent)
+            .clip(GroupShape)
+            .background(Brush.linearGradient(listOf(Color(0xFFE8412C), Color(0xFFC42614))))
             .pressScale(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(RC.Accent), contentAlignment = Alignment.Center) {
-            LIcon(Lucide.Crown, null, tint = Color.White, size = 24.dp, strokeWidth = 2f)
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+            LIcon(Lucide.Crown, null, tint = Color.White, size = 22.dp, strokeWidth = 2f)
         }
         Column(Modifier.weight(1f)) {
-            Text(if (isPro) "ReelCap Pro — Active" else "Upgrade to Pro", style = RCType.CardTitle)
-            Text(if (isPro) "4K, every template, no watermark. Manage in Google Play." else "No watermark, 4K, all templates", style = RCType.Meta)
+            Text(if (isPro) "ReelCap Pro is active" else "Get ReelCap Pro", style = RCType.CardTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = Color.White)
+            Text(if (isPro) "Manage your plan in Google Play" else "4K exports, every template", style = RCType.Meta.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.85f))
         }
-        LIcon(Lucide.ChevronRight, null, tint = RC.TextTertiary, size = 18.dp)
+        LIcon(Lucide.ChevronRight, null, tint = Color.White, size = 18.dp)
     }
 }
 
 @Composable
 private fun ThresholdRow(value: Float, onChange: (Float) -> Unit) {
     var local by remember(value) { mutableFloatStateOf(value) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = RCDimens.ScreenPadding).bottomLine(RC.Border).padding(top = 14.dp, bottom = 6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            LIcon(Lucide.AudioWaveform, null, tint = RC.TextOnCard, size = 22.dp)
-            Text("Silence threshold", style = RCType.BodyRow, modifier = Modifier.weight(1f))
-            Text("${local.toInt()} dB", style = RCType.Body)
+    Column(Modifier.fillMaxWidth().padding(start = 58.dp, end = 14.dp, top = 4.dp, bottom = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Silence threshold", style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = RC.TextSecondary, modifier = Modifier.weight(1f))
+            Text("${local.toInt()} dB", style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold), color = RC.TextPrimary)
         }
-        RCSlider(local, { local = it }, -55f..-25f, steps = 29, onFinished = { onChange(local) }, modifier = Modifier.padding(start = 38.dp))
-        Text("Lower catches only true silence. Higher also cuts quiet breaths.", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 38.dp, bottom = 8.dp))
+        RCSlider(local, { local = it }, -55f..-25f, steps = 29, onFinished = { onChange(local) })
+        Text("Lower catches only true silence. Higher also cuts quiet breaths.", style = RCType.Meta.copy(fontSize = 11.sp), color = RC.TextTertiary)
     }
+    Divider()
 }
 
 @Composable

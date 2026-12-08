@@ -3,6 +3,8 @@ package com.reelcap.app.ui.onboarding
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reelcap.app.caption.CaptionRenderer
+import com.reelcap.app.data.Language
+import com.reelcap.app.data.ScriptMode
 import com.reelcap.app.data.SettingsRepository
 import com.reelcap.app.whisper.ModelManager
 import com.reelcap.app.whisper.ModelState
@@ -30,4 +32,11 @@ class OnboardingViewModel @Inject constructor(
 
     fun selectModel(m: WhisperModel) = viewModelScope.launch { settings.setModel(m) }
     fun download() = models.download(modelCard.value.model)
+
+    /** Saves what the user told us in onboarding as their defaults. */
+    fun applyAnswers(language: Language, script: ScriptMode, templateId: String) = viewModelScope.launch {
+        settings.setLanguage(language)
+        settings.setScript(script)
+        settings.setDefaultTemplate(templateId)
+    }
 }

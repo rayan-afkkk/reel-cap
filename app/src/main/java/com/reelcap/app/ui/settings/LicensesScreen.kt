@@ -2,27 +2,49 @@ package com.reelcap.app.ui.settings
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import com.reelcap.app.ui.components.ListRow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reelcap.app.data.BillingConfig
 import com.reelcap.app.ui.components.SubHeader
+import com.reelcap.app.ui.components.VSpacer
+import com.reelcap.app.ui.components.bottomLine
+import com.reelcap.app.ui.components.pressScale
+import com.reelcap.app.ui.icons.LIcon
+import com.reelcap.app.ui.icons.Lucide
+import com.reelcap.app.ui.theme.RC
+import com.reelcap.app.ui.theme.RCShapes
+import com.reelcap.app.ui.theme.RCType
+
+enum class LegalDoc(val title: String) { Privacy("Privacy Policy"), Terms("Terms of Use") }
 
 private data class Library(val name: String, val license: String, val url: String)
 
 private val libraries = listOf(
     Library("whisper.cpp & ggml", "MIT License", "https://github.com/ggml-org/whisper.cpp"),
-    Library("OpenAI Whisper models", "MIT License", "https://github.com/openai/whisper"),
+    Library("Whisper speech models", "MIT License", "https://github.com/openai/whisper"),
     Library("AndroidX, Jetpack Compose & Media3", "Apache License 2.0", "https://developer.android.com/jetpack/androidx"),
     Library("Kotlin & kotlinx", "Apache License 2.0", "https://kotlinlang.org"),
     Library("Dagger Hilt", "Apache License 2.0", "https://dagger.dev/hilt"),
     Library("Coil", "Apache License 2.0", "https://coil-kt.github.io/coil"),
+    Library("Haze", "Apache License 2.0", "https://github.com/chrisbanes/haze"),
     Library("Google Play Billing Library", "Android SDK License", "https://developer.android.com/google/play/billing"),
     Library("Lucide icons", "ISC License", "https://lucide.dev"),
     Library("Geist", "SIL Open Font License 1.1", "https://vercel.com/font"),
@@ -34,17 +56,72 @@ private val libraries = listOf(
     Library("Noto Nastaliq Urdu & Noto Sans Devanagari", "SIL Open Font License 1.1", "https://fonts.google.com/noto"),
 )
 
+private const val UPDATED = "8 December 2026"
+
+private val privacy = listOf(
+    "The short version" to "ReelCap edits your videos on your phone. We have no accounts, no servers that receive your videos, and no ads. Your videos, captions and projects never leave your device unless you share or export them yourself.",
+    "What stays on your device" to "Videos and photos you pick, the audio we turn into captions, your transcripts, projects, B-roll and exported reels. All of it is stored in the app's private storage or in your gallery when you export. Uninstalling the app removes everything except videos you exported to your gallery.",
+    "Captions are made on your phone" to "Speech-to-text runs entirely on your device. During setup the app downloads its caption engine files once from a public file host. That request contains no personal data, only the file being downloaded, plus the standard technical information any web request carries (such as your IP address), which the host may log under its own policy.",
+    "Purchases" to "Subscriptions and the lifetime unlock are handled by Google Play. We never see your card or payment details. The app only checks with Google Play whether you have an active purchase.",
+    "Permissions" to "Photos and videos: only the items you pick, to edit them. Notifications: to show progress while a reel is processing or exporting. Nothing else.",
+    "Analytics and tracking" to "None. ReelCap does not include analytics, advertising or tracking SDKs, and does not build a profile about you.",
+    "Children" to "ReelCap is not directed at children under 13 and does not knowingly collect information from anyone.",
+    "Changes" to "If this policy changes, the new version will appear in the app with a new date at the top.",
+    "Contact" to "Questions about privacy: ${BillingConfig.SUPPORT_EMAIL}",
+)
+
+private val terms = listOf(
+    "Agreement" to "By using ReelCap you agree to these terms. If you do not agree, please do not use the app.",
+    "ReelCap Pro" to "ReelCap requires a Pro purchase to use: a monthly or yearly subscription, or a one-time lifetime unlock. Prices are shown in the app before you buy and are charged by Google Play.",
+    "Renewal and cancellation" to "Subscriptions renew automatically at the end of each period unless cancelled at least 24 hours before. You can cancel anytime in Google Play → Payments & subscriptions. If a free trial is offered, you are charged when it ends unless you cancel before. Refunds follow Google Play's refund policy.",
+    "Your content" to "You own the videos you edit and the reels you export. ReelCap claims no rights over them. You are responsible for having the rights to the footage, photos and voices you use.",
+    "Acceptable use" to "Don't use ReelCap to create content that is illegal, infringes others' rights, or harms people. Don't reverse-engineer or resell the app.",
+    "Automatic features" to "Captions, cuts, zooms, graphics and B-roll placement are generated automatically and can contain mistakes. Please review your reel before publishing it.",
+    "No warranty" to "The app is provided as is. We work hard to keep it reliable but cannot guarantee it will be error-free or always available.",
+    "Liability" to "To the extent the law allows, ReelCap is not liable for indirect or consequential losses, or for lost content. Keep copies of footage that matters to you.",
+    "Changes" to "We may update these terms. Continuing to use the app after an update means you accept the new terms.",
+    "Contact" to BillingConfig.SUPPORT_EMAIL,
+)
+
 @Composable
-fun LicensesScreen(onBack: () -> Unit) {
+fun LegalScreen(doc: LegalDoc, onBack: () -> Unit) {
     val context = LocalContext.current
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        SubHeader("Open-source licenses", onBack)
-        LazyColumn(Modifier.fillMaxSize().navigationBarsPadding()) {
-            items(libraries) { lib ->
-                ListRow(null, lib.name, subtitle = lib.license, onClick = {
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lib.url))) }
-                })
+    Column(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding()) {
+        SubHeader(doc.title, onBack)
+        Column(Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+            Text("Last updated $UPDATED", style = RCType.Meta, color = RC.TextTertiary)
+            VSpacer(14.dp)
+            (if (doc == LegalDoc.Privacy) privacy else terms).forEach { (h, body) ->
+                Text(h, style = RCType.CardTitle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
+                VSpacer(4.dp)
+                Text(body, style = RCType.Body.copy(lineHeight = 21.sp), color = RC.TextOnCard)
+                VSpacer(16.dp)
             }
+            VSpacer(8.dp)
+            Text("Open-source licenses", style = RCType.SubTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold))
+            VSpacer(4.dp)
+            Text("ReelCap is built with these open-source projects. Thank you to everyone who made them.", style = RCType.Meta)
+            VSpacer(10.dp)
+            Column(Modifier.fillMaxWidth().clip(RCShapes.Card).background(RC.Surface)) {
+                libraries.forEachIndexed { i, lib ->
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .pressScale(scaleTo = 0.99f) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lib.url))) } }
+                            .padding(horizontal = 14.dp)
+                            .then(if (i < libraries.lastIndex) Modifier.bottomLine(RC.Border) else Modifier)
+                            .padding(vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(lib.name, style = RCType.BodyRow.copy(fontSize = 14.sp))
+                            Text(lib.license, style = RCType.Meta.copy(fontSize = 12.sp))
+                        }
+                        LIcon(Lucide.ExternalLink, null, tint = RC.TextTertiary, size = 15.dp)
+                    }
+                }
+            }
+            VSpacer(28.dp)
+            Box(Modifier.fillMaxWidth())
         }
     }
 }

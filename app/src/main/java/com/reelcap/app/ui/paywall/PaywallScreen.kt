@@ -63,6 +63,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import com.reelcap.app.ui.components.glass
+import com.reelcap.app.ui.settings.LegalDoc
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.reelcap.app.ui.components.rememberHaptic
 import com.reelcap.app.ui.components.staggeredAppear
 import com.reelcap.app.ui.icons.LIcon
@@ -98,6 +102,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
     if (onClose != null) BackHandler(onBack = onClose)
     LaunchedEffect(isPro) { if (isPro) onClose?.invoke() }
 
+    var legal by remember { mutableStateOf<LegalDoc?>(null) }
     Box(Modifier.fillMaxSize().background(RC.Bg)) {
         PaywallMosaic(Modifier.fillMaxWidth().height(330.dp))
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
@@ -174,15 +179,16 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                Text(
-                    "Terms",
-                    style = RCType.Meta.copy(fontWeight = FontWeight.Medium),
-                    color = RC.TextSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().pressScale {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BillingConfig.TERMS_URL))) }
-                    }.padding(10.dp),
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    listOf(LegalDoc.Terms to "Terms of Use", LegalDoc.Privacy to "Privacy Policy").forEach { (doc, label) ->
+                        Text(
+                            label,
+                            style = RCType.Meta.copy(fontWeight = FontWeight.Medium),
+                            color = RC.TextSecondary,
+                            modifier = Modifier.pressScale { legal = doc }.padding(horizontal = 10.dp, vertical = 10.dp),
+                        )
+                    }
+                }
                 if (BuildConfig.DEBUG && onClose == null) {
                     Text(
                         "Skip paywall (debug build only)",
@@ -194,6 +200,10 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                 }
                 VSpacer(12.dp)
             }
+        }
+        legal?.let { doc ->
+            BackHandler { legal = null }
+            com.reelcap.app.ui.settings.LegalScreen(doc, onBack = { legal = null })
         }
     }
 

@@ -6,7 +6,13 @@ import androidx.compose.material3.ripple
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+
+/** Global UI scale: everything (dp and sp) is drawn at this fraction of the stock size. */
+const val UiScale = 0.9f
 
 private val ColorScheme = lightColorScheme(
     primary = RC.Accent,
@@ -40,7 +46,10 @@ private val ColorScheme = lightColorScheme(
 @Composable
 fun ReelCapTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = ColorScheme, typography = RCTypography, shapes = RCMaterialShapes) {
-        CompositionLocalProvider(LocalIndication provides ripple(color = RC.TextPrimary)) {
+        // Fixed UI scale: slightly tighter than stock, and the system font-size setting never resizes the app.
+        val d = LocalDensity.current
+        val fixed = remember(d.density) { Density(d.density * UiScale, fontScale = 1f) }
+        CompositionLocalProvider(LocalIndication provides ripple(color = RC.TextPrimary), LocalDensity provides fixed) {
             content()
         }
     }

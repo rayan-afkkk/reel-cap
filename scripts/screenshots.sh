@@ -30,10 +30,15 @@ swipe_left() { adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 10
 project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json 2>/dev/null'" 2>/dev/null; }
 
 # ---------------------------------------------------------------- onboarding
-launch; shot 01_onboarding_captions 12
-swipe_left; shot 02_onboarding_auto_edit 4
-swipe_left; shot 03_onboarding_style 4
-swipe_left; shot 04_onboarding_export 4
+launch; shot 01_onboarding_welcome 12
+launch --ei debug_step 1; shot 02_onboarding_question 2
+launch --ei debug_step 3; shot 03_onboarding_captions 2.5
+launch --ei debug_step 4; shot 03b_onboarding_language 2
+launch --ei debug_step 5; shot 03c_onboarding_cuts 3
+launch --ei debug_step 7; shot 03d_onboarding_graphics 2.5
+launch --ei debug_step 8; shot 03e_onboarding_broll 3.5
+launch --ei debug_step 10; shot 03f_onboarding_building 2.5
+sleep 3; shot 04_onboarding_result 2
 
 # ---------------------------------------------------------------- paywall
 launch --ez debug_onboarding_done true --es debug_model tiny; shot 05_paywall 6

@@ -39,7 +39,6 @@ import com.reelcap.app.ui.export.ExportScreen
 import com.reelcap.app.ui.newproject.NewProjectScreen
 import com.reelcap.app.ui.onboarding.OnboardingScreen
 import com.reelcap.app.ui.paywall.PaywallScreen
-import com.reelcap.app.ui.settings.LicensesScreen
 import com.reelcap.app.ui.tabs.TabsScreen
 import com.reelcap.app.ui.theme.RC
 import kotlinx.coroutines.flow.StateFlow
@@ -52,8 +51,8 @@ object Routes {
     const val NEW = "new/{id}"
     const val EDITOR = "editor/{id}"
     const val EXPORT = "export/{id}"
-    const val ONBOARDING = "onboarding"
-    const val LICENSES = "licenses"
+    const val LEGAL = "legal/{doc}"
+    fun legal(doc: com.reelcap.app.ui.settings.LegalDoc) = "legal/${doc.name}"
     fun new(id: String) = "new/$id"
     fun editor(id: String) = "editor/$id"
     fun export(id: String) = "export/$id"
@@ -138,8 +137,7 @@ private fun AppNavHost(nav: NavHostController) {
         composable(Routes.TABS) {
             TabsScreen(
                 onOpenProject = { p -> nav.navigate(if (p.stage == com.reelcap.app.data.Stage.READY) Routes.editor(p.id) else Routes.new(p.id)) },
-                onReplayOnboarding = { nav.navigate(Routes.ONBOARDING) },
-                onOpenLicenses = { nav.navigate(Routes.LICENSES) },
+                onOpenLegal = { doc -> nav.navigate(Routes.legal(doc)) },
             )
         }
         composable(Routes.NEW, arguments = idArg) {
@@ -154,11 +152,9 @@ private fun AppNavHost(nav: NavHostController) {
         composable(Routes.EXPORT, arguments = idArg) {
             ExportScreen(onBack = { nav.popBackStack() }, onHome = { nav.popBackStack(Routes.TABS, inclusive = false) })
         }
-        composable(Routes.ONBOARDING) {
-            OnboardingScreen(onFinish = { nav.popBackStack() }, replay = true)
-        }
-        composable(Routes.LICENSES) {
-            LicensesScreen(onBack = { nav.popBackStack() })
+        composable(Routes.LEGAL, arguments = listOf(navArgument("doc") { type = NavType.StringType })) { entry ->
+            val doc = runCatching { com.reelcap.app.ui.settings.LegalDoc.valueOf(entry.arguments?.getString("doc").orEmpty()) }.getOrDefault(com.reelcap.app.ui.settings.LegalDoc.Privacy)
+            com.reelcap.app.ui.settings.LegalScreen(doc, onBack = { nav.popBackStack() })
         }
     }
 }

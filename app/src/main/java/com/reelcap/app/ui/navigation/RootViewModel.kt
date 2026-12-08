@@ -39,6 +39,8 @@ object DebugNav {
     /** Index of a motion graphic to jump to in the editor (screenshot runs). */
     val graphic = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     val clearSelection = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Onboarding step to jump to, with sample answers filled in (screenshot runs). */
+    val onboardingStep = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
 }
 
 @HiltViewModel
