@@ -1330,8 +1330,12 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         TopicIcons.draw(c, g.suffix.ifBlank { "lightbulb" }, cx, cy, size, iconPaint)
     }
 
+    /** Topic pop-ups are drawn larger than other graphics so the label reads at a glance on a phone. */
+    private val TOPIC_SCALE = 1.55f
+
     /** A bouncing accent circle with the icon, the topic in a pill underneath. */
-    private fun topicPop(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+    private fun topicPop(c: Canvas, cx: Float, cy: Float, u0: Float, lt: Long, g: Graphic, a: Float) {
+        val u = u0 * TOPIC_SCALE
         val r = 11 * u
         val k = backOut(lt / 380f)
         val wiggle = if (lt in 300L..1100L) 9f * kotlin.math.sin((lt - 300) / 800f * 4 * Math.PI).toFloat() * (1f - (lt - 300) / 800f) else 0f
@@ -1358,7 +1362,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
     }
 
     /** A tilted white sticker with the icon and the topic, slapped on with a bounce. */
-    private fun topicSticker(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+    private fun topicSticker(c: Canvas, cx: Float, cy: Float, u0: Float, lt: Long, g: Graphic, a: Float) {
+        val u = u0 * TOPIC_SCALE
         val s = g.label.ifBlank { "Topic" }
         val size = fit(s, 4.6f * u, 40 * u, true)
         val w = maxOf(32 * u, measure(s, size, true) + 10 * u); val h = 34 * u
@@ -1376,7 +1381,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
     }
 
     /** A pill sliding in from the left: accent icon badge, then the topic. */
-    private fun topicTag(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+    private fun topicTag(c: Canvas, cx: Float, cy: Float, u0: Float, lt: Long, g: Graphic, a: Float) {
+        val u = u0 * TOPIC_SCALE
         val s = g.label.ifBlank { "Topic" }
         val size = fit(s, 5.6f * u, 60 * u, true)
         val ph = 16 * u
