@@ -85,6 +85,10 @@ data class Effects(
     val vignette: Boolean = false,
     val fadeIn: Boolean = false,
     val fadeOut: Boolean = false,
+    /** Black letterbox bars top and bottom. */
+    val cinemaBars: Boolean = false,
+    /** Alternate a tight and wide framing at every cut so jump cuts feel intentional. */
+    val punchCuts: Boolean = false,
 )
 
 enum class ColorFilterKind(val label: String) {
@@ -189,6 +193,14 @@ data class Graphic(
 @Serializable
 enum class BRollKind { VIDEO, IMAGE }
 
+/** Camera move over the B-roll while it's on screen. AUTO varies photos and keeps clips still. */
+@Serializable
+enum class BRollMotion(val label: String) { AUTO("Auto"), PUSH_IN("Push in"), PULL_OUT("Pull out"), PAN_LEFT("Pan left"), PAN_RIGHT("Pan right"), NONE("Still") }
+
+/** How the B-roll comes in and goes out. */
+@Serializable
+enum class BRollTransition(val label: String) { FADE("Fade"), CUT("Cut"), ZOOM("Zoom"), SLIDE("Slide") }
+
 /**
  * A cutaway clip or photo shown full-frame over the talking video while the voice keeps playing.
  * [atMs] is anchored in SOURCE time (like zooms) so cuts keep it on the same words;
@@ -208,6 +220,8 @@ data class BRoll(
     val mediaDurationMs: Long = 0,
     val width: Int = 0,
     val height: Int = 0,
+    val motion: BRollMotion = BRollMotion.AUTO,
+    val transition: BRollTransition = BRollTransition.FADE,
 ) {
     val maxDurationMs: Long get() = if (kind == BRollKind.VIDEO) (mediaDurationMs - clipStartMs).coerceAtLeast(300) else 15_000
 }
@@ -224,7 +238,7 @@ data class Project(
     val stage: Stage = Stage.IMPORTING,
     val words: List<Word> = emptyList(),
     val groups: List<CaptionGroup> = emptyList(),
-    /** Effective timeline: trim ∩ (not silence when cutSilences). Kept in sync by [withDerived]. */
+    /** Effective timeline: trim ∩ (not silence when cutSilences) ∩ (not filler when cutFillers). Kept in sync by [withDerived]. */
     val keepSegments: List<Segment> = emptyList(),
     val zooms: List<Zoom> = emptyList(),
     val broll: List<BRoll> = emptyList(),
@@ -240,6 +254,8 @@ data class Project(
     val audio: AudioSettings = AudioSettings(),
     val silences: List<Segment> = emptyList(),
     val cutSilences: Boolean = true,
+    /** Also cut "um", "uh" and repeated words. */
+    val cutFillers: Boolean = false,
     val autoZoom: Boolean = true,
     val trim: Segment? = null,
     val language: Language = Language.AUTO,
@@ -258,7 +274,8 @@ data class Project(
 
     fun computeKeepSegments(): List<Segment> {
         val bounds = trim ?: Segment(0, durationMs)
-        val cuts = if (cutSilences) silences else emptyList()
+        val fillerCuts = if (cutFillers) com.reelcap.app.caption.FillerWords.spans(groups.flatMap { it.words }.ifEmpty { words }) else emptyList()
+        val cuts = (if (cutSilences) silences else emptyList()) + fillerCuts
         val result = mutableListOf<Segment>()
         var cursor = bounds.startMs
         for (cut in cuts.sortedBy { it.startMs }) {

@@ -252,7 +252,7 @@ class EditorViewModel @Inject constructor(
         }
         val position = if (old != null) _state.value.timeMap.toSource(editedPosition()) else null
         val map = TimeMap(p.keepSegments)
-        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics)
+        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics, punchCuts = p.effects.punchCuts)
         val brolls = buildBRolls(p.broll, map)
         _state.value = _state.value.copy(
             project = p, timeline = timeline, timeMap = map,
@@ -372,6 +372,7 @@ class EditorViewModel @Inject constructor(
     }
 
     fun setCutSilences(on: Boolean) = edit { it.copy(cutSilences = on).withDerived() }
+    fun setCutFillers(on: Boolean) = edit { it.copy(cutFillers = on).withDerived() }
 
     fun redetectSilences(thresholdDb: Float) = viewModelScope.launch {
         val pcm = withContext(Dispatchers.IO) { AudioAnalysis.readFloats(repo.pcmFile(id)) } ?: return@launch
@@ -419,7 +420,7 @@ class EditorViewModel @Inject constructor(
         val p = s.project ?: return
         if (liveBase == null) liveBase = p
         val np = p.copy(graphics = p.graphics.map { if (it.id == id) transform(it).copy(auto = false) else it })
-        val timeline = CaptionTimeline.build(np.groups, np.zooms, s.timeMap, np.style.uppercase, romanize = false, graphics = np.graphics)
+        val timeline = CaptionTimeline.build(np.groups, np.zooms, s.timeMap, np.style.uppercase, romanize = false, graphics = np.graphics, punchCuts = np.effects.punchCuts)
         _state.value = s.copy(project = np, timeline = timeline)
     }
 
@@ -583,7 +584,9 @@ class EditorViewModel @Inject constructor(
         b.copy(atMs = map.toSource(editedStart.coerceAtLeast(0)), durationMs = dur)
     }
 
-    fun setBRollDuration(bid: String, ms: Long) = editBRoll(bid) { b, _ -> b.copy(durationMs = ms.coerceIn(300, b.maxDurationMs)) }
+    fun setBRollMotion(bid: String, m: com.reelcap.app.data.BRollMotion) = editBRoll(bid) { b, _ -> b.copy(motion = m) }
+    fun setBRollTransition(bid: String, tr: com.reelcap.app.data.BRollTransition) = editBRoll(bid) { b, _ -> b.copy(transition = tr) }
+        fun setBRollDuration(bid: String, ms: Long) = editBRoll(bid) { b, _ -> b.copy(durationMs = ms.coerceIn(300, b.maxDurationMs)) }
 
     fun setBRollClipStart(bid: String, ms: Long) = editBRoll(bid) { b, _ ->
         val start = ms.coerceIn(0, (b.mediaDurationMs - 300).coerceAtLeast(0))

@@ -551,7 +551,13 @@ private fun BRollLayer(vm: EditorViewModel, state: EditorState, positionMs: () -
             PlayerSurface(
                 player = vm.brollPlayer,
                 modifier = Modifier.requiredSize(bw, bh).graphicsLayer {
-                    alpha = if (active?.b?.kind == com.reelcap.app.data.BRollKind.VIDEO) active.alpha(positionMs()) else 0f
+                    val on = active?.b?.kind == com.reelcap.app.data.BRollKind.VIDEO
+                    val now = positionMs()
+                    alpha = if (on) active!!.alpha(now) else 0f
+                    if (on) {
+                        scaleX = active!!.scale(now); scaleY = scaleX
+                        translationX = active.offsetX(now) * fw.toPx()
+                    }
                 },
                 surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
             )
@@ -565,6 +571,7 @@ private fun BRollLayer(vm: EditorViewModel, state: EditorState, positionMs: () -
                         val now = positionMs()
                         alpha = active.alpha(now)
                         scaleX = active.scale(now); scaleY = active.scale(now)
+                        translationX = active.offsetX(now) * size.width
                     },
                 )
             }

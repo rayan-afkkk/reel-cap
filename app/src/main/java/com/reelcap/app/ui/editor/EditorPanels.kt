@@ -162,6 +162,12 @@ fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss
             subtitle = "${project.silences.size} pauses found · ${Format.clock(removed.coerceAtLeast(0))} removed",
             trailing = RowTrailing.Toggle(project.cutSilences, vm::setCutSilences),
         )
+        val fillerCount = remember(project.groups) { com.reelcap.app.caption.FillerWords.spans(project.groups.flatMap { it.words }).size }
+        ListRow(
+            Lucide.MicOff, "Cut filler words",
+            subtitle = if (fillerCount == 0) "No um, uh or repeats found" else "$fillerCount um, uh and repeated words",
+            trailing = RowTrailing.Toggle(project.cutFillers, vm::setCutFillers),
+        )
         Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
             Row {
                 Text("Silence threshold", style = RCType.BodyRow, modifier = Modifier.weight(1f))
@@ -302,11 +308,34 @@ private fun BRollRow(r: com.reelcap.app.data.RenderBRoll, thumb: androidx.compos
                 }
                 RCSlider(start.coerceIn(0f, maxStart), { start = it }, 0f..maxStart, onFinished = { vm.setBRollClipStart(b.id, start.toLong()) })
             }
+            VSpacer(8.dp)
+            Text("Motion", style = RCType.Meta, color = RC.TextTertiary)
             VSpacer(6.dp)
+            ChoiceRow(com.reelcap.app.data.BRollMotion.entries, b.motion, { it.label }) { vm.setBRollMotion(b.id, it) }
+            VSpacer(10.dp)
+            Text("Transition", style = RCType.Meta, color = RC.TextTertiary)
+            VSpacer(6.dp)
+            ChoiceRow(com.reelcap.app.data.BRollTransition.entries, b.transition, { it.label }) { vm.setBRollTransition(b.id, it) }
+            VSpacer(12.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryButton("Move to playhead", { vm.moveBRollToPlayhead(b.id) }, Modifier.weight(1f), kind = ButtonKind.Surface)
                 PrimaryButton("Preview", { vm.seekEdited(r.startMs); vm.togglePlay() }, Modifier.weight(1f), kind = ButtonKind.Cream)
             }
+        }
+    }
+}
+
+/** A scrolling row of pill choices; the selected one is filled with the accent. */
+@Composable
+private fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.forEach { o ->
+            val on = o == selected
+            Box(
+                Modifier.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
+                    .pressScale { onPick(o) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label(o), style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary) }
         }
     }
 }
@@ -550,6 +579,8 @@ fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
         ListRow(Lucide.Smile, "Emoji pop-ins", subtitle = "Pops an emoji over key words", trailing = RowTrailing.Toggle(effects.emojiPops) { vm.setEffects(effects.copy(emojiPops = it)) })
         ListRow(Lucide.Timer, "Progress bar", subtitle = "Thin bar along the top", trailing = RowTrailing.Toggle(effects.progressBar) { vm.setEffects(effects.copy(progressBar = it)) })
         ListRow(Lucide.Aperture, "Vignette", subtitle = "Darker edges, eyes on you", trailing = RowTrailing.Toggle(effects.vignette) { vm.setEffects(effects.copy(vignette = it)) })
+        ListRow(Lucide.Clapperboard, "Cinematic bars", subtitle = "Black bars top and bottom", trailing = RowTrailing.Toggle(effects.cinemaBars) { vm.setEffects(effects.copy(cinemaBars = it)) })
+        ListRow(Lucide.ZoomIn, "Punch-in on cuts", subtitle = "Switches framing at every cut", trailing = RowTrailing.Toggle(effects.punchCuts) { vm.setEffects(effects.copy(punchCuts = it)) })
         ListRow(Lucide.SunDim, "Fade in", subtitle = "Opens from black", trailing = RowTrailing.Toggle(effects.fadeIn) { vm.setEffects(effects.copy(fadeIn = it)) })
         ListRow(Lucide.Moon, "Fade out", subtitle = "Ends on black", trailing = RowTrailing.Toggle(effects.fadeOut) { vm.setEffects(effects.copy(fadeOut = it)) })
         Column(Modifier.padding(horizontal = 22.dp, vertical = 14.dp)) {

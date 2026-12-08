@@ -59,6 +59,12 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     ) {
         if (width <= 0 || height <= 0) return
         if (effects.vignette) drawVignette(canvas, width, height)
+        if (effects.cinemaBars) {
+            // Bars slide in over the first 400 ms.
+            val bar = height * 0.085f * CaptionTimeline.easeInOut(timeMs / 400f)
+            canvas.drawRect(0f, 0f, width.toFloat(), bar, barPaint)
+            canvas.drawRect(0f, height - bar, width.toFloat(), height.toFloat(), barPaint)
+        }
         if (effects.progressBar && timeline.durationMs > 0) drawProgress(canvas, width, height, timeMs, timeline.durationMs, style)
         if (timeline.graphics.isNotEmpty()) graphicRenderer.draw(canvas, width, height, timeMs, timeline.graphics, style, effects.graphicLook) else graphicRenderer.clear()
         timeline.groupAt(timeMs)?.let { (group, _) -> drawGroup(canvas, width, height, timeMs, group, style, effects) }
@@ -71,6 +77,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         if (dark > 0.001f) canvas.drawColor(android.graphics.Color.argb((dark.coerceIn(0f, 1f) * 255).toInt(), 0, 0, 0))
     }
 
+    private val barPaint = Paint().apply { color = android.graphics.Color.BLACK }
     private val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var vignetteSize = 0L
 

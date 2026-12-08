@@ -22,6 +22,8 @@ class CaptionTimeline(
     val zooms: List<RenderZoom>,
     val durationMs: Long,
     val graphics: List<RenderGraphic> = emptyList(),
+    /** Edited-time spans framed tighter (hard cut, no ramp): every other kept segment. */
+    val punches: List<LongRange> = emptyList(),
 ) {
 
     /** Group visible at [t]: the group whose span contains t, lingering up to 300 ms into gaps. */
@@ -53,12 +55,14 @@ class CaptionTimeline(
             }
             s = maxOf(s, 1f + (z.scale - 1f) * f)
         }
+        if (punches.isNotEmpty() && punches.any { t in it }) s *= PUNCH_SCALE
         return s
     }
 
     companion object {
         const val LINGER_MS = 300L
         const val RAMP_MS = 250L
+        const val PUNCH_SCALE = 1.12f
 
         fun easeInOut(x: Float): Float {
             val t = x.coerceIn(0f, 1f)
@@ -68,6 +72,7 @@ class CaptionTimeline(
         fun build(
             groups: List<CaptionGroup>, zooms: List<Zoom>, map: TimeMap, uppercase: Boolean, romanize: Boolean,
             graphics: List<com.reelcap.app.data.Graphic> = emptyList(),
+            punchCuts: Boolean = false,
         ): CaptionTimeline {
             val render = groups.mapNotNull { g ->
                 val words = g.words.filter { map.isKept(it.startMs, it.endMs) }.map { w ->
@@ -85,7 +90,10 @@ class CaptionTimeline(
                 val s = map.toEdited(it.atMs)
                 RenderGraphic(it, s, (s + it.durationMs).coerceAtMost(map.editedDurationMs))
             }.filter { it.endMs - it.startMs > 300 }.sortedBy { it.startMs }
-            return CaptionTimeline(render, rz, map.editedDurationMs, rg)
+            val punches = if (!punchCuts || map.segments.size < 2) emptyList() else map.segments.mapIndexedNotNull { i, seg ->
+                if (i % 2 == 0) null else { val s = map.toEdited(seg.startMs); s until s + seg.durationMs }
+            }
+            return CaptionTimeline(render, rz, map.editedDurationMs, rg, punches)
         }
 
         /** A looping sample for template previews and onboarding. */

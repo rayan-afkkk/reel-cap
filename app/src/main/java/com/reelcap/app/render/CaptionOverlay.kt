@@ -74,11 +74,11 @@ class CaptionOverlay(
                 try { BRollFrames(fileOf(r.b), r.b.mediaDurationMs) } catch (_: Exception) { null }
             }?.frameAt(r.mediaTimeMs(t))
         } ?: return
-        // Cover-fit, then the photo push-in around the centre.
+        // Cover-fit, then the camera move and transition around the centre.
         val cover = maxOf(width.toFloat() / frame.width, height.toFloat() / frame.height) * r.scale(t)
         matrix.reset()
         matrix.postScale(cover, cover)
-        matrix.postTranslate((width - frame.width * cover) / 2f, (height - frame.height * cover) / 2f)
+        matrix.postTranslate((width - frame.width * cover) / 2f + r.offsetX(t) * width, (height - frame.height * cover) / 2f)
         brollPaint.alpha = (255 * r.alpha(t)).toInt().coerceIn(0, 255)
         canvas.drawBitmap(frame, matrix, brollPaint)
     }
