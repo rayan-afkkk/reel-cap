@@ -113,7 +113,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                     modifier = Modifier.glass(RCShapes.Pill).pressScale(onClick = vm::restore).padding(horizontal = 14.dp, vertical = 10.dp),
                 )
             }
-            VSpacer(150.dp)
+            VSpacer(196.dp)
             Column(
                 Modifier.fillMaxWidth().glass(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomStart = 0.dp, bottomEnd = 0.dp), strong = true, elevation = 0.dp)
                     .padding(horizontal = 20.dp, vertical = 22.dp),
@@ -248,18 +248,18 @@ private fun PlanCard(offer: PlanOffer, selected: Boolean, onClick: () -> Unit) {
 private fun PaywallMosaic(modifier: Modifier = Modifier) {
     Box(modifier.background(Brush.verticalGradient(listOf(Color(0xFFEBDCCB), Color(0xFFD9C0A8))))) {
         val frames = listOf(
-            Triple(-34, 44, -9f), Triple(56, 16, -4f), Triple(140, -2, 0f), Triple(224, 16, 4f), Triple(316, 44, 9f),
+            Triple(-22, 40, -10f), Triple(60, 18, -5f), Triple(146, 6, 0f), Triple(232, 18, 5f), Triple(314, 40, 10f),
         )
-        val caps = listOf("", "NO PAUSES", "1.5 MILLION", "", "")
+        val caps = listOf("", "NO UMMS", "1.5M", "", "")
         frames.forEachIndexed { i, (x, y, r) ->
             Box(
-                Modifier.offset(x.dp, (y + 30).dp).size(110.dp, 196.dp).rotate(r)
+                Modifier.offset(x.dp, (y + 56).dp).size(96.dp, 170.dp).rotate(r)
                     .shadow(12.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
                     .background(Brush.radialGradient(listOf(Color(0xFF6E5241), Color(0xFF2E221B), RC.VideoBg), radius = 420f)),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 if (caps[i].isNotEmpty()) com.reelcap.app.ui.onboarding.VideoCaption(
-                    caps[i].split(" "), if (i == 2) 1 else -1, Modifier.padding(bottom = 30.dp), size = 11f,
+                    caps[i].split(" "), if (i == 2) 1 else -1, Modifier.padding(bottom = 26.dp), size = 11f,
                 )
             }
         }

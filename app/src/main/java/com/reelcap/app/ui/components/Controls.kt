@@ -134,7 +134,7 @@ fun RCSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, modifier: Mod
                     .offset(x = knob, y = 3.dp)
                     .size(22.dp)
                     .clip(CircleShape)
-                    .background(RC.TextPrimary),
+                    .background(Color.White),
             )
         }
     }

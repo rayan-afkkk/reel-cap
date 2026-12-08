@@ -209,7 +209,7 @@ fun BRollHero(active: Boolean) {
         ) {
             SceneTile(1, Modifier.fillMaxSize())
             GlassTag("Muted B-roll", Modifier.align(Alignment.TopStart).padding(8.dp), icon = Lucide.VolumeX)
-            VideoCaption(listOf("WE", "BUILT", "A", "FACTORY"), 3, Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp), size = 12f)
+            VideoCaption(listOf("WE", "BUILT", "THIS"), 2, Modifier.align(Alignment.BottomCenter).padding(bottom = 22.dp), size = 12f)
         }
         FeatureChip(Lucide.Download, "Export in HD", Modifier.align(Alignment.BottomStart))
     }

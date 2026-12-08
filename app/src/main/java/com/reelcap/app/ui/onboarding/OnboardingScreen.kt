@@ -129,7 +129,7 @@ fun OnboardingScreen(onFinish: () -> Unit, replay: Boolean = false) {
                             }
                             1 -> {
                                 AutoEditHero(visible)
-                                FeatureChip(Lucide.ZoomIn, "Zoom on key words", Modifier.align(Alignment.TopEnd).padding(14.dp))
+                                FeatureChip(Lucide.ZoomIn, "Zoom on key words", Modifier.align(Alignment.TopStart).padding(14.dp))
                             }
                             2 -> GraphicsHero(visible)
                             else -> BRollHero(visible)
