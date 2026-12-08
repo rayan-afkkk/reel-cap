@@ -59,13 +59,13 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Edio-fast-preview-apk
+          name: Edio-apk
           path: app/build/outputs/apk/preview/*.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Edio-debug-apk
+          name: Edio-debug-slow-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
