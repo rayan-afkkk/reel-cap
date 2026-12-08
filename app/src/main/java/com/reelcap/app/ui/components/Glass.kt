@@ -107,7 +107,7 @@ fun BlurredBackdrop(frame: File?, modifier: Modifier = Modifier, veil: Float = 0
                 contentScale = ContentScale.Crop,
             )
         }
-        Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = veil)))
+        Box(Modifier.fillMaxSize().background(RC.Bg.copy(alpha = veil)))
         content()
     }
 }

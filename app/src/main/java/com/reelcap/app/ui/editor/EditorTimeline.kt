@@ -61,9 +61,9 @@ val TIMELINE_HEIGHT = 166.dp
 
 enum class Lane { CAPTIONS, GRAPHICS, BROLL }
 
-private val GfxFill = RC.GfxFill
-private val GfxBorder = RC.GfxBorder
-private val GfxText = RC.GfxText
+private val GfxFill get() = RC.GfxFill
+private val GfxBorder get() = RC.GfxBorder
+private val GfxText get() = RC.GfxText
 
 /**
  * Horizontally scrolling multi-track timeline in EDITED time. The playhead stays centred and
@@ -381,7 +381,7 @@ fun EditorTimeline(
             if (right - left < 2f) return@forEach
             val selected = g.id == state.selectedGroupId
             drawRoundRect(if (selected) RC.Bg else RC.Surface, Offset(left, capTop), Size(right - left, capH), CornerRadius(r))
-            drawRoundRect(if (selected) RC.TextPrimary else Color(0xFFD9D9DF), Offset(left, capTop), Size(right - left, capH), CornerRadius(r), style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
+            drawRoundRect(if (selected) RC.TextPrimary else RC.ChipEdge, Offset(left, capTop), Size(right - left, capH), CornerRadius(r), style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
             val textW = (right - left - 14.dp.toPx()).toInt()
             if (textW > 12) {
                 val layout = textMeasurer.measure(

@@ -76,7 +76,7 @@ fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, hazeState: HazeState, modi
                     state = hazeState,
                     style = HazeStyle(
                         backgroundColor = RC.Bg,
-                        tints = listOf(HazeTint(Color.White.copy(alpha = 0.62f))),
+                        tints = listOf(HazeTint(RC.Bg.copy(alpha = 0.62f))),
                         blurRadius = 22.dp,
                         noiseFactor = 0f,
                     ),
@@ -88,7 +88,7 @@ fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, hazeState: HazeState, modi
         ) {
             Tab.entries.forEach { tab ->
                 val active = tab == selected
-                val color by animateColorAsState(if (active) RC.Accent else Color(0xFF4A4A52), label = "navColor")
+                val color by animateColorAsState(if (active) RC.Accent else RC.NavIdle, label = "navColor")
                 val scale by animateFloatAsState(if (active) 1.1f else 1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow), label = "navScale")
                 Column(
                     Modifier

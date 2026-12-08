@@ -139,6 +139,20 @@ if [ -f test.mp4 ]; then
   else
     echo "EXPORT no file found"
   fi
+
+  # ---------------------------------------------------------------- dark mode mockups
+  launch --ez debug_dark true --es debug_tab home; shot 40_dark_home 4
+  launch --es debug_tab projects; shot 41_dark_projects 2.5
+  launch --es debug_tab templates; shot 42_dark_templates 3
+  launch --es debug_tab settings; shot 43_dark_settings 2.5
+  launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; shot 44_dark_editor 2
+  launch --ei debug_graphic 2; shot 45_dark_editor_graphic 3
+  launch --es debug_clear 1; sleep 1
+  tool 1; shot 46_dark_style 3; back; sleep 1
+  tool 5; shot 47_dark_color 3; back; sleep 1
+  tool 8; shot 48_dark_effects 3; back; sleep 1
+  launch --es debug_open export; shot 49_dark_export 5
+  launch --ez debug_dark false; sleep 1
 else
   echo "no test.mp4, skipping project screens"
 fi

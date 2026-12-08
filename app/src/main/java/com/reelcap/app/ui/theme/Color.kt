@@ -1,54 +1,70 @@
 package com.reelcap.app.ui.theme
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 
-/** ReelCap design tokens. Light theme ("Daylight"): white ground, ink text, recording-red accent. */
+/**
+ * ReelCap design tokens. Light theme ("Daylight"): white ground, ink text, recording-red accent.
+ * Dark theme ("Night"): near-black ground, soft white text, the same red. Colors are read through
+ * [dark], which is snapshot state, so flipping it recolors the whole app.
+ */
 object RC {
-    val Bg = Color(0xFFFFFFFF)
-    val Surface = Color(0xFFF4F4F6)
-    val SurfaceRaised = Color(0xFFECECEF)
-    val SegmentTrack = Color(0xFFF1F1F3)
-    val SegmentThumb = Color(0xFFFFFFFF)
-    val Border = Color(0xFFE6E6EA)
-    val Divider = Color(0xFFEFEFF2)
-    val DashedBorder = Color(0xFFD4D4DA)
+    var dark by mutableStateOf(false)
 
-    val TextPrimary = Color(0xFF111114)
-    val TextSecondary = Color(0xFF62626B)
-    val TextTertiary = Color(0xFF6E6E77)
-    val TextOnCard = Color(0xFF3A3A42)
+    /** Grouped cards that sit on a grey ground (Settings). */
+    val Card: Color get() = if (dark) Color(0xFF17171B) else Color(0xFFFFFFFF)
+    /** Inactive icons in the floating nav bar. */
+    val NavIdle: Color get() = if (dark) Color(0xFF9A9AA3) else Color(0xFF4A4A52)
+    /** Caption chips' resting outline on the timeline. */
+    val ChipEdge: Color get() = if (dark) Color(0xFF34343B) else Color(0xFFD9D9DF)
+
+    val Bg: Color get() = if (dark) Color(0xFF0D0D10) else Color(0xFFFFFFFF)
+    val Surface: Color get() = if (dark) Color(0xFF1A1A1F) else Color(0xFFF4F4F6)
+    val SurfaceRaised: Color get() = if (dark) Color(0xFF25252B) else Color(0xFFECECEF)
+    val SegmentTrack: Color get() = if (dark) Color(0xFF1C1C21) else Color(0xFFF1F1F3)
+    val SegmentThumb: Color get() = if (dark) Color(0xFF34343B) else Color(0xFFFFFFFF)
+    val Border: Color get() = if (dark) Color(0xFF2A2A31) else Color(0xFFE6E6EA)
+    val Divider: Color get() = if (dark) Color(0xFF222228) else Color(0xFFEFEFF2)
+    val DashedBorder: Color get() = if (dark) Color(0xFF3B3B44) else Color(0xFFD4D4DA)
+
+    val TextPrimary: Color get() = if (dark) Color(0xFFF5F5F7) else Color(0xFF111114)
+    val TextSecondary: Color get() = if (dark) Color(0xFFA3A3AD) else Color(0xFF62626B)
+    val TextTertiary: Color get() = if (dark) Color(0xFF8B8B95) else Color(0xFF6E6E77)
+    val TextOnCard: Color get() = if (dark) Color(0xFFD6D6DC) else Color(0xFF3A3A42)
 
     /** Text and icons drawn on an ink (TextPrimary) or accent fill. */
-    val OnInk = Color(0xFFFFFFFF)
+    val OnInk: Color get() = if (dark) Color(0xFF111114) else Color(0xFFFFFFFF)
 
-    val Accent = Color(0xFFE0301E)
-    val AccentSoft = Color(0xFFC42614)
-    val AccentTint = Color(0xFFFDECEA)
-    val AccentCircle = Color(0xFFFBD9D4)
-    val AccentBorder = Color(0xFFF4B5AC)
+    val Accent: Color get() = if (dark) Color(0xFFF0402C) else Color(0xFFE0301E)
+    val AccentSoft: Color get() = if (dark) Color(0xFFFF6E5A) else Color(0xFFC42614)
+    val AccentTint: Color get() = if (dark) Color(0xFF3B1814) else Color(0xFFFDECEA)
+    val AccentCircle: Color get() = if (dark) Color(0xFF4C1E18) else Color(0xFFFBD9D4)
+    val AccentBorder: Color get() = if (dark) Color(0xFF7C2E23) else Color(0xFFF4B5AC)
 
-    val Navy = Color(0xFF1F3A52)
-    val Success = Color(0xFF12804A)
-    val Danger = Color(0xFFD92D20)
-    val SwitchOff = Color(0xFFD4D4DA)
+    val Navy: Color get() = if (dark) Color(0xFF1F3A52) else Color(0xFF1F3A52)
+    val Success: Color get() = if (dark) Color(0xFF2FBF71) else Color(0xFF12804A)
+    val Danger: Color get() = if (dark) Color(0xFFFF5A4E) else Color(0xFFD92D20)
+    val SwitchOff: Color get() = if (dark) Color(0xFF3B3B44) else Color(0xFFD4D4DA)
 
-    val PreviewBg = Color(0xFFEDEDF0)
+    val PreviewBg: Color get() = if (dark) Color(0xFF151518) else Color(0xFFEDEDF0)
     /** Behind mock video frames (always dark, like real footage). */
-    val VideoBg = Color(0xFF14110F)
+    val VideoBg: Color get() = if (dark) Color(0xFF14110F) else Color(0xFF14110F)
 
     /** Frosted glass: a light veil over a blurred backdrop. */
-    val Glass = Color(0x99FFFFFF)
-    val GlassStrong = Color(0xC7FFFFFF)
-    val GlassEdge = Color(0xBFFFFFFF)
-    val GlassDark = Color(0x5C111114)
+    val Glass: Color get() = if (dark) Color(0x8C1C1C21) else Color(0x99FFFFFF)
+    val GlassStrong: Color get() = if (dark) Color(0xC71C1C21) else Color(0xC7FFFFFF)
+    val GlassEdge: Color get() = if (dark) Color(0x26FFFFFF) else Color(0xBFFFFFFF)
+    val GlassDark: Color get() = if (dark) Color(0x5C000000) else Color(0x5C111114)
 
     /** Timeline lanes. */
-    val GfxFill = Color(0xFFFFF1D6)
-    val GfxBorder = Color(0xFFEDC06A)
-    val GfxText = Color(0xFF7A4E00)
-    val BrollFill = Color(0xFFE8EEFF)
-    val BrollBorder = Color(0xFFB4C6FF)
-    val BrollText = Color(0xFF1D3FB8)
+    val GfxFill: Color get() = if (dark) Color(0xFF33270F) else Color(0xFFFFF1D6)
+    val GfxBorder: Color get() = if (dark) Color(0xFF8A6A2A) else Color(0xFFEDC06A)
+    val GfxText: Color get() = if (dark) Color(0xFFFFD27A) else Color(0xFF7A4E00)
+    val BrollFill: Color get() = if (dark) Color(0xFF161F3C) else Color(0xFFE8EEFF)
+    val BrollBorder: Color get() = if (dark) Color(0xFF3552A6) else Color(0xFFB4C6FF)
+    val BrollText: Color get() = if (dark) Color(0xFFAFC2FF) else Color(0xFF1D3FB8)
 
     /** Caption highlight presets (ARGB). */
     val HighlightPresets = listOf(0xFFE0301E, 0xFFFFD23F, 0xFF2F6BFF, 0xFFFF8A1F, 0xFFFF4F8B, 0xFFFFFFFF)

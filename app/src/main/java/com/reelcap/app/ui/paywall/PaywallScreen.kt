@@ -143,7 +143,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                 when {
                     products.loading -> repeat(3) { Shimmer(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(66.dp), RCShapes.Card) }
                     products.offers.isEmpty() -> Column(
-                        Modifier.fillMaxWidth().clip(RCShapes.Card).background(Color.White).border(1.dp, RC.Border, RCShapes.Card).padding(18.dp),
+                        Modifier.fillMaxWidth().clip(RCShapes.Card).background(RC.Card).border(1.dp, RC.Border, RCShapes.Card).padding(18.dp),
                     ) {
                         Text("Plans unavailable", style = RCType.CardTitle)
                         VSpacer(4.dp)

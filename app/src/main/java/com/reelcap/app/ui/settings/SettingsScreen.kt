@@ -202,7 +202,7 @@ private fun GroupLabel(text: String) {
 
 @Composable
 private fun Group(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(GroupShape).background(Color.White).border(1.dp, RC.Border, GroupShape), content = content)
+    Column(Modifier.fillMaxWidth().clip(GroupShape).background(RC.Card).border(1.dp, RC.Border, GroupShape), content = content)
 }
 
 @Composable

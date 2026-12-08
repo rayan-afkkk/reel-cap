@@ -109,7 +109,7 @@ fun BRollIdeasSheet(vm: EditorViewModel, thumbs: Map<String, ImageBitmap>) {
         ) {
             Text(
                 if (count > 0) "Done · $count added" else "Not now",
-                style = RCType.Button.copy(fontWeight = FontWeight.Bold), color = Color.White,
+                style = RCType.Button.copy(fontWeight = FontWeight.Bold), color = if (count > 0) Color.White else RC.OnInk,
             )
         }
         VSpacer(12.dp)
@@ -128,7 +128,7 @@ private fun IdeaCard(idea: BRollIdea, thumb: ImageBitmap?, done: Boolean, busy: 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     Format.clock(idea.editedMs),
-                    style = RCType.NavLabel.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = Color.White,
+                    style = RCType.NavLabel.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = RC.OnInk,
                     modifier = Modifier.clip(RCShapes.Pill).background(RC.TextPrimary).padding(horizontal = 8.dp, vertical = 3.dp),
                 )
                 LIcon(Lucide.Sparkles, null, tint = RC.Accent, size = 13.dp)
@@ -144,7 +144,7 @@ private fun IdeaCard(idea: BRollIdea, thumb: ImageBitmap?, done: Boolean, busy: 
         Box(Modifier.width(12.dp))
         Box(
             Modifier.size(width = 58.dp, height = 72.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (thumb != null) Color.Black else Color.White)
+                .background(if (thumb != null) Color.Black else RC.Card)
                 .pressScale(enabled = !busy, scaleTo = 0.94f, onClick = onPick),
             contentAlignment = Alignment.Center,
         ) {

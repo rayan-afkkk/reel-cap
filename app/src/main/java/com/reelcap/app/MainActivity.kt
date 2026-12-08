@@ -59,6 +59,13 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         handleIntent(intent)
         setContent {
+            val dark = com.reelcap.app.ui.theme.RC.dark
+            androidx.compose.runtime.LaunchedEffect(dark) {
+                val t = android.graphics.Color.TRANSPARENT
+                val style = if (dark) SystemBarStyle.dark(t) else SystemBarStyle.light(t, t)
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+            }
             ReelCapTheme {
                 ReelCapRoot(launchRequests = launchRequests, onLaunchHandled = { launchRequests.value = null })
             }
@@ -99,6 +106,7 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("debug_tab")?.let { name -> Tab.entries.firstOrNull { it.name.equals(name, true) }?.let { DebugNav.tab.value = it } }
         intent.getStringExtra("debug_broll")?.let { DebugNav.broll.value = Uri.parse(it) }
         if (intent.hasExtra("debug_step")) DebugNav.onboardingStep.value = intent.getIntExtra("debug_step", 0)
+        if (intent.hasExtra("debug_dark")) com.reelcap.app.ui.theme.RC.dark = intent.getBooleanExtra("debug_dark", false)
         if (intent.hasExtra("debug_close_ideas")) DebugNav.closeIdeas.value = true
         intent.getStringExtra("debug_text")?.let { DebugNav.text.value = it }
         intent.getStringExtra("debug_grade")?.let { DebugNav.grade.value = it }
