@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.reelcap.app.notify.branded
 import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -41,7 +42,7 @@ class ModelDownloadWorker @AssistedInject constructor(
 
     private fun foreground(percent: Int, indeterminate: Boolean): ForegroundInfo {
         val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_DOWNLOADS)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .branded(applicationContext)
             .setContentTitle("Setting up ReelCap")
             .setContentText("Caption quality: ${model.label} · ${model.sizeLabel}")
             .setProgress(100, percent, indeterminate)

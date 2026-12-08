@@ -24,6 +24,13 @@ class ReelCapApp : Application(), Configuration.Provider {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_PROCESSING, "Captioning", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_DOWNLOADS, "Setup", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_READY, "Reel ready", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "When a video has been captioned and is ready to edit"
+                enableLights(true)
+                lightColor = getColor(R.color.rc_accent)
+            },
+        )
     }
 
     @Suppress("DEPRECATION")
@@ -35,5 +42,6 @@ class ReelCapApp : Application(), Configuration.Provider {
     companion object {
         const val CHANNEL_PROCESSING = "processing"
         const val CHANNEL_DOWNLOADS = "downloads"
+        const val CHANNEL_READY = "ready"
     }
 }

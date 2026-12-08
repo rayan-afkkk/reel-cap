@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import com.reelcap.app.notify.branded
 import androidx.core.app.NotificationManagerCompat
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -67,7 +68,7 @@ class ProcessingWorker @AssistedInject constructor(
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_PROCESSING)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .branded(applicationContext)
             .setContentTitle("Captioning your video")
             .setContentText(text)
             .setProgress(100, percent, false)
@@ -199,12 +200,20 @@ class ProcessingWorker @AssistedInject constructor(
             Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_PROJECT_ID, projectId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_PROCESSING)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setContentTitle("Your reel is ready")
-            .setContentText("$name is captioned. Tap to open the editor.")
+        val thumb = com.reelcap.app.notify.notificationThumb(projects.thumbFile(projectId))
+        val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_READY)
+            .branded(applicationContext)
+            .setContentTitle("Your reel is ready to edit")
+            .setContentText("$name is captioned, cut and ready. Tap to open.")
             .setContentIntent(open)
             .setAutoCancel(true)
+            .apply {
+                if (thumb != null) {
+                    setLargeIcon(thumb)
+                    setStyle(NotificationCompat.BigPictureStyle().bigPicture(thumb).bigLargeIcon(null as android.graphics.Bitmap?))
+                }
+            }
+            .addAction(0, "Open editor", open)
             .build()
         runCatching { NotificationManagerCompat.from(applicationContext).notify(notificationId + 1, n) }
     }

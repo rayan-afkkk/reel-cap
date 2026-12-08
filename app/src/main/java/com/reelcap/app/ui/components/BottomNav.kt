@@ -57,9 +57,9 @@ enum class Tab(val label: String, val icon: LucideIcon) {
 }
 
 /** Space a scrolling tab screen leaves at the bottom so its last item clears the floating nav. */
-val NavBarClearance = 96.dp
+val NavBarClearance = 104.dp
 
-private val NavShape = RoundedCornerShape(32.dp)
+private val NavShape = RoundedCornerShape(34.dp)
 
 /** Floating frosted-glass tab bar. Content scrolls underneath and shows through, blurred. */
 @Composable
@@ -69,7 +69,7 @@ fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, hazeState: HazeState, modi
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(62.dp)
+                .height(68.dp)
                 .shadow(18.dp, NavShape, ambientColor = RC.TextPrimary.copy(alpha = 0.14f), spotColor = RC.TextPrimary.copy(alpha = 0.2f))
                 .clip(NavShape)
                 .hazeEffect(
@@ -101,15 +101,15 @@ fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, hazeState: HazeState, modi
                 ) {
                     if (tab == Tab.Create) {
                         Box(
-                            Modifier.size(46.dp)
+                            Modifier.size(50.dp)
                                 .shadow(10.dp, CircleShape, ambientColor = RC.Accent, spotColor = RC.Accent)
                                 .clip(CircleShape).background(RC.Accent),
                             contentAlignment = Alignment.Center,
-                        ) { LIcon(Lucide.Plus, null, tint = Color.White, size = 23.dp, strokeWidth = 2.6f) }
+                        ) { LIcon(Lucide.Plus, null, tint = Color.White, size = 25.dp, strokeWidth = 2.6f) }
                     } else {
-                        LIcon(tab.icon, null, tint = color, size = 21.dp, strokeWidth = if (active) 2.2f else 1.8f, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+                        LIcon(tab.icon, null, tint = color, size = 23.dp, strokeWidth = if (active) 2.2f else 1.8f, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
                         Spacer(Modifier.height(3.dp))
-                        Text(tab.label, style = RCType.NavLabel.copy(fontSize = 10.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold), color = color, maxLines = 1)
+                        Text(tab.label, style = RCType.NavLabel.copy(fontSize = 11.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold), color = color, maxLines = 1)
                     }
                 }
             }
