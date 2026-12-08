@@ -513,6 +513,9 @@ fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
         SheetTitle("Effects")
         ListRow(Lucide.Smile, "Emoji pop-ins", subtitle = "Pops an emoji over key words", trailing = RowTrailing.Toggle(effects.emojiPops) { vm.setEffects(effects.copy(emojiPops = it)) })
         ListRow(Lucide.Timer, "Progress bar", subtitle = "Thin bar along the top", trailing = RowTrailing.Toggle(effects.progressBar) { vm.setEffects(effects.copy(progressBar = it)) })
+        ListRow(Lucide.Aperture, "Vignette", subtitle = "Darker edges, eyes on you", trailing = RowTrailing.Toggle(effects.vignette) { vm.setEffects(effects.copy(vignette = it)) })
+        ListRow(Lucide.SunDim, "Fade in", subtitle = "Opens from black", trailing = RowTrailing.Toggle(effects.fadeIn) { vm.setEffects(effects.copy(fadeIn = it)) })
+        ListRow(Lucide.Moon, "Fade out", subtitle = "Ends on black", trailing = RowTrailing.Toggle(effects.fadeOut) { vm.setEffects(effects.copy(fadeOut = it)) })
         Column(Modifier.padding(horizontal = 22.dp, vertical = 14.dp)) {
             Text("Title hook", style = RCType.BodyRow)
             Text("Shown for the first 3 seconds to stop the scroll.", style = RCType.Meta)

@@ -82,6 +82,9 @@ data class Effects(
     val hookText: String = "",
     val hookDurationMs: Long = 2800,
     val graphicLook: GraphicLook = GraphicLook.AUTO,
+    val vignette: Boolean = false,
+    val fadeIn: Boolean = false,
+    val fadeOut: Boolean = false,
 )
 
 enum class ColorFilterKind(val label: String) {

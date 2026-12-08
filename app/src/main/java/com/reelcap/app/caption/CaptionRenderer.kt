@@ -58,10 +58,35 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         effects: Effects = Effects(),
     ) {
         if (width <= 0 || height <= 0) return
+        if (effects.vignette) drawVignette(canvas, width, height)
         if (effects.progressBar && timeline.durationMs > 0) drawProgress(canvas, width, height, timeMs, timeline.durationMs, style)
         if (timeline.graphics.isNotEmpty()) graphicRenderer.draw(canvas, width, height, timeMs, timeline.graphics, style, effects.graphicLook) else graphicRenderer.clear()
         timeline.groupAt(timeMs)?.let { (group, _) -> drawGroup(canvas, width, height, timeMs, group, style, effects) }
         if (effects.hookText.isNotBlank() && timeMs < effects.hookDurationMs) drawHook(canvas, width, height, timeMs, effects)
+        // Fades to and from black, over everything.
+        val dur = timeline.durationMs
+        var dark = 0f
+        if (effects.fadeIn && timeMs < FADE_MS) dark = 1f - timeMs / FADE_MS.toFloat()
+        if (effects.fadeOut && dur > FADE_MS * 2 && timeMs > dur - FADE_MS) dark = maxOf(dark, 1f - (dur - timeMs) / FADE_MS.toFloat())
+        if (dark > 0.001f) canvas.drawColor(android.graphics.Color.argb((dark.coerceIn(0f, 1f) * 255).toInt(), 0, 0, 0))
+    }
+
+    private val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var vignetteSize = 0L
+
+    private fun drawVignette(canvas: Canvas, w: Int, h: Int) {
+        val key = w.toLong() shl 32 or h.toLong()
+        if (key != vignetteSize) {
+            vignetteSize = key
+            val r = kotlin.math.hypot(w.toFloat(), h.toFloat()) / 2f
+            vignettePaint.shader = android.graphics.RadialGradient(
+                w / 2f, h / 2f, r,
+                intArrayOf(0x00000000, 0x00000000, 0x2E000000, 0x99000000.toInt()),
+                floatArrayOf(0f, 0.5f, 0.75f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), vignettePaint)
     }
 
     fun baseTextSize(width: Int, height: Int, style: CaptionStyle): Float {
@@ -352,6 +377,8 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     }
 
     companion object {
+        const val FADE_MS = 600L
+
         /** Scale spring for "pop": 0.6 → ~1.07 → 1.0 in ~250 ms. */
         fun popCurve(tMs: Long): Float {
             if (tMs <= 0) return 0.6f
