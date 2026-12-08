@@ -68,7 +68,11 @@ private fun c01(x: Float) = x.coerceIn(0f, 1f)
 private fun ease(x: Float): Float { val t = c01(x); return t * t * (3f - 2f * t) }
 private fun backOut(x: Float): Float { val t = c01(x) - 1f; return 1f + 2.2f * t * t * t + 1.2f * t * t }
 
-private val Ink = Color(0xFF111114)
+/** Text and fills that follow the theme; [InkFixed] stays dark on bright highlight colors. */
+private val Ink get() = RC.TextPrimary
+private val InkFixed = Color(0xFF111114)
+private val Paper get() = RC.Card
+private val OnInk get() = RC.OnInk
 private val Sun = Color(0xFFFFD23F)
 private val Blue = Color(0xFF2F6BFF)
 private val Green = Color(0xFF12B76A)
@@ -85,7 +89,7 @@ private fun CapWord(text: String, highlight: Boolean, color: Color = RC.Accent, 
         Text(
             text,
             style = RCType.ScreenTitle.copy(fontFamily = Geist, fontSize = size.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.02).em, lineHeight = (size + 4).sp),
-            color = if (highlight) (if (color == Sun || color == Color.White) Ink else Color.White) else Ink,
+            color = if (highlight) (if (color == Sun || color == Color.White) InkFixed else Color.White) else Ink,
         )
     }
 }
@@ -163,7 +167,7 @@ private fun DrawScope.blob(c: Offset, r: Float, color: Color) {
 private fun OrbitChip(icon: LucideIcon, label: String, modifier: Modifier) {
     Row(
         modifier.shadow(8.dp, RoundedCornerShape(50), ambientColor = Color.Black.copy(alpha = 0.1f), spotColor = Color.Black.copy(alpha = 0.15f))
-            .clip(RoundedCornerShape(50)).background(Color.White).padding(horizontal = 12.dp, vertical = 8.dp),
+            .clip(RoundedCornerShape(50)).background(Paper).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         LIcon(icon, null, tint = RC.Accent, size = 15.dp, strokeWidth = 2.2f)
@@ -199,8 +203,8 @@ fun CaptionsMotion() {
                 Text(
                     name,
                     style = RCType.NavLabel.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                    color = if (on) Color.White else Ink,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Ink else Color.White).padding(horizontal = 12.dp, vertical = 7.dp),
+                    color = if (on) OnInk else Ink,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Ink else Paper).padding(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
         }
@@ -219,7 +223,7 @@ fun CaptionsMotion() {
             }
         }
         // Waveform with playhead
-        Canvas(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(16.dp)).background(Paper).padding(horizontal = 12.dp, vertical = 10.dp)) {
             val n = 46
             val bw = size.width / n
             val head = c01(lt / 2600f)
@@ -228,7 +232,7 @@ fun CaptionsMotion() {
                 val hh = size.height * amp
                 val played = i / n.toFloat() <= head
                 drawRoundRect(
-                    if (played) Ink else Color(0xFFD4D4DA),
+                    if (played) Ink else RC.SwitchOff,
                     topLeft = Offset(i * bw + bw * 0.2f, (size.height - hh) / 2f),
                     size = Size(bw * 0.6f, hh),
                     cornerRadius = CornerRadius(bw * 0.3f),
@@ -274,7 +278,7 @@ fun CutsMotion() {
         }
         // Timeline: speech / silence / speech / silence / speech
         val segs = listOf(1.3f to false, 0.7f to true, 1.0f to false, 0.55f to true, 1.2f to false)
-        Canvas(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).padding(10.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(16.dp)).background(Paper).padding(10.dp)) {
             val full = segs.sumOf { it.first.toDouble() }.toFloat()
             val scale = size.width / full // keep the scale so the gaps visibly close
             var x = 0f
@@ -323,7 +327,7 @@ fun GraphicsMotion() {
         Column(
             Modifier.fillMaxWidth().graphicsLayer { alpha = out }
                 .shadow(14.dp, RoundedCornerShape(22.dp), ambientColor = Color.Black.copy(alpha = 0.1f), spotColor = Color.Black.copy(alpha = 0.14f))
-                .clip(RoundedCornerShape(22.dp)).background(Color.White).padding(16.dp),
+                .clip(RoundedCornerShape(22.dp)).background(Paper).padding(16.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -355,12 +359,12 @@ fun GraphicsMotion() {
             kinds.forEachIndexed { i, (icon, label) ->
                 val on = i == sel
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) Ink else Color.White)
+                    Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (on) Ink else Paper)
                         .border(1.dp, if (on) Ink else RC.Border, RoundedCornerShape(14.dp)).padding(vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    LIcon(icon, null, tint = if (on) Color.White else Ink, size = 18.dp, strokeWidth = 2.2f)
-                    Text(label, style = RCType.NavLabel.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = if (on) Color.White else Ink)
+                    LIcon(icon, null, tint = if (on) OnInk else Ink, size = 18.dp, strokeWidth = 2.2f)
+                    Text(label, style = RCType.NavLabel.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = if (on) OnInk else Ink)
                 }
             }
         }
@@ -373,7 +377,7 @@ fun DrawScope.lineChart(points: List<Float>, progress: Float, color: Color) {
     // grid
     for (i in 0..3) {
         val y = h * i / 3f
-        drawLine(Color(0xFFEFEFF2), Offset(0f, y), Offset(w, y), 1.dp.toPx())
+        drawLine(RC.Divider, Offset(0f, y), Offset(w, y), 1.dp.toPx())
     }
     val path = Path()
     points.forEachIndexed { i, v ->
@@ -436,7 +440,7 @@ fun BRollMotion() {
         }
         Box(Modifier.height(14.dp))
         // Timeline: speech track + B-roll track with suggested slots
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color.White).padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Paper).padding(12.dp)) {
             Canvas(Modifier.fillMaxWidth().height(22.dp)) {
                 val n = 40; val bw = size.width / n
                 for (i in 0 until n) {

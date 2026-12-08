@@ -13,6 +13,11 @@ import androidx.compose.ui.graphics.Color
 object RC {
     var dark by mutableStateOf(false)
 
+    val TextPrimaryDay = Color(0xFF111114)
+    val TextPrimaryNight = Color(0xFFF5F5F7)
+    val TextSecondaryDay = Color(0xFF62626B)
+    val TextSecondaryNight = Color(0xFFA3A3AD)
+
     /** Grouped cards that sit on a grey ground (Settings). */
     val Card: Color get() = if (dark) Color(0xFF17171B) else Color(0xFFFFFFFF)
     /** Inactive icons in the floating nav bar. */

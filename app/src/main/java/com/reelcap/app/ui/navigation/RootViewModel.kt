@@ -45,6 +45,8 @@ object DebugNav {
     val grade = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** Onboarding step to jump to, with sample answers filled in (screenshot runs). */
     val onboardingStep = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
+    /** Forces dark (true) or light (false) over the Appearance setting (screenshot runs). */
+    val dark = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
 }
 
 @HiltViewModel

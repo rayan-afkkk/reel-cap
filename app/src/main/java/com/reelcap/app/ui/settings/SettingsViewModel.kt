@@ -39,6 +39,7 @@ class SettingsViewModel @Inject constructor(
     fun setThreshold(v: Float) = viewModelScope.launch { repo.setSilenceThreshold(v) }
     fun setAutoZoom(v: Boolean) = viewModelScope.launch { repo.setAutoZoom(v) }
     fun setHaptics(v: Boolean) = viewModelScope.launch { repo.setHaptics(v) }
+    fun setAppearance(v: com.reelcap.app.data.Appearance) = viewModelScope.launch { repo.setAppearance(v) }
     fun setResolution(v: Resolution) = viewModelScope.launch { repo.setDefaultResolution(v) }
     fun setFps(v: Int) = viewModelScope.launch { repo.setDefaultFps(v) }
     fun download(m: WhisperModel) = models.download(m)

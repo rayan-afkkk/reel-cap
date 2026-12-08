@@ -39,9 +39,18 @@ launch --ei debug_step 7; shot 03d_onboarding_graphics 2.5
 launch --ei debug_step 8; shot 03e_onboarding_broll 3.5
 launch --ei debug_step 10; shot 03f_onboarding_building 2.5
 sleep 3; shot 04_onboarding_result 2
+# Onboarding in dark.
+launch --ez debug_dark true --ei debug_step 0; shot 50_dark_onboarding_welcome 4
+launch --ei debug_step 1; shot 51_dark_onboarding_question 2
+launch --ei debug_step 4; shot 52_dark_onboarding_language 2
+launch --ei debug_step 7; shot 53_dark_onboarding_graphics 2.5
+launch --ei debug_step 11; shot 54_dark_onboarding_result 3
+launch --ez debug_dark false; sleep 1
 
 # ---------------------------------------------------------------- paywall
 launch --ez debug_onboarding_done true --es debug_model tiny; shot 05_paywall 6
+launch --ez debug_dark true; shot 55_dark_paywall 3
+launch --ez debug_dark false; sleep 1
 
 # ---------------------------------------------------------------- tabs
 launch --ez debug_unlock true; shot 06_home_empty 6
@@ -140,7 +149,7 @@ if [ -f test.mp4 ]; then
     echo "EXPORT no file found"
   fi
 
-  # ---------------------------------------------------------------- dark mode mockups
+  # ---------------------------------------------------------------- dark mode
   launch --ez debug_dark true --es debug_tab home; shot 40_dark_home 4
   launch --es debug_tab projects; shot 41_dark_projects 2.5
   launch --es debug_tab templates; shot 42_dark_templates 3

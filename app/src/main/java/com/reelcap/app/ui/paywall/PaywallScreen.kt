@@ -218,7 +218,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
 private fun PlanCard(offer: PlanOffer, selected: Boolean, onClick: () -> Unit) {
     val haptic = rememberHaptic()
     val border by animateColorAsState(if (selected) RC.TextPrimary else RC.Border, label = "border")
-    val bg by animateColorAsState(if (selected) Color.White else Color.White.copy(alpha = 0.55f), label = "bg")
+    val bg by animateColorAsState(if (selected) RC.Card else RC.Card.copy(alpha = 0.55f), label = "bg")
     val shape = RoundedCornerShape(18.dp)
     Box {
         Row(
@@ -256,7 +256,7 @@ private fun PlanCard(offer: PlanOffer, selected: Boolean, onClick: () -> Unit) {
 /** Fanned-out reel frames behind the paywall sheet. */
 @Composable
 private fun PaywallMosaic(modifier: Modifier = Modifier) {
-    Box(modifier.background(Brush.verticalGradient(listOf(Color(0xFFEBDCCB), Color(0xFFD9C0A8))))) {
+    Box(modifier.background(Brush.verticalGradient(if (RC.dark) listOf(Color(0xFF2B211A), Color(0xFF15110E)) else listOf(Color(0xFFEBDCCB), Color(0xFFD9C0A8))))) {
         val frames = listOf(
             Triple(-22, 40, -10f), Triple(60, 18, -5f), Triple(146, 6, 0f), Triple(232, 18, 5f), Triple(314, 40, 10f),
         )

@@ -102,6 +102,26 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
             VSpacer(8.dp)
             ProCard(isPro) { openSubscriptions(context) }
 
+            GroupLabel("Appearance")
+            Group {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconTile(if (RC.dark) Lucide.Moon else Lucide.SunDim)
+                    Box(Modifier.width(14.dp))
+                    Text("Theme", style = RCType.BodyRow.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
+                    Row(Modifier.clip(RCShapes.Pill).background(RC.Surface).padding(3.dp)) {
+                        com.reelcap.app.data.Appearance.entries.forEach { a ->
+                            val on = s.appearance == a
+                            Text(
+                                a.label,
+                                style = RCType.NavLabel.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                                color = if (on) RC.TextPrimary else RC.TextSecondary,
+                                modifier = Modifier.clip(RCShapes.Pill).background(if (on) RC.SegmentThumb else Color.Transparent)
+                                    .clickable { vm.setAppearance(a) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+            }
             GroupLabel("Captions")
             Group {
                 SRow(Lucide.Globe, "Language", value = s.language.label) { sheet = SheetKind.Language }

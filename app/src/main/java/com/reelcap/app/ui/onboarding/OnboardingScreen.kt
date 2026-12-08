@@ -286,6 +286,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     Step.Result -> "Unlock ReelCap"
                     else -> "Continue"
                 }
+                val onAccent = step == Step.Result || step == Step.Welcome
+                val fg = when { !canContinue -> RC.TextTertiary; onAccent -> Color.White; else -> RC.OnInk }
                 val bg by animateColorAsState(
                     when {
                         !canContinue -> RC.SurfaceRaised
@@ -301,9 +303,9 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, style = RCType.Button.copy(fontWeight = FontWeight.Bold), color = if (canContinue) Color.White else RC.TextTertiary)
+                        Text(label, style = RCType.Button.copy(fontWeight = FontWeight.Bold), color = fg)
                         Box(Modifier.width(6.dp))
-                        LIcon(Lucide.ChevronRight, null, tint = if (canContinue) Color.White else RC.TextTertiary, size = 18.dp, strokeWidth = 2.4f)
+                        LIcon(Lucide.ChevronRight, null, tint = fg, size = 18.dp, strokeWidth = 2.4f)
                     }
                 }
             }
@@ -354,7 +356,7 @@ private fun Question(title: String, sub: String, content: @Composable ColumnScop
 @Composable
 private fun OptionRow(o: Opt, selected: Boolean, multi: Boolean, onClick: () -> Unit) {
     val border by animateColorAsState(if (selected) RC.TextPrimary else Color.Transparent, label = "optBorder")
-    val bg by animateColorAsState(if (selected) Color.White else RC.Surface, label = "optBg")
+    val bg by animateColorAsState(if (selected) RC.Card else RC.Surface, label = "optBg")
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.padding(bottom = 10.dp).fillMaxWidth()
@@ -366,7 +368,7 @@ private fun OptionRow(o: Opt, selected: Boolean, multi: Boolean, onClick: () -> 
     ) {
         if (o.icon != null) {
             Box(
-                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(if (selected) RC.AccentTint else Color.White),
+                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(if (selected) RC.AccentTint else RC.Card),
                 contentAlignment = Alignment.Center,
             ) { LIcon(o.icon, null, tint = if (selected) RC.Accent else RC.TextPrimary, size = 18.dp, strokeWidth = 2f) }
             Box(Modifier.width(12.dp))
@@ -390,8 +392,8 @@ private fun ScriptChoice(sample: String, label: String, selected: Boolean, modif
     Column(
         modifier.clip(shape).background(if (selected) RC.TextPrimary else RC.Surface).pressScale(scaleTo = 0.97f, onClick = onClick).padding(14.dp),
     ) {
-        Text(sample, style = RCType.BodyRow.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = if (selected) Color.White else RC.TextPrimary, maxLines = 1)
-        Text(label, style = RCType.Meta.copy(fontSize = 12.sp), color = if (selected) Color.White.copy(alpha = 0.75f) else RC.TextSecondary)
+        Text(sample, style = RCType.BodyRow.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = if (selected) RC.OnInk else RC.TextPrimary, maxLines = 1)
+        Text(label, style = RCType.Meta.copy(fontSize = 12.sp), color = if (selected) RC.OnInk.copy(alpha = 0.75f) else RC.TextSecondary)
     }
 }
 
@@ -420,7 +422,7 @@ private fun BuildingStep(items: List<String>, onDone: () -> Unit) {
                 val a by animateFloatAsState(if (done) 1f else 0f, spring(0.6f, Spring.StiffnessMediumLow), label = "tick")
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(24.dp).clip(CircleShape).background(if (done) RC.Success else Color.White).border(if (done) 0.dp else 1.5.dp, RC.SwitchOff, CircleShape),
+                        Modifier.size(24.dp).clip(CircleShape).background(if (done) RC.Success else RC.Card).border(if (done) 0.dp else 1.5.dp, RC.SwitchOff, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) { LIcon(Lucide.Check, null, tint = Color.White, size = 14.dp, strokeWidth = 3f, modifier = Modifier.graphicsLayer { scaleX = a; scaleY = a }) }
                     Box(Modifier.width(12.dp))
@@ -442,7 +444,7 @@ private fun ResultStep(minutes: Int, vm: OnboardingViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
         VSpacer(10.dp)
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(RC.TextPrimary).padding(22.dp),
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(if (RC.dark) RC.SurfaceRaised else RC.TextPrimary).padding(22.dp),
         ) {
             Text("You're all set", style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = Color.White.copy(alpha = 0.7f))
             VSpacer(10.dp)

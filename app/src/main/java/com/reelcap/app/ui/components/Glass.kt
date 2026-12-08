@@ -96,7 +96,7 @@ fun Wordmark(modifier: Modifier = Modifier, size: TextUnit = 24.sp) {
 @Composable
 fun BlurredBackdrop(frame: File?, modifier: Modifier = Modifier, veil: Float = 0.25f, content: @Composable BoxScope.() -> Unit = {}) {
     Box(modifier.background(RC.Surface)) {
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFE9DCC8), Color(0xFFCDB79C), Color(0xFFB9A48C)))))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(if (RC.dark) listOf(Color(0xFF2A221C), Color(0xFF1A1512), Color(0xFF100D0B)) else listOf(Color(0xFFE9DCC8), Color(0xFFCDB79C), Color(0xFFB9A48C)))))
         if (frame != null) {
             val ctx = LocalContext.current
             val painter = rememberAsyncImagePainter(ImageRequest.Builder(ctx).data(frame).size(160).build())

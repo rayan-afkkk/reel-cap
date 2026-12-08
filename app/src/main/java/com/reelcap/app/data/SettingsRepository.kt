@@ -23,6 +23,8 @@ import javax.inject.Singleton
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
+enum class Appearance(val label: String) { SYSTEM("Auto"), LIGHT("Light"), DARK("Dark") }
+
 data class Settings(
     val loaded: Boolean = false,
     val onboardingDone: Boolean = false,
@@ -37,6 +39,7 @@ data class Settings(
     val defaultResolution: Resolution = Resolution.P1080,
     val defaultFps: Int = 30,
     val cachedPro: Boolean = false,
+    val appearance: Appearance = Appearance.SYSTEM,
 )
 
 @Singleton
@@ -57,6 +60,7 @@ class SettingsRepository @Inject constructor(
         val resolution = stringPreferencesKey("default_resolution")
         val fps = intPreferencesKey("default_fps")
         val cachedPro = booleanPreferencesKey("cached_pro")
+        val appearance = stringPreferencesKey("appearance")
     }
 
     private inline fun <reified E : Enum<E>> Preferences.enum(key: Preferences.Key<String>, default: E): E =
@@ -77,6 +81,7 @@ class SettingsRepository @Inject constructor(
             defaultResolution = p.enum(K.resolution, Resolution.P1080),
             defaultFps = p[K.fps] ?: 30,
             cachedPro = p[K.cachedPro] ?: false,
+            appearance = p.enum(K.appearance, Appearance.SYSTEM),
         )
     }.stateIn(scope, SharingStarted.Eagerly, Settings())
 
@@ -98,4 +103,5 @@ class SettingsRepository @Inject constructor(
     suspend fun setDefaultResolution(v: Resolution) = set(K.resolution, v.name)
     suspend fun setDefaultFps(v: Int) = set(K.fps, v)
     suspend fun setCachedPro(v: Boolean) = set(K.cachedPro, v)
+    suspend fun setAppearance(v: Appearance) = set(K.appearance, v.name)
 }

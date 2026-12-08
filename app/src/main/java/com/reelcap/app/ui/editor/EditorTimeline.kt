@@ -97,7 +97,7 @@ fun EditorTimeline(
     var bdrag by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
     var scrubbing by remember { mutableStateOf(false) }
     val textMeasurer = rememberTextMeasurer()
-    val labelStyle = remember { TextStyle(fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = RC.TextPrimary) }
+    val labelStyle = remember(RC.dark) { TextStyle(fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = RC.TextPrimary) }
 
     val stateRef by rememberUpdatedState(state)
     val posRef by rememberUpdatedState(positionMs)

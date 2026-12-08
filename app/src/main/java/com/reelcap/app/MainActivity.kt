@@ -57,6 +57,19 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        // Theme: the Appearance setting, or the system's night mode for "Auto". A system change
+        // recreates the activity, so reading the configuration here is enough.
+        val systemDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        lifecycleScope.launch {
+            kotlinx.coroutines.flow.combine(settings.settings, DebugNav.dark) { s, forced ->
+                forced ?: when (s.appearance) {
+                    com.reelcap.app.data.Appearance.SYSTEM -> systemDark
+                    com.reelcap.app.data.Appearance.LIGHT -> false
+                    com.reelcap.app.data.Appearance.DARK -> true
+                }
+            }.collect { com.reelcap.app.ui.theme.RC.dark = it }
+        }
         handleIntent(intent)
         setContent {
             val dark = com.reelcap.app.ui.theme.RC.dark
@@ -106,7 +119,7 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("debug_tab")?.let { name -> Tab.entries.firstOrNull { it.name.equals(name, true) }?.let { DebugNav.tab.value = it } }
         intent.getStringExtra("debug_broll")?.let { DebugNav.broll.value = Uri.parse(it) }
         if (intent.hasExtra("debug_step")) DebugNav.onboardingStep.value = intent.getIntExtra("debug_step", 0)
-        if (intent.hasExtra("debug_dark")) com.reelcap.app.ui.theme.RC.dark = intent.getBooleanExtra("debug_dark", false)
+        if (intent.hasExtra("debug_dark")) DebugNav.dark.value = intent.getBooleanExtra("debug_dark", false)
         if (intent.hasExtra("debug_close_ideas")) DebugNav.closeIdeas.value = true
         intent.getStringExtra("debug_text")?.let { DebugNav.text.value = it }
         intent.getStringExtra("debug_grade")?.let { DebugNav.grade.value = it }

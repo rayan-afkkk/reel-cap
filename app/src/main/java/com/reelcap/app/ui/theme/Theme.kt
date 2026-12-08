@@ -47,7 +47,8 @@ private fun scheme() = lightColorScheme(
 fun ReelCapTheme(content: @Composable () -> Unit) {
     val dark = RC.dark
     val colors = remember(dark) { scheme() }
-    MaterialTheme(colorScheme = colors, typography = RCTypography, shapes = RCMaterialShapes) {
+    val type = remember(dark) { rcTypography() }
+    MaterialTheme(colorScheme = colors, typography = type, shapes = RCMaterialShapes) {
         // Fixed UI scale: slightly tighter than stock, and the system font-size setting never resizes the app.
         val d = LocalDensity.current
         val fixed = remember(d.density) { Density(d.density * UiScale, fontScale = 1f) }
