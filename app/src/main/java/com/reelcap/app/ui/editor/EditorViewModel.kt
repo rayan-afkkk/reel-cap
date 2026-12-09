@@ -460,7 +460,7 @@ class EditorViewModel @Inject constructor(
             GraphicType.LIST -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3600, label = "First point\nSecond point\nThird point", auto = false)
             GraphicType.CTA -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2600, label = "Follow for more", auto = false)
             GraphicType.QUOTE -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3600, label = "Your quote here", auto = false)
-            GraphicType.TOPIC -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2200, label = "Business idea", suffix = "lightbulb", auto = false)
+            GraphicType.TOPIC -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2800, label = "Business idea", suffix = "lightbulb", design = 1, auto = false)
         }
         edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
         selectGraphic(g.id)
@@ -469,7 +469,7 @@ class EditorViewModel @Inject constructor(
     }
 
     /** Screenshot runs: a fresh graphic of [type] with [design], shown mid-animation without the selection frame. */
-    fun debugAddGraphic(type: GraphicType, design: Int) {
+    fun debugAddGraphic(type: GraphicType, design: Int, intoMs: Long = 1600) {
         edit { p -> p.copy(graphics = emptyList()) }
         addGraphicAtPlayhead(type)
         val id = _state.value.selectedGraphicId ?: return
@@ -478,7 +478,7 @@ class EditorViewModel @Inject constructor(
         updateGraphic(id) { it.copy(design = design, atMs = at) }
         clearSelection()
         player.pause()
-        seekEdited(2600)
+        seekEdited(1000 + intoMs)
     }
 
     /** Free text on the video, placed at the playhead and selected so it can be dragged into place. */

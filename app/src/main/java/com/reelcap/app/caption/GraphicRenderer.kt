@@ -1,5 +1,6 @@
 package com.reelcap.app.caption
 
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -76,6 +77,10 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
     private val path = Path()
     private val partial = Path()
 
+    // Time left and total length of the graphic being drawn, for designs with their own exit.
+    private var frameLeft = 0L
+    private var frameDur = 0L
+
     // Colours for the current frame, from the project look.
     private var fg = Color.WHITE
     private var panelColor = 0xF2151311.toInt()
@@ -95,12 +100,16 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val u = min(w, h * 9 / 16) / 100f
         val lt = t - r.startMs
         val left = r.endMs - t
-        // Pop in with a slight overshoot, shrink out.
+        frameLeft = left
+        frameDur = r.endMs - r.startMs
+        val design = designOf(g)
+        // Glass pop-ups run their own blur-in / blur-out motion; everything else pops with an overshoot.
+        val calm = g.type == GraphicType.TOPIC && design <= 1
         val inK = clamp01(lt / 260f)
         val back = 1f + 2.4f * (inK - 1f).pow(3) + 1.4f * (inK - 1f).pow(2)
         val outK = clamp01(left / 220f)
-        val pop = (0.72f + 0.28f * back) * (0.9f + 0.1f * outK)
-        val alpha = min(clamp01(lt / 140f), outK)
+        val pop = if (calm) 1f else (0.72f + 0.28f * back) * (0.9f + 0.1f * outK)
+        val alpha = if (calm) 1f else min(clamp01(lt / 140f), outK)
         if (alpha <= 0.01f) return
 
         val defaultCy = when (style.position) {
@@ -117,7 +126,6 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         canvas.rotate(g.rotation, cx, cy)
         canvas.scale(pop * CARD_SCALE * userScale, pop * CARD_SCALE * userScale, cx, cy)
         bounds.setEmpty()
-        val design = designOf(g)
         when (g.type) {
             GraphicType.CHART -> when (design) {
                 1 -> lineChart(canvas, cx, cy, u, lt, g, alpha)
@@ -176,9 +184,11 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 else -> quoteCard(canvas, cx, cy, u, lt, g, alpha)
             }
             GraphicType.TOPIC -> when (design) {
-                1 -> topicSticker(canvas, cx, cy, u, lt, g, alpha)
-                2 -> topicTag(canvas, cx, cy, u, lt, g, alpha)
-                else -> topicPop(canvas, cx, cy, u, lt, g, alpha)
+                1 -> topicBurst(canvas, cx, cy, u, lt, g)
+                2 -> topicPop(canvas, cx, cy, u, lt, g, alpha)
+                3 -> topicSticker(canvas, cx, cy, u, lt, g, alpha)
+                4 -> topicTag(canvas, cx, cy, u, lt, g, alpha)
+                else -> topicGlass(canvas, cx, cy, u, lt, g)
             }
         }
         canvas.restore()
@@ -192,7 +202,14 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         return listOf(GraphicLook.DARK, GraphicLook.LIGHT, GraphicLook.COLOR)[seed % 3]
     }
 
-    private fun designOf(g: Graphic): Int = if (g.design in 0..2) g.design else abs(g.id.hashCode() / 7) % 3
+    private fun designOf(g: Graphic): Int {
+        val n = g.type.designs.size
+        return when {
+            g.design in 0 until n -> g.design
+            g.type == GraphicType.TOPIC -> 0 // glass pill unless picked otherwise
+            else -> abs(g.id.hashCode() / 7) % 3
+        }
+    }
 
     private fun setLook(look: GraphicLook, accent: Int) {
         when (look) {
@@ -1314,6 +1331,139 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         heartPath(path, l + pw - 16 * u, t + ph - 5 * u, 2 * u)
         fill.color = withAlpha(0xFFFF3B5C.toInt(), a); c.drawPath(path, fill)
         label(c, likes, l + pw - 12.5f * u, t + ph - 3.6f * u, 3.2f * u, withAlpha(ink, 0.6f * a))
+    }
+
+    // ------------------------------------------------------------------ TOPIC · glass notification pills
+
+    private val glassFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glassEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val glassText = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+    private val glassDot = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val blurs = HashMap<Int, BlurMaskFilter>()
+    private val pastels = intArrayOf(
+        0xFFC9C3F5.toInt(), 0xFFF5C6CF.toInt(), 0xFFBFE8D6.toInt(),
+        0xFFF7D2B3.toInt(), 0xFFBFD9F5.toInt(), 0xFFF3E3A6.toInt(),
+    )
+
+    /** Soft-focus filter for the blur-in / blur-out; cached per whole pixel. Ignored on Android 8 hardware canvases. */
+    private fun blurOf(px: Float): BlurMaskFilter? {
+        val r = px.toInt()
+        if (r < 1) return null
+        return blurs.getOrPut(r) { BlurMaskFilter(r.toFloat(), BlurMaskFilter.Blur.NORMAL) }
+    }
+
+    private fun pastelFor(icon: String) = pastels[abs(icon.hashCode()) % pastels.size]
+
+    /**
+     * One frosted notification pill: pastel icon dot, the text, an optional red count.
+     * [enter] and [exit] run 0..1; it sharpens out of a blur while rising, and blurs away on exit.
+     */
+    private fun glassPill(
+        c: Canvas, x: Float, y: Float, s: Float, text: String, icon: String, badge: String?,
+        enter: Float, exit: Float, drift: Float, keepInside: Float,
+    ) {
+        val vis = clamp01(enter) * (1f - clamp01(exit))
+        if (vis <= 0.01f) return
+        val e = easeOutCubic(enter); val x2 = clamp01(exit)
+        val ph = 11f * s
+        val ts = 4.5f * s
+        glassText.typeface = fonts.body; glassText.textSize = ts; glassText.letterSpacing = 0f
+        val tw = glassText.measureText(text)
+        glassText.typeface = fonts.label; glassText.textSize = ts * 0.78f
+        val bw = badge?.let { glassText.measureText(it) + 3.4f * s } ?: 0f
+        val dot = ph - 3.6f * s
+        val pw = 1.8f * s + dot + 3f * s + tw + (if (badge != null) 2.6f * s + bw else 0f) + 4f * s
+        // Keep the pill inside the frame horizontally.
+        val half = pw / 2
+        val px = when {
+            keepInside <= 0f -> x
+            keepInside > half -> x.coerceIn(-keepInside + half, keepInside - half)
+            else -> 0f
+        }
+        val py = y + (1f - e) * 5f * s - x2 * 3f * s - drift * 1.6f * s
+        val l = px - half; val t = py - ph / 2
+        record(px - half, y - ph / 2, px + half, y + ph / 2)
+
+        val blur = blurOf(((1f - e) * 3.2f + x2 * 3.2f) * s)
+        val k = 0.93f + 0.07f * e + 0.03f * x2
+        c.save(); c.scale(k, k, px, py)
+        rect.set(l, t, l + pw, t + ph)
+        glassFill.maskFilter = blur
+        glassFill.color = withAlpha(0xE6141317.toInt(), vis)
+        if (blur == null) glassFill.setShadowLayer(3.5f * s, 0f, 1.2f * s, withAlpha(Color.BLACK, 0.5f * vis))
+        c.drawRoundRect(rect, ph / 2, ph / 2, glassFill)
+        glassFill.clearShadowLayer()
+        glassEdge.maskFilter = blur
+        glassEdge.strokeWidth = 0.3f * s
+        glassEdge.color = withAlpha(Color.WHITE, 0.10f * vis)
+        c.drawRoundRect(rect, ph / 2, ph / 2, glassEdge)
+
+        val dx = l + 1.8f * s + dot / 2
+        glassDot.maskFilter = blur
+        glassDot.color = withAlpha(pastelFor(icon), vis)
+        c.drawCircle(dx, py, dot / 2, glassDot)
+        iconPaint.maskFilter = blur
+        iconPaint.color = withAlpha(0xFF2A2730.toInt(), vis); iconPaint.strokeWidth = 0.75f * s
+        TopicIcons.draw(c, icon, dx, py, dot * 0.58f, iconPaint)
+        iconPaint.maskFilter = null
+
+        glassText.maskFilter = blur
+        glassText.typeface = fonts.body; glassText.textSize = ts; glassText.textAlign = Paint.Align.LEFT
+        glassText.color = withAlpha(0xFFEDEBE8.toInt(), vis)
+        val tx = dx + dot / 2 + 3f * s
+        c.drawText(text, tx, py + ts * 0.36f, glassText)
+        if (badge != null) {
+            val bl = tx + tw + 2.6f * s; val bh = ph * 0.52f
+            rect.set(bl, py - bh / 2, bl + bw, py + bh / 2)
+            glassDot.color = withAlpha(0xFFE5484D.toInt(), vis)
+            c.drawRoundRect(rect, bh / 2, bh / 2, glassDot)
+            glassText.typeface = fonts.label; glassText.textSize = ts * 0.78f; glassText.textAlign = Paint.Align.CENTER
+            glassText.color = withAlpha(Color.WHITE, vis)
+            c.drawText(badge, bl + bw / 2, py + ts * 0.28f, glassText)
+            glassText.textAlign = Paint.Align.LEFT
+        }
+        glassText.maskFilter = null; glassDot.maskFilter = null; glassFill.maskFilter = null; glassEdge.maskFilter = null
+        c.restore()
+    }
+
+    private fun pillEnter(lt: Long, delay: Long) = clamp01((lt - delay) / 460f)
+    private fun pillExit(leftMs: Long, lead: Long) = clamp01(1f - (leftMs - lead) / 340f)
+
+    /** A single frosted notification pill for the topic, like a phone notification sliding into focus. */
+    private fun topicGlass(c: Canvas, cx: Float, cy: Float, u0: Float, lt: Long, g: Graphic) {
+        val s = u0 * TOPIC_SCALE
+        val drift = clamp01(lt / frameDur.coerceAtLeast(1).toFloat())
+        glassPill(
+            c, cx, cy, s, g.label.ifBlank { "Topic" }, g.suffix.ifBlank { "lightbulb" }, null,
+            pillEnter(lt, 0), pillExit(frameLeft, 0), drift, 0f,
+        )
+    }
+
+    /**
+     * The topic plus a cluster of related notifications around it ("New order", "Payment received"…),
+     * each blurring in a beat after the last and blurring out in reverse.
+     */
+    private fun topicBurst(c: Canvas, cx: Float, cy: Float, u0: Float, lt: Long, g: Graphic) {
+        val s = u0 * TOPIC_SCALE
+        val drift = clamp01(lt / frameDur.coerceAtLeast(1).toFloat())
+        // Half the frame width in this canvas's units (it is scaled by CARD_SCALE), so chips stay on screen.
+        val half = 48f * u0 / CARD_SCALE
+        val chips = TopicDetector.related(g.label).take(4)
+        // Scattered above and below the main pill, alternating sides.
+        val spots = floatArrayOf(-12f, -27f, 13f, -14f, -13f, 14f, 11f, 27f)
+        chips.forEachIndexed { i, chip ->
+            val ox = spots[i * 2] * s; val oy = spots[i * 2 + 1] * s
+            c.save(); c.translate(cx, cy)
+            glassPill(
+                c, ox, oy, s * 0.82f, chip.text, chip.icon, chip.badge,
+                pillEnter(lt, 160L + i * 130L), pillExit(frameLeft, (chips.size - i) * 70L), drift, half,
+            )
+            c.restore()
+        }
+        glassPill(
+            c, cx, cy, s, g.label.ifBlank { "Topic" }, g.suffix.ifBlank { "lightbulb" }, null,
+            pillEnter(lt, 0), pillExit(frameLeft, 0), drift, 0f,
+        )
     }
 
     // ------------------------------------------------------------------ TOPIC

@@ -153,7 +153,7 @@ enum class GraphicType(val label: String, val designs: List<String>) {
     CTA("Call to action", listOf("Follow", "Subscribe", "Save")),
     /** A quote on screen; label is the quote, prefix the name. */
     QUOTE("Quote", listOf("Card", "Big", "Post")),
-    TOPIC("Topic", listOf("Icon pop", "Sticker", "Tag")),
+    TOPIC("Topic", listOf("Glass", "Burst", "Icon pop", "Sticker", "Tag")),
     ;
 
     /** Shows its text as typed (not forced to capitals) and allows longer text. */

@@ -29,6 +29,15 @@ class TopicDetectorTest {
     }
 
     @Test
+    fun first_business_topic_gets_the_burst_cluster() {
+        val ws = words("so I had this business idea last year and then after that I finally went to the gym every single day for a whole month straight")
+        val g = TopicDetector.detect(ws)
+        assertEquals(1, g.first().design)
+        assertTrue(TopicDetector.related(g.first().label).size >= 4)
+        assertTrue(g.drop(1).all { it.design == 0 })
+    }
+
+    @Test
     fun lookup_finds_icon_for_typed_text() {
         assertEquals("plane", TopicDetector.lookup("My trip")?.second)
     }

@@ -461,7 +461,11 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
             Text("Design", style = RCType.Meta, color = RC.TextTertiary)
             VSpacer(6.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                val current = if (g.design in 0..2) g.design else kotlin.math.abs(g.id.hashCode() / 7) % 3
+                val current = when {
+                    g.design in g.type.designs.indices -> g.design
+                    g.type == GraphicType.TOPIC -> 0
+                    else -> kotlin.math.abs(g.id.hashCode() / 7) % 3
+                }
                 g.type.designs.forEachIndexed { i, name ->
                     val on = i == current
                     Box(
@@ -469,7 +473,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                             .pressScale { vm.updateGraphic(g.id) { it.copy(design = i) }; vm.previewGraphic(g) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center,
-                    ) { Text(name, style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary) }
+                    ) { Text(name, style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary, maxLines = 1, softWrap = false) }
                 }
             }
             if (g.x >= 0f || g.y >= 0f || g.scale != 1f || g.rotation != 0f) {
