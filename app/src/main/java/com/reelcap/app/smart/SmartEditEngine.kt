@@ -20,7 +20,8 @@ class SmartEditException(message: String) : Exception(message)
 class SmartEditEngine @Inject constructor(private val pack: SmartPackManager) {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val dispatcher = Dispatchers.IO.limitedParallelism(1)
-    private val threads: Int = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)
+    // Half the cores is roughly the fast cores on phones; the slow ones only hold the others back.
+    private val threads: Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
 
     /**
      * Plans pop-ups for [words]. [taken] graphics stay and are kept clear of.

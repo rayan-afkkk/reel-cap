@@ -121,7 +121,8 @@ end
      * Holds the reply to the line format above; the model cannot write anything else. Labels are
      * held to three short words and quotes to twelve, so it has to sum up instead of copying the
      * line. Each of quote, burst, list and cta can be written once: the rules below track which
-     * have been used (one state per combination), while pops and zooms can repeat.
+     * have been used (one state per combination), while pops and zooms can repeat. Chinese,
+     * Japanese and Korean characters are kept out: the model sometimes drifts into them.
      */
     val GRAMMAR: String = buildString {
         val once = listOf("quote", "burst", "list", "cta")
@@ -141,9 +142,9 @@ zoom ::= "zoom|" num
 cta ::= "cta|" num "|" qw (" " qw){1,5}
 num ::= [1-9] [0-9]?
 label ::= cap (" " cap){0,2}
-cap ::= [^ a-z|;\n] [^ |;\n]{0,11}
+cap ::= [^ a-z|;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF] [^ |;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]{0,11}
 note ::= qw (" " qw){0,3}
-qw ::= [^ |;\n]{1,14}
+qw ::= [^ |;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]{1,14}
 icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
 """.trimIndent()
         )
