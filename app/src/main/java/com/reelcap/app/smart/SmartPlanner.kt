@@ -206,7 +206,9 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
                 }
                 "cta" -> {
                     val text = parts.getOrNull(2)?.takeIf { it.length >= 3 } ?: continue
-                    val at = line.startMs
+                    // Only where the speaker actually asks for something: the model's line or the one next to it.
+                    val ask = listOf(line.index, line.index + 1, line.index - 1).firstNotNullOfOrNull { i -> byIndex[i]?.takeIf { asks(it.text) } } ?: continue
+                    val at = ask.startMs
                     if (!free(at, 2400)) continue
                     graphics += Graphic(id(), GraphicType.CTA, at, 2400, label = text)
                 }
@@ -228,6 +230,14 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
         val hit = line.words.firstOrNull { w -> val c = clean(w.text); c.length >= 3 && keys.any { k -> c.startsWith(k.take(4)) || k.startsWith(c.take(4)) } }
         return (hit ?: line.words.first()).startMs
     }
+
+    private val ASK_WORDS = listOf(
+        "follow for", "follow me", "follow us", "hit follow", "follow kar", "subscribe", "save this", "save it",
+        "comment", "share this", "share it", "link in", "dm me", "part two", "part 2",
+    )
+
+    /** True when a line asks the viewer to do something, the only place a call to action belongs. */
+    fun asks(text: String): Boolean = text.lowercase().let { t -> ASK_WORDS.any { it in t } }
 
     private fun clean(s: String) = s.lowercase().trim { !it.isLetterOrDigit() }
 

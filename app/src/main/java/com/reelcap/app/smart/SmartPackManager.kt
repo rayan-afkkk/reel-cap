@@ -22,7 +22,10 @@ class SmartPackManager @Inject constructor(
     @ApplicationContext private val context: Context,
     @AppScope private val scope: CoroutineScope,
 ) {
-    private val dir: File = File(context.filesDir, "models").apply { mkdirs() }
+    private val dir: File = File(context.filesDir, "models").apply {
+        mkdirs()
+        SmartPack.OLD_FILES.forEach { File(this, it).delete() }
+    }
     private val workManager get() = WorkManager.getInstance(context)
 
     val file: File get() = File(dir, SmartPack.FILE_NAME)

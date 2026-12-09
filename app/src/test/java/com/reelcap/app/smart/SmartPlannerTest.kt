@@ -58,6 +58,17 @@ class SmartPlannerTest {
     }
 
     @Test
+    fun call_to_action_only_where_the_speaker_asks() {
+        val ls = SmartPlanner.lines(words(SAMPLES.getValue("fitness")))
+        // Line 6 is "The biggest mistake...", which asks nothing: dropped.
+        assertTrue(SmartPlanner.parse("cta|6|Biggest mistake\nend", ls).graphics.isEmpty())
+        // One line early still lands on the ask ("Save this video...").
+        val cta = SmartPlanner.parse("cta|7|Save this video\nend", ls).graphics.single()
+        assertEquals(ls.last().startMs, cta.atMs)
+        assertTrue(SmartPlanner.asks("Comment karo agar aap bhi business start karna chahte ho."))
+    }
+
+    @Test
     fun grammar_lists_every_icon_and_ends() {
         val g = SmartPlanner.GRAMMAR
         assertTrue(g.contains("\"trending-up\""))

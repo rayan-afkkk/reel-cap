@@ -32,7 +32,7 @@ class SmartEditEngine @Inject constructor(private val pack: SmartPackManager) {
         if (lines.size < 2) throw SmartEditException("There isn't enough speech in this video for Smart edit.")
         // Lines that already show a number graphic, so the plan leaves them free.
         val busy = lines.filter { l -> taken.any { it.atMs in l.startMs..l.endMs } }.map { it.index }.toSet()
-        val prompt = SmartPlanner.prompt(lines, busy)
+        val prompt = SmartPlanner.prompt(lines, busy, skipThinking = true)
         val promptTokens = (prompt.length / 3.2f).toInt().coerceAtLeast(1) // rough guess, only for progress
 
         val h = LlamaLib.nativeLoad(pack.file.absolutePath, 4096, threads)
