@@ -7,5 +7,5 @@ object SmartPack {
     const val APPROX_BYTES = 1_107_409_472L
     /** Earlier pack files, removed so they don't take up space. */
     val OLD_FILES = listOf("smart-edit-v1.gguf", "smart-edit-v1.gguf.part")
-    val sizeLabel: String get() = "${APPROX_BYTES / 1_000_000} MB"
+    val sizeLabel: String get() = if (APPROX_BYTES >= 1_000_000_000) "%.1f GB".format(java.util.Locale.US, APPROX_BYTES / 1e9) else "${APPROX_BYTES / 1_000_000} MB"
 }

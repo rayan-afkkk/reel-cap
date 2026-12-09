@@ -48,7 +48,9 @@ class SmartEditEngine @Inject constructor(private val pack: SmartPackManager) {
                 if (cont.isActive) cont.resume(out)
             } ?: throw SmartEditException("Smart edit couldn't finish. Try again.")
             onProgress(1f)
-            SmartPlanner.parse(String(reply, Charsets.UTF_8), lines, taken)
+            val text = String(reply, Charsets.UTF_8)
+            if (com.reelcap.app.BuildConfig.TEST_TOOLS) android.util.Log.i("EdioSmart", "plan:\n$text")
+            SmartPlanner.parse(text, lines, taken)
         } finally {
             LlamaLib.nativeFree(h)
         }

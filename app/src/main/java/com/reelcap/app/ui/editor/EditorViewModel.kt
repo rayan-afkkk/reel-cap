@@ -458,6 +458,7 @@ class EditorViewModel @Inject constructor(
         val words = p0.groups.flatMap { it.words }
         smartJob = viewModelScope.launch {
             _smart.value = SmartRun.Running(0f)
+            val t0 = android.os.SystemClock.elapsedRealtime()
             try {
                 val keep = p0.graphics.filterNot { it.auto && it.type in SMART_TYPES }
                 val plan = smartEngine.plan(words, keep) { _smart.value = SmartRun.Running(it) }
@@ -470,10 +471,12 @@ class EditorViewModel @Inject constructor(
                     )
                 }
                 _smart.value = SmartRun.Done(plan.graphics.size, plan.zooms.size)
+                android.util.Log.i("EdioSmart", "done: ${plan.graphics.size} graphics, ${plan.zooms.size} zooms in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 _smart.value = SmartRun.Idle
                 throw e
             } catch (e: com.reelcap.app.smart.SmartEditException) {
+                android.util.Log.w("EdioSmart", "failed: ${e.message}")
                 _smart.value = SmartRun.Failed(e.message ?: "Smart edit couldn't finish.")
             } catch (e: Throwable) {
                 android.util.Log.w("EdioSmart", "Smart edit failed", e)

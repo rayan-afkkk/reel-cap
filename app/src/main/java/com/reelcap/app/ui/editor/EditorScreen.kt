@@ -387,6 +387,11 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             }
         }
         launch {
+            com.reelcap.app.ui.navigation.DebugNav.smartEdit.collect { go ->
+                if (go) { com.reelcap.app.ui.navigation.DebugNav.smartEdit.value = false; panel = Panel.Smart; vm.runSmartEdit() }
+            }
+        }
+        launch {
             com.reelcap.app.ui.navigation.DebugNav.text.collect { t ->
                 if (t != null) { com.reelcap.app.ui.navigation.DebugNav.text.value = null; vm.addTextAtPlayhead(t) }
             }

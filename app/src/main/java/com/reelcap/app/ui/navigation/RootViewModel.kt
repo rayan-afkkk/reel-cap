@@ -45,6 +45,8 @@ object DebugNav {
     val grade = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** "TYPE:design" graphic to add at the playhead (screenshot runs). */
     val addGraphic = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** Opens Smart edit and runs it on the open project (screenshot runs). */
+    val smartEdit = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Onboarding step to jump to, with sample answers filled in (screenshot runs). */
     val onboardingStep = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     /** Forces dark (true) or light (false) over the Appearance setting (screenshot runs). */

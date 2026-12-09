@@ -165,6 +165,31 @@ if [ -f test.mp4 ]; then
     n=${spec/:/_}; launch --es debug_add_graphic "$spec"; shot "60_gfx_${n/@/_at}" 2.5
   done
 
+  # ---------------------------------------------------------------- Smart edit, for real
+  # Puts the pack where the app keeps it, restarts so it's picked up, then runs the planner
+  # on the test video and captures the result.
+  if [ -f smart.gguf ]; then
+    back; sleep 1
+    adb shell am force-stop "$PKG"
+    adb push smart.gguf /data/local/tmp/smart.gguf >/dev/null && adb shell chmod 644 /data/local/tmp/smart.gguf
+    adb shell "run-as $PKG sh -c 'mkdir -p files/models && cp /data/local/tmp/smart.gguf files/models/smart-edit-v2.gguf'"
+    adb shell rm -f /data/local/tmp/smart.gguf
+    adb logcat -c || true
+    launch --ez debug_unlock true --es debug_open editor; sleep 6; launch --ez debug_close_ideas true; sleep 1
+    launch --ez debug_smart_edit true; shot 70_smart_running 4
+    for i in $(seq 1 60); do
+      adb logcat -d -s EdioSmart:* | grep -qE "done:|failed" && break
+      sleep 4
+    done
+    adb logcat -d -s EdioSmart:* -v raw | sed 's/^/SMART /'
+    shot 71_smart_done 1
+    back; sleep 1
+    for gi in 0 1 2 3 4 5; do launch --ei debug_graphic $gi; shot 72_smart_gfx_$gi 3; done
+    launch --es debug_clear 1; sleep 1
+  else
+    echo "SMART no pack, skipped"
+  fi
+
   # ---------------------------------------------------------------- dark mode
   back; sleep 1.5
   launch --ez debug_dark true --es debug_tab home; shot 40_dark_home 4

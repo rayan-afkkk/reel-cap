@@ -41,6 +41,12 @@ jobs:
           sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null
           scripts/make_test_video.sh "$PWD/test.mp4"
 
+      - name: Fetch Smart edit pack
+        run: |
+          url=$(grep -o 'https://huggingface.co[^"]*' app/src/main/java/com/reelcap/app/smart/SmartPack.kt)
+          curl -sSfL --retry 3 -o smart.gguf "$url" || rm -f smart.gguf
+          ls -la smart.gguf || echo "Smart edit pack not fetched"
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -55,7 +61,7 @@ jobs:
           target: google_apis
           profile: pixel_7
           ram-size: 4096M
-          disk-size: 6000M
+          disk-size: 8000M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           script: bash scripts/screenshots.sh
