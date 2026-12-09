@@ -1426,12 +1426,15 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         c.restore()
     }
 
+    /** Glass pills are text-only, so they get a little extra size to read at a glance. */
+    private val GLASS_SCALE = 1.2f
+
     private fun pillEnter(lt: Long, delay: Long) = clamp01((lt - delay) / 460f)
     private fun pillExit(leftMs: Long, lead: Long) = clamp01(1f - (leftMs - lead) / 340f)
 
     /** A single frosted notification pill for the topic, like a phone notification sliding into focus. */
     private fun topicGlass(c: Canvas, cx: Float, cy: Float, u0: Float, lt: Long, g: Graphic) {
-        val s = u0 * TOPIC_SCALE
+        val s = u0 * TOPIC_SCALE * GLASS_SCALE
         val drift = clamp01(lt / frameDur.coerceAtLeast(1).toFloat())
         glassPill(
             c, cx, cy, s, g.label.ifBlank { "Topic" }, g.suffix.ifBlank { "lightbulb" }, null,
@@ -1443,8 +1446,10 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
      * The topic plus a cluster of related notifications around it ("New order", "Payment received"…),
      * each blurring in a beat after the last and blurring out in reverse.
      */
-    private fun topicBurst(c: Canvas, cx: Float, cy: Float, u0: Float, lt: Long, g: Graphic) {
-        val s = u0 * TOPIC_SCALE
+    private fun topicBurst(c: Canvas, cx: Float, cy0: Float, u0: Float, lt: Long, g: Graphic) {
+        val s = u0 * TOPIC_SCALE * GLASS_SCALE
+        // Sit the cluster a little lower so the top notification never touches the top edge.
+        val cy = cy0 + 6f * s
         val drift = clamp01(lt / frameDur.coerceAtLeast(1).toFloat())
         // Half the frame width in this canvas's units (it is scaled by CARD_SCALE), so chips stay on screen.
         val half = 48f * u0 / CARD_SCALE
