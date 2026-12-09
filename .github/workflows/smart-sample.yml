@@ -29,12 +29,14 @@ jobs:
       - name: Run models
         run: |
           set +e
-          for m in "Qwen/Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_k_m.gguf" "Qwen/Qwen2.5-1.5B-Instruct-GGUF/qwen2.5-1.5b-instruct-q4_k_m.gguf" "Qwen/Qwen2.5-3B-Instruct-GGUF/qwen2.5-3b-instruct-q4_k_m.gguf"; do
+          # model path, then which prompt set it takes (nothink opens the reply past the thinking block)
+          for entry in "Qwen/Qwen2.5-1.5B-Instruct-GGUF/qwen2.5-1.5b-instruct-q4_k_m.gguf plain" "unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf nothink"; do
+            m=${entry% *}; set_=${entry##* }
             repo=${m%/*}; file=${m##*/}
             url="https://huggingface.co/$repo/resolve/main/$file"
             curl -sL -o model.gguf "$url"
             echo "=================== $file  $(stat -c %s model.gguf) bytes  $url"
-            for p in app/build/smart/*.prompt; do
+            for p in app/build/smart/$set_/*.prompt; do
               echo "------- $(basename $p)"
               start=$(date +%s.%N)
               ./lb/bin/llama-completion -m model.gguf -f "$p" --grammar-file app/build/smart/grammar.gbnf -n 400 --temp 0 -t 4 -c 4096 -no-cnv > out.txt 2> err.txt
@@ -42,8 +44,8 @@ jobs:
               python3 -c "
           import sys
           s=open('out.txt',encoding='utf-8',errors='replace').read()
-          i=s.rfind('assistant')
-          print(s[i+len('assistant'):].strip() if i>=0 else s[-2000:])
+          i=max(s.rfind('assistant'), s.rfind('</think>'))
+          print(s[i:].split(chr(10),1)[-1].strip() if i>=0 else s[-2000:])
           "
               echo "(took $(python3 -c "print(round($end-$start,1))")s)"
               grep -E "eval time|error" err.txt | tail -3

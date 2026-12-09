@@ -59,8 +59,14 @@ class SmartPlannerTest {
 
     @Test
     fun grammar_lists_every_icon_and_ends() {
-        assertTrue(SmartPlanner.GRAMMAR.contains("\"trending-up\""))
-        assertTrue(SmartPlanner.GRAMMAR.startsWith("root ::="))
+        val g = SmartPlanner.GRAMMAR
+        assertTrue(g.contains("\"trending-up\""))
+        assertTrue(g.startsWith("root ::= plain root | quote "))
+        // Every state that is referenced is defined, and the last one only allows pops, zooms or end.
+        val defined = Regex("^(\\w+) ::=", RegexOption.MULTILINE).findAll(g).map { it.groupValues[1] }.toSet()
+        val used = Regex("\\bs\\d+\\b").findAll(g).map { it.value }.toSet()
+        assertTrue(defined.containsAll(used))
+        assertTrue(g.contains("s15 ::= plain s15 | \"end\""))
     }
 
     /** Writes sample prompts and the grammar for the "Smart edit sample" workflow, which runs the real model on them. */
@@ -68,10 +74,13 @@ class SmartPlannerTest {
     fun dump_samples_for_ci() {
         val dir = File("build/smart").apply { mkdirs() }
         File(dir, "grammar.gbnf").writeText(SmartPlanner.GRAMMAR)
-        SAMPLES.forEach { (name, text) ->
-            File(dir, "$name.prompt").writeText(SmartPlanner.prompt(SmartPlanner.lines(words(text))))
+        for (think in listOf(false, true)) {
+            val sub = File(dir, if (think) "nothink" else "plain").apply { mkdirs() }
+            SAMPLES.forEach { (name, text) ->
+                File(sub, "$name.prompt").writeText(SmartPlanner.prompt(SmartPlanner.lines(words(text)), skipThinking = think))
+            }
         }
-        assertTrue(File(dir, "business.prompt").length() > 500)
+        assertTrue(File(dir, "plain/business.prompt").length() > 500)
     }
 
     companion object {

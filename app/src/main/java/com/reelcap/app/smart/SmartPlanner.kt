@@ -65,11 +65,15 @@ Finish with: end
 
 Rules:
 - LINE is the number of the line where it is said.
+- Most lines get nothing. About one edit every 2 lines, never two on the same line.
 - Labels are 1 to 3 words in Title Case and name the idea (for "I started selling cakes from home" write "Home Bakery"), never a copy of the sentence.
+- List items are 1 to 3 words (for "replying to every single customer" write "Reply to everyone").
 - Notifications are short and real-looking, like "New order", "Payment received", "Sales up 38%", "5-star review".
-- Use burst at most once, for the most important money, business or growth moment.
-- At most one quote. Two to four zooms. Roughly one pop-up every 3 lines, never two on the same line.
-- Skip lines with nothing worth showing. Never invent facts the speaker did not say.
+- burst, quote, list and cta at most once each. Use burst for the biggest money, business or growth moment.
+- A quote is the punchline in the speaker's words, cut to at most 10 words.
+- Two to four zooms, on the most emotional or surprising lines.
+- cta only on the line where the speaker asks people to follow, subscribe, save or comment, and only with what they ask.
+- Never invent facts the speaker did not say.
 - icon is one of: ${ICONS.joinToString(", ")}
 """.trim()
 
@@ -95,8 +99,12 @@ cta|8|Follow for part two
 end
 """.trim()
 
-    /** The full prompt in the ChatML format the bundled model uses. [busy] are lines that already show a number graphic. */
-    fun prompt(lines: List<Line>, busy: Set<Int> = emptySet()): String {
+    /**
+     * The full prompt in the ChatML format the bundled model uses. [busy] are lines that already
+     * show a number graphic. [skipThinking] opens the reply with an empty thinking block, for
+     * models that would otherwise think out loud first.
+     */
+    fun prompt(lines: List<Line>, busy: Set<Int> = emptySet(), skipThinking: Boolean = false): String {
         val transcript = lines.joinToString("\n") { "${it.index}: ${it.text}" }
         val note = if (busy.isEmpty()) "" else "\nLines ${busy.sorted().joinToString(", ")} already show a number graphic, so leave them free."
         return buildString {
@@ -105,25 +113,41 @@ end
             append("<|im_start|>assistant\n").append(EXAMPLE_OUT).append("<|im_end|>\n")
             append("<|im_start|>user\n").append(transcript).append(note).append("<|im_end|>\n")
             append("<|im_start|>assistant\n")
+            if (skipThinking) append("<think>\n\n</think>\n\n")
         }
     }
 
-    /** Holds the reply to the line format above; the model cannot write anything else. */
-    val GRAMMAR: String = """
-root ::= item{0,14} "end"
-item ::= (pop | burst | quote | list | zoom | cta) "\n"
-pop ::= "pop|" num "|" txt "|" icon
-burst ::= "burst|" num "|" txt "|" icon "|" note ";" note ";" note (";" note)?
-quote ::= "quote|" num "|" long
+    /**
+     * Holds the reply to the line format above; the model cannot write anything else. Labels are
+     * held to three short words and quotes to twelve, so it has to sum up instead of copying the
+     * line. Each of quote, burst, list and cta can be written once: the rules below track which
+     * have been used (one state per combination), while pops and zooms can repeat.
+     */
+    val GRAMMAR: String = buildString {
+        val once = listOf("quote", "burst", "list", "cta")
+        for (mask in 0 until 16) {
+            append(if (mask == 0) "root" else "s$mask").append(" ::= plain ").append(if (mask == 0) "root" else "s$mask")
+            once.forEachIndexed { i, k -> if (mask and (1 shl i) == 0) append(" | ").append(k).append(" \"\\n\" s").append(mask or (1 shl i)) }
+            append(" | \"end\"\n")
+        }
+        append(
+            """
+plain ::= (pop | zoom) "\n"
+pop ::= "pop|" num "|" label "|" icon
+burst ::= "burst|" num "|" label "|" icon "|" note ";" note ";" note (";" note)?
+quote ::= "quote|" num "|" qw (" " qw){2,11}
 list ::= "list|" num "|" note ";" note ";" note (";" note){0,2}
 zoom ::= "zoom|" num
-cta ::= "cta|" num "|" txt
+cta ::= "cta|" num "|" qw (" " qw){1,5}
 num ::= [1-9] [0-9]?
-txt ::= [^|;\n] [^|;\n]{1,27}
-note ::= [^|;\n] [^|;\n]{1,25}
-long ::= [^|;\n] [^|;\n]{5,79}
+label ::= cap (" " cap){0,2}
+cap ::= [^ a-z|;\n] [^ |;\n]{0,11}
+note ::= qw (" " qw){0,3}
+qw ::= [^ |;\n]{1,14}
 icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
-""".trim()
+""".trimIndent()
+        )
+    }
 
     private const val GAP_MS = 2600L
 
