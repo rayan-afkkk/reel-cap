@@ -1,0 +1,51 @@
+name: Smart edit sample
+# Dev tool: runs Smart edit's planning prompt on sample transcripts with candidate models,
+# using the same llama.cpp the app bundles, so the prompt and model choice can be tuned.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "app/src/main/java/com/reelcap/app/smart/SmartPlanner.kt"
+      - ".github/workflows/smart-sample.yml"
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch llama.cpp only
+        run: git submodule update --init --depth 1 app/src/main/cpp/llama.cpp
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Write prompts
+        run: ./gradlew --no-daemon :app:testDebugUnitTest --tests 'com.reelcap.app.smart.SmartPlannerTest'
+      - name: Build llama.cpp
+        run: |
+          cmake -S app/src/main/cpp/llama.cpp -B lb -DCMAKE_BUILD_TYPE=Release -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_APP=OFF -DGGML_NATIVE=ON >/dev/null
+          cmake --build lb -j4 --target llama-completion >/dev/null
+      - name: Run models
+        run: |
+          set +e
+          for m in "Qwen/Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q4_k_m.gguf" "Qwen/Qwen2.5-1.5B-Instruct-GGUF/qwen2.5-1.5b-instruct-q4_k_m.gguf" "Qwen/Qwen2.5-3B-Instruct-GGUF/qwen2.5-3b-instruct-q4_k_m.gguf"; do
+            repo=${m%/*}; file=${m##*/}
+            url="https://huggingface.co/$repo/resolve/main/$file"
+            curl -sL -o model.gguf "$url"
+            echo "=================== $file  $(stat -c %s model.gguf) bytes  $url"
+            for p in app/build/smart/*.prompt; do
+              echo "------- $(basename $p)"
+              start=$(date +%s.%N)
+              ./lb/bin/llama-completion -m model.gguf -f "$p" --grammar-file app/build/smart/grammar.gbnf -n 400 --temp 0 -t 4 -c 4096 -no-cnv > out.txt 2> err.txt
+              end=$(date +%s.%N)
+              python3 -c "
+          import sys
+          s=open('out.txt',encoding='utf-8',errors='replace').read()
+          i=s.rfind('assistant')
+          print(s[i+len('assistant'):].strip() if i>=0 else s[-2000:])
+          "
+              echo "(took $(python3 -c "print(round($end-$start,1))")s)"
+              grep -E "eval time|error" err.txt | tail -3
+            done
+          done

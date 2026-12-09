@@ -1453,7 +1453,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val drift = clamp01(lt / frameDur.coerceAtLeast(1).toFloat())
         // Half the frame width in this canvas's units (it is scaled by CARD_SCALE), so chips stay on screen.
         val half = 48f * u0 / CARD_SCALE
-        val chips = TopicDetector.related(g.label).take(4)
+        // Smart edit writes its own notifications into prefix; otherwise use the built-in set for the topic.
+        val chips = (if (g.prefix.isNotBlank()) com.reelcap.app.smart.SmartPlanner.decodeNotes(g.prefix) else TopicDetector.related(g.label)).take(4)
         // Scattered above and below the main pill, alternating sides.
         val spots = floatArrayOf(-12f, -27f, 13f, -14f, -13f, 14f, 11f, 27f)
         chips.forEachIndexed { i, chip ->
