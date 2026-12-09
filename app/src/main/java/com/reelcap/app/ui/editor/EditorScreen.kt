@@ -97,6 +97,7 @@ private val SheetTop = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 private val ToolWidth = 60.dp
 
 private enum class Panel(val label: String, val icon: LucideIcon) {
+    Smart("Smart", Lucide.WandSparkles),
     Captions("Captions", Lucide.Captions),
     Style("Style", Lucide.Palette),
     Text("Text", Lucide.Type),
@@ -258,6 +259,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 Box(Modifier.fillMaxWidth().heightIn(max = dockMax)) {
                     androidx.compose.runtime.CompositionLocalProvider(com.reelcap.app.ui.components.LocalDockedSheet provides true) {
                         when (panel) {
+                            Panel.Smart -> SmartEditPanel(vm) { panel = null }
                             Panel.Captions -> CaptionsPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Style -> CaptionStyleSheet(
                                 style = project.style,

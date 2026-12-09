@@ -23,6 +23,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -625,3 +626,124 @@ fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
     }
 }
 
+
+// ------------------------------------------------------------------------ Smart edit
+
+@Composable
+fun SmartEditPanel(vm: EditorViewModel, onDismiss: () -> Unit) {
+    val packState by vm.smartPackState.collectAsStateWithLifecycle()
+    val run by vm.smart.collectAsStateWithLifecycle()
+    RCBottomSheet(onDismiss = { vm.dismissSmartResult(); onDismiss() }) {
+        SheetTitle("Smart edit")
+        Text(
+            "Edio reads everything you say and edits it like a pro: topic pop-ups, notification bursts, quotes, lists, zooms and follow prompts, right on the words.",
+            style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
+        )
+        VSpacer(12.dp)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(Lucide.Lightbulb to "Pop-ups", Lucide.Bell to "Bursts", Lucide.MessageSquare to "Quotes", Lucide.ListOrdered to "Lists", Lucide.ZoomIn to "Zooms").forEach { (icon, label) ->
+                Row(
+                    Modifier.clip(RCShapes.Pill).background(RC.SurfaceRaised).padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    com.reelcap.app.ui.icons.LIcon(icon, null, tint = RC.AccentSoft, size = 14.dp)
+                    Box(Modifier.width(6.dp))
+                    Text(label, style = RCType.NavLabel, color = RC.TextPrimary)
+                }
+            }
+        }
+        VSpacer(16.dp)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp)) {
+            when (val p = packState) {
+                is com.reelcap.app.whisper.ModelState.Downloading -> {
+                    Text("Getting Smart edit ready…", style = RCType.Body.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
+                    VSpacer(8.dp)
+                    SmartBar(p.progress)
+                    VSpacer(6.dp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${(p.progress * 100).toInt()}% · ${p.downloadedBytes / 1_000_000} / ${p.totalBytes / 1_000_000} MB",
+                            style = RCType.Meta, color = RC.TextSecondary, modifier = Modifier.weight(1f),
+                        )
+                        Text("Cancel", style = RCType.Meta.copy(fontWeight = FontWeight.SemiBold), color = RC.AccentSoft,
+                            modifier = Modifier.pressScale { vm.cancelSmartPack() }.padding(6.dp))
+                    }
+                    Text("You can keep editing. It carries on in the background.", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
+                }
+                is com.reelcap.app.whisper.ModelState.Ready -> SmartRunArea(run, vm)
+                else -> {
+                    if (p is com.reelcap.app.whisper.ModelState.Failed) {
+                        Text(p.message, style = RCType.Meta, color = RC.Danger)
+                        VSpacer(8.dp)
+                    }
+                    Text(
+                        "One-time download of ${com.reelcap.app.smart.SmartPack.sizeLabel}. Wi-Fi recommended. Everything runs on your phone; your videos never leave it.",
+                        style = RCType.Meta, color = RC.TextSecondary,
+                    )
+                    VSpacer(12.dp)
+                    PrimaryButton("Download Smart edit", { vm.downloadSmartPack() }, icon = Lucide.Download)
+                }
+            }
+        }
+        VSpacer(16.dp)
+    }
+}
+
+@Composable
+private fun SmartRunArea(run: SmartRun, vm: EditorViewModel) {
+    when (run) {
+        is SmartRun.Running -> {
+            Text(
+                if (run.progress < 0.4f) "Reading your video…" else "Planning the edit…",
+                style = RCType.Body.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary,
+            )
+            VSpacer(8.dp)
+            SmartBar(run.progress)
+            VSpacer(6.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Usually under a minute. Keep Edio open.", style = RCType.Meta, color = RC.TextSecondary, modifier = Modifier.weight(1f))
+                Text("Stop", style = RCType.Meta.copy(fontWeight = FontWeight.SemiBold), color = RC.AccentSoft,
+                    modifier = Modifier.pressScale { vm.cancelSmartEdit() }.padding(6.dp))
+            }
+        }
+        is SmartRun.Done -> {
+            val parts = buildList {
+                if (run.graphics > 0) add("${run.graphics} pop-up" + if (run.graphics == 1) "" else "s")
+                if (run.zooms > 0) add("${run.zooms} zoom" + if (run.zooms == 1) "" else "s")
+            }
+            Text(
+                if (parts.isEmpty()) "Nothing stood out to add. Try again after editing the captions." else "Added ${parts.joinToString(" and ")}. Press play to watch.",
+                style = RCType.Body.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary,
+            )
+            VSpacer(12.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton("Undo", { vm.undo(); vm.dismissSmartResult() }, Modifier.weight(1f), kind = ButtonKind.Surface)
+                PrimaryButton("Run again", { vm.runSmartEdit() }, Modifier.weight(1f), icon = Lucide.WandSparkles)
+            }
+        }
+        is SmartRun.Failed -> {
+            Text(run.message, style = RCType.Meta, color = RC.Danger)
+            VSpacer(12.dp)
+            PrimaryButton("Try again", { vm.runSmartEdit() }, icon = Lucide.WandSparkles)
+        }
+        SmartRun.Idle -> {
+            PrimaryButton("Smart edit this video", { vm.runSmartEdit() }, icon = Lucide.WandSparkles)
+            VSpacer(8.dp)
+            Text(
+                "Replaces the automatic pop-ups. Number graphics and anything you added yourself stay. One tap on Undo puts it back.",
+                style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SmartBar(progress: Float) {
+    val p by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), label = "smartBar")
+    Box(Modifier.fillMaxWidth().heightIn(min = 8.dp).clip(RCShapes.Pill).background(RC.SurfaceRaised)) {
+        Box(Modifier.fillMaxWidth(p).heightIn(min = 8.dp).clip(RCShapes.Pill).background(RC.Accent))
+    }
+}

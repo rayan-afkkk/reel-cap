@@ -72,6 +72,8 @@ class EditorViewModel @Inject constructor(
     private val settings: SettingsRepository,
     val renderer: CaptionRenderer,
     @com.reelcap.app.di.AppScope private val appScope: kotlinx.coroutines.CoroutineScope,
+    private val smartPack: com.reelcap.app.smart.SmartPackManager,
+    private val smartEngine: com.reelcap.app.smart.SmartEditEngine,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
 
@@ -435,6 +437,55 @@ class EditorViewModel @Inject constructor(
 
     fun resetGraphicTransform(id: String) = updateGraphic(id) { it.copy(x = -1f, y = -1f, scale = 1f, rotation = 0f) }
 
+    // ---------------------------------------------------------------- Smart edit
+
+    val smartPackState: StateFlow<com.reelcap.app.whisper.ModelState> = smartPack.state
+    private val _smart = MutableStateFlow<SmartRun>(SmartRun.Idle)
+    val smart: StateFlow<SmartRun> = _smart.asStateFlow()
+    private var smartJob: Job? = null
+
+    fun downloadSmartPack() = smartPack.download()
+    fun cancelSmartPack() = smartPack.cancel()
+
+    /**
+     * Reads the whole transcript and lets Smart edit place pop-ups, quotes, lists, calls to action
+     * and zooms. Number graphics and anything the user added stay; earlier auto pop-ups are replaced.
+     * One undo puts it all back.
+     */
+    fun runSmartEdit() {
+        if (smartJob?.isActive == true) return
+        val p0 = _state.value.project ?: return
+        val words = p0.groups.flatMap { it.words }
+        smartJob = viewModelScope.launch {
+            _smart.value = SmartRun.Running(0f)
+            try {
+                val keep = p0.graphics.filterNot { it.auto && it.type in SMART_TYPES }
+                val plan = smartEngine.plan(words, keep) { _smart.value = SmartRun.Running(it) }
+                edit { p ->
+                    val kept = p.graphics.filterNot { it.auto && it.type in SMART_TYPES }
+                    p.copy(
+                        graphics = (kept + plan.graphics).sortedBy { it.atMs },
+                        zooms = if (plan.zooms.isEmpty()) p.zooms else (p.zooms.filterNot { it.auto } + plan.zooms).sortedBy { it.atMs },
+                        autoGraphics = true, graphicsDetected = true, topicsDetected = true,
+                    )
+                }
+                _smart.value = SmartRun.Done(plan.graphics.size, plan.zooms.size)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _smart.value = SmartRun.Idle
+                throw e
+            } catch (e: com.reelcap.app.smart.SmartEditException) {
+                _smart.value = SmartRun.Failed(e.message ?: "Smart edit couldn't finish.")
+            } catch (e: Throwable) {
+                android.util.Log.w("EdioSmart", "Smart edit failed", e)
+                _smart.value = SmartRun.Failed("Smart edit couldn't finish. Try again.")
+            }
+        }
+    }
+
+    fun cancelSmartEdit() { smartJob?.cancel(); _smart.value = SmartRun.Idle }
+
+    fun dismissSmartResult() { if (_smart.value !is SmartRun.Running) _smart.value = SmartRun.Idle }
+
     fun setGraphicLook(look: com.reelcap.app.data.GraphicLook) = edit { it.copy(effects = it.effects.copy(graphicLook = look)) }
 
     fun setAutoGraphics(on: Boolean) = edit { p ->
@@ -684,3 +735,14 @@ class EditorViewModel @Inject constructor(
         super.onCleared()
     }
 }
+
+/** Where a Smart edit run is. */
+sealed interface SmartRun {
+    data object Idle : SmartRun
+    data class Running(val progress: Float) : SmartRun
+    data class Done(val graphics: Int, val zooms: Int) : SmartRun
+    data class Failed(val message: String) : SmartRun
+}
+
+/** Graphic types Smart edit plans (numbers stay with the rule-based detector). */
+private val SMART_TYPES = setOf(GraphicType.TOPIC, GraphicType.QUOTE, GraphicType.LIST, GraphicType.CTA)
