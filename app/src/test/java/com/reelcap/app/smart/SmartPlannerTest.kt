@@ -47,7 +47,7 @@ class SmartPlannerTest {
         val plan = SmartPlanner.parse(reply, ls, taken)
         val types = plan.graphics.map { it.type }
         assertTrue(GraphicType.LIST in types && GraphicType.QUOTE in types && GraphicType.CTA in types)
-        val burst = plan.graphics.single { it.design == 1 }
+        val burst = plan.graphics.single { it.type == GraphicType.TOPIC && it.design == 1 }
         assertEquals("Online Store", burst.label)
         assertEquals(3, SmartPlanner.decodeNotes(burst.prefix).size)
         assertTrue(plan.graphics.none { it.label == "Same Line Again" })
