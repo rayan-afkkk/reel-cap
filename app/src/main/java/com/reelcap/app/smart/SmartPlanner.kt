@@ -84,50 +84,71 @@ Rules:
 - icon is one of: ${ICONS.joinToString(", ")}
 """.trim()
 
-    /** Two short examples on different topics and languages, so the model doesn't lean on either. */
+    /**
+     * Two short examples on different topics, languages and lengths, with edits on different
+     * lines, so the model reads the content instead of copying a pattern.
+     */
     private val EXAMPLES = listOf(
         """
-1: I tried to make the viral pasta from Italy at home.
-2: Honestly I almost burned the whole kitchen.
-3: The trick is the pasta water, it makes the sauce creamy.
-4: You only need garlic, butter and parmesan.
-5: My family finished it in five minutes.
-6: Save this so you can make it tonight.
+1: Okay, this is the pasta that went viral in Italy.
+2: I tried it at home three times.
+3: The first time I almost burned the whole kitchen.
+4: The trick is the pasta water, it makes the sauce creamy.
+5: You only need garlic, butter and parmesan.
+6: It takes ten minutes, start to finish.
+7: My family finished the whole pot in five minutes.
+8: Save this so you can make it tonight.
+Language: English.
 """.trim() to """
 hook|1|Viral Pasta At Home
-zoom|2
-pop|3|Pasta Water Trick|chef-hat
-list|4|Garlic;Butter;Parmesan
-burst|5|Family Dinner|utensils|Dinner's ready;Plates empty;5-star review
-cta|6|Save for tonight
+zoom|3
+pop|4|Pasta Water Trick|chef-hat
+list|5|Garlic;Butter;Parmesan
+burst|7|Family Dinner|utensils|Dinner's ready;Plates empty;5-star review
+cta|8|Save for tonight
 end
 """.trim(),
         """
-1: Perdí diez kilos en tres meses sin ir al gimnasio.
-2: Todos me decían que era imposible.
-3: Caminaba diez mil pasos cada día.
-4: Dejé el azúcar y dormía ocho horas.
-5: La constancia vale más que la motivación.
-6: Sígueme para la segunda parte.
+1: Todos me decían que era imposible perder diez kilos sin gimnasio.
+2: Pero caminé diez mil pasos cada día durante tres meses.
+3: Dejé el azúcar, dormí ocho horas y bebí más agua.
+4: La constancia vale más que la motivación.
+5: Sígueme para la segunda parte.
+Language: Spanish.
 """.trim() to """
-hook|1|Menos 10 Kilos
-zoom|2
-burst|3|10.000 Pasos|footprints|Meta cumplida;Nuevo récord;Racha de 30 días
-list|4|Sin azúcar;Dormir 8 horas;Caminar a diario
-quote|5|La constancia vale más que la motivación
-cta|6|Sígueme para la parte 2
+hook|1|Menos 10 Kilos Sin Gimnasio
+burst|2|10.000 Pasos|footprints|Meta cumplida;Nuevo récord;Racha de 30 días
+list|3|Sin azúcar;Dormir 8 horas;Más agua
+quote|4|La constancia vale más que la motivación
+cta|5|Sígueme para la parte 2
 end
 """.trim(),
     )
 
     /**
+     * The language to write the plan in, in words the model understands, from Whisper's
+     * language code. Urdu and Hindi in Roman script are named as such so the plan matches the
+     * captions. Null when unknown.
+     */
+    fun languageName(code: String?, roman: Boolean): String? {
+        val c = code?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "auto" } ?: return null
+        if (roman && c == "ur") return "Roman Urdu (Urdu written in English letters)"
+        if (roman && c == "hi") return "Hinglish (Hindi written in English letters)"
+        val name = java.util.Locale(c).getDisplayLanguage(java.util.Locale.ENGLISH)
+        return name.takeIf { it.isNotBlank() && !it.equals(c, ignoreCase = true) }
+    }
+
+    /**
      * The full prompt in the ChatML format the bundled model uses. [busy] are lines that already
-     * show a number graphic. [skipThinking] opens the reply with an empty thinking block, for
+     * show a number graphic; [language] names the language to write in. [skipThinking] opens the reply with an empty thinking block, for
      * models that would otherwise think out loud first.
      */
-    fun prompt(lines: List<Line>, busy: Set<Int> = emptySet(), skipThinking: Boolean = false): String {
+    fun prompt(lines: List<Line>, busy: Set<Int> = emptySet(), skipThinking: Boolean = false, language: String? = null): String {
         val transcript = lines.joinToString("\n") { "${it.index}: ${it.text}" }
-        val note = if (busy.isEmpty()) "" else "\nLines ${busy.sorted().joinToString(", ")} already show a number graphic, so leave them free."
+        val note = buildString {
+            if (busy.isNotEmpty()) append("\nLines ${busy.sorted().joinToString(", ")} already show a number graphic, so leave them free.")
+            if (language != null) append("\nLanguage: $language. Write every title, label, notification and quote in $language.")
+        }
         return buildString {
             append("<|im_start|>system\n").append(SYSTEM).append("<|im_end|>\n")
             EXAMPLES.forEach { (input, output) ->
@@ -142,7 +163,7 @@ end
 
     /**
      * Holds the reply to the line format above; the model cannot write anything else. Labels are
-     * held to three short words and quotes to twelve, so it has to sum up instead of copying the
+     * held to four words and quotes to twelve, so it has to sum up instead of copying the
      * line. Each of quote, burst, list, cta and hook can be written once: the rules below track which
      * have been used (one state per combination), while pops and zooms can repeat. Chinese,
      * Japanese and Korean characters are kept out: the model sometimes drifts into them.
@@ -162,13 +183,13 @@ burst ::= "burst|" num "|" label "|" icon "|" note ";" note ";" note (";" note)?
 quote ::= "quote|" num "|" qw (" " qw){2,11}
 list ::= "list|" num "|" note ";" note ";" note (";" note){0,2}
 zoom ::= "zoom|" num
-cta ::= "cta|" num "|" qw (" " qw){1,5}
-hook ::= "hook|" num "|" cap (" " cap){1,4}
+cta ::= "cta|" num "|" qw (" " qw){1,7}
+hook ::= "hook|" num "|" cap (" " qw){1,5}
 num ::= [1-9] [0-9]?
-label ::= cap (" " cap){0,2}
-cap ::= [^ a-z|;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF] [^ |;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]{0,11}
+label ::= cap (" " qw){0,3}
+cap ::= [^ a-z|;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF] [^ |;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]{0,15}
 note ::= qw (" " qw){0,3}
-qw ::= [^ |;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]{1,14}
+qw ::= [^ |;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]{1,16}
 icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
 """.trimIndent()
         )
@@ -198,7 +219,7 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
             val line = parts[1].toIntOrNull()?.let { byIndex[it] } ?: continue
             when (parts[0]) {
                 "pop", "burst" -> {
-                    val label = parts.getOrNull(2)?.takeIf { it.length >= 2 }?.take(28) ?: continue
+                    val label = parts.getOrNull(2)?.takeIf { it.length >= 2 }?.let { fitWords(it, 28) } ?: continue
                     val icon = parts.getOrNull(3)?.takeIf { it in ICONS } ?: TopicDetector.lookup(label)?.second ?: "lightbulb"
                     val burst = parts[0] == "burst" && bursts == 0
                     val notes = if (burst) parts.getOrNull(4).orEmpty().split(';').map { it.trim() }.filter { it.length >= 2 }.take(4) else emptyList()
@@ -278,6 +299,13 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
 
     /** True when a line asks the viewer to do something, the only place a call to action belongs. */
     fun asks(text: String): Boolean = text.lowercase().let { t -> ASK_WORDS.any { it in t } }
+
+    /** Cuts [s] to at most [max] characters at a word break, so a long label never ends mid-word. */
+    fun fitWords(s: String, max: Int): String {
+        if (s.length <= max) return s
+        val cut = s.lastIndexOf(' ', max)
+        return if (cut > 0) s.substring(0, cut) else s.take(max)
+    }
 
     private fun clean(s: String) = s.lowercase().trim { !it.isLetterOrDigit() }
 

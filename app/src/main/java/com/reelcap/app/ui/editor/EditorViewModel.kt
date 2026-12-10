@@ -461,7 +461,9 @@ class EditorViewModel @Inject constructor(
             val t0 = android.os.SystemClock.elapsedRealtime()
             try {
                 val keep = p0.graphics.filterNot { it.auto && it.type in SMART_TYPES }
-                val plan = smartEngine.plan(words, keep) { _smart.value = SmartRun.Running(it) }
+                val code = if (p0.language != com.reelcap.app.data.Language.AUTO) p0.language.code else p0.detectedLanguage
+                val language = com.reelcap.app.smart.SmartPlanner.languageName(code, p0.script == com.reelcap.app.data.ScriptMode.ROMAN)
+                val plan = smartEngine.plan(words, keep, language) { _smart.value = SmartRun.Running(it) }
                 edit { p ->
                     val kept = p.graphics.filterNot { it.auto && it.type in SMART_TYPES }
                     p.copy(

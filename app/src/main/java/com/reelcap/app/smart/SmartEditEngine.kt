@@ -25,15 +25,16 @@ class SmartEditEngine @Inject constructor(private val pack: SmartPackManager) {
 
     /**
      * Plans pop-ups for [words]. [taken] graphics stay and are kept clear of.
+     * [language] names the language to write in (see [SmartPlanner.languageName]).
      * [onProgress] goes 0..1: reading takes the first 40%, writing the rest.
      */
-    suspend fun plan(words: List<Word>, taken: List<Graphic>, onProgress: (Float) -> Unit): SmartPlanner.Plan = withContext(dispatcher) {
+    suspend fun plan(words: List<Word>, taken: List<Graphic>, language: String?, onProgress: (Float) -> Unit): SmartPlanner.Plan = withContext(dispatcher) {
         if (!pack.isReady) throw SmartEditException("Smart edit isn't downloaded yet.")
         val lines = SmartPlanner.lines(words)
         if (lines.size < 2) throw SmartEditException("There isn't enough speech in this video for Smart edit.")
         // Lines that already show a number graphic, so the plan leaves them free.
         val busy = lines.filter { l -> taken.any { it.atMs in l.startMs..l.endMs } }.map { it.index }.toSet()
-        val prompt = SmartPlanner.prompt(lines, busy, skipThinking = true)
+        val prompt = SmartPlanner.prompt(lines, busy, skipThinking = true, language = language)
         val promptTokens = (prompt.length / 3.2f).toInt().coerceAtLeast(1) // rough guess, only for progress
 
         val h = LlamaLib.nativeLoad(pack.file.absolutePath, 4096, threads)

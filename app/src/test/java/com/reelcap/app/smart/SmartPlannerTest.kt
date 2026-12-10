@@ -92,13 +92,26 @@ class SmartPlannerTest {
         for (think in listOf(false, true)) {
             val sub = File(dir, if (think) "nothink" else "plain").apply { mkdirs() }
             SAMPLES.forEach { (name, text) ->
-                File(sub, "$name.prompt").writeText(SmartPlanner.prompt(SmartPlanner.lines(words(text)), skipThinking = think))
+                val language = SmartPlanner.languageName(LANGS[name] ?: "en", roman = true)
+                File(sub, "$name.prompt").writeText(SmartPlanner.prompt(SmartPlanner.lines(words(text)), skipThinking = think, language = language))
             }
         }
         assertTrue(File(dir, "plain/business.prompt").length() > 500)
     }
 
+    @Test
+    fun names_languages_for_the_prompt() {
+        assertEquals("Spanish", SmartPlanner.languageName("es", roman = true))
+        assertEquals("Portuguese", SmartPlanner.languageName("pt", roman = false))
+        assertTrue(SmartPlanner.languageName("ur", roman = true)!!.startsWith("Roman Urdu"))
+        assertEquals("Urdu", SmartPlanner.languageName("ur", roman = false))
+        assertEquals(null, SmartPlanner.languageName("auto", roman = true))
+    }
+
     companion object {
+        /** Whisper language codes of the samples; the rest are English. */
+        val LANGS = mapOf("hinglish" to "hi", "spanish" to "es", "portuguese" to "pt")
+
         val SAMPLES = mapOf(
             "business" to "Two years ago I started a side hustle with just fifty dollars. My family thought it was a waste of time. " +
                 "I was working a full time job and coming home exhausted. Then I opened a small online store selling phone cases. " +
