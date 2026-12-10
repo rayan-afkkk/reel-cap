@@ -25,12 +25,19 @@ object SmartPlanner {
 
     data class Plan(val graphics: List<Graphic>, val zooms: List<Zoom>)
 
-    /** Icon names the model may pick; drawn by TopicIcons (unknown names fall back to a lightbulb). */
+    /**
+     * Icon names the model may pick, a spread over every kind of reel; drawn by TopicIcons
+     * (unknown names fall back to a lightbulb).
+     */
     val ICONS = listOf(
         "lightbulb", "wallet", "briefcase", "rocket", "users", "store", "shopping-bag", "smartphone",
-        "laptop", "code", "coffee", "utensils", "plane", "car", "dumbbell", "leaf", "house", "heart",
-        "target", "clock", "calendar", "book-open", "graduation-cap", "trophy", "trending-up", "flame",
-        "triangle-alert", "lock", "brain", "gift", "building-2", "mountain", "camera",
+        "laptop", "code", "bot", "gamepad-2", "camera", "mic", "film", "pen-tool", "palette",
+        "coffee", "utensils", "chef-hat", "cake", "pizza", "salad", "dumbbell", "footprints", "moon",
+        "stethoscope", "brain", "sparkles", "scissors", "shirt", "book-open", "graduation-cap",
+        "languages", "flask-conical", "plane", "map-pin", "waves", "tent", "mountain", "car", "house",
+        "hammer", "sprout", "paw-print", "baby", "heart", "gem", "hand-heart", "trophy", "medal", "bike",
+        "target", "clock", "calendar", "timer", "trending-up", "piggy-bank", "landmark", "bitcoin",
+        "flame", "zap", "star", "smile", "triangle-alert", "lock", "gift", "sun",
     )
 
     const val MAX_LINES = 99
@@ -52,52 +59,66 @@ object SmartPlanner {
     }
 
     private val SYSTEM = """
-You are the editor of short vertical videos (reels). You read a numbered transcript and plan the pop-ups that appear on screen, like a pro editor would.
+You are a top editor of short vertical videos (reels, shorts, TikToks). You read a numbered transcript of a video on any topic, in any language, and plan what appears on screen so it looks professionally edited.
 
 Write one edit per line, in exactly one of these forms:
-pop|LINE|Label|icon            a small pop-up naming the topic being talked about
-burst|LINE|Label|icon|A;B;C    the topic plus 3 or 4 phone-notification style pop-ups that fit it
-quote|LINE|Quote               the most powerful sentence, shortened to at most 12 words
+hook|1|Title                   a 2 to 5 word title for the first seconds that makes people keep watching
+pop|LINE|Label|icon            a small pop-up naming the thing being talked about
+burst|LINE|Label|icon|A;B;C    the thing plus 3 or 4 phone notifications that fit it
 list|LINE|A;B;C                when the speaker lists 3 or more tips, steps or things
-zoom|LINE                      punch in on a strong, emotional or funny line
-cta|LINE|Text                  only where the speaker asks to follow, subscribe, save or comment
+quote|LINE|Quote               the punchline, in the speaker's words
+zoom|LINE                      punch in on an emotional, funny or surprising line
+cta|LINE|Text                  where the speaker asks to follow, subscribe, save or comment
 Finish with: end
 
 Rules:
-- LINE is the number of the line where it is said.
-- Most lines get nothing. About one edit every 2 lines, never two on the same line.
-- Labels are 1 to 3 words in Title Case and name the idea (for "I started selling cakes from home" write "Home Bakery"), never a copy of the sentence.
-- List items are 1 to 3 words (for "replying to every single customer" write "Reply to everyone").
-- Notifications are short and real-looking, like "New order", "Payment received", "Sales up 38%", "5-star review".
-- burst, quote, list and cta at most once each. Use burst for the biggest money, business or growth moment.
-- A quote is the punchline in the speaker's words, cut to at most 10 words.
-- Two to four zooms, on the most emotional or surprising lines.
-- cta only on the line where the speaker asks people to follow, subscribe, save or comment, and only with what they ask.
+- Videos can be about anything: food, travel, fitness, study, tech, gaming, beauty, fashion, family, pets, sport, faith, money, business. Fit the edit to this video's topic.
+- Write every label, notification and quote in the same language and script as the transcript.
+- LINE is the number of the line where it is said. Most lines get nothing: about one edit every 2 lines, never two on one line.
+- Labels are 1 to 3 words in Title Case naming the thing ("Tokyo Trip", "Leg Day", "Home Bakery"), never a copy of the sentence.
+- Notifications sound like real phone alerts for the topic: fitness "Workout done"; food "Order ready"; travel "Boarding now"; study "Exam tomorrow"; gaming "Victory!"; money "Payment received".
+- hook, burst, list, quote and cta at most once each. Put burst on the most exciting moment.
+- List items are 1 to 3 words. A quote is at most 10 words.
+- Two to four zooms.
 - Never invent facts the speaker did not say.
 - icon is one of: ${ICONS.joinToString(", ")}
 """.trim()
 
-    private val EXAMPLE_IN = """
-1: I quit my 9 to 5 job last year.
-2: Everyone said I was crazy.
-3: But I had one simple business idea, selling handmade candles online.
-4: The first month I made zero sales.
-5: So here's what I changed.
-6: Better photos, a lower price, and posting every single day.
-7: Now I get orders every morning.
-8: Follow for part two.
-""".trim()
-
-    private val EXAMPLE_OUT = """
-pop|1|Quit The 9 To 5|briefcase
+    /** Two short examples on different topics and languages, so the model doesn't lean on either. */
+    private val EXAMPLES = listOf(
+        """
+1: I tried to make the viral pasta from Italy at home.
+2: Honestly I almost burned the whole kitchen.
+3: The trick is the pasta water, it makes the sauce creamy.
+4: You only need garlic, butter and parmesan.
+5: My family finished it in five minutes.
+6: Save this so you can make it tonight.
+""".trim() to """
+hook|1|Viral Pasta At Home
 zoom|2
-burst|3|Candle Business|store|New order;Payment received;5-star review
-pop|4|Zero Sales|triangle-alert
-list|6|Better photos;Lower price;Post daily
-quote|7|Now I get orders every morning
-cta|8|Follow for part two
+pop|3|Pasta Water Trick|chef-hat
+list|4|Garlic;Butter;Parmesan
+burst|5|Family Dinner|utensils|Dinner's ready;Plates empty;5-star review
+cta|6|Save for tonight
 end
-""".trim()
+""".trim(),
+        """
+1: Perdí diez kilos en tres meses sin ir al gimnasio.
+2: Todos me decían que era imposible.
+3: Caminaba diez mil pasos cada día.
+4: Dejé el azúcar y dormía ocho horas.
+5: La constancia vale más que la motivación.
+6: Sígueme para la segunda parte.
+""".trim() to """
+hook|1|Menos 10 Kilos
+zoom|2
+burst|3|10.000 Pasos|footprints|Meta cumplida;Nuevo récord;Racha de 30 días
+list|4|Sin azúcar;Dormir 8 horas;Caminar a diario
+quote|5|La constancia vale más que la motivación
+cta|6|Sígueme para la parte 2
+end
+""".trim(),
+    )
 
     /**
      * The full prompt in the ChatML format the bundled model uses. [busy] are lines that already
@@ -109,8 +130,10 @@ end
         val note = if (busy.isEmpty()) "" else "\nLines ${busy.sorted().joinToString(", ")} already show a number graphic, so leave them free."
         return buildString {
             append("<|im_start|>system\n").append(SYSTEM).append("<|im_end|>\n")
-            append("<|im_start|>user\n").append(EXAMPLE_IN).append("<|im_end|>\n")
-            append("<|im_start|>assistant\n").append(EXAMPLE_OUT).append("<|im_end|>\n")
+            EXAMPLES.forEach { (input, output) ->
+                append("<|im_start|>user\n").append(input).append("<|im_end|>\n")
+                append("<|im_start|>assistant\n").append(output).append("<|im_end|>\n")
+            }
             append("<|im_start|>user\n").append(transcript).append(note).append("<|im_end|>\n")
             append("<|im_start|>assistant\n")
             if (skipThinking) append("<think>\n\n</think>\n\n")
@@ -120,13 +143,13 @@ end
     /**
      * Holds the reply to the line format above; the model cannot write anything else. Labels are
      * held to three short words and quotes to twelve, so it has to sum up instead of copying the
-     * line. Each of quote, burst, list and cta can be written once: the rules below track which
+     * line. Each of quote, burst, list, cta and hook can be written once: the rules below track which
      * have been used (one state per combination), while pops and zooms can repeat. Chinese,
      * Japanese and Korean characters are kept out: the model sometimes drifts into them.
      */
     val GRAMMAR: String = buildString {
-        val once = listOf("quote", "burst", "list", "cta")
-        for (mask in 0 until 16) {
+        val once = listOf("quote", "burst", "list", "cta", "hook")
+        for (mask in 0 until (1 shl once.size)) {
             append(if (mask == 0) "root" else "s$mask").append(" ::= plain ").append(if (mask == 0) "root" else "s$mask")
             once.forEachIndexed { i, k -> if (mask and (1 shl i) == 0) append(" | ").append(k).append(" \"\\n\" s").append(mask or (1 shl i)) }
             append(" | \"end\"\n")
@@ -140,6 +163,7 @@ quote ::= "quote|" num "|" qw (" " qw){2,11}
 list ::= "list|" num "|" note ";" note ";" note (";" note){0,2}
 zoom ::= "zoom|" num
 cta ::= "cta|" num "|" qw (" " qw){1,5}
+hook ::= "hook|" num "|" cap (" " cap){1,4}
 num ::= [1-9] [0-9]?
 label ::= cap (" " cap){0,2}
 cap ::= [^ a-z|;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF] [^ |;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]{0,11}
@@ -151,6 +175,7 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
     }
 
     private const val GAP_MS = 2600L
+    private const val HOOK_MS = 2600L
 
     /**
      * Turns the model's reply into graphics and zooms. [taken] are graphics that stay (numbers,
@@ -213,6 +238,14 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
                     if (!free(at, 2400)) continue
                     graphics += Graphic(id(), GraphicType.CTA, at, 2400, label = text)
                 }
+                "hook" -> {
+                    // A title over the opening seconds, whatever line the model named.
+                    if (graphics.any { it.type == GraphicType.TEXT }) continue
+                    val text = parts.getOrNull(2)?.takeIf { it.length >= 3 } ?: continue
+                    val at = lines.first().startMs
+                    if (!free(at, HOOK_MS)) continue
+                    graphics += Graphic(id(), GraphicType.TEXT, at, HOOK_MS, label = text, design = 1, y = 0.2f)
+                }
                 "zoom" -> {
                     if (zooms.size >= 4) continue
                     // Punch in on the line's longest word, which is usually the one that lands.
@@ -232,9 +265,15 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
         return (hit ?: line.words.first()).startMs
     }
 
+    /** How people ask viewers to act, in the languages Edio transcribes most. */
     private val ASK_WORDS = listOf(
         "follow for", "follow me", "follow us", "hit follow", "follow kar", "subscribe", "save this", "save it",
         "comment", "share this", "share it", "link in", "dm me", "part two", "part 2",
+        "sígueme", "sigueme", "suscríbete", "suscribete", "guarda este", "comenta", "segunda parte", "parte 2",
+        "me segue", "segue para", "inscreva", "salva esse", "salve esse",
+        "abonne", "suis-moi", "commente", "partage",
+        "ikuti", "simpan", "komen",
+        "फॉलो", "सब्सक्राइब", "कमेंट", "فالو", "سبسکرائب", "کمنٹ", "تابع", "اشترك", "علق",
     )
 
     /** True when a line asks the viewer to do something, the only place a call to action belongs. */

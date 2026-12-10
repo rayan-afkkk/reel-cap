@@ -6,106 +6,153 @@ import com.reelcap.app.data.Word
 import java.util.UUID
 
 /**
- * Topic pop-ups: when the speaker mentions something (a business idea, money, the gym, travel…),
- * an icon with a short label pops up on that word. English, Roman Urdu and Hinglish.
+ * Topic pop-ups: when the speaker mentions something (food, a trip, the gym, an exam, a business
+ * idea, their dog…), an icon with a short label pops up on that word. Covers the kinds of reels
+ * people make everywhere, in English plus common words in Spanish, Portuguese, French, Indonesian,
+ * Hindi/Urdu (Roman and native script) and Arabic.
  * The icon name is kept in [Graphic.suffix] and drawn by [TopicIcons].
  */
 object TopicDetector {
-    private data class Topic(val label: String, val icon: String)
-
     /** A small notification shown around a topic in the Burst design. */
     data class Chip(val text: String, val icon: String, val badge: String? = null)
 
-    private val money = listOf(Chip("Payment received", "wallet", "1"), Chip("Sales up 38%", "trending-up"), Chip("New order", "shopping-bag", "3"), Chip("Invoice paid", "briefcase"))
-    private val orders = listOf(Chip("New order", "shopping-bag", "5"), Chip("Out for delivery", "car"), Chip("5-star review", "trophy"), Chip("Payment received", "wallet", "1"))
-    private val growth = listOf(Chip("New follower", "users", "12"), Chip("Trending now", "flame"), Chip("99+ likes", "heart"), Chip("Your post is blowing up", "trending-up"))
+    /**
+     * One kind of thing people talk about. [words] are single trigger words, [phrases] two-word
+     * ones ("side hustle"), both space- or comma-separated; [chips] are the notifications that fit it.
+     */
+    private class Niche(val label: String, val icon: String, val words: String, val chips: List<Chip> = emptyList(), val phrases: String = "")
 
-    /** Related notifications per topic label, for the Burst design. */
-    private val chips: Map<String, List<Chip>> = mapOf(
-        "Business idea" to listOf(Chip("New order", "shopping-bag", "3"), Chip("Payment received", "wallet", "1"), Chip("Sales up 38%", "trending-up"), Chip("5 new customers", "users")),
-        "Side hustle" to listOf(Chip("First sale!", "rocket"), Chip("Payment received", "wallet", "1"), Chip("New client", "users"), Chip("12 new orders", "shopping-bag", "12")),
-        "Passive income" to listOf(Chip("Payout sent", "wallet"), Chip("Earned while you slept", "coffee"), Chip("Sales up 22%", "trending-up"), Chip("New subscriber", "users", "4")),
-        "Money" to money,
-        "Business" to money,
-        "Small business" to orders,
-        "Online business" to orders,
-        "Shop" to orders,
-        "Product" to listOf(Chip("Sold out", "flame"), Chip("Restock alert", "store"), Chip("New order", "shopping-bag", "7"), Chip("5-star review", "trophy")),
-        "Startup" to listOf(Chip("Launch day", "rocket"), Chip("100 sign-ups", "users"), Chip("Investor replied", "briefcase", "1"), Chip("Demo booked", "calendar")),
-        "Customers" to listOf(Chip("New review", "trophy", "5"), Chip("Repeat customer", "heart"), Chip("New message", "smartphone", "2"), Chip("New order", "shopping-bag", "1")),
-        "Social media" to growth,
-        "Content" to growth,
-        "Viral" to growth,
-        "Real estate" to listOf(Chip("Offer accepted", "house"), Chip("Viewing booked", "calendar"), Chip("Rent received", "wallet", "1"), Chip("New lead", "users")),
-        "Big mistake" to listOf(Chip("Payment failed", "triangle-alert", "1"), Chip("Low balance", "wallet"), Chip("Missed deadline", "clock"), Chip("Refund request", "shopping-bag", "2")),
-        "Mistake" to listOf(Chip("Payment failed", "triangle-alert", "1"), Chip("Low balance", "wallet"), Chip("Missed deadline", "clock"), Chip("Refund request", "shopping-bag", "2")),
-        "Team" to listOf(Chip("New hire", "users"), Chip("Meeting at 3pm", "calendar"), Chip("Task done", "target"), Chip("New message", "smartphone", "4")),
-        "Goal" to listOf(Chip("Goal reached", "target"), Chip("7-day streak", "flame"), Chip("Milestone unlocked", "trophy"), Chip("Progress 80%", "trending-up")),
-        "Success" to listOf(Chip("Goal reached", "target"), Chip("Milestone unlocked", "trophy"), Chip("Sales up 38%", "trending-up"), Chip("New follower", "users", "9")),
-        "Growth" to listOf(Chip("Sales up 38%", "trending-up"), Chip("New follower", "users", "24"), Chip("New order", "shopping-bag", "6"), Chip("Milestone unlocked", "trophy")),
-        "Phone" to listOf(Chip("New message", "smartphone", "3"), Chip("Missed call", "smartphone", "1"), Chip("Low battery", "triangle-alert"), Chip("Reminder", "calendar")),
-        "Time" to listOf(Chip("Reminder", "calendar"), Chip("Meeting in 5 min", "clock"), Chip("Deadline today", "triangle-alert"), Chip("Task done", "target")),
-        "Plan" to listOf(Chip("Reminder", "calendar"), Chip("Meeting in 5 min", "clock"), Chip("Task done", "target"), Chip("Deadline today", "triangle-alert")),
-        "Travel" to listOf(Chip("Boarding now", "plane"), Chip("Gate changed", "triangle-alert"), Chip("Hotel confirmed", "house"), Chip("Trip in 3 days", "calendar")),
-        "Gym" to listOf(Chip("Workout done", "dumbbell"), Chip("7-day streak", "flame"), Chip("New record", "trophy"), Chip("Rest day tomorrow", "calendar")),
+    private fun c(text: String, icon: String, badge: String? = null) = Chip(text, icon, badge)
+
+    private val NICHES = listOf(
+        // ---------------------------------------------------------------- work and money
+        Niche("Business idea", "lightbulb", "", listOf(c("New order", "shopping-bag", "3"), c("Payment received", "wallet", "1"), c("Sales up 38%", "trending-up"), c("5 new customers", "users")), "business idea, startup idea"),
+        Niche("Side hustle", "rocket", "", listOf(c("First sale!", "rocket"), c("Payment received", "wallet", "1"), c("New client", "users"), c("12 new orders", "shopping-bag", "12")), "side hustle, side business"),
+        Niche("Passive income", "wallet", "", listOf(c("Payout sent", "wallet"), c("Earned while you slept", "moon"), c("Sales up 22%", "trending-up"), c("New subscriber", "users", "4")), "passive income"),
+        Niche("Small business", "store", "", listOf(c("New order", "shopping-bag", "5"), c("Out for delivery", "car"), c("5-star review", "star"), c("Payment received", "wallet", "1")), "small business, online business, online store"),
+        Niche("Money", "wallet", "money cash salary income earnings paisa paise paisay kamai dinero plata dinheiro grana argent uang gaji پیسہ پیسے पैसा पैसे فلوس", listOf(c("Payment received", "wallet", "1"), c("Salary credited", "landmark"), c("Savings +$200", "piggy-bank"), c("Transfer complete", "badge-check"))),
+        Niche("Business", "briefcase", "business karobar company companies negocio negocios empresa negócio bisnis usaha entreprise کاروبار व्यापार", listOf(c("New order", "shopping-bag", "3"), c("Invoice paid", "wallet"), c("Sales up 38%", "trending-up"), c("New lead", "users", "2"))),
+        Niche("Startup", "rocket", "startup startups founder founders", listOf(c("Launch day", "rocket"), c("100 sign-ups", "users"), c("Investor replied", "message-circle", "1"), c("Demo booked", "calendar"))),
+        Niche("Customers", "users", "customer customers client clients clientes cliente pelanggan", listOf(c("New review", "star", "5"), c("Repeat customer", "heart"), c("New message", "message-circle", "2"), c("New order", "shopping-bag", "1"))),
+        Niche("Shop", "store", "shop store dukaan dukan tienda loja toko boutique", listOf(c("New order", "shopping-bag", "5"), c("Sold out", "flame"), c("Restock alert", "bell"), c("5-star review", "star"))),
+        Niche("Product", "shopping-bag", "product products brand producto produto produk", listOf(c("Sold out", "flame"), c("Restock alert", "bell"), c("New order", "shopping-bag", "7"), c("5-star review", "star"))),
+        Niche("Shopping", "shopping-cart", "shopping haul amazon compras belanja", listOf(c("Added to cart", "shopping-cart", "2"), c("Price dropped 30%", "trending-up"), c("Order shipped", "car"), c("Delivered", "badge-check"))),
+        Niche("Career", "briefcase", "job jobs career interview promotion naukri trabajo emprego empleo pekerjaan carrière", listOf(c("Interview tomorrow", "calendar", "1"), c("Offer received", "badge-check"), c("Promotion!", "trophy"), c("New connection", "users", "3")), "first job, dream job"),
+        Niche("Office", "building-2", "office boss coworkers meeting meetings oficina escritório kantor bureau", listOf(c("Meeting in 5 min", "clock", "1"), c("New email", "mail", "12"), c("Task done", "badge-check"), c("Lunch break", "utensils"))),
+        Niche("Team", "users", "team employees staff equipo equipe équipe", listOf(c("New hire", "users"), c("Meeting at 3pm", "calendar"), c("Task done", "target"), c("New message", "message-circle", "4"))),
+        Niche("Investing", "trending-up", "investing invest investment investments stocks stock shares dividends inversión investimento saham", listOf(c("Portfolio +12%", "trending-up"), c("Dividend received", "wallet", "1"), c("Market opens 9:30", "clock"), c("Order filled", "badge-check")), "stock market"),
+        Niche("Crypto", "bitcoin", "crypto bitcoin btc ethereum blockchain", listOf(c("BTC +8%", "trending-up"), c("Price alert", "bell", "1"), c("Wallet connected", "key"), c("Transfer complete", "badge-check"))),
+        Niche("Savings", "piggy-bank", "savings saving budget budgeting ahorro ahorrar poupança economizar tabungan bachat", listOf(c("Savings goal 80%", "target"), c("Budget on track", "badge-check"), c("Bill paid", "wallet"), c("Spent 20% less", "trending-up"))),
+        Niche("Debt", "landmark", "debt loan loans credit mortgage bank deuda préstamo dívida hutang qarz", listOf(c("Debt paid off!", "badge-check"), c("Payment due", "calendar", "1"), c("Credit score 780", "trending-up"), c("Transfer received", "wallet"))),
+        Niche("Real estate", "building-2", "apartment property rent mortgage", listOf(c("Offer accepted", "house"), c("Viewing booked", "calendar"), c("Rent received", "wallet", "1"), c("New lead", "users")), "real estate"),
+
+        // ---------------------------------------------------------------- content and creativity
+        Niche("Social media", "smartphone", "instagram tiktok followers algorithm", listOf(c("New follower", "users", "12"), c("Trending now", "flame"), c("99+ likes", "heart"), c("Your post is blowing up", "trending-up")), "social media"),
+        Niche("Content", "camera", "content creator creators youtube youtuber reels vlog vlogging", listOf(c("New subscriber", "users", "24"), c("1,000 views", "trending-up"), c("New comment", "message-circle", "8"), c("Video uploaded", "badge-check"))),
+        Niche("Viral", "flame", "viral trending", listOf(c("Trending now", "flame"), c("10K views", "trending-up"), c("99+ likes", "heart"), c("New follower", "users", "48"))),
+        Niche("Podcast", "mic", "podcast podcasts episode interviewing", listOf(c("New episode live", "mic"), c("1,000 listens", "headphones"), c("Guest confirmed", "users"), c("Recording at 5pm", "calendar"))),
+        Niche("Photography", "camera", "photo photos photography photographer camera picture pictures foto fotos", listOf(c("Photo saved", "camera"), c("Golden hour 6:40", "sun"), c("Edit exported", "badge-check"), c("2,400 likes", "heart"))),
+        Niche("Art", "palette", "art artist drawing painting sketch illustration arte dibujo desenho", listOf(c("Sketch saved", "pen-tool"), c("Commission request", "message-circle", "1"), c("Print sold", "shopping-bag"), c("New follower", "users", "6"))),
+        Niche("Design", "pen-tool", "design designer figma logo branding diseño", listOf(c("Client approved", "badge-check"), c("New feedback", "message-circle", "2"), c("Logo v3 saved", "pen-tool"), c("Invoice paid", "wallet"))),
+        Niche("Writing", "pen-tool", "writing writer novel author blog escribir escrever", listOf(c("Chapter done", "book-open"), c("2,000 words today", "flame"), c("Editor replied", "message-circle", "1"), c("Draft saved", "badge-check"))),
+        Niche("Movies", "film", "movie movies film films series netflix cinema película filme", listOf(c("New episode out", "tv", "1"), c("Added to watchlist", "film"), c("Rated 9/10", "star"), c("Starts at 9pm", "clock"))),
+
+        // ---------------------------------------------------------------- tech
+        Niche("Tech", "cpu", "tech technology gadget gadgets tecnología tecnologia teknologi", listOf(c("Update available", "smartphone", "1"), c("Download complete", "badge-check"), c("Battery 100%", "zap"), c("New device connected", "laptop"))),
+        Niche("AI", "bot", "ai chatgpt chatbot automation automate", listOf(c("Task automated", "zap"), c("Draft ready", "pen-tool"), c("3 hours saved", "timer"), c("New reply", "message-circle", "1")), "artificial intelligence"),
+        Niche("Coding", "code", "coding code developer programming programmer software app apps programación programação", listOf(c("Build passed", "badge-check"), c("PR approved", "users", "1"), c("Bug fixed", "hammer"), c("Deployed", "rocket"))),
+        Niche("Phone", "smartphone", "phone mobile iphone android smartphone celular móvil hp", listOf(c("New message", "message-circle", "3"), c("Missed call", "smartphone", "1"), c("Low battery", "triangle-alert"), c("Screen time down 40%", "trending-up"))),
+        Niche("Laptop", "laptop", "laptop computer pc macbook computadora computador", listOf(c("Update installed", "badge-check"), c("Battery 87%", "zap"), c("Backup complete", "shield"), c("File saved", "badge-check"))),
+        Niche("Gaming", "gamepad-2", "gaming gamer gamers games videogames playstation xbox nintendo fortnite minecraft valorant roblox esports", listOf(c("Victory!", "trophy"), c("Level 50 reached", "star"), c("Friend invited you", "users", "1"), c("New high score", "medal"))),
+
+        // ---------------------------------------------------------------- food
+        Niche("Food", "utensils", "food khana restaurant restaurants comida makanan nourriture dinner lunch breakfast کھانا खाना", listOf(c("Order ready", "utensils", "1"), c("Table for 2 booked", "calendar"), c("5-star rating", "star"), c("Delivery in 10 min", "car"))),
+        Niche("Cooking", "chef-hat", "cooking cook recipe recipes kitchen cocinar receta cozinhar receita masak resep cuisine", listOf(c("Timer done", "timer", "1"), c("Oven preheated", "flame"), c("Recipe saved", "book-open"), c("Dinner's ready", "soup"))),
+        Niche("Baking", "cake", "baking bake cake cakes cookies bread dessert pastel bolo kue", listOf(c("Oven at 180°", "flame"), c("Timer done", "timer", "1"), c("Order for 2 cakes", "cake", "2"), c("Recipe saved", "book-open"))),
+        Niche("Coffee", "coffee", "coffee chai tea café cafe kopi espresso latte", listOf(c("Your latte is ready", "coffee", "1"), c("Free refill", "gift"), c("Order ready", "badge-check"), c("Stamp 9/10", "star"))),
+        Niche("Pizza", "pizza", "pizza burger burgers fastfood", listOf(c("Order ready", "pizza", "1"), c("Out for delivery", "car"), c("Extra cheese added", "star"), c("Rated 5 stars", "star"))),
+        Niche("Diet", "salad", "diet calories protein nutrition vegan keto fasting dieta nutrición", listOf(c("Calories 1,850", "flame"), c("Water goal hit", "droplets"), c("Meal logged", "apple"), c("Protein 140 g", "dumbbell"))),
+
+        // ---------------------------------------------------------------- body and mind
+        Niche("Gym", "dumbbell", "gym workout workouts fitness exercise training lifting gimnasio academia treino entrenamiento olahraga muscle", listOf(c("Workout done", "dumbbell"), c("7-day streak", "flame"), c("New record", "trophy"), c("Rest day tomorrow", "calendar"))),
+        Niche("Running", "footprints", "running marathon jogging correr corrida lari", listOf(c("5 km done", "footprints"), c("New personal best", "medal"), c("Pace 5:12 /km", "timer"), c("10,000 steps", "trophy"))),
+        Niche("Weight loss", "flame", "weight kilos kg pounds lbs fat peso berat", listOf(c("-2 kg this month", "trending-up"), c("Workout done", "dumbbell"), c("Calories 1,850", "flame"), c("Goal 80% reached", "target")), "weight loss, lost weight"),
+        Niche("Sleep", "moon", "sleep sleeping insomnia nap dormir sueño sono tidur neend", listOf(c("Sleep score 92", "moon"), c("8h 10m slept", "bed"), c("Bedtime in 30 min", "clock"), c("Alarm 6:00", "bell"))),
+        Niche("Health", "stethoscope", "health healthy doctor hospital sehat salud saúde kesehatan santé صحت", listOf(c("Appointment confirmed", "calendar"), c("Heart rate 72", "heart"), c("Take your vitamins", "pill", "1"), c("Results ready", "badge-check"))),
+        Niche("Mental health", "brain", "anxiety stress depression therapy therapist meditation mindfulness burnout", listOf(c("Breathe in, breathe out", "leaf"), c("Journal streak 14", "flame"), c("Screen time down 40%", "smartphone"), c("You're doing great", "smile")), "mental health"),
+        Niche("Mindset", "brain", "mindset discipline motivation confidence habits habit overthinking", listOf(c("Day 30 of 30", "flame"), c("Habit done", "badge-check"), c("Goal reached", "target"), c("Keep going", "zap"))),
+        Niche("Morning routine", "sun", "morning mornings sunrise", listOf(c("Alarm 5:30", "bell"), c("Water 500 ml", "droplets"), c("Workout done", "dumbbell"), c("Journal written", "pen-tool")), "morning routine"),
+        Niche("Skincare", "sparkles", "skincare skin acne serum sunscreen spf glow moisturizer piel pele kulit", listOf(c("Routine done", "sparkles"), c("SPF reminder", "sun", "1"), c("Glow-up day 30", "star"), c("Order shipped", "shopping-bag"))),
+        Niche("Makeup", "sparkles", "makeup lipstick foundation maquillaje maquiagem", listOf(c("Look saved", "sparkles"), c("Back in stock", "shopping-bag", "1"), c("Tutorial posted", "camera"), c("New follower", "users", "9"))),
+        Niche("Hair", "scissors", "hair haircut hairstyle barber salon cabello cabelo rambut baal", listOf(c("Appointment booked", "calendar"), c("Fresh cut", "scissors"), c("Rated 5 stars", "star"), c("See you in 4 weeks", "clock"))),
+        Niche("Fashion", "shirt", "fashion outfit outfits clothes wardrobe moda ropa roupa baju", listOf(c("Back in stock", "shirt", "1"), c("Outfit saved", "heart"), c("Sale 40% off", "shopping-cart"), c("Order shipped", "car"))),
+
+        // ---------------------------------------------------------------- learning
+        Niche("Study", "book-open", "study studying exam exams homework notes revision parhai padhai estudiar estudar belajar étudier", listOf(c("Exam tomorrow", "calendar", "1"), c("Assignment due", "clock"), c("Study streak 30 days", "flame"), c("A+ result", "badge-check"))),
+        Niche("School", "graduation-cap", "school college university degree students student campus escuela universidad escola faculdade sekolah kuliah", listOf(c("Acceptance letter", "badge-check"), c("Scholarship approved", "medal"), c("Class at 9am", "calendar"), c("Grades are out", "star", "1"))),
+        Niche("Learning", "lightbulb", "learn learning learned course courses skill skills book books lesson", listOf(c("Lesson complete", "badge-check"), c("New skill unlocked", "star"), c("Chapter 5 done", "book-open"), c("Certificate earned", "medal"))),
+        Niche("Languages", "languages", "english spanish french arabic language languages vocabulary idioma língua bahasa", listOf(c("Lesson complete", "badge-check"), c("50-day streak", "flame"), c("20 new words", "book-open"), c("Level up", "trophy"))),
+        Niche("Science", "flask-conical", "science experiment physics chemistry biology ciencia ciência", listOf(c("Experiment done", "flask-conical"), c("Fun fact unlocked", "lightbulb"), c("Data saved", "badge-check"), c("Hypothesis confirmed", "star"))),
+        Niche("History", "landmark", "history ancient empire historia história sejarah", listOf(c("On this day", "calendar"), c("Fun fact", "lightbulb"), c("Museum ticket", "landmark"), c("Map unlocked", "map"))),
+
+        // ---------------------------------------------------------------- places
+        Niche("Travel", "plane", "travel trip flight flights abroad vacation holiday holidays viaje viajar viagem liburan voyage safar سفر", listOf(c("Boarding now", "plane"), c("Gate changed", "triangle-alert", "1"), c("Hotel confirmed", "house"), c("Trip in 3 days", "calendar"))),
+        Niche("Beach", "waves", "beach ocean sea island surf playa praia pantai plage", listOf(c("Sunny 31°", "sun"), c("Check-in open", "plane"), c("Sunset 6:42 pm", "sun"), c("Room with sea view", "house"))),
+        Niche("Road trip", "car", "roadtrip", listOf(c("Trip 320 km", "map"), c("Fuel low", "triangle-alert", "1"), c("Next stop in 20 min", "map-pin"), c("Playlist? No, podcast", "headphones")), "road trip"),
+        Niche("Camping", "tent", "camping camp hiking hike trail trek trekking", listOf(c("Campsite booked", "tent"), c("Trail 8 km", "map"), c("Sunset 6:42 pm", "sun"), c("No signal", "smartphone"))),
+        Niche("Nature", "mountain", "nature mountain mountains outdoors forest summit", listOf(c("Summit reached", "mountain"), c("Trail 12 km", "map"), c("Sunrise 5:58", "sun"), c("Altitude 3,200 m", "trending-up"))),
+        Niche("City", "map-pin", "city downtown london paris dubai tokyo istanbul karachi lahore mumbai jakarta", listOf(c("You've arrived", "map-pin"), c("Train in 4 min", "train-front"), c("Table booked", "utensils"), c("Photo spot nearby", "camera"))),
+        Niche("Car", "car", "car cars driving gaari gari coche carro mobil voiture", listOf(c("Service due", "hammer", "1"), c("Fuel low", "triangle-alert"), c("Trip 320 km", "map"), c("Car washed", "droplets"))),
+
+        // ---------------------------------------------------------------- home and people
+        Niche("Home", "house", "home house ghar casa rumah maison گھر घर", listOf(c("Delivery at the door", "badge-check"), c("Lights off", "moon"), c("Bills paid", "wallet"), c("Guests arriving", "users", "3"))),
+        Niche("DIY", "hammer", "diy renovation makeover furniture ikea paint painting", listOf(c("Project done", "badge-check"), c("Delivery tomorrow", "car"), c("Budget left $120", "wallet"), c("Before/after saved", "camera"))),
+        Niche("Cleaning", "sparkles", "cleaning declutter organizing organize limpieza limpeza", listOf(c("Kitchen done", "badge-check"), c("Laundry finished", "droplets", "1"), c("Room 3 of 4", "house"), c("Sparkling", "sparkles"))),
+        Niche("Plants", "sprout", "plant plants garden gardening flowers planta jardín jardim tanaman", listOf(c("Time to water", "droplets", "1"), c("New leaf!", "leaf"), c("Bloom season", "flower-2"), c("Sunlight 6h", "sun"))),
+        Niche("Pets", "paw-print", "dog dogs puppy cat cats kitten pet pets perro gato cachorro kucing anjing chien", listOf(c("Walk time", "footprints", "1"), c("Vet booked", "stethoscope"), c("Treat unlocked", "gift"), c("New trick learned", "star"))),
+        Niche("Parenting", "baby", "baby babies toddler parenting newborn mom dad bebé bebê bayi", listOf(c("Nap time", "moon"), c("First steps!", "footprints"), c("School pickup 3pm", "clock", "1"), c("Milestone unlocked", "star"))),
+        Niche("Family", "heart", "family parents kids children mother father ammi abbu bachay bachche familia família keluarga famille", listOf(c("Family dinner 7pm", "utensils"), c("Mom is calling", "smartphone", "1"), c("Photo shared", "camera"), c("Love you", "heart"))),
+        Niche("Friends", "users", "friends friend friendship amigos amigo teman dost yaar", listOf(c("Group chat", "message-circle", "27"), c("Plans for Friday", "calendar"), c("Photo shared", "camera"), c("On my way", "map-pin"))),
+        Niche("Wedding", "gem", "wedding marriage engagement shaadi shadi boda casamento pernikahan", listOf(c("Save the date", "calendar"), c("RSVP: 120 guests", "users"), c("Venue booked", "building-2"), c("Congratulations!", "gift"))),
+        Niche("Charity", "hand-heart", "charity donate donation donations volunteer volunteering kindness", listOf(c("Donation received", "hand-heart"), c("Thank you!", "heart"), c("Goal 75% funded", "target"), c("40 volunteers", "users"))),
+
+        // ---------------------------------------------------------------- sport
+        Niche("Football", "trophy", "football soccer fútbol futebol sepakbola messi ronaldo", listOf(c("Goal!", "trophy"), c("Kick-off 8pm", "clock"), c("Full time 2-1", "badge-check"), c("Player of the match", "medal"))),
+        Niche("Cricket", "trophy", "cricket wicket wickets batting bowling ipl psl", listOf(c("SIX!", "flame"), c("Match starts 7pm", "clock"), c("Won by 5 wickets", "trophy"), c("Century!", "star"))),
+        Niche("Basketball", "trophy", "basketball nba", listOf(c("Buzzer beater!", "flame"), c("Game day", "calendar"), c("Final 102-98", "badge-check"), c("MVP", "medal"))),
+        Niche("Sports", "medal", "sport sports match tournament league athlete deportes esportes", listOf(c("Match day", "calendar"), c("We won!", "trophy"), c("New personal best", "medal"), c("Training at 6am", "clock"))),
+        Niche("Cycling", "bike", "cycling bike bicycle", listOf(c("Ride 42 km", "bike"), c("Climb done", "mountain"), c("Avg 28 km/h", "timer"), c("New personal best", "medal"))),
+
+        // ---------------------------------------------------------------- feelings and ideas
+        Niche("Idea", "lightbulb", "idea ideas khayal idée", listOf(c("Note saved", "pen-tool"), c("Reminder set", "bell"), c("Shared with team", "users"), c("Idea #42", "lightbulb"))),
+        Niche("Goal", "target", "goal target maqsad meta objetivo tujuan objectif", listOf(c("Goal reached", "target"), c("7-day streak", "flame"), c("Milestone unlocked", "trophy"), c("Progress 80%", "trending-up"))),
+        Niche("Success", "trophy", "success successful winning kamyabi éxito sucesso sukses succès", listOf(c("Goal reached", "target"), c("Milestone unlocked", "trophy"), c("Award won", "medal"), c("Congratulations!", "gift"))),
+        Niche("Growth", "trending-up", "growth grow growing crecimiento crescimento", listOf(c("Up 38% this month", "trending-up"), c("New follower", "users", "24"), c("Milestone unlocked", "trophy"), c("Best month ever", "star"))),
+        Niche("Mistake", "triangle-alert", "mistake mistakes problem problems galti error errores erro warning", listOf(c("Something went wrong", "triangle-alert", "1"), c("Missed deadline", "clock"), c("Low balance", "wallet"), c("Try again", "zap")), "big mistake, common mistake"),
+        Niche("Secret", "lock", "secret secrets secreto segredo rahasia", listOf(c("Unlocked", "key"), c("Private note", "lock"), c("Only for you", "star"), c("Saved", "badge-check"))),
+        Niche("Time", "clock", "waqt hours deadline routine schedule tiempo tempo waktu", listOf(c("Reminder", "bell", "1"), c("Meeting in 5 min", "clock"), c("Deadline today", "triangle-alert"), c("Task done", "badge-check")), "time management"),
+        Niche("Productivity", "timer", "productivity productive focus procrastination", listOf(c("Focus 50 min", "timer"), c("Task done", "badge-check"), c("Inbox zero", "mail"), c("Deep work streak 5", "flame"))),
+        Niche("Free", "gift", "bonus gift giveaway gratis grátis", listOf(c("You won!", "gift", "1"), c("Code: FREE20", "key"), c("Claim now", "zap"), c("Sent to your inbox", "mail"))),
+        Niche("Happy", "smile", "happy happiness grateful gratitude feliz bahagia khush", listOf(c("Best day ever", "sun"), c("Gratitude list", "pen-tool"), c("Smiles: 100", "smile"), c("Love this", "heart"))),
+        Niche("Energy", "zap", "energy tired exhausted energía energia", listOf(c("Energy 100%", "zap"), c("Coffee time", "coffee"), c("Power nap 20 min", "moon"), c("Back on track", "badge-check"))),
+        Niche("Weather", "sun", "weather summer winter rain sunny verano invierno", listOf(c("Sunny 31°", "sun"), c("Rain at 4pm", "droplets", "1"), c("Feels like 35°", "flame"), c("Clear tonight", "moon"))),
     )
+
+    private val byLabel: Map<String, Niche> = NICHES.associateBy { it.label }
 
     /** Related notifications for a topic; empty when there are none, so Burst falls back to the single pill. */
-    fun related(label: String): List<Chip> = chips[label] ?: emptyList()
+    fun related(label: String): List<Chip> = byLabel[label]?.chips ?: emptyList()
 
-    /** Two-word phrases win over single words ("business idea" beats "business"). */
-    private val phrases: Map<String, Topic> = mapOf(
-        "business idea" to Topic("Business idea", "lightbulb"),
-        "side hustle" to Topic("Side hustle", "rocket"),
-        "passive income" to Topic("Passive income", "wallet"),
-        "social media" to Topic("Social media", "smartphone"),
-        "small business" to Topic("Small business", "store"),
-        "online business" to Topic("Online business", "laptop"),
-        "real estate" to Topic("Real estate", "building-2"),
-        "pro tip" to Topic("Pro tip", "lightbulb"),
-        "big mistake" to Topic("Big mistake", "triangle-alert"),
-        "common mistake" to Topic("Common mistake", "triangle-alert"),
-        "mental health" to Topic("Mental health", "brain"),
-        "time management" to Topic("Time management", "clock"),
-        "first job" to Topic("First job", "briefcase"),
-    )
+    /** Every label and icon, for pickers and for the Smart edit prompt. */
+    val labels: List<String> get() = NICHES.map { it.label }
 
-    private val singles: Map<String, Topic> = buildMap {
-        fun add(t: Topic, vararg ws: String) = ws.forEach { this[it] = t }
-        add(Topic("Idea", "lightbulb"), "idea", "ideas", "khayal")
-        add(Topic("Money", "wallet"), "money", "cash", "paisa", "paise", "paisay", "salary", "income", "kamai", "savings")
-        add(Topic("Business", "briefcase"), "business", "karobar", "company", "companies")
-        add(Topic("Startup", "rocket"), "startup", "startups", "launch", "launched")
-        add(Topic("Customers", "users"), "customer", "customers", "client", "clients", "audience")
-        add(Topic("Shop", "store"), "shop", "store", "dukaan", "dukan")
-        add(Topic("Product", "shopping-bag"), "product", "products", "brand")
-        add(Topic("Phone", "smartphone"), "phone", "mobile", "iphone")
-        add(Topic("Laptop", "laptop"), "laptop", "computer")
-        add(Topic("Coding", "code"), "coding", "developer", "programming")
-        add(Topic("Coffee", "coffee"), "coffee", "chai")
-        add(Topic("Food", "utensils"), "food", "khana", "restaurant", "cooking", "recipe")
-        add(Topic("Travel", "plane"), "travel", "trip", "flight", "safar", "abroad")
-        add(Topic("Car", "car"), "car", "gaari", "gari", "driving")
-        add(Topic("Gym", "dumbbell"), "gym", "workout", "fitness", "exercise")
-        add(Topic("Health", "leaf"), "health", "healthy", "sehat", "diet")
-        add(Topic("Home", "house"), "home", "ghar", "house")
-        add(Topic("Family", "heart"), "family", "parents", "ammi", "abbu", "kids", "bachay", "bachche")
-        add(Topic("Goal", "target"), "goal", "goals", "target", "maqsad")
-        add(Topic("Time", "clock"), "waqt", "hours", "routine", "deadline")
-        add(Topic("Plan", "calendar"), "planning", "schedule", "calendar")
-        add(Topic("Learning", "book-open"), "learn", "learning", "study", "studying", "book", "books", "parhai")
-        add(Topic("Education", "graduation-cap"), "school", "college", "university", "degree")
-        add(Topic("Success", "trophy"), "success", "successful", "winning", "kamyabi")
-        add(Topic("Growth", "trending-up"), "growth", "grow", "growing")
-        add(Topic("Viral", "flame"), "viral", "trending")
-        add(Topic("Mistake", "triangle-alert"), "mistake", "mistakes", "problem", "problems", "galti", "warning")
-        add(Topic("Secret", "lock"), "secret", "secrets")
-        add(Topic("Mindset", "brain"), "mindset", "brain", "overthinking")
-        add(Topic("Free", "gift"), "bonus", "gift", "giveaway")
-        add(Topic("Office", "building-2"), "office", "building", "property")
-        add(Topic("Nature", "mountain"), "nature", "mountain", "mountains", "outdoors")
-        add(Topic("Content", "camera"), "content", "camera", "reels", "youtube")
-        add(Topic("Team", "users"), "team", "employees", "staff")
+    /** Two-word phrases win over single words ("business idea" beats "business"). Earlier niches win ties. */
+    private val phrases: Map<String, Niche> = buildMap {
+        NICHES.forEach { n -> n.phrases.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { putIfAbsent(it, n) } }
+    }
+
+    private val singles: Map<String, Niche> = buildMap {
+        NICHES.forEach { n -> n.words.split(' ').filter { it.isNotBlank() }.forEach { putIfAbsent(clean(it), n) } }
     }
 
     private const val SHOW_MS = 2000L
@@ -130,22 +177,22 @@ object TopicDetector {
             val pair = if (i + 1 < words.size) "$w ${clean(words[i + 1].text)}" else ""
             val hit = phrases[pair]?.let { it to 2 } ?: singles[w]?.let { it to 1 }
             if (hit != null) {
-                val (topic, len) = hit
+                val (niche, len) = hit
                 val at = (words[i].startMs - 80).coerceAtLeast(0)
                 // Each topic once per video keeps it from feeling spammy.
-                if (topic.label !in usedLabels && free(at)) {
-                    // The first topic that has related notifications gets the Burst cluster; the rest are calm single pills.
-                    val burst = out.none { it.design == 1 } && chips.containsKey(topic.label)
+                if (niche.label !in usedLabels && free(at)) {
+                    // The first topic gets the Burst cluster of notifications; the rest are calm single pills.
+                    val burst = out.none { it.design == 1 } && niche.chips.size >= 3
                     out += Graphic(
                         id = UUID.randomUUID().toString().take(10),
                         type = GraphicType.TOPIC,
                         atMs = at,
                         durationMs = if (burst) BURST_MS else SHOW_MS,
-                        label = topic.label,
-                        suffix = topic.icon,
+                        label = niche.label,
+                        suffix = niche.icon,
                         design = if (burst) 1 else 0,
                     )
-                    usedLabels += topic.label
+                    usedLabels += niche.label
                 }
                 i += len
             } else i++
@@ -156,8 +203,10 @@ object TopicDetector {
     /** Label and icon for a word or phrase someone types in, if we know it. */
     fun lookup(text: String): Pair<String, String>? {
         val t = text.trim().lowercase()
-        phrases[t]?.let { return it.label to it.icon }
-        t.split(Regex("\\s+")).forEach { w -> singles[clean(w)]?.let { return it.label to it.icon } }
+        (phrases[t] ?: byLabel.values.firstOrNull { it.label.lowercase() == t })?.let { return it.label to it.icon }
+        val ws = t.split(Regex("\\s+")).map { clean(it) }
+        ws.zipWithNext { a, b -> phrases["$a $b"] }.firstOrNull { it != null }?.let { return it.label to it.icon }
+        ws.forEach { w -> singles[w]?.let { return it.label to it.icon } }
         return null
     }
 }

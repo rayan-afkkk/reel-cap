@@ -41,4 +41,17 @@ class TopicDetectorTest {
     fun lookup_finds_icon_for_typed_text() {
         assertEquals("plane", TopicDetector.lookup("My trip")?.second)
     }
+
+    @Test
+    fun covers_every_kind_of_reel_and_language() {
+        fun first(text: String) = TopicDetector.detect(words(text)).firstOrNull()?.label
+        assertEquals("Cooking", first("hoy les enseño mi receta favorita de pollo"))
+        assertEquals("Pets", first("this is how I trained my dog to sit"))
+        assertEquals("Gaming", first("I finally beat the hardest level in minecraft"))
+        assertEquals("Study", first("how I prepare for every exam in one week"))
+        assertEquals("Travel", first("minha viagem para o Japão custou pouco"))
+        assertEquals("Goal", first("my goal this year is simple"))
+        // Every topic has notifications for the Burst design.
+        TopicDetector.labels.forEach { assertTrue(it, TopicDetector.related(it).size >= 3) }
+    }
 }

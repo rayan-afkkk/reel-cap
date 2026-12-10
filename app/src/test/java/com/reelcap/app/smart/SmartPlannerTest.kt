@@ -32,6 +32,7 @@ class SmartPlannerTest {
     fun parses_every_kind_and_keeps_clear_of_numbers() {
         val ls = SmartPlanner.lines(words(SAMPLES.getValue("business")))
         val reply = """
+            hook|3|Fifty Dollars To Ten Grand
             pop|1|Side Hustle|rocket
             zoom|2
             burst|4|Online Store|store|New order;Payment received;5-star review
@@ -52,6 +53,9 @@ class SmartPlannerTest {
         assertTrue(plan.graphics.none { it.label == "Same Line Again" })
         assertTrue(plan.graphics.none { it.label == "Not A Line" })
         assertEquals(1, plan.zooms.size)
+        // The hook lands on the opening, whatever line it was given.
+        val hook = plan.graphics.single { it.type == GraphicType.TEXT }
+        assertEquals(ls.first().startMs, hook.atMs)
         // Nothing overlaps the counter that was already there.
         val c = taken.first()
         assertTrue(plan.graphics.none { it.atMs < c.atMs + c.durationMs && c.atMs < it.atMs + it.durationMs })
@@ -77,7 +81,7 @@ class SmartPlannerTest {
         val defined = Regex("^(\\w+) ::=", RegexOption.MULTILINE).findAll(g).map { it.groupValues[1] }.toSet()
         val used = Regex("\\bs\\d+\\b").findAll(g).map { it.value }.toSet()
         assertTrue(defined.containsAll(used))
-        assertTrue(g.contains("s15 ::= plain s15 | \"end\""))
+        assertTrue(g.contains("s31 ::= plain s31 | \"end\""))
     }
 
     /** Writes sample prompts and the grammar for the "Smart edit sample" workflow, which runs the real model on them. */
@@ -107,6 +111,27 @@ class SmartPlannerTest {
                 "Phir maine Instagram pe reels daalni shuru ki. Ek reel viral ho gayi aur agle din line lag gayi. " +
                 "Ab mere teen stall hain aur paanch log kaam karte hain. Sabse bada sabak ye hai ke galti se mat daro. " +
                 "Comment karo agar aap bhi business start karna chahte ho.",
+            "cooking" to "Okay this is the easiest dinner I make every week. One pan, fifteen minutes. " +
+                "First, chicken thighs skin side down until they are golden. Then garlic, lemon and a little honey. " +
+                "My kids usually hate chicken but they asked for seconds. Honestly the secret is not touching the pan. " +
+                "Try it tonight and tell me in the comments how it went.",
+            "travel" to "I spent three days in Istanbul with only two hundred dollars. Day one, I walked the old city and ate simit for breakfast. " +
+                "The ferry across the Bosphorus costs less than a dollar and the view is unreal. " +
+                "I almost missed my flight because I got lost in the Grand Bazaar. " +
+                "Best tip, stay in Kadikoy, it is cheaper and the food is better. Follow for the full guide.",
+            "study" to "I went from failing math to getting an A in one semester. Here is what changed. " +
+                "I stopped rereading my notes and started doing practice questions. I studied in fifty minute blocks with my phone in another room. " +
+                "And every Sunday I taught the week's topic to my little sister. If you remember one thing, testing yourself beats rereading. " +
+                "Save this before your next exam.",
+            "gaming" to "This is how I finally reached the top rank after two years stuck in gold. " +
+                "I stopped playing ten games a day and played three focused ones instead. I recorded every loss and watched it back. " +
+                "The biggest change was turning off voice chat with angry teammates. Last night I hit the top rank. Subscribe if you want my settings.",
+            "spanish" to "Hace un año abrí mi pastelería desde casa con solo cien dólares. Al principio vendía tres pasteles por semana. " +
+                "Empecé a subir videos haciendo los pasteles y uno se hizo viral. Ahora tengo pedidos todos los días y contraté a mi hermana. " +
+                "El secreto es mostrar el proceso, no solo el resultado. Sígueme para ver cómo hago mi pastel de chocolate.",
+            "portuguese" to "Eu acordo às cinco da manhã há trezentos dias seguidos. No começo foi horrível, eu dormia no sofá à tarde. " +
+                "Então eu comecei a dormir às dez da noite e deixar o celular fora do quarto. Agora eu leio, treino e trabalho antes das oito. " +
+                "A disciplina começa na noite anterior. Salva esse vídeo e me segue para mais dicas.",
             "fitness" to "I lost twenty kilos in six months without a gym membership. Here is exactly what I did. " +
                 "First, I walked ten thousand steps every single day. Second, I stopped drinking my calories, no soda, no juice. " +
                 "Third, I slept eight hours, which nobody talks about. The biggest mistake people make is trying to change everything at once. " +

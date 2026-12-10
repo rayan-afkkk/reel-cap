@@ -636,7 +636,7 @@ fun SmartEditPanel(vm: EditorViewModel, onDismiss: () -> Unit) {
     RCBottomSheet(onDismiss = { vm.dismissSmartResult(); onDismiss() }) {
         SheetTitle("Smart edit")
         Text(
-            "Edio reads everything you say and edits it like a pro: topic pop-ups, notification bursts, quotes, lists, zooms and follow prompts, right on the words.",
+            "Edio reads everything you say and edits it like a pro: a hook title, pop-ups that fit your topic, notification bursts, quotes, lists, zooms and follow prompts, right on the words. Any topic, any language.",
             style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
         )
         VSpacer(12.dp)
@@ -644,7 +644,7 @@ fun SmartEditPanel(vm: EditorViewModel, onDismiss: () -> Unit) {
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(Lucide.Lightbulb to "Pop-ups", Lucide.Bell to "Bursts", Lucide.MessageSquare to "Quotes", Lucide.ListOrdered to "Lists", Lucide.ZoomIn to "Zooms").forEach { (icon, label) ->
+            listOf(Lucide.Type to "Hook title", Lucide.Lightbulb to "Pop-ups", Lucide.Bell to "Bursts", Lucide.MessageSquare to "Quotes", Lucide.ListOrdered to "Lists", Lucide.ZoomIn to "Zooms").forEach { (icon, label) ->
                 Row(
                     Modifier.clip(RCShapes.Pill).background(RC.SurfaceRaised).padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,

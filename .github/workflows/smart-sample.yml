@@ -30,7 +30,7 @@ jobs:
         run: |
           set +e
           # model path, then which prompt set it takes (nothink opens the reply past the thinking block)
-          for entry in "Qwen/Qwen2.5-1.5B-Instruct-GGUF/qwen2.5-1.5b-instruct-q4_k_m.gguf plain" "unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf nothink"; do
+          for entry in "unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf nothink"; do
             m=${entry% *}; set_=${entry##* }
             repo=${m%/*}; file=${m##*/}
             url="https://huggingface.co/$repo/resolve/main/$file"

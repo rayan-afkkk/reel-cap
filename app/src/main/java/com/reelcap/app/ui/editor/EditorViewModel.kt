@@ -748,4 +748,4 @@ sealed interface SmartRun {
 }
 
 /** Graphic types Smart edit plans (numbers stay with the rule-based detector). */
-private val SMART_TYPES = setOf(GraphicType.TOPIC, GraphicType.QUOTE, GraphicType.LIST, GraphicType.CTA)
+private val SMART_TYPES = setOf(GraphicType.TOPIC, GraphicType.QUOTE, GraphicType.LIST, GraphicType.CTA, GraphicType.TEXT)
