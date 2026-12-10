@@ -166,7 +166,7 @@ if [ -f test.mp4 ]; then
   done
   # Topic pop-ups across kinds of reels: Burst with each topic's own notifications, then single pills.
   for t in Gaming Cooking Travel Pets Gym Skincare Study Football Coffee Camping; do
-    launch --es debug_add_graphic "TOPIC:1@2500#$t"; shot "61_topic_$t" 2.5
+    launch --es debug_add_graphic "TOPIC:1@1600#$t"; shot "61_topic_$t" 2.5
   done
   for t in Baby Crypto Podcast Plants; do
     launch --es debug_add_graphic "TOPIC:0@900#$t"; shot "62_pill_$t" 2.5
