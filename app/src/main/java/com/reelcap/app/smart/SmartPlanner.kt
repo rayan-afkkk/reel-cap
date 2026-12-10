@@ -163,8 +163,8 @@ end
 
     /**
      * Holds the reply to the line format above; the model cannot write anything else. Labels are
-     * held to four words and quotes to twelve, so it has to sum up instead of copying the
-     * line. Each of quote, burst, list, cta and hook can be written once: the rules below track which
+     * held to six words (longer ones are dropped when parsed) and quotes to twelve, so it
+     * has to sum up instead of copying the line. Each of quote, burst, list, cta and hook can be written once: the rules below track which
      * have been used (one state per combination), while pops and zooms can repeat. Chinese,
      * Japanese and Korean characters are kept out: the model sometimes drifts into them.
      */
@@ -186,9 +186,9 @@ zoom ::= "zoom|" num
 cta ::= "cta|" num "|" qw (" " qw){1,7}
 hook ::= "hook|" num "|" cap (" " qw){1,5}
 num ::= [1-9] [0-9]?
-label ::= cap (" " qw){0,3}
+label ::= cap (" " qw){0,5}
 cap ::= [^ a-z|;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF] [^ |;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]{0,15}
-note ::= qw (" " qw){0,3}
+note ::= qw (" " qw){0,5}
 qw ::= [^ |;\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]{1,16}
 icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
 """.trimIndent()
@@ -197,6 +197,9 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
 
     private const val GAP_MS = 2600L
     private const val HOOK_MS = 2600L
+    /** Longest label and list item or notification that still reads at a glance. */
+    private const val MAX_LABEL = 26
+    private const val MAX_ITEM = 24
 
     /**
      * Turns the model's reply into graphics and zooms. [taken] are graphics that stay (numbers,
@@ -219,10 +222,11 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
             val line = parts[1].toIntOrNull()?.let { byIndex[it] } ?: continue
             when (parts[0]) {
                 "pop", "burst" -> {
-                    val label = parts.getOrNull(2)?.takeIf { it.length >= 2 }?.let { fitWords(it, 28) } ?: continue
+                    // Too long to read in a pop-up: better no pop-up than a cut-off one.
+                    val label = parts.getOrNull(2)?.takeIf { it.length in 2..MAX_LABEL } ?: continue
                     val icon = parts.getOrNull(3)?.takeIf { it in ICONS } ?: TopicDetector.lookup(label)?.second ?: "lightbulb"
                     val burst = parts[0] == "burst" && bursts == 0
-                    val notes = if (burst) parts.getOrNull(4).orEmpty().split(';').map { it.trim() }.filter { it.length >= 2 }.take(4) else emptyList()
+                    val notes = if (burst) parts.getOrNull(4).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..MAX_ITEM }.take(4) else emptyList()
                     val isBurst = burst && notes.size >= 3
                     val dur = if (isBurst) 2800L else 2000L
                     val at = (anchor(line, label) - 80).coerceAtLeast(0)
@@ -244,7 +248,7 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
                     quotes++
                 }
                 "list" -> {
-                    val items = parts.getOrNull(2).orEmpty().split(';').map { it.trim() }.filter { it.length >= 2 }.take(5)
+                    val items = parts.getOrNull(2).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..MAX_ITEM }.take(5)
                     if (items.size < 3) continue
                     val dur = 1400L + items.size * 650L
                     val at = line.startMs
@@ -299,13 +303,6 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
 
     /** True when a line asks the viewer to do something, the only place a call to action belongs. */
     fun asks(text: String): Boolean = text.lowercase().let { t -> ASK_WORDS.any { it in t } }
-
-    /** Cuts [s] to at most [max] characters at a word break, so a long label never ends mid-word. */
-    fun fitWords(s: String, max: Int): String {
-        if (s.length <= max) return s
-        val cut = s.lastIndexOf(' ', max)
-        return if (cut > 0) s.substring(0, cut) else s.take(max)
-    }
 
     private fun clean(s: String) = s.lowercase().trim { !it.isLetterOrDigit() }
 
