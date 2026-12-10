@@ -226,7 +226,7 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
                     val label = parts.getOrNull(2)?.takeIf { it.length in 2..MAX_LABEL } ?: continue
                     val icon = parts.getOrNull(3)?.takeIf { it in ICONS } ?: TopicDetector.lookup(label)?.second ?: "lightbulb"
                     val burst = parts[0] == "burst" && bursts == 0
-                    val notes = if (burst) parts.getOrNull(4).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..MAX_ITEM }.take(4) else emptyList()
+                    val notes = if (burst) parts.getOrNull(4).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..MAX_ITEM }.distinctBy { it.lowercase() }.take(4) else emptyList()
                     val isBurst = burst && notes.size >= 3
                     val dur = if (isBurst) 2800L else 2000L
                     val at = (anchor(line, label) - 80).coerceAtLeast(0)
@@ -248,7 +248,7 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
                     quotes++
                 }
                 "list" -> {
-                    val items = parts.getOrNull(2).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..MAX_ITEM }.take(5)
+                    val items = parts.getOrNull(2).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..MAX_ITEM }.distinctBy { it.lowercase() }.take(5)
                     if (items.size < 3) continue
                     val dur = 1400L + items.size * 650L
                     val at = line.startMs
