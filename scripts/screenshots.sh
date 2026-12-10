@@ -164,6 +164,13 @@ if [ -f test.mp4 ]; then
   for spec in TOPIC:0 TOPIC:1 TOPIC:2 TOPIC:3 TOPIC:4 TOPIC:0@200 TOPIC:1@300 TOPIC:1@650 TOPIC:1@2500 QUOTE:0 CTA:1; do
     n=${spec/:/_}; launch --es debug_add_graphic "$spec"; shot "60_gfx_${n/@/_at}" 2.5
   done
+  # Topic pop-ups across kinds of reels: Burst with each topic's own notifications, then single pills.
+  for t in Gaming Cooking Travel Pets Gym Skincare Study Football Coffee Camping; do
+    launch --es debug_add_graphic "TOPIC:1@2500#$t"; shot "61_topic_$t" 2.5
+  done
+  for t in Baby Crypto Podcast Plants; do
+    launch --es debug_add_graphic "TOPIC:0@900#$t"; shot "62_pill_$t" 2.5
+  done
 
   # ---------------------------------------------------------------- Smart edit, for real
   # Puts the pack where the app keeps it, restarts so it's picked up, then runs the planner

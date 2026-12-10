@@ -525,13 +525,15 @@ class EditorViewModel @Inject constructor(
     }
 
     /** Screenshot runs: a fresh graphic of [type] with [design], shown mid-animation without the selection frame. */
-    fun debugAddGraphic(type: GraphicType, design: Int, intoMs: Long = 1600) {
+    fun debugAddGraphic(type: GraphicType, design: Int, intoMs: Long = 1600, label: String = "") {
         edit { p -> p.copy(graphics = emptyList()) }
         addGraphicAtPlayhead(type)
         val id = _state.value.selectedGraphicId ?: return
         // Always at 1 s, so repeated calls never run past the end of a short video.
         val at = _state.value.timeMap.toSource(1000)
-        updateGraphic(id) { it.copy(design = design, atMs = at) }
+        // A topic can be named ("Pets"), taking that topic's icon and notifications.
+        val topic = if (label.isNotBlank()) com.reelcap.app.caption.TopicDetector.lookup(label) else null
+        updateGraphic(id) { g -> g.copy(design = design, atMs = at).let { if (topic != null) it.copy(label = topic.first, suffix = topic.second) else it } }
         clearSelection()
         player.pause()
         seekEdited(1000 + intoMs)

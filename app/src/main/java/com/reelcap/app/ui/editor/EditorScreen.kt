@@ -381,9 +381,12 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 if (spec == null) return@collect
                 com.reelcap.app.ui.navigation.DebugNav.addGraphic.value = null
                 val type = com.reelcap.app.data.GraphicType.entries.firstOrNull { it.name.equals(spec.substringBefore(':'), true) } ?: return@collect
-                // "TYPE:design" or "TYPE:design@ms" to stop that far into the graphic.
-                val rest = spec.substringAfter(':', "0")
-                vm.debugAddGraphic(type, rest.substringBefore('@').toIntOrNull() ?: 0, rest.substringAfter('@', "1600").toLongOrNull() ?: 1600)
+                // "TYPE:design", "TYPE:design@ms" to stop that far into the graphic, "#Label" to name a topic.
+                val rest = spec.substringAfter(':', "0").substringBefore('#')
+                vm.debugAddGraphic(
+                    type, rest.substringBefore('@').toIntOrNull() ?: 0, rest.substringAfter('@', "1600").toLongOrNull() ?: 1600,
+                    label = spec.substringAfter('#', ""),
+                )
             }
         }
         launch {
