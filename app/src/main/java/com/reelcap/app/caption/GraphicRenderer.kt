@@ -62,6 +62,16 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         const val CARD_SCALE = 0.7f
         const val UP = 0xFF12B76A.toInt()
         const val DOWN = 0xFFF04438.toInt()
+
+        // The pop-up motion: each one comes out of a soft blur while fading in and settling a touch
+        // (no bounce, like a phone notification pulling into focus), and leaves by fading back into a blur.
+        const val ENTER_MS = 320f
+        const val FADE_MS = 200f
+        const val EXIT_MS = 260f
+        /** How soft a pop-up starts and ends, in layout units. */
+        const val FOCUS_BLUR = 5f
+        /** How soft each row of a list or stack starts as it comes in on its own beat. */
+        const val ITEM_BLUR = 3.4f
     }
 
     private val card = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -103,14 +113,16 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         frameLeft = left
         frameDur = r.endMs - r.startMs
         val design = designOf(g)
-        // Glass pop-ups run their own blur-in / blur-out motion; everything else pops with an overshoot.
-        val calm = g.type == GraphicType.TOPIC && design <= 1
-        val inK = clamp01(lt / 260f)
-        val back = 1f + 2.4f * (inK - 1f).pow(3) + 1.4f * (inK - 1f).pow(2)
-        val outK = clamp01(left / 220f)
-        val pop = if (calm) 1f else (0.72f + 0.28f * back) * (0.9f + 0.1f * outK)
-        val alpha = if (calm) 1f else min(clamp01(lt / 140f), outK)
+        // Glass pills pull their own focus pill by pill; every other design comes in and goes out as a whole.
+        val calm = g.type == GraphicType.TOPIC && (design == 0 || design == 1)
+        val inK = easeOutCubic(lt / ENTER_MS)
+        val outK = clamp01(1f - left / EXIT_MS)
+        val fadeIn = clamp01(lt / FADE_MS)
+        val alpha = if (calm) 1f else min(1f - (1f - fadeIn) * (1f - fadeIn), 1f - outK)
         if (alpha <= 0.01f) return
+        val pop = if (calm) 1f else (0.95f + 0.05f * inK) * (1f - 0.03f * outK)
+        val rise = if (calm) 0f else ((1f - inK) * 2.5f - outK * 1.5f) * u
+        frameBlur = if (calm) 0f else max(1f - inK, outK) * FOCUS_BLUR * u
 
         val defaultCy = when (style.position) {
             CaptionPosition.TOP -> 0.5f
@@ -123,9 +135,11 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
 
         val userScale = g.scale.coerceIn(0.3f, 4f)
         canvas.save()
+        canvas.translate(0f, rise)
         canvas.rotate(g.rotation, cx, cy)
         canvas.scale(pop * CARD_SCALE * userScale, pop * CARD_SCALE * userScale, cx, cy)
         bounds.setEmpty()
+        soften(frameBlur)
         when (g.type) {
             GraphicType.CHART -> when (design) {
                 1 -> lineChart(canvas, cx, cy, u, lt, g, alpha)
@@ -188,9 +202,12 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 2 -> topicPop(canvas, cx, cy, u, lt, g, alpha)
                 3 -> topicSticker(canvas, cx, cy, u, lt, g, alpha)
                 4 -> topicTag(canvas, cx, cy, u, lt, g, alpha)
+                5 -> topicCard(canvas, cx, cy, u, g, alpha)
+                6 -> topicStack(canvas, cx, cy, u, lt, g, alpha)
                 else -> topicGlass(canvas, cx, cy, u, lt, g)
             }
         }
+        soften(0f)
         canvas.restore()
         if (!bounds.isEmpty) lastBox = GraphicBox(g.id, cx, cy, RectF(bounds), CARD_SCALE * userScale, g.rotation)
     }
@@ -206,7 +223,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val n = g.type.designs.size
         return when {
             g.design in 0 until n -> g.design
-            g.type == GraphicType.TOPIC -> 0 // glass pill unless picked otherwise
+            g.type == GraphicType.TOPIC -> TopicDetector.singleDesign(g.label)
             else -> abs(g.id.hashCode() / 7) % 3
         }
     }
@@ -224,6 +241,26 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
 
     private fun record(l: Float, t: Float, r: Float, b: Float) {
         if (bounds.isEmpty) bounds.set(l, t, r, b) else bounds.union(l, t, r, b)
+    }
+
+    // How soft the whole graphic is this frame (entering or leaving), in layout units.
+    private var frameBlur = 0f
+    private val softPaints by lazy { arrayOf(card, border, fill, shade, text, line, iconPaint) }
+
+    /** Blurs everything drawn with the shared paints by [px] (0 = sharp). Android 8 preview only fades. */
+    private fun soften(px: Float) {
+        val f = blurOf(px)
+        for (p in softPaints) p.maskFilter = f
+    }
+
+    /**
+     * One row of a list or stack coming in on its own beat: it sharpens out of a blur as [k] runs 0..1,
+     * on top of whatever blur the whole graphic has this frame.
+     */
+    private inline fun focus(k: Float, u: Float, block: () -> Unit) {
+        soften(max(frameBlur, (1f - clamp01(k)) * ITEM_BLUR * u))
+        block()
+        soften(frameBlur)
     }
 
     private fun panel(canvas: Canvas, l: Float, t: Float, r: Float, b: Float, u: Float, alpha: Float, radius: Float = 5f) {
@@ -742,11 +779,9 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val s = g.label.ifBlank { "IMPORTANT" }
         val size = fit(s, 7.5f * u, 66 * u, true)
         val tw = measure(s, size, true)
-        val pulse = 1f + 0.035f * sin(lt / 90.0).toFloat() * (1f - clamp01(lt / 900f))
         val bg = if (acc == Color.WHITE || acc == 0xFF111114.toInt()) 0xFFE0301E.toInt() else acc
         c.save()
         c.rotate(-3f, cx, cy)
-        c.scale(pulse, pulse, cx, cy)
         rect.set(cx - tw / 2 - 5 * u, cy - size * 0.75f, cx + tw / 2 + 5 * u, cy + size * 0.6f)
         record(rect.left, rect.top, rect.right, rect.bottom)
         fill.color = withAlpha(bg, a)
@@ -1119,17 +1154,19 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         panel(c, l, t, l + pw, t + ph, u, a)
         val each = ((g.durationMs - 600) / list.size.coerceAtLeast(1)).coerceIn(180L, 450L)
         list.forEachIndexed { i, s ->
-            val k = easeOutCubic((lt - 120 - i * each) / 260f)
+            val k = easeOutCubic((lt - 120 - i * each) / 320f)
             if (k <= 0f) return@forEachIndexed
-            val rowCy = t + 3 * u + rowH * i + rowH / 2
-            val x0 = l + 5 * u - (1f - k) * 4 * u
-            if (numbered) {
-                fill.color = withAlpha(hot(), a * k); c.drawCircle(x0 + 3 * u, rowCy, 3 * u, fill)
-                label(c, "${i + 1}", x0 + 3 * u, rowCy + 1.4f * u, 3.8f * u, withAlpha(contrastOn(hot()), a * k), Paint.Align.CENTER, bold = true)
-            } else {
-                fill.color = withAlpha(hot(), a * k); c.drawCircle(x0 + 1.6f * u, rowCy, 1.6f * u, fill)
+            val rowCy = t + 3 * u + rowH * i + rowH / 2 + (1f - k) * 1.5f * u
+            val x0 = l + 5 * u
+            focus(k, u) {
+                if (numbered) {
+                    fill.color = withAlpha(hot(), a * k); c.drawCircle(x0 + 3 * u, rowCy, 3 * u, fill)
+                    label(c, "${i + 1}", x0 + 3 * u, rowCy + 1.4f * u, 3.8f * u, withAlpha(contrastOn(hot()), a * k), Paint.Align.CENTER, bold = true)
+                } else {
+                    fill.color = withAlpha(hot(), a * k); c.drawCircle(x0 + 1.6f * u, rowCy, 1.6f * u, fill)
+                }
+                label(c, s, x0 + (if (numbered) 9 else 6) * u, rowCy + size * 0.36f, size, withAlpha(fg, a * k), bold = true)
             }
-            label(c, s, x0 + (if (numbered) 9 else 6) * u, rowCy + size * 0.36f, size, withAlpha(fg, a * k), bold = true)
         }
     }
 
@@ -1142,19 +1179,21 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val total = list.size * rowH + (list.size - 1) * gap
         val each = ((g.durationMs - 600) / list.size.coerceAtLeast(1)).coerceIn(180L, 450L)
         list.forEachIndexed { i, s ->
-            val k = easeOutCubic((lt - 100 - i * each) / 300f)
+            val k = easeOutCubic((lt - 100 - i * each) / 320f)
             if (k <= 0f) return@forEachIndexed
             val tw = measure(s, size, true)
-            val top = cy - total / 2 + i * (rowH + gap)
-            val off = (1f - k) * -16 * u
-            val l = cx - tw / 2 - 5 * u + off
-            if (i == list.lastIndex || i == 0) record(cx - 40 * u, top, cx + 40 * u, top + rowH)
+            val top0 = cy - total / 2 + i * (rowH + gap)
+            if (i == list.lastIndex || i == 0) record(cx - 40 * u, top0, cx + 40 * u, top0 + rowH)
+            val top = top0 + (1f - k) * 2 * u
+            val l = cx - tw / 2 - 5 * u
             rect.set(l, top, l + tw + 10 * u, top + rowH)
-            fill.color = withAlpha(if (i % 2 == 0) panelColor else hot(), a * k)
-            fill.setShadowLayer(2 * u, 0f, 0.6f * u, withAlpha(Color.BLACK, 0.35f * a))
-            c.drawRoundRect(rect, rowH / 2, rowH / 2, fill)
-            fill.clearShadowLayer()
-            label(c, s, rect.centerX(), top + rowH / 2 + size * 0.36f, size, withAlpha(if (i % 2 == 0) fg else contrastOn(hot()), a * k), Paint.Align.CENTER, bold = true)
+            focus(k, u) {
+                fill.color = withAlpha(if (i % 2 == 0) panelColor else hot(), a * k)
+                fill.setShadowLayer(2 * u, 0f, 0.6f * u, withAlpha(Color.BLACK, 0.35f * a * k))
+                c.drawRoundRect(rect, rowH / 2, rowH / 2, fill)
+                fill.clearShadowLayer()
+                label(c, s, rect.centerX(), top + rowH / 2 + size * 0.36f, size, withAlpha(if (i % 2 == 0) fg else contrastOn(hot()), a * k), Paint.Align.CENTER, bold = true)
+            }
         }
     }
 
@@ -1267,8 +1306,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         panel(c, l, t, l + pw, t + ph, u, a)
         label(c, "“", l + 5 * u, t + 12 * u, 14 * u, withAlpha(hot(), a), bold = true)
         lines.forEachIndexed { i, s ->
-            val k = clamp01((lt - 150 - i * 160) / 260f)
-            label(c, s, l + 6 * u, t + 13 * u + lh * i, size, withAlpha(fg, a * k), bold = true)
+            val k = easeOutCubic((lt - 150 - i * 160) / 300f)
+            focus(k, u) { label(c, s, l + 6 * u, t + 13 * u + lh * i, size, withAlpha(fg, a * k), bold = true) }
         }
         if (g.prefix.isNotBlank()) {
             val who = "— " + g.prefix
@@ -1287,9 +1326,9 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         record(cx - 42 * u, top - 12 * u, cx + 42 * u, top + total + (if (g.prefix.isNotBlank()) 8 else 2) * u)
         label(c, "“", cx, top - 0.5f * u, 18 * u, withAlpha(hot(), a), Paint.Align.CENTER, bold = true, shadow = true)
         lines.forEachIndexed { i, s ->
-            val k = easeOutCubic((lt - 100 - i * 140) / 280f)
-            c.save(); c.translate(0f, (1f - k) * 3 * u)
-            label(c, s, cx, top + lh * i + size * 0.9f, size, withAlpha(Color.WHITE, a * k), Paint.Align.CENTER, bold = true, shadow = true)
+            val k = easeOutCubic((lt - 100 - i * 140) / 320f)
+            c.save(); c.translate(0f, (1f - k) * 2 * u)
+            focus(k, u) { label(c, s, cx, top + lh * i + size * 0.9f, size, withAlpha(Color.WHITE, a * k), Paint.Align.CENTER, bold = true, shadow = true) }
             c.restore()
         }
         if (g.prefix.isNotBlank()) label(c, "— " + g.prefix.uppercase(), cx, top + total + 6 * u, 4 * u, withAlpha(Color.WHITE, 0.85f * a), Paint.Align.CENTER, shadow = true)
@@ -1323,8 +1362,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         fill.color = withAlpha(0xFF2F6BFF.toInt(), a); c.drawCircle(vx, t + 7.6f * u, 2 * u, fill)
         checkMark(c, vx, t + 7.6f * u, 2.2f * u, withAlpha(Color.WHITE, a))
         lines.forEachIndexed { i, s ->
-            val k = clamp01((lt - 200 - i * 140) / 240f)
-            label(c, s, l + 5 * u, t + 22 * u + lh * i, size, withAlpha(ink, a * k))
+            val k = easeOutCubic((lt - 200 - i * 140) / 300f)
+            focus(k, u) { label(c, s, l + 5 * u, t + 22 * u + lh * i, size, withAlpha(ink, a * k)) }
         }
         // Like count ticks up in the corner.
         val likes = GraphicDetector.format(countUp(lt, 0.0, 2400.0, delay = 400, dur = 1400))
@@ -1478,8 +1517,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
     }
 
-    /** Overshooting ease for a springy pop. */
-    private fun backOut(x: Float): Float { val t = clamp01(x) - 1f; return 1f + 2.7f * t * t * t + 1.7f * t * t }
+    /** Settles without overshoot: pop-ups glide into place instead of bouncing. */
+    private fun backOut(x: Float): Float = easeOutCubic(x)
 
     private fun topicIcon(c: Canvas, g: Graphic, cx: Float, cy: Float, size: Float, color: Int, stroke: Float) {
         iconPaint.color = color; iconPaint.strokeWidth = stroke
@@ -1494,14 +1533,13 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val u = u0 * TOPIC_SCALE
         val r = 11 * u
         val k = backOut(lt / 380f)
-        val wiggle = if (lt in 300L..1100L) 9f * kotlin.math.sin((lt - 300) / 800f * 4 * Math.PI).toFloat() * (1f - (lt - 300) / 800f) else 0f
         val s = g.label.ifBlank { "Topic" }
         val size = fit(s, 5.2f * u, 70 * u, true)
         val tw = measure(s, size, true)
         val pw = tw + 12 * u; val ph = 11 * u
         val py = cy + r + 4 * u
         record(cx - maxOf(r, pw / 2), cy - r, cx + maxOf(r, pw / 2), py + ph)
-        c.save(); c.rotate(wiggle, cx, cy); c.scale(k, k, cx, cy)
+        c.save(); c.scale(0.9f + 0.1f * k, 0.9f + 0.1f * k, cx, cy)
         fill.color = withAlpha(hot(), a)
         fill.setShadowLayer(4 * u, 0f, 1.4f * u, withAlpha(Color.BLACK, 0.45f * a))
         c.drawCircle(cx, cy, r, fill)
@@ -1524,7 +1562,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val size = fit(s, 4.6f * u, 40 * u, true)
         val w = maxOf(32 * u, measure(s, size, true) + 10 * u); val h = 34 * u
         val k = backOut(lt / 420f)
-        c.save(); c.rotate(-7f, cx, cy); c.scale(k, k, cx, cy)
+        c.save(); c.rotate(-7f, cx, cy); c.scale(0.92f + 0.08f * k, 0.92f + 0.08f * k, cx, cy)
         rect.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
         record(rect.left, rect.top, rect.right, rect.bottom)
         card.color = withAlpha(Color.WHITE, a)
@@ -1554,5 +1592,108 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         c.drawCircle(bx, cy, br * bk, fill)
         if (bk > 0.2f) topicIcon(c, g, bx, cy, 8.5f * u * bk, withAlpha(contrastOn(hot()), a * k), 1.0f * u)
         label(c, s, bx + br + 4 * u, cy + size * 0.36f, size, withAlpha(fg, a * k), bold = true)
+    }
+
+    // ------------------------------------------------------------------ TOPIC · white cards
+
+    private fun rowText(size: Float, header: Boolean) {
+        text.typeface = if (header) fonts.hook else fonts.body
+        text.textSize = size
+        text.letterSpacing = if (header) -0.01f else 0f
+        text.textAlign = Paint.Align.LEFT
+    }
+
+    /** Width of one white row: icon tile, text, optional red count. */
+    private fun rowWidth(s: Float, label: String, badge: String?, header: Boolean, maxText: Float): Float {
+        val ph = (if (header) 10f else 8.4f) * s
+        val tile = ph - 3.2f * s
+        rowText((if (header) 4.3f else 3.7f) * s, header)
+        val tw = min(text.measureText(label), maxText)
+        rowText(2.9f * s, true)
+        val bw = badge?.let { text.measureText(it) + 2.8f * s + 2.2f * s } ?: 0f
+        return 1.6f * s + tile + 2.6f * s + tw + bw + 3.6f * s
+    }
+
+    /**
+     * One white row from the left edge [l]: a rounded card, an icon on a tile (accent for the header,
+     * pastel for the rest), the text and an optional red count.
+     */
+    private fun whiteRow(c: Canvas, l: Float, y: Float, s: Float, label: String, icon: String, badge: String?, a: Float, header: Boolean, maxText: Float) {
+        val ph = (if (header) 10f else 8.4f) * s
+        val w = rowWidth(s, label, badge, header, maxText)
+        rect.set(l, y - ph / 2, l + w, y + ph / 2)
+        card.color = withAlpha(Color.WHITE, a)
+        card.setShadowLayer(3f * s, 0f, 0.9f * s, withAlpha(Color.BLACK, 0.26f * a))
+        c.drawRoundRect(rect, ph * 0.3f, ph * 0.3f, card)
+        card.clearShadowLayer()
+        val tile = ph - 3.2f * s
+        val tl = l + 1.6f * s
+        rect.set(tl, y - tile / 2, tl + tile, y + tile / 2)
+        val tileColor = if (header) hot() else pastelFor(icon)
+        fill.color = withAlpha(tileColor, a)
+        c.drawRoundRect(rect, tile * 0.3f, tile * 0.3f, fill)
+        iconPaint.color = withAlpha(if (header) contrastOn(tileColor) else 0xFF2A2730.toInt(), a)
+        iconPaint.strokeWidth = (if (header) 0.85f else 0.75f) * s
+        TopicIcons.draw(c, icon, tl + tile / 2, y, tile * 0.6f, iconPaint)
+        val size = (if (header) 4.3f else 3.7f) * s
+        rowText(size, header)
+        val fitted = if (text.measureText(label) > maxText) size * maxText / text.measureText(label) else size
+        rowText(fitted, header)
+        text.color = withAlpha(0xFF111114.toInt(), a)
+        val tx = tl + tile + 2.6f * s
+        c.drawText(label, tx, y + fitted * 0.36f, text)
+        if (badge != null) {
+            val tw = text.measureText(label)
+            rowText(2.9f * s, true)
+            val bw = text.measureText(badge) + 2.8f * s
+            val bh = ph * 0.46f
+            val bl = tx + tw + 2.2f * s
+            rect.set(bl, y - bh / 2, bl + bw, y + bh / 2)
+            fill.color = withAlpha(0xFFE5484D.toInt(), a)
+            c.drawRoundRect(rect, bh / 2, bh / 2, fill)
+            text.textAlign = Paint.Align.CENTER
+            text.color = withAlpha(Color.WHITE, a)
+            c.drawText(badge, bl + bw / 2, y + 2.9f * s * 0.36f, text)
+            text.textAlign = Paint.Align.LEFT
+        }
+    }
+
+    /** A clean white card: the topic's icon on an accent tile, then the topic in bold. */
+    private fun topicCard(c: Canvas, cx: Float, cy: Float, u0: Float, g: Graphic, a: Float) {
+        val s = u0 * TOPIC_SCALE
+        val label = g.label.ifBlank { "Topic" }
+        val maxText = 70f * u0
+        val w = rowWidth(s, label, null, true, maxText)
+        val ph = 10f * s
+        record(cx - w / 2, cy - ph / 2, cx + w / 2, cy + ph / 2)
+        whiteRow(c, cx - w / 2, cy, s, label, g.suffix.ifBlank { "lightbulb" }, null, a, true, maxText)
+    }
+
+    /**
+     * The topic as a white header card with its related notes stacking up under it, each one
+     * sharpening in on its own beat and staying until the whole stack leaves together.
+     */
+    private fun topicStack(c: Canvas, cx: Float, cy: Float, u0: Float, lt: Long, g: Graphic, a: Float) {
+        val s = u0 * TOPIC_SCALE
+        val cs = s * 0.86f
+        val label = g.label.ifBlank { "Topic" }
+        val chips = (if (g.prefix.isNotBlank()) com.reelcap.app.smart.SmartPlanner.decodeNotes(g.prefix) else TopicDetector.related(g.label)).take(3)
+        val maxText = 70f * u0
+        val hw = rowWidth(s, label, null, true, maxText)
+        val widths = chips.map { rowWidth(cs, it.text, it.badge, false, maxText) }
+        val colW = max(hw, widths.maxOrNull() ?: 0f)
+        val hph = 10f * s; val cph = 8.4f * cs; val gap = 1.8f * s
+        // The header sits where a single pop-up would; the notes grow downward from it.
+        val top = cy - hph / 2
+        val l = cx - colW / 2
+        record(l, top, l + colW, top + hph + chips.size * (gap + cph))
+        whiteRow(c, l, top + hph / 2, s, label, g.suffix.ifBlank { "lightbulb" }, null, a, true, maxText)
+        val each = ((frameDur - 1400) / chips.size.coerceAtLeast(1)).coerceIn(220L, 320L)
+        chips.forEachIndexed { i, chip ->
+            val k = easeOutCubic((lt - 260 - i * each) / 320f)
+            if (k <= 0f) return@forEachIndexed
+            val y = top + hph + gap + i * (cph + gap) + cph / 2 + (1f - k) * 1.5f * s
+            focus(k, u0) { whiteRow(c, l, y, cs, chip.text, chip.icon, chip.badge, a * k, false, maxText) }
+        }
     }
 }

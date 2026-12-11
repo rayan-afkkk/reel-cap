@@ -32,9 +32,21 @@ class TopicDetectorTest {
     fun first_business_topic_gets_the_burst_cluster() {
         val ws = words("so I had this business idea last year and then after that I finally went to the gym every single day for a whole month straight")
         val g = TopicDetector.detect(ws)
-        assertEquals(1, g.first().design)
+        assertTrue(TopicDetector.isCluster(g.first().design))
         assertTrue(TopicDetector.related(g.first().label).size >= 4)
-        assertTrue(g.drop(1).all { it.design == 0 })
+        // The rest share one calm single design, from the same family as the cluster.
+        val (single, cluster) = TopicDetector.family(ws.take(40).joinToString(" ") { it.text })
+        assertEquals(cluster, g.first().design)
+        assertTrue(g.drop(1).all { it.design == single })
+    }
+
+    @Test
+    fun videos_get_different_pop_up_styles() {
+        val seeds = listOf("my dog", "my cat learned this", "the best pizza in town", "how I study", "road trip day one", "gym day", "a new phone", "the beach")
+        assertTrue(seeds.map { TopicDetector.family(it) }.toSet().size >= 3)
+        TopicDetector.family("anything").let { (single, cluster) ->
+            assertTrue(!TopicDetector.isCluster(single) && TopicDetector.isCluster(cluster))
+        }
     }
 
     @Test

@@ -155,6 +155,19 @@ object TopicDetector {
         NICHES.forEach { n -> n.words.split(' ').filter { it.isNotBlank() }.forEach { putIfAbsent(clean(it), n) } }
     }
 
+    /** Topic designs that bring related notes along with the topic (see GraphicType.TOPIC designs). */
+    const val BURST = 1
+    const val STACK = 6
+    fun isCluster(design: Int) = design == BURST || design == STACK
+
+    /**
+     * One family of topic pop-ups per video (single design to cluster design), so a reel looks consistent
+     * while reels look different from each other: glass, white cards, tags, icon pops, stickers.
+     */
+    private val FAMILIES = listOf(0 to BURST, 5 to STACK, 4 to STACK, 2 to BURST, 3 to STACK, 5 to BURST)
+    fun family(seed: String): Pair<Int, Int> = FAMILIES[kotlin.math.abs(seed.hashCode() % FAMILIES.size)]
+    fun singleDesign(seed: String) = family(seed).first
+
     private const val SHOW_MS = 2000L
     /** The Burst cluster needs longer for its notifications to arrive one by one. */
     private const val BURST_MS = 2800L
@@ -168,6 +181,7 @@ object TopicDetector {
         if (words.isEmpty()) return emptyList()
         val out = mutableListOf<Graphic>()
         val usedLabels = mutableSetOf<String>()
+        val (single, cluster) = family(words.take(40).joinToString(" ") { it.text })
         fun free(at: Long) =
             taken.none { at in (it.atMs - CLEAR_MS) until (it.atMs + it.durationMs + 200) } &&
                 out.none { kotlin.math.abs(it.atMs - at) < SPACING_MS }
@@ -181,8 +195,8 @@ object TopicDetector {
                 val at = (words[i].startMs - 80).coerceAtLeast(0)
                 // Each topic once per video keeps it from feeling spammy.
                 if (niche.label !in usedLabels && free(at)) {
-                    // The first topic gets the Burst cluster of notifications; the rest are calm single pills.
-                    val burst = out.none { it.design == 1 } && niche.chips.size >= 3
+                    // The first topic brings its related notes along; the rest are calm single pop-ups.
+                    val burst = out.none { isCluster(it.design) } && niche.chips.size >= 3
                     out += Graphic(
                         id = UUID.randomUUID().toString().take(10),
                         type = GraphicType.TOPIC,
@@ -190,7 +204,7 @@ object TopicDetector {
                         durationMs = if (burst) BURST_MS else SHOW_MS,
                         label = niche.label,
                         suffix = niche.icon,
-                        design = if (burst) 1 else 0,
+                        design = if (burst) cluster else single,
                     )
                     usedLabels += niche.label
                 }

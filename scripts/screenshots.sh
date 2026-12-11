@@ -161,15 +161,20 @@ if [ -f test.mp4 ]; then
   # ---------------------------------------------------------------- newer graphic types, every design
   back; sleep 1.5
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
-  for spec in TOPIC:0 TOPIC:1 TOPIC:2 TOPIC:3 TOPIC:4 TOPIC:0@200 TOPIC:1@300 TOPIC:1@650 TOPIC:1@2500 QUOTE:0 CTA:1; do
+  # Every topic design, then frames from inside the motion: the soft blur-in, rows arriving, the blur-out.
+  for spec in TOPIC:0 TOPIC:1 TOPIC:2 TOPIC:3 TOPIC:4 TOPIC:5 TOPIC:6 TOPIC:6@60 TOPIC:6@150 TOPIC:6@300 TOPIC:6@650 TOPIC:6@2680 \
+      TOPIC:5@90 TOPIC:4@90 STEP:0@90 COUNTER:0@120 LIST:1@500 LIST:0@700 QUOTE:0 CTA:1; do
     n=${spec/:/_}; launch --es debug_add_graphic "$spec"; shot "60_gfx_${n/@/_at}" 2.5
   done
-  # Topic pop-ups across kinds of reels: Burst with each topic's own notifications, then single pills.
-  for t in Gaming Cooking Travel Pets Gym Skincare Study Football Coffee Camping; do
-    launch --es debug_add_graphic "TOPIC:1@1600#$t"; shot "61_topic_$t" 2.5
+  # Topic pop-ups across kinds of reels: the white Stack with each topic's own notes, then single cards and tags.
+  for t in Gaming Cooking Travel Pets Gym Skincare; do
+    launch --es debug_add_graphic "TOPIC:6@1600#$t"; shot "61_topic_$t" 2.5
   done
-  for t in Baby Crypto Podcast Plants; do
-    launch --es debug_add_graphic "TOPIC:0@900#$t"; shot "62_pill_$t" 2.5
+  for t in Baby Crypto; do
+    launch --es debug_add_graphic "TOPIC:5@900#$t"; shot "62_card_$t" 2.5
+  done
+  for t in Podcast Plants; do
+    launch --es debug_add_graphic "TOPIC:4@900#$t"; shot "62_tag_$t" 2.5
   done
 
   # ---------------------------------------------------------------- Smart edit, for real

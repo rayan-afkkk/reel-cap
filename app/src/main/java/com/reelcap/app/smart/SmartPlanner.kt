@@ -210,6 +210,8 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
         val graphics = mutableListOf<Graphic>()
         val zooms = mutableListOf<Zoom>()
         var bursts = 0; var quotes = 0
+        // One family of topic pop-up styles per video, the same pick the automatic detector makes.
+        val (single, cluster) = TopicDetector.family(lines.joinToString(" ") { it.text }.split(' ').take(40).joinToString(" "))
         fun id() = UUID.randomUUID().toString().take(10)
         fun free(at: Long, dur: Long): Boolean {
             val all = taken + graphics
@@ -233,7 +235,7 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
                     if (!free(at, dur)) continue
                     graphics += Graphic(
                         id = id(), type = GraphicType.TOPIC, atMs = at, durationMs = dur,
-                        label = label, suffix = icon, design = if (isBurst) 1 else 0,
+                        label = label, suffix = icon, design = if (isBurst) cluster else single,
                         prefix = if (isBurst) encodeNotes(notes) else "",
                     )
                     if (isBurst) bursts++
