@@ -1633,7 +1633,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         fill.color = withAlpha(tileColor, a)
         c.drawRoundRect(rect, tile * 0.3f, tile * 0.3f, fill)
         iconPaint.color = withAlpha(if (header) contrastOn(tileColor) else 0xFF2A2730.toInt(), a)
-        iconPaint.strokeWidth = (if (header) 0.85f else 0.75f) * s
+        // Lucide's own weight (about 2.4 of 24), so small icons stay crisp instead of blobby.
+        iconPaint.strokeWidth = tile * 0.6f * 0.1f
         TopicIcons.draw(c, icon, tl + tile / 2, y, tile * 0.6f, iconPaint)
         val size = (if (header) 4.3f else 3.7f) * s
         rowText(size, header)
@@ -1658,9 +1659,12 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         }
     }
 
+    /** White cards carry a single short line, so they're drawn a size up to read at a glance. */
+    private val WHITE_SCALE = 1.25f
+
     /** A clean white card: the topic's icon on an accent tile, then the topic in bold. */
     private fun topicCard(c: Canvas, cx: Float, cy: Float, u0: Float, g: Graphic, a: Float) {
-        val s = u0 * TOPIC_SCALE
+        val s = u0 * TOPIC_SCALE * WHITE_SCALE
         val label = g.label.ifBlank { "Topic" }
         val maxText = 70f * u0
         val w = rowWidth(s, label, null, true, maxText)
@@ -1674,7 +1678,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
      * sharpening in on its own beat and staying until the whole stack leaves together.
      */
     private fun topicStack(c: Canvas, cx: Float, cy: Float, u0: Float, lt: Long, g: Graphic, a: Float) {
-        val s = u0 * TOPIC_SCALE
+        val s = u0 * TOPIC_SCALE * WHITE_SCALE
         val cs = s * 0.86f
         val label = g.label.ifBlank { "Topic" }
         val chips = (if (g.prefix.isNotBlank()) com.reelcap.app.smart.SmartPlanner.decodeNotes(g.prefix) else TopicDetector.related(g.label)).take(3)
