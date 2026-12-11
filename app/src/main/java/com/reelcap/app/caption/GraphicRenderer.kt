@@ -228,7 +228,17 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         }
     }
 
+    // The caption highlight colour as picked, for the white cards (which ignore the project look).
+    private var brand = 0xFFE0301E.toInt()
+
+    /** Accent tile on a white card: the caption highlight, or red when it's too pale to show on white. */
+    private fun cardAccent(): Int {
+        val luma = (0.299f * Color.red(brand) + 0.587f * Color.green(brand) + 0.114f * Color.blue(brand)) / 255f
+        return if (luma > 0.85f) 0xFFE0301E.toInt() else brand
+    }
+
     private fun setLook(look: GraphicLook, accent: Int) {
+        brand = accent or 0xFF000000.toInt()
         when (look) {
             GraphicLook.LIGHT -> { panelColor = 0xF7FFFFFF.toInt(); fg = 0xFF111114.toInt(); acc = accent }
             GraphicLook.COLOR -> { panelColor = withAlpha(accent, 0.97f); fg = contrastOn(accent); acc = contrastOn(accent) }
@@ -1629,7 +1639,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val tile = ph - 3.2f * s
         val tl = l + 1.6f * s
         rect.set(tl, y - tile / 2, tl + tile, y + tile / 2)
-        val tileColor = if (header) hot() else pastelFor(icon)
+        val tileColor = if (header) cardAccent() else pastelFor(icon)
         fill.color = withAlpha(tileColor, a)
         c.drawRoundRect(rect, tile * 0.3f, tile * 0.3f, fill)
         iconPaint.color = withAlpha(if (header) contrastOn(tileColor) else 0xFF2A2730.toInt(), a)
