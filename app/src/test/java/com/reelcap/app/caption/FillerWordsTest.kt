@@ -22,7 +22,7 @@ class FillerWordsTest {
     @Test
     fun cut_fillers_shortens_project() {
         val words = listOf(w("Hello", 0, 400), w("uh", 500, 900), w("world", 1000, 1500))
-        val base = Project(id = "p", name = "p", sourceUri = "", createdAt = 0, updatedAt = 0, durationMs = 1500, words = words, cutSilences = false)
+        val base = Project(id = "p", name = "p", sourceUri = "", createdAt = 0, updatedAt = 0, durationMs = 1500, words = words, cutSilences = false, cutFillers = false)
         val off = base.withDerived()
         val on = base.copy(cutFillers = true).withDerived()
         assertEquals(1500, off.editedDurationMs)

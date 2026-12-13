@@ -163,6 +163,11 @@ fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss
             subtitle = "${project.silences.size} pauses found · ${Format.clock(removed.coerceAtLeast(0))} removed",
             trailing = RowTrailing.Toggle(project.cutSilences, vm::setCutSilences),
         )
+        if (project.cutSilences) ListRow(
+            Lucide.Zap, "Tight pacing",
+            subtitle = "Cuts every pause, not just long ones",
+            trailing = RowTrailing.Toggle(project.tightPacing) { vm.setTightPacing(it) },
+        )
         val fillerCount = remember(project.groups) { com.reelcap.app.caption.FillerWords.spans(project.groups.flatMap { it.words }).size }
         ListRow(
             Lucide.MicOff, "Cut filler words",
@@ -601,11 +606,13 @@ fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
     var hook by remember { mutableStateOf(effects.hookText) }
     RCBottomSheet(onDismiss = onDismiss) {
         SheetTitle("Effects")
+        ListRow(Lucide.Zap, "Viral motion", subtitle = "Camera punch-ins, big-word hits and flash cuts", trailing = RowTrailing.Toggle(effects.viral) { vm.setEffects(effects.copy(viral = it)) })
         ListRow(Lucide.Smile, "Emoji pop-ins", subtitle = "Pops an emoji over key words", trailing = RowTrailing.Toggle(effects.emojiPops) { vm.setEffects(effects.copy(emojiPops = it)) })
         ListRow(Lucide.Timer, "Progress bar", subtitle = "Thin bar along the top", trailing = RowTrailing.Toggle(effects.progressBar) { vm.setEffects(effects.copy(progressBar = it)) })
         ListRow(Lucide.Aperture, "Vignette", subtitle = "Darker edges, eyes on you", trailing = RowTrailing.Toggle(effects.vignette) { vm.setEffects(effects.copy(vignette = it)) })
         ListRow(Lucide.Clapperboard, "Cinematic bars", subtitle = "Black bars top and bottom", trailing = RowTrailing.Toggle(effects.cinemaBars) { vm.setEffects(effects.copy(cinemaBars = it)) })
-        ListRow(Lucide.ZoomIn, "Punch-in on cuts", subtitle = "Switches framing at every cut", trailing = RowTrailing.Toggle(effects.punchCuts) { vm.setEffects(effects.copy(punchCuts = it)) })
+        // Viral motion already reframes at every cut.
+        if (!effects.viral) ListRow(Lucide.ZoomIn, "Punch-in on cuts", subtitle = "Switches framing at every cut", trailing = RowTrailing.Toggle(effects.punchCuts) { vm.setEffects(effects.copy(punchCuts = it)) })
         ListRow(Lucide.SunDim, "Fade in", subtitle = "Opens from black", trailing = RowTrailing.Toggle(effects.fadeIn) { vm.setEffects(effects.copy(fadeIn = it)) })
         ListRow(Lucide.Moon, "Fade out", subtitle = "Ends on black", trailing = RowTrailing.Toggle(effects.fadeOut) { vm.setEffects(effects.copy(fadeOut = it)) })
         Column(Modifier.padding(horizontal = 22.dp, vertical = 14.dp)) {

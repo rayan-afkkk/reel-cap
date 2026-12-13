@@ -9,10 +9,12 @@ espeak-ng -s 150 -w "$TMP/c.wav" "Last year our revenue grew from ten thousand t
 ffmpeg -y -loglevel error -i "$TMP/a.wav" -f lavfi -t 1.6 -i anullsrc=r=22050:cl=mono -i "$TMP/b.wav" -i "$TMP/c.wav" \
   -filter_complex "[0:a][1:a][2:a][3:a]concat=n=4:v=0:a=1[a]" -map "[a]" "$TMP/speech.wav"
 DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$TMP/speech.wav")
+# A drawn stand-in speaker (with a little grain) so camera moves are visible in the export.
 ffmpeg -y -loglevel error \
-  -f lavfi -i "gradients=s=720x1280:c0=0x1f3a52:c1=0xff6a3d:c2=0x2a1c16:n=3:speed=0.02:r=30" \
+  -loop 1 -framerate 30 -i "$(dirname "$0")/speaker.jpg" \
   -i "$TMP/speech.wav" -t "$DUR" \
-  -c:v libx264 -pix_fmt yuv420p -preset veryfast -c:a aac -b:a 128k -shortest "$OUT"
+  -vf "scale=720:1280,noise=alls=4:allf=t+u,format=yuv420p" \
+  -c:v libx264 -preset veryfast -c:a aac -b:a 128k -shortest "$OUT"
 echo "made $OUT ($DUR s)"
 
 # B-roll samples: a short muted clip and a photo.

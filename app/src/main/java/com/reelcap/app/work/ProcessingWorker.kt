@@ -142,7 +142,7 @@ class ProcessingWorker @AssistedInject constructor(
             project = projects.load(projectId)?.copy(detectedLanguage = project.detectedLanguage) ?: project
             val groups = EmphasisDetector.markKeys(CaptionGrouper.group(annotated, project.style.wordsPerLine))
             val keyed = groups.flatMap { it.words }
-            val silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, keyed)
+            val silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, keyed, tight = project.tightPacing)
             val zooms = if (project.autoZoom) EmphasisDetector.autoZooms(groups) else emptyList()
             val graphics = if (project.autoGraphics) com.reelcap.app.caption.GraphicDetector.detectAll(keyed) else emptyList()
             publish(2, 1f, "Detecting silences and key words", force = true)

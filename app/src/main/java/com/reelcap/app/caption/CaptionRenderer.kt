@@ -67,8 +67,12 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         }
         if (effects.progressBar && timeline.durationMs > 0) drawProgress(canvas, width, height, timeMs, timeline.durationMs, style)
         if (timeline.graphics.isNotEmpty()) graphicRenderer.draw(canvas, width, height, timeMs, timeline.graphics, style, effects.graphicLook) else graphicRenderer.clear()
-        timeline.groupAt(timeMs)?.let { (group, _) -> drawGroup(canvas, width, height, timeMs, group, style, effects) }
+        // A big-word slam takes the caption's place while it's on screen.
+        val slam = timeline.motion?.slamAt(timeMs)
+        if (slam != null) drawSlam(canvas, width, height, timeMs, slam, style)
+        else timeline.groupAt(timeMs)?.let { (group, _) -> drawGroup(canvas, width, height, timeMs, group, style, effects) }
         if (effects.hookText.isNotBlank() && timeMs < effects.hookDurationMs) drawHook(canvas, width, height, timeMs, effects)
+        timeline.motion?.flashAt(timeMs)?.takeIf { it > 0.01f }?.let { canvas.drawColor(withAlpha(Color.WHITE, it)) }
         // Fades to and from black, over everything.
         val dur = timeline.durationMs
         var dark = 0f
@@ -322,6 +326,43 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
                 canvas.restore()
             }
         }
+        canvas.restore()
+    }
+
+    /**
+     * One strong word (or amount) huge on its own: it lands from slightly bigger with a quick shudder,
+     * in the highlight colour, then gives the caption back.
+     */
+    private fun drawSlam(canvas: Canvas, w: Int, h: Int, t: Long, slam: Slam, style: CaptionStyle) {
+        val lt = t - slam.startMs
+        val left = slam.endMs - t
+        val text = if (style.uppercase) slam.text.uppercase() else slam.text
+        val tf = fonts.forText(style.font, text)
+        var size = baseTextSize(w, h, style) * 2.1f
+        fill.typeface = tf
+        fill.textSize = size
+        val maxW = w * 0.86f
+        val tw0 = fill.measureText(text)
+        if (tw0 > maxW) size *= maxW / tw0
+        fill.textSize = size
+        stroke.typeface = tf
+        stroke.textSize = size
+        val tw = fill.measureText(text)
+        val k = easeOutCubic(lt / 140f)
+        val sc = 1.4f - 0.4f * k
+        val alpha = min(clamp01(lt / 60f), clamp01(left / 120f))
+        if (alpha <= 0.01f) return
+        val e = exp(-lt / 90f)
+        val shakeX = size * 0.05f * e * kotlin.math.sin(lt / 12f)
+        val cx = w / 2f
+        val cy = (h * style.position.yFraction).coerceIn(h * 0.2f, h * 0.8f)
+        val baseline = cy + size * 0.35f
+        canvas.save()
+        canvas.translate(shakeX, 0f)
+        canvas.rotate(-3f, cx, cy)
+        canvas.scale(sc, sc, cx, cy)
+        val box = WordBox(text, tf, cx - tw / 2f, baseline, tw, 0)
+        drawStroked(canvas, box, style.highlightColor, alpha, size * 0.075f, size)
         canvas.restore()
     }
 

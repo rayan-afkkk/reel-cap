@@ -24,7 +24,20 @@ class CaptionTimeline(
     val graphics: List<RenderGraphic> = emptyList(),
     /** Edited-time spans framed tighter (hard cut, no ramp): every other kept segment. */
     val punches: List<LongRange> = emptyList(),
+    /** The viral pass: framing changes, push-ins, shakes, slams and flashes. Null when it's off. */
+    val motion: MotionPlan? = null,
 ) {
+    /** Whether the speaker video moves at all (zooms, punch-ins or the viral camera). */
+    val hasCamera: Boolean get() = zooms.isNotEmpty() || punches.isNotEmpty() || motion != null
+
+    /** The camera at [t]: zooms and punch-ins, times the viral camera when it's on. */
+    fun camera(t: Long, out: Camera) {
+        out.reset()
+        val z = zoomAt(t)
+        if (motion != null) motion.camera(t, out)
+        out.scale *= z
+        // A zoom only adds room around the shift, so the picture still covers the frame.
+    }
 
     /** Group visible at [t]: the group whose span contains t, lingering up to 300 ms into gaps. */
     fun groupAt(t: Long): Pair<RenderGroup, Int>? {
@@ -43,13 +56,14 @@ class CaptionTimeline(
         return if (t < visibleUntil) g to idx else null
     }
 
-    /** Zoom factor at [t] with 250 ms ease-in-out ramps. */
+    /** Zoom factor at [t] with 250 ms ease-in-out ramps; with the viral camera, a fast snap in and a softer release. */
     fun zoomAt(t: Long): Float {
         var s = 1f
+        val rampIn = if (motion != null) SNAP_MS else RAMP_MS
         for (z in zooms) {
-            if (t < z.startMs - RAMP_MS || t > z.endMs + RAMP_MS) continue
+            if (t < z.startMs - rampIn || t > z.endMs + RAMP_MS) continue
             val f = when {
-                t < z.startMs -> easeInOut((t - (z.startMs - RAMP_MS)).toFloat() / RAMP_MS)
+                t < z.startMs -> if (motion != null) MotionPlan.easeOut((t - (z.startMs - rampIn)).toFloat() / rampIn) else easeInOut((t - (z.startMs - rampIn)).toFloat() / rampIn)
                 t > z.endMs -> 1f - easeInOut((t - z.endMs).toFloat() / RAMP_MS)
                 else -> 1f
             }
@@ -62,6 +76,7 @@ class CaptionTimeline(
     companion object {
         const val LINGER_MS = 300L
         const val RAMP_MS = 250L
+        const val SNAP_MS = 90L
         const val PUNCH_SCALE = 1.12f
 
         fun easeInOut(x: Float): Float {
@@ -73,6 +88,7 @@ class CaptionTimeline(
             groups: List<CaptionGroup>, zooms: List<Zoom>, map: TimeMap, uppercase: Boolean, romanize: Boolean,
             graphics: List<com.reelcap.app.data.Graphic> = emptyList(),
             punchCuts: Boolean = false,
+            viral: Boolean = false,
         ): CaptionTimeline {
             val render = groups.mapNotNull { g ->
                 val words = g.words.filter { map.isKept(it.startMs, it.endMs) }.map { w ->
@@ -90,10 +106,12 @@ class CaptionTimeline(
                 val s = map.toEdited(it.atMs)
                 RenderGraphic(it, s, (s + it.durationMs).coerceAtMost(map.editedDurationMs))
             }.filter { it.endMs - it.startMs > 300 }.sortedBy { it.startMs }
-            val punches = if (!punchCuts || map.segments.size < 2) emptyList() else map.segments.mapIndexedNotNull { i, seg ->
+            // The viral camera already changes framing at cuts, so the simpler punch-ins step aside.
+            val punches = if (viral || !punchCuts || map.segments.size < 2) emptyList() else map.segments.mapIndexedNotNull { i, seg ->
                 if (i % 2 == 0) null else { val s = map.toEdited(seg.startMs); s until s + seg.durationMs }
             }
-            return CaptionTimeline(render, rz, map.editedDurationMs, rg, punches)
+            val motion = if (viral && render.isNotEmpty()) ViralMotion.plan(render, map, map.editedDurationMs) else null
+            return CaptionTimeline(render, rz, map.editedDurationMs, rg, punches, motion)
         }
 
         /** A looping sample for template previews and onboarding. */

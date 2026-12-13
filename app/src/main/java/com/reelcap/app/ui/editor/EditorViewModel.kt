@@ -252,7 +252,7 @@ class EditorViewModel @Inject constructor(
         }
         val position = if (old != null) _state.value.timeMap.toSource(editedPosition()) else null
         val map = TimeMap(p.keepSegments)
-        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics, punchCuts = p.effects.punchCuts)
+        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics, punchCuts = p.effects.punchCuts, viral = p.effects.viral)
         val brolls = buildBRolls(p.broll, map)
         _state.value = _state.value.copy(
             project = p, timeline = timeline, timeMap = map,
@@ -377,9 +377,15 @@ class EditorViewModel @Inject constructor(
     fun redetectSilences(thresholdDb: Float) = viewModelScope.launch {
         val pcm = withContext(Dispatchers.IO) { AudioAnalysis.readFloats(repo.pcmFile(id)) } ?: return@launch
         val p = _state.value.project ?: return@launch
-        val silences = withContext(Dispatchers.Default) { AudioAnalysis.detectSilences(pcm, thresholdDb, p.groups.flatMap { it.words }) }
+        val silences = withContext(Dispatchers.Default) { AudioAnalysis.detectSilences(pcm, thresholdDb, p.groups.flatMap { it.words }, tight = p.tightPacing) }
         edit { it.copy(silences = silences).withDerived() }
         settings.setSilenceThreshold(thresholdDb)
+    }
+
+    /** Jump-cut pacing: finds the pauses again with the shorter limit, then cuts them. */
+    fun setTightPacing(on: Boolean) = viewModelScope.launch {
+        edit { it.copy(tightPacing = on) }
+        redetectSilences(silenceThreshold).join()
     }
 
     fun addZoomAtPlayhead() = edit { p ->
@@ -420,7 +426,7 @@ class EditorViewModel @Inject constructor(
         val p = s.project ?: return
         if (liveBase == null) liveBase = p
         val np = p.copy(graphics = p.graphics.map { if (it.id == id) transform(it).copy(auto = false) else it })
-        val timeline = CaptionTimeline.build(np.groups, np.zooms, s.timeMap, np.style.uppercase, romanize = false, graphics = np.graphics, punchCuts = np.effects.punchCuts)
+        val timeline = CaptionTimeline.build(np.groups, np.zooms, s.timeMap, np.style.uppercase, romanize = false, graphics = np.graphics, punchCuts = np.effects.punchCuts, viral = np.effects.viral)
         _state.value = s.copy(project = np, timeline = timeline)
     }
 
@@ -525,6 +531,9 @@ class EditorViewModel @Inject constructor(
     }
 
     /** Screenshot runs: a fresh graphic of [type] with [design], shown mid-animation without the selection frame. */
+    /** Test builds: takes the B-roll out so an export shows the speaker edit itself. */
+    fun debugClearBroll() = edit { it.copy(broll = emptyList(), graphics = it.graphics.filter { g -> g.type != GraphicType.TEXT }) }
+
     fun debugAddGraphic(type: GraphicType, design: Int, intoMs: Long = 1600, label: String = "") {
         edit { p -> p.copy(graphics = emptyList()) }
         addGraphicAtPlayhead(type)

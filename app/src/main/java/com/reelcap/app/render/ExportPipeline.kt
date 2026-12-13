@@ -112,7 +112,7 @@ class ExportPipeline @Inject constructor(
         val source = Uri.fromFile(repo.sourceFile(p.id))
         val segments = p.keepSegments.ifEmpty { listOf(com.reelcap.app.data.Segment(0, p.durationMs)) }
         val map = TimeMap(segments)
-        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics, punchCuts = p.effects.punchCuts)
+        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics, punchCuts = p.effects.punchCuts, viral = p.effects.viral)
 
         val audioProcessors = mutableListOf<AudioProcessor>()
         val volume = p.audio.volume
@@ -146,11 +146,23 @@ class ExportPipeline @Inject constructor(
         if (sourceFps > 0f && p.export.fps < sourceFps - 1f) {
             video += FrameDropEffect.createSimpleFrameDropEffect(sourceFps, p.export.fps.toFloat())
         }
-        if (timeline.zooms.isNotEmpty()) {
+        if (timeline.hasCamera) {
+            val cam = com.reelcap.app.caption.Camera()
+            val aspect = w.toFloat() / h
             video += MatrixTransformation { us ->
-                val z = timeline.zoomAt(us / 1000)
-                // Matches the preview's TransformOrigin(0.5, 0.4): NDC y is up, 0.4 from top = +0.2.
-                Matrix().apply { if (z != 1f) postScale(z, z, 0f, 0.2f) }
+                timeline.camera(us / 1000, cam)
+                Matrix().apply {
+                    // Matches the preview's TransformOrigin(0.5, 0.4): NDC y is up, 0.4 from top = +0.2.
+                    if (cam.scale != 1f) postScale(cam.scale, cam.scale, 0f, 0.2f)
+                    if (cam.rotation != 0f) {
+                        // Rotate in square units so the tilt doesn't shear a tall frame; NDC turns the other way from the screen.
+                        postScale(aspect, 1f)
+                        postRotate(-cam.rotation, 0f, 0.2f)
+                        postScale(1f / aspect, 1f)
+                    }
+                    // NDC spans 2 units across, and its y points up.
+                    if (cam.dx != 0f || cam.dy != 0f) postTranslate(cam.dx * 2f, -cam.dy * 2f)
+                }
             }
         }
         if (!p.grade.isIdentity) {

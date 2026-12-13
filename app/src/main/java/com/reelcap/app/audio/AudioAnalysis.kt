@@ -14,6 +14,8 @@ object AudioAnalysis {
     private const val WINDOW_MS = 30
     private const val MIN_SILENCE_MS = 500L
     const val PADDING_MS = 120L
+    private const val TIGHT_MIN_SILENCE_MS = 300L
+    private const val TIGHT_PADDING_MS = 75L
 
     fun rmsDb(pcm: FloatArray, from: Int, to: Int): Float {
         if (to <= from) return -120f
@@ -27,8 +29,12 @@ object AudioAnalysis {
      * Silence ranges to cut: windows below [thresholdDb] for longer than 500 ms, shrunk by
      * 120 ms on each side so speech never feels clipped. Word spans are never cut.
      */
-    fun detectSilences(pcm: FloatArray, thresholdDb: Float, words: List<Word>): List<Segment> {
+    fun detectSilences(pcm: FloatArray, thresholdDb: Float, words: List<Word>, tight: Boolean = false): List<Segment> {
         if (pcm.isEmpty()) return emptyList()
+        // Tight pacing cuts every pause from 300 ms and leaves a short breath, like a jump-cut edit.
+        val minSilence = if (tight) TIGHT_MIN_SILENCE_MS else MIN_SILENCE_MS
+        val pad = if (tight) TIGHT_PADDING_MS else PADDING_MS
+        val guard = if (tight) 40 else 60
         val win = SR * WINDOW_MS / 1000
         val windows = pcm.size / win
         val raw = mutableListOf<Segment>()
@@ -39,12 +45,12 @@ object AudioAnalysis {
             if (!silent && runStart >= 0) {
                 val s = runStart.toLong() * WINDOW_MS
                 val e = w.toLong() * WINDOW_MS
-                if (e - s > MIN_SILENCE_MS) raw += Segment(s + PADDING_MS, e - PADDING_MS)
+                if (e - s > minSilence) raw += Segment(s + pad, e - pad)
                 runStart = -1
             }
         }
         // Never cut inside a word (whisper timings can overlap low-energy speech).
-        val protectedSpans = words.map { Segment(it.startMs - 60, it.endMs + 60) }.sortedBy { it.startMs }
+        val protectedSpans = words.map { Segment(it.startMs - guard, it.endMs + guard) }.sortedBy { it.startMs }
         val result = mutableListOf<Segment>()
         for (sil in raw) {
             var pieces = listOf(sil)
@@ -59,7 +65,7 @@ object AudioAnalysis {
                     )
                 }
             }
-            result += pieces.filter { it.durationMs >= MIN_SILENCE_MS - 2 * PADDING_MS }
+            result += pieces.filter { it.durationMs >= minSilence - 2 * pad }
         }
         return result
     }

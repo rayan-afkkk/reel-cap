@@ -16,6 +16,16 @@ for f in "$TMP"/*.jpg; do
   sleep 1
 done
 
+# Small videos travel the same way, whole.
+for f in "$DIR"/*.mp4; do
+  [ -f "$f" ] || continue
+  name=$(basename "$f")
+  base64 -w 1500 "$f" > "$TMP/b64"
+  total=$(wc -l < "$TMP/b64")
+  n=0
+  while IFS= read -r line; do n=$((n + 1)); echo "SHOT $name $n/$total $line"; done < "$TMP/b64"
+done
+
 if [ -f "$DIR/logcat.txt" ]; then
   grep -E "Transformer|VideoFrameProcessor|ExportException|FrameProcessing|GlUtil|GlProgram|OverlayEffect|BitmapOverlay|reelcap|ReelCap|AndroidRuntime|FATAL|Caused by|	at " "$DIR/logcat.txt" | tail -300 | sed 's/^/LOGCAT /' || true
 fi

@@ -77,7 +77,13 @@ data class CaptionStyle(
 
 @Serializable
 data class Effects(
-    val emojiPops: Boolean = false,
+    /**
+     * The viral pass: the camera jumps between wide, tight and off-centre framings at cuts and every couple
+     * of seconds, creeps in between, opens with a quick zoom-out; strong words land with a shake and a
+     * big-word slam; section breaks flash. On for new projects.
+     */
+    val viral: Boolean = true,
+    val emojiPops: Boolean = true,
     val progressBar: Boolean = false,
     val hookText: String = "",
     val hookDurationMs: Long = 2800,
@@ -261,7 +267,9 @@ data class Project(
     val silences: List<Segment> = emptyList(),
     val cutSilences: Boolean = true,
     /** Also cut "um", "uh" and repeated words. */
-    val cutFillers: Boolean = false,
+    val cutFillers: Boolean = true,
+    /** Cut pauses from 300 ms (not just long ones) for jump-cut pacing. */
+    val tightPacing: Boolean = true,
     val autoZoom: Boolean = true,
     val trim: Segment? = null,
     val language: Language = Language.AUTO,

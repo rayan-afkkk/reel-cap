@@ -129,6 +129,8 @@ if [ -f test.mp4 ]; then
   tool 6; shot 17d_color_sheet 3; back; sleep 1
   launch --es debug_grade noir; shot 17e_color_noir 2
   launch --es debug_grade none; sleep 1
+  # Export the speaker edit itself (B-roll and the test text overlay off).
+  launch --ez debug_clear_broll true; sleep 1
 
   # ---------------------------------------------------------------- home with a project
   back; sleep 1.5; back; sleep 1.5
@@ -147,13 +149,15 @@ if [ -f test.mp4 ]; then
 
   # Pull the exported file and grab frames from it to check the real output.
   mkdir -p export
-  adb pull /sdcard/Movies/ReelCap/ export/ >/dev/null 2>&1 || true
+  adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || adb pull /sdcard/Movies/ReelCap/ export/ >/dev/null 2>&1 || true
   MP4=$(find export -name '*.mp4' | head -1)
   if [ -n "$MP4" ]; then
     ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,r_frame_rate:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
     for t in 1 3 5 8 11 14 16 18 20; do
       ffmpeg -loglevel error -y -ss "$t" -i "$MP4" -frames:v 1 "$OUT/30_export_frame_${t}s.png" && echo "shot 30_export_frame_${t}s"
     done
+    # A small copy of the whole export, to watch the edit itself.
+    ffmpeg -loglevel error -y -i "$MP4" -vf "scale=540:-2" -c:v libx264 -crf 30 -preset veryfast -c:a aac -b:a 64k "$OUT/export_preview.mp4" && echo "shot export_preview.mp4"
   else
     echo "EXPORT no file found"
   fi

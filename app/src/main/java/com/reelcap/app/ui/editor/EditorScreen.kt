@@ -390,6 +390,11 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             }
         }
         launch {
+            com.reelcap.app.ui.navigation.DebugNav.clearBroll.collect { go ->
+                if (go) { com.reelcap.app.ui.navigation.DebugNav.clearBroll.value = false; vm.debugClearBroll() }
+            }
+        }
+        launch {
             com.reelcap.app.ui.navigation.DebugNav.smartEdit.collect { go ->
                 if (go) { com.reelcap.app.ui.navigation.DebugNav.smartEdit.value = false; panel = Panel.Smart; vm.runSmartEdit() }
             }
@@ -459,10 +464,13 @@ private fun Preview(
         val grade = liveGrade ?: project.grade
         val gradeMatrix = remember(grade) { if (grade.isIdentity) null else com.reelcap.app.render.ColorMath.forAndroid(com.reelcap.app.render.ColorMath.matrix(grade)) }
         val gradeEffect = remember(gradeMatrix) { gradeMatrix?.let(::colorEffect) }
+        val cam = remember { com.reelcap.app.caption.Camera() }
         Box(
             Modifier.fillMaxSize().clipToBounds().graphicsLayer {
-                val z = state.timeline.zoomAt(positionMs())
-                scaleX = z; scaleY = z
+                state.timeline.camera(positionMs(), cam)
+                scaleX = cam.scale; scaleY = cam.scale
+                translationX = cam.dx * size.width; translationY = cam.dy * size.height
+                rotationZ = cam.rotation
                 transformOrigin = TransformOrigin(0.5f, 0.4f)
                 renderEffect = gradeEffect
             }.then(
