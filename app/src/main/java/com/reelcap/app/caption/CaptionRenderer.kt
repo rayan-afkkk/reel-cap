@@ -338,22 +338,25 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val left = slam.endMs - t
         val text = if (style.uppercase) slam.text.uppercase() else slam.text
         val tf = fonts.forText(style.font, text)
-        var size = baseTextSize(w, h, style) * 2.1f
+        var size = baseTextSize(w, h, style) * 2.5f
         fill.typeface = tf
         fill.textSize = size
-        val maxW = w * 0.86f
+        val maxW = w * 0.9f
         val tw0 = fill.measureText(text)
         if (tw0 > maxW) size *= maxW / tw0
         fill.textSize = size
         stroke.typeface = tf
         stroke.textSize = size
         val tw = fill.measureText(text)
-        val k = easeOutCubic(lt / 140f)
-        val sc = 1.4f - 0.4f * k
-        val alpha = min(clamp01(lt / 60f), clamp01(left / 120f))
+        val k = easeOutCubic(lt / 130f)
+        val sc = 1.8f - 0.8f * k
+        val alpha = min(clamp01(lt / 50f), clamp01(left / 120f))
         if (alpha <= 0.01f) return
+        // The hit: the picture dims behind the word, with a quick white pop as it lands.
+        canvas.drawColor(withAlpha(Color.BLACK, 0.28f * alpha))
+        if (lt < 110) canvas.drawColor(withAlpha(Color.WHITE, 0.4f * (1f - lt / 110f)))
         val e = exp(-lt / 90f)
-        val shakeX = size * 0.05f * e * kotlin.math.sin(lt / 12f)
+        val shakeX = size * 0.08f * e * kotlin.math.sin(lt / 12f)
         val cx = w / 2f
         val cy = (h * style.position.yFraction).coerceIn(h * 0.2f, h * 0.8f)
         val baseline = cy + size * 0.35f
