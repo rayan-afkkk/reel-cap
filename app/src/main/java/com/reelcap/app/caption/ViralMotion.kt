@@ -40,6 +40,8 @@ class MotionPlan(
         val shot = shotAt(t)
         val since = (t - (shot?.startMs ?: 0L)).coerceAtLeast(0L)
         var s = (shot?.scale ?: 1f) * (1f + PUSH * easeOut(since / PUSH_MS.toFloat()))
+        // Every reframe lands with a snap: overshoot in, then settle, like a hard zoom cut.
+        if (shot != null && shot.startMs > 0 && since < SNAP_MS) s *= 1f + SNAP * (1f - easeOut(since / SNAP_MS.toFloat()))
         if (t < OPEN_MS) s *= 1f + OPEN_ZOOM * (1f - easeOut(t / OPEN_MS.toFloat()))
         var dx = shot?.dx ?: 0f
         var dy = 0f
@@ -48,11 +50,12 @@ class MotionPlan(
             val lt = t - st
             if (lt < 0 || lt > SHAKE_MS) continue
             val e = exp(-lt / 110f)
-            dx += 0.011f * e * sin(lt / 13f)
-            dy += 0.008f * e * cos(lt / 17f)
-            rot += 0.9f * e * sin(lt / 21f)
-            s *= 1f + 0.06f * e
+            dx += 0.02f * e * sin(lt / 13f)
+            dy += 0.014f * e * cos(lt / 17f)
+            rot += 1.6f * e * sin(lt / 21f)
+            s *= 1f + 0.09f * e
         }
+        s = s.coerceAtMost(MAX_SCALE)
         // A shift or tilt must never reveal an edge: keep it inside what the zoom gives.
         val lim = ((s - 1f) / 2f).coerceAtLeast(0f)
         out.scale = s
@@ -84,10 +87,13 @@ class MotionPlan(
     }
 
     companion object {
-        const val PUSH = 0.035f
-        const val PUSH_MS = 3200L
-        const val OPEN_MS = 650L
-        const val OPEN_ZOOM = 0.16f
+        const val PUSH = 0.06f
+        const val PUSH_MS = 3000L
+        const val OPEN_MS = 700L
+        const val OPEN_ZOOM = 0.3f
+        const val SNAP = 0.07f
+        const val SNAP_MS = 180L
+        const val MAX_SCALE = 1.6f
         const val SHAKE_MS = 360L
         const val FLASH_MS = 200L
         const val FLASH_PEAK = 0.8f
@@ -98,10 +104,10 @@ class MotionPlan(
 
 object ViralMotion {
     /** The framings it cycles through: wide, tight, and medium shots set off to either side. */
-    private val WIDE = 1.0f to 0f
-    private val TIGHT = 1.24f to 0f
-    private val LEFT = 1.13f to 0.035f
-    private val RIGHT = 1.13f to -0.035f
+    private val WIDE = 1.04f to 0f
+    private val TIGHT = 1.38f to 0f
+    private val LEFT = 1.2f to 0.06f
+    private val RIGHT = 1.2f to -0.06f
     private val CYCLE = listOf(TIGHT, WIDE, LEFT, TIGHT, WIDE, RIGHT)
 
     /** Something on screen changes at least this often. */

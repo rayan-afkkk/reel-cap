@@ -125,12 +125,15 @@ if [ -f test.mp4 ]; then
   tool 3; shot 17b_text_dialog 2; back; sleep 1
   launch --es debug_text "'Save this for later'"; shot 17c_text_overlay 3
   launch --es debug_clear 1; sleep 1
+  # The sheets above can leave the editor: open it again for the grade shots and the clean export.
+  launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
   launch --es debug_grade golden; sleep 1
   tool 6; shot 17d_color_sheet 3; back; sleep 1
   launch --es debug_grade noir; shot 17e_color_noir 2
   launch --es debug_grade none; sleep 1
   # Export the speaker edit itself (B-roll and the test text overlay off).
-  launch --ez debug_clear_broll true; sleep 1
+  launch --ez debug_clear_broll true; sleep 2
+  shot 17f_speaker_only 1
 
   # ---------------------------------------------------------------- home with a project
   back; sleep 1.5; back; sleep 1.5
