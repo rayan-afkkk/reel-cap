@@ -61,10 +61,10 @@ class MotionPlan(
             val lt = t - st
             if (lt < 0 || lt > SHAKE_MS) continue
             val e = exp(-lt / 110f)
-            dx += 0.028f * e * sin(lt / 13f)
-            dy += 0.02f * e * cos(lt / 17f)
-            rot += 2.2f * e * sin(lt / 21f)
-            s *= 1f + 0.13f * e
+            dx += 0.024f * e * sin(lt / 13f)
+            dy += 0.017f * e * cos(lt / 17f)
+            rot += 1.8f * e * sin(lt / 21f)
+            s *= 1f + 0.11f * e
         }
         s = s.coerceAtMost(MAX_SCALE)
         // A shift or tilt must never reveal an edge: keep it inside what the zoom gives.
@@ -100,17 +100,17 @@ class MotionPlan(
     }
 
     companion object {
-        const val PUSH = 0.08f
+        const val PUSH = 0.07f
         const val PUSH_MS = 2400L
         const val OPEN_MS = 700L
-        const val OPEN_ZOOM = 0.45f
-        const val SNAP = 0.12f
-        const val SNAP_MS = 220L
-        const val WHIP = 0.06f
+        const val OPEN_ZOOM = 0.38f
+        const val SNAP = 0.09f
+        const val SNAP_MS = 200L
+        const val WHIP = 0.04f
         const val WHIP_MS = 200L
-        const val PULSE = 0.05f
+        const val PULSE = 0.035f
         const val PULSE_MS = 260L
-        const val MAX_SCALE = 1.85f
+        const val MAX_SCALE = 1.75f
         const val SHAKE_MS = 360L
         const val FLASH_MS = 200L
         const val FLASH_PEAK = 0.8f
@@ -122,21 +122,21 @@ class MotionPlan(
 object ViralMotion {
     /** The framings it cycles through: wide, tight, and medium shots set off to either side. */
     private val WIDE = 1.04f to 0f
-    private val TIGHT = 1.5f to 0f
-    private val LEFT = 1.28f to 0.09f
-    private val RIGHT = 1.28f to -0.09f
+    private val TIGHT = 1.42f to 0f
+    private val LEFT = 1.24f to 0.075f
+    private val RIGHT = 1.24f to -0.075f
     private val CYCLE = listOf(TIGHT, WIDE, LEFT, TIGHT, WIDE, RIGHT)
 
     /** Something on screen changes at least this often. */
-    const val BEAT_MS = 1600L
+    const val BEAT_MS = 1900L
     /** Cuts closer together than this keep the framing, so quick cuts don't flicker. */
-    const val MIN_SHOT_MS = 750L
-    const val SLAM_GAP_MS = 3500L
-    const val SHAKE_GAP_MS = 1800L
-    const val FLASH_GAP_MS = 4000L
-    const val PULSE_GAP_MS = 1100L
+    const val MIN_SHOT_MS = 800L
+    const val SLAM_GAP_MS = 4200L
+    const val SHAKE_GAP_MS = 2400L
+    const val FLASH_GAP_MS = 5000L
+    const val PULSE_GAP_MS = 1500L
     /** A pause at least this long that was cut out marks a new section: it gets a flash. */
-    const val SECTION_PAUSE_MS = 700L
+    const val SECTION_PAUSE_MS = 800L
 
     private val IMPACT = setOf(
         "never", "stop", "free", "secret", "million", "millions", "billion", "insane", "crazy", "money", "zero",
@@ -229,7 +229,7 @@ object ViralMotion {
         for ((t, pause) in cuts) {
             if (pause < SECTION_PAUSE_MS || t < 1500 || t >= end) continue
             if (flashes.isNotEmpty() && t - flashes.last() < FLASH_GAP_MS) continue
-            if (flashes.size >= 6) break
+            if (flashes.size >= 5) break
             flashes += t
         }
         // Pulses on the other highlighted words, kept apart from the shakes and from each other.
