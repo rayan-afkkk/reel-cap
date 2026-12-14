@@ -34,7 +34,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import com.reelcap.app.ui.icons.LucideIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -64,7 +64,7 @@ fun AppAlert(
     message: String,
     actions: List<AlertAction>,
     onDismiss: () -> Unit,
-    icon: ImageVector? = null,
+    icon: LucideIcon? = null,
     iconTint: Color = RC.Accent,
 ) {
     val state = remember { MutableTransitionState(false) }
