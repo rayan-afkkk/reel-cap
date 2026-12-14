@@ -58,7 +58,10 @@ import com.reelcap.app.data.Language
 import com.reelcap.app.data.ScriptMode
 import com.reelcap.app.data.Stage
 import com.reelcap.app.data.Templates
+import com.reelcap.app.ui.components.AlertAction
+import com.reelcap.app.ui.components.AppAlert
 import com.reelcap.app.ui.components.ListRow
+import com.reelcap.app.ui.components.alertBlur
 import com.reelcap.app.ui.components.PillSegmented
 import com.reelcap.app.ui.components.PrimaryButton
 import com.reelcap.app.ui.components.RCProgressBar
@@ -94,7 +97,21 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
     }
 
     val hasThumb = project != null && project.durationMs > 0
+    val musicBlocked = state.failed && project?.musicBlocked == true
+    // The music alert pops up by itself once per blocked import (and again if removal fails).
+    var alertDismissed by remember(project?.musicRemoved, state.removeError) { mutableStateOf(false) }
+    val showAlert = musicBlocked && !state.removing && !alertDismissed
+    val removeMusic = { vm.removeMusic() }
+    val pickAnother = { vm.discard(); onBack() }
+    val debugRemove by com.reelcap.app.ui.navigation.DebugNav.removeMusic.collectAsStateWithLifecycle()
+    LaunchedEffect(debugRemove, musicBlocked) {
+        if (debugRemove && musicBlocked) {
+            com.reelcap.app.ui.navigation.DebugNav.removeMusic.value = false
+            removeMusic()
+        }
+    }
     Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().alertBlur(showAlert)) {
     BlurredBackdrop(if (hasThumb) vm.thumb() else null, Modifier.fillMaxSize(), veil = 0.55f)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -137,7 +154,8 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
             }
 
             // Progress card
-            Column(
+            if (state.removing) RemovingMusicCard(state.removeStatus, state.removeProgress)
+            else Column(
                 Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 10.dp).fillMaxWidth()
                     .glass(RCShapes.BigCard, strong = true, elevation = 6.dp).padding(18.dp),
             ) {
@@ -157,9 +175,9 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                     }
                     StepRow(label, stepState)
                 }
-                if (state.failed && project?.musicBlocked == true) {
+                if (musicBlocked) {
                     VSpacer(12.dp)
-                    MusicBlockedCard(onPickAnother = { vm.discard(); onBack() })
+                    MusicBlockedCard(project?.musicRemoved == true, state.removeError, removeMusic, pickAnother)
                 } else if (state.failed) {
                     VSpacer(10.dp)
                     Text(project?.errorMessage ?: "Processing failed.", style = RCType.Body, color = RC.Danger)
@@ -191,6 +209,33 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
             PrimaryButton("Open in editor", onClick = { onOpenEditor(vm.id) }, enabled = state.done, icon = Lucide.Sparkles)
         }
     }
+    }
+    val stillMusic = project?.musicRemoved == true
+    AppAlert(
+        visible = showAlert,
+        icon = Lucide.VolumeX,
+        iconTint = RC.Danger,
+        title = when {
+            state.removeError != null -> "Couldn't remove the music"
+            stillMusic -> "There's still music in this video"
+            else -> "Music isn't allowed on Edio"
+        },
+        message = when {
+            state.removeError != null -> "${state.removeError} You can try again, or pick a different video."
+            stillMusic -> "We took out what we could, but music can still be heard. Pick a video without music to edit it on Edio."
+            else -> "This video has music, and Edio only edits voice videos. Remove the music right here to keep just your voice, then edit. " +
+                "If you want music later, you can add it in another app after you export."
+        },
+        actions = if (stillMusic && state.removeError == null) listOf(
+            AlertAction("Pick another video", { pickAnother() }, preferred = true),
+            AlertAction("Cancel", { alertDismissed = true }),
+        ) else listOf(
+            AlertAction(if (state.removeError != null) "Try again" else "Remove music", { removeMusic() }, preferred = true),
+            AlertAction("Pick another video", { pickAnother() }),
+            AlertAction("Cancel", { alertDismissed = true }),
+        ),
+        onDismiss = { alertDismissed = true },
+    )
     }
 
     when (sheet) {
@@ -273,7 +318,7 @@ fun ModelDownloadCard(model: WhisperModel, state: ModelState, onSelect: (Whisper
 
 /** Shown when the imported video has music: Edio only edits voice videos. */
 @Composable
-private fun MusicBlockedCard(onPickAnother: () -> Unit) {
+private fun MusicBlockedCard(stillMusic: Boolean, error: String?, onRemove: () -> Unit, onPickAnother: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(RC.Danger.copy(alpha = 0.1f)).padding(14.dp),
     ) {
@@ -281,14 +326,45 @@ private fun MusicBlockedCard(onPickAnother: () -> Unit) {
             Box(Modifier.size(36.dp).clip(CircleShape).background(RC.Danger.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
                 LIcon(Lucide.VolumeX, null, size = 18.dp, tint = RC.Danger)
             }
-            Text("Music found in this video", style = RCType.BodyRow.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 10.dp))
+            Text(
+                if (stillMusic) "Music can still be heard" else "Music found in this video",
+                style = RCType.BodyRow.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 10.dp),
+            )
         }
         VSpacer(8.dp)
         Text(
-            "Edio only edits voice videos, without songs or background music. Remove the music from your clip, or pick a different video.",
+            error ?: if (stillMusic) "Edio only edits voice videos. Pick a video without music."
+            else "Edio only edits voice videos. Remove the music to keep just your voice, then edit.",
             style = RCType.Body,
         )
         VSpacer(12.dp)
-        PrimaryButton("Pick another video", onPickAnother, icon = Lucide.FolderOpen)
+        if (!stillMusic || error != null) {
+            PrimaryButton(if (error != null) "Try again" else "Remove music", onRemove, icon = Lucide.VolumeX)
+            VSpacer(8.dp)
+        }
+        PrimaryButton("Pick another video", onPickAnother, kind = com.reelcap.app.ui.components.ButtonKind.Surface, icon = Lucide.FolderOpen)
+    }
+}
+
+@Composable
+private fun RemovingMusicCard(status: String, progress: Float) {
+    Column(
+        Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 10.dp).fillMaxWidth()
+            .glass(RCShapes.BigCard, strong = true, elevation = 6.dp).padding(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(RC.AccentTint), contentAlignment = Alignment.Center) {
+                LIcon(Lucide.AudioLines, null, size = 18.dp, tint = RC.Accent)
+            }
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(status, style = RCType.CardTitle.copy(fontSize = 16.sp))
+                Text("Keeping just your voice", style = RCType.Meta)
+            }
+            Text("${(progress * 100).toInt()}%", style = RCType.CardTitle.copy(fontSize = 16.sp), color = RC.AccentSoft)
+        }
+        VSpacer(12.dp)
+        RCProgressBar(progress, color = RC.Accent)
+        VSpacer(10.dp)
+        Text("This runs on your phone. Your captions start right after.", style = RCType.Meta)
     }
 }

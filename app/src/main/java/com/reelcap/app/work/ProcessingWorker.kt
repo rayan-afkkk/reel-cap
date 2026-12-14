@@ -123,8 +123,9 @@ class ProcessingWorker @AssistedInject constructor(
             // Music check: Edio only edits voice videos, so a video with music stops here.
             currentStatus = "Checking the sound"
             val musicStart = android.os.SystemClock.elapsedRealtime()
-            val music = com.reelcap.app.audio.MusicDetector.analyze(applicationContext, pcm)
+            val music = com.reelcap.app.audio.MusicDetector.analyze(applicationContext, pcm, cleaned = project.musicRemoved)
             com.reelcap.app.analytics.Analytics.timing("Music check", android.os.SystemClock.elapsedRealtime() - musicStart)
+            android.util.Log.i("EdioMusic", "Music check cleaned=${project.musicRemoved}: $music")
             if (music?.hasMusic == true) {
                 com.reelcap.app.analytics.Analytics.event("music_blocked")
                 projects.update(projectId) {
@@ -240,7 +241,7 @@ class ProcessingWorker @AssistedInject constructor(
         const val KEY_PROGRESS = "progress"
         const val KEY_STATUS = "status"
         const val KEY_ERROR = "error"
-        const val MUSIC_MESSAGE = "This video has music. Edio only edits voice videos, so remove the music and import it again."
+        const val MUSIC_MESSAGE = "This video has music. Edio only edits voice videos."
 
         fun workName(projectId: String) = "process-$projectId"
 

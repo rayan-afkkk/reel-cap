@@ -29,10 +29,14 @@ object MusicDetector {
     /** ... and in at least this share of the video, so one odd second never blocks a video. */
     const val MIN_SHARE = 0.03f
 
+    /** After music removal a little leftover is normal (a beat under a word), so only a clear return of music counts. */
+    const val CLEANED_THRESHOLD = 0.5f
+    const val CLEANED_SHARE = 0.15f
+
     data class Result(val hasMusic: Boolean, val musicSeconds: Float, val share: Float)
 
     /** Scores [pcm] (16 kHz mono). Returns null if the classifier can't run on this phone. */
-    fun analyze(context: Context, pcm: FloatArray, onProgress: (Float) -> Unit = {}): Result? {
+    fun analyze(context: Context, pcm: FloatArray, cleaned: Boolean = false, onProgress: (Float) -> Unit = {}): Result? {
         if (pcm.size < WINDOW) return Result(false, 0f, 0f)
         val interpreter = runCatching { Interpreter(loadModel(context), Interpreter.Options().setNumThreads(2)) }.getOrNull() ?: return null
         try {
@@ -53,12 +57,19 @@ object MusicDetector {
                 scores[i] = m
                 onProgress((i + 1) / count.toFloat())
             }
-            val hits = scores.count { it >= WINDOW_THRESHOLD }
+            val hits = scores.count { it >= (if (cleaned) CLEANED_THRESHOLD else WINDOW_THRESHOLD) }
             val seconds = hits * step * WINDOW / AudioDecoder.SAMPLE_RATE.toFloat()
-            return Result(decide(scores), seconds, if (count == 0) 0f else hits / count.toFloat())
+            return Result(if (cleaned) decideCleaned(scores) else decide(scores), seconds, if (count == 0) 0f else hits / count.toFloat())
         } finally {
             interpreter.close()
         }
+    }
+
+    /** The call for a video whose music was already removed. */
+    fun decideCleaned(scores: FloatArray): Boolean {
+        if (scores.isEmpty()) return false
+        val hits = scores.count { it >= CLEANED_THRESHOLD }
+        return hits >= MIN_WINDOWS && hits >= scores.size * CLEANED_SHARE
     }
 
     /** The call from per-second music scores. */

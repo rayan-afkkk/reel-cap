@@ -21,6 +21,8 @@ haze = "1.6.10"
 junit = "4.13.2"
 tflite = "2.17.0"
 mlkitFace = "16.1.7"
+onnxruntime = "1.22.0"
+commonsCompress = "1.27.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -57,6 +59,8 @@ haze = { group = "dev.chrisbanes.haze", name = "haze", version.ref = "haze" }
 billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "billing" }
 tflite = { group = "org.tensorflow", name = "tensorflow-lite", version.ref = "tflite" }
 mlkit-face = { group = "com.google.mlkit", name = "face-detection", version.ref = "mlkitFace" }
+onnxruntime = { group = "com.microsoft.onnxruntime", name = "onnxruntime-android", version.ref = "onnxruntime" }
+commons-compress = { group = "org.apache.commons", name = "commons-compress", version.ref = "commonsCompress" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
 [plugins]

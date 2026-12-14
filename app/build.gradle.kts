@@ -113,6 +113,7 @@ android {
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        resources.excludes += setOf("/META-INF/LICENSE*", "/META-INF/NOTICE*", "/META-INF/DEPENDENCIES")
     }
 }
 
@@ -150,6 +151,8 @@ dependencies {
     implementation(libs.billing.ktx)
     implementation(libs.tflite)
     implementation(libs.mlkit.face)
+    implementation(libs.onnxruntime)
+    implementation(libs.commons.compress)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
 }

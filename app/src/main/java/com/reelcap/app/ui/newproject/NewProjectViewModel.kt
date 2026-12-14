@@ -18,6 +18,7 @@ import com.reelcap.app.data.Templates
 import com.reelcap.app.whisper.ModelManager
 import com.reelcap.app.whisper.ModelState
 import com.reelcap.app.whisper.WhisperModel
+import com.reelcap.app.work.MusicRemovalWorker
 import com.reelcap.app.work.ProcessingWorker
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -38,6 +39,11 @@ data class NewProjectUiState(
     val running: Boolean = false,
     val model: WhisperModel = WhisperModel.BASE,
     val modelState: ModelState = ModelState.NotDownloaded,
+    /** Music removal: running, with its progress, or the reason it stopped. */
+    val removing: Boolean = false,
+    val removeProgress: Float = 0f,
+    val removeStatus: String = "",
+    val removeError: String? = null,
 ) {
     val done: Boolean get() = project?.stage == Stage.READY
     val failed: Boolean get() = project?.stage == Stage.FAILED
@@ -60,8 +66,11 @@ class NewProjectViewModel @Inject constructor(
         workManager.getWorkInfosForUniqueWorkFlow(ProcessingWorker.workName(id)),
         settings.settings,
         models.states,
-    ) { project, infos, s, modelStates ->
+        workManager.getWorkInfosForUniqueWorkFlow(MusicRemovalWorker.workName(id)),
+    ) { project, infos, s, modelStates, removals ->
         val info = infos.firstOrNull()
+        val removal = removals.firstOrNull()
+        val removing = removal?.state == WorkInfo.State.RUNNING || removal?.state == WorkInfo.State.ENQUEUED
         val running = info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED
         val step = info?.progress?.getInt(ProcessingWorker.KEY_STEP, 0) ?: 0
         val progress = info?.progress?.getFloat(ProcessingWorker.KEY_PROGRESS, 0f) ?: 0f
@@ -79,6 +88,12 @@ class NewProjectViewModel @Inject constructor(
             running = running,
             model = s.model,
             modelState = modelStates[s.model] ?: ModelState.NotDownloaded,
+            removing = removing,
+            removeProgress = removal?.progress?.getFloat(MusicRemovalWorker.KEY_PROGRESS, 0f) ?: 0f,
+            removeStatus = removal?.progress?.getString(MusicRemovalWorker.KEY_STATUS) ?: "Getting ready",
+            removeError = if (removal?.state == WorkInfo.State.FAILED && project?.musicBlocked == true) {
+                removal.outputData.getString(MusicRemovalWorker.KEY_ERROR) ?: "Couldn't remove the music."
+            } else null,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), NewProjectUiState())
 
@@ -137,6 +152,12 @@ class NewProjectViewModel @Inject constructor(
     }
     fun downloadModel() = models.download(state.value.model)
     fun retry() = restartTranscription()
+
+    /** Takes the music out (keeps the voice), then captions the video as usual. */
+    fun removeMusic() {
+        com.reelcap.app.analytics.Analytics.event("music_remove_tapped")
+        MusicRemovalWorker.enqueue(context, id)
+    }
 
     /** Throws this project away (a video Edio can't edit). */
     fun discard() {

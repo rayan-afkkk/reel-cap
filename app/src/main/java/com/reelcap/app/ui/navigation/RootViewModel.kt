@@ -49,6 +49,8 @@ object DebugNav {
     val smartEdit = kotlinx.coroutines.flow.MutableStateFlow(false)
     val clearBroll = kotlinx.coroutines.flow.MutableStateFlow(false)
     val follow = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Taps "Remove music" on a blocked import (screenshot runs). */
+    val removeMusic = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Onboarding step to jump to, with sample answers filled in (screenshot runs). */
     val onboardingStep = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     /** Forces dark (true) or light (false) over the Appearance setting (screenshot runs). */

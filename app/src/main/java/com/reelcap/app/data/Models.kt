@@ -297,6 +297,8 @@ data class Project(
     val track: SubjectTrack? = null,
     /** The video has music, so it can't be edited (Edio only edits voice videos). */
     val musicBlocked: Boolean = false,
+    /** The music was removed in Edio (only the voice was kept). */
+    val musicRemoved: Boolean = false,
 ) {
     /** Recomputes [keepSegments] from trim and silences. */
     fun withDerived(): Project = copy(keepSegments = computeKeepSegments())

@@ -247,6 +247,18 @@ if [ -f test.mp4 ]; then
     done
     project_json | grep -q '"musicBlocked":true' || echo "MUSIC not blocked"
     shot 80_music_blocked 2
+    # Remove the music in the app, then it captions as usual.
+    launch --ez debug_remove_music true
+    shot 81_music_removing 8
+    for _ in $(seq 1 100); do
+      st=$(adb shell "run-as $PKG sh -c 'for f in files/projects/*/project.json; do cat \$f; echo; done'" 2>/dev/null | grep '"musicRemoved":true' | head -1)
+      if echo "$st" | grep -q '"stage":"READY"'; then echo "MUSIC removed and captioned"; break; fi
+      if echo "$st" | grep -q '"musicBlocked":true'; then echo "MUSIC still there after removal"; break; fi
+      sleep 4
+    done
+    [ -z "$st" ] && echo "MUSIC removal did not finish"
+    adb logcat -d -s EdioMusic:* | tail -20 || true
+    shot 82_music_removed 3
     back; sleep 1
   fi
 

@@ -9,11 +9,11 @@ import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.nio.ByteOrder
 
-/** Decodes the audio track of a media file to 16 kHz mono float PCM (Whisper's input format). */
+/** Decodes the audio track of a media file to mono float PCM: 16 kHz by default (the caption engine's input). */
 object AudioDecoder {
     const val SAMPLE_RATE = 16_000
 
-    suspend fun decode(file: File, onProgress: (Float) -> Unit = {}): FloatArray {
+    suspend fun decode(file: File, targetRate: Int = SAMPLE_RATE, onProgress: (Float) -> Unit = {}): FloatArray {
         val extractor = MediaExtractor()
         extractor.setDataSource(file.absolutePath)
         val trackIndex = (0 until extractor.trackCount).firstOrNull {
@@ -35,7 +35,7 @@ object AudioDecoder {
         codec.configure(format, null, null, 0)
         codec.start()
 
-        var resampler = Resampler(sampleRate, SAMPLE_RATE)
+        var resampler = Resampler(sampleRate, targetRate)
         val out = FloatBuffer()
         val info = MediaCodec.BufferInfo()
         var inputDone = false
@@ -67,7 +67,7 @@ object AudioDecoder {
                         channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                         pcmFloat = of.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
                             of.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
-                        resampler = Resampler(sampleRate, SAMPLE_RATE)
+                        resampler = Resampler(sampleRate, targetRate)
                     }
                     outIndex >= 0 -> {
                         if (info.size > 0) {
