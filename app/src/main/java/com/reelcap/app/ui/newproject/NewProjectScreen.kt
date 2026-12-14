@@ -157,7 +157,10 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                     }
                     StepRow(label, stepState)
                 }
-                if (state.failed) {
+                if (state.failed && project?.musicBlocked == true) {
+                    VSpacer(12.dp)
+                    MusicBlockedCard(onPickAnother = { vm.discard(); onBack() })
+                } else if (state.failed) {
                     VSpacer(10.dp)
                     Text(project?.errorMessage ?: "Processing failed.", style = RCType.Body, color = RC.Danger)
                     VSpacer(12.dp)
@@ -265,5 +268,27 @@ fun ModelDownloadCard(model: WhisperModel, state: ModelState, onSelect: (Whisper
             }
             else -> PrimaryButton("Finish setup", onDownload, icon = Lucide.Download)
         }
+    }
+}
+
+/** Shown when the imported video has music: Edio only edits voice videos. */
+@Composable
+private fun MusicBlockedCard(onPickAnother: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(RC.Danger.copy(alpha = 0.1f)).padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(RC.Danger.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                LIcon(Lucide.VolumeX, null, size = 18.dp, tint = RC.Danger)
+            }
+            Text("Music found in this video", style = RCType.BodyRow.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 10.dp))
+        }
+        VSpacer(8.dp)
+        Text(
+            "Edio only edits voice videos, without songs or background music. Remove the music from your clip, or pick a different video.",
+            style = RCType.Body,
+        )
+        VSpacer(12.dp)
+        PrimaryButton("Pick another video", onPickAnother, icon = Lucide.FolderOpen)
     }
 }

@@ -137,6 +137,19 @@ class ExportPipeline @Inject constructor(
 
         val (w, h) = outputSize(p, resolution)
         val video = mutableListOf<Effect>()
+        // Camera follow works on the whole picture, before it's cropped to the frame, so a wide video can pan.
+        val follow = com.reelcap.app.caption.followPathFor(p)
+        if (follow != null) {
+            val pan = com.reelcap.app.caption.Pan()
+            video += MatrixTransformation { us ->
+                follow.at(map.toSource(us / 1000), pan)
+                Matrix().apply {
+                    // NDC: x right, y up, the frame spans -1..1.
+                    postTranslate(-(2f * pan.cx - 1f), 2f * pan.cy - 1f)
+                    if (pan.zoom != 1f) postScale(pan.zoom, pan.zoom)
+                }
+            }
+        }
         video += Presentation.createForWidthAndHeight(
             w, h, if (p.fillsVertical) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
         )

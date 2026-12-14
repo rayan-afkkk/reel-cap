@@ -28,8 +28,9 @@ import com.reelcap.app.ui.templates.TemplatesScreen
 import com.reelcap.app.ui.theme.RC
 
 @Composable
-fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.ui.settings.LegalDoc) -> Unit) {
+fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.ui.settings.LegalDoc) -> Unit, onOpenInsights: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    com.reelcap.app.ui.navigation.TrackScreen(tab.name)
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.reelcap.app.ui.navigation.DebugNav.tab.collect { t ->
             if (t != null) { tab = t; com.reelcap.app.ui.navigation.DebugNav.tab.value = null }
@@ -46,7 +47,7 @@ fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.u
                         Tab.Home, Tab.Create -> HomeScreen(onOpenProject = onOpenProject, onOpenTemplates = { tab = Tab.Templates }, onOpenProjects = { tab = Tab.Projects })
                         Tab.Templates -> TemplatesScreen()
                         Tab.Projects -> ProjectsScreen(onOpenProject = onOpenProject)
-                        Tab.Settings -> SettingsScreen(onOpenLegal = onOpenLegal)
+                        Tab.Settings -> SettingsScreen(onOpenLegal = onOpenLegal, onOpenInsights = onOpenInsights)
                     }
                 }
             }

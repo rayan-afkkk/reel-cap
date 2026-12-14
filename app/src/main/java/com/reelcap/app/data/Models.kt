@@ -95,7 +95,16 @@ data class Effects(
     val cinemaBars: Boolean = false,
     /** Alternate a tight and wide framing at every cut so jump cuts feel intentional. */
     val punchCuts: Boolean = false,
+    /** Camera follow: the frame pans (and if needed zooms) to keep the speaker framed as they move. */
+    val follow: Boolean = false,
 )
+
+/**
+ * Where the speaker's face is through the video, for camera follow: face centres as fractions of the
+ * upright frame, sampled every [stepMs] of SOURCE time; -1 where no face was found.
+ */
+@Serializable
+data class SubjectTrack(val stepMs: Long, val x: List<Float>, val y: List<Float>)
 
 enum class ColorFilterKind(val label: String) {
     NONE("Original"), VIVID("Vivid"), WARM("Warm"), COOL("Cool"), GOLDEN("Golden"),
@@ -282,6 +291,12 @@ data class Project(
     val rotation: Int = 0,
     val lastExportUri: String? = null,
     val errorMessage: String? = null,
+    /** The edit brief was shown for this project (it opens by itself once). */
+    val briefSeen: Boolean = false,
+    /** Face positions for camera follow; null until tracked. */
+    val track: SubjectTrack? = null,
+    /** The video has music, so it can't be edited (Edio only edits voice videos). */
+    val musicBlocked: Boolean = false,
 ) {
     /** Recomputes [keepSegments] from trim and silences. */
     fun withDerived(): Project = copy(keepSegments = computeKeepSegments())

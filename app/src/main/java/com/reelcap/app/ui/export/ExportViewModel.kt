@@ -76,14 +76,18 @@ class ExportViewModel @Inject constructor(
         if (job?.isActive == true) return
         _state.update { it.copy(phase = ExportPhase.Rendering(0f)) }
         job = viewModelScope.launch {
+            val t0 = android.os.SystemClock.elapsedRealtime()
             try {
                 val uri = pipeline.export(p) { prog -> _state.update { s -> if (s.phase is ExportPhase.Rendering) s.copy(phase = ExportPhase.Rendering(prog)) else s } }
                 repo.update(id) { it.copy(status = Status.EXPORTED, lastExportUri = uri.toString()) }?.let { publish(it) }
                 _state.update { it.copy(phase = ExportPhase.Done(uri)) }
+                com.reelcap.app.analytics.Analytics.timing("Exporting a reel", android.os.SystemClock.elapsedRealtime() - t0)
+                com.reelcap.app.analytics.Analytics.event("export_done", p.export.resolution.label)
             } catch (c: CancellationException) {
                 _state.update { it.copy(phase = ExportPhase.Setup) }
                 throw c
             } catch (e: ExportFailure) {
+                com.reelcap.app.analytics.Analytics.event("export_failed")
                 _state.update { it.copy(phase = ExportPhase.Failed(e.message ?: "Export failed.")) }
             } catch (t: Throwable) {
                 _state.update { it.copy(phase = ExportPhase.Failed("Export failed: ${t.message ?: t.javaClass.simpleName}")) }

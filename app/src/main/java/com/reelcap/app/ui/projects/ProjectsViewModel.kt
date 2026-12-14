@@ -71,7 +71,7 @@ class ProjectsViewModel @Inject constructor(
     fun duplicate(id: String) = viewModelScope.launch { repo.duplicate(id) }
 
     fun retryIfFailed(project: Project) {
-        if (project.stage == Stage.FAILED) {
+        if (project.stage == Stage.FAILED && !project.musicBlocked) {
             viewModelScope.launch { repo.update(project.id) { it.copy(stage = Stage.PROCESSING, errorMessage = null) } }
             ProcessingWorker.enqueue(context, project.id, restart = true)
         }

@@ -607,6 +607,7 @@ fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
     RCBottomSheet(onDismiss = onDismiss) {
         SheetTitle("Effects")
         ListRow(Lucide.Zap, "Viral motion", subtitle = "Camera punch-ins, big-word hits and flash cuts", trailing = RowTrailing.Toggle(effects.viral) { vm.setEffects(effects.copy(viral = it)) })
+        FollowRow(effects.follow, vm)
         ListRow(Lucide.Smile, "Emoji pop-ins", subtitle = "Pops an emoji over key words", trailing = RowTrailing.Toggle(effects.emojiPops) { vm.setEffects(effects.copy(emojiPops = it)) })
         ListRow(Lucide.Timer, "Progress bar", subtitle = "Thin bar along the top", trailing = RowTrailing.Toggle(effects.progressBar) { vm.setEffects(effects.copy(progressBar = it)) })
         ListRow(Lucide.Aperture, "Vignette", subtitle = "Darker edges, eyes on you", trailing = RowTrailing.Toggle(effects.vignette) { vm.setEffects(effects.copy(vignette = it)) })
@@ -752,5 +753,20 @@ private fun SmartBar(progress: Float) {
     val p by androidx.compose.animation.core.animateFloatAsState(progress.coerceIn(0f, 1f), label = "smartBar")
     Box(Modifier.fillMaxWidth().heightIn(min = 8.dp).clip(RCShapes.Pill).background(RC.SurfaceRaised)) {
         Box(Modifier.fillMaxWidth(p).heightIn(min = 8.dp).clip(RCShapes.Pill).background(RC.Accent))
+    }
+}
+
+/** Camera follow switch, with progress while it finds the speaker the first time. */
+@Composable
+fun FollowRow(on: Boolean, vm: EditorViewModel) {
+    val progress by vm.followProgress.collectAsStateWithLifecycle()
+    val p = progress
+    ListRow(
+        Lucide.ScanFace, "Camera follow",
+        subtitle = if (p != null) "Finding you in the video… ${(p * 100).toInt()}%" else "The frame moves with you as you move",
+        trailing = RowTrailing.Toggle(on) { vm.setFollow(it) },
+    )
+    if (p != null) {
+        Box(Modifier.padding(horizontal = 22.dp).padding(bottom = 8.dp)) { com.reelcap.app.ui.components.RCProgressBar(p, color = RC.Accent) }
     }
 }

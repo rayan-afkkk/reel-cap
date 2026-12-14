@@ -85,8 +85,12 @@ if [ -f test.mp4 ]; then
   shot 11_new_project_done 2
 
   # ---------------------------------------------------------------- editor
-  launch --es debug_open editor; shot 12a_broll_ideas 6
+  # First open: the edit brief opens by itself, over the simple editor.
+  launch --ez debug_simple true; sleep 1
+  launch --es debug_open editor; shot 12a_brief 6
   launch --ez debug_close_ideas true; shot 12_editor 2
+  # Every tool from here on (the screenshots below tap tools by position).
+  launch --ez debug_simple false; sleep 1.5
   tap $((W / 2)) $((H * 30 / 100)); shot 13_editor_playing 2.2
   tap $((W / 2)) $((H * 30 / 100)); sleep 1
 
@@ -106,34 +110,41 @@ if [ -f test.mp4 ]; then
     local cx=$(( 34 + 60 * $1 )) off=0
     if [ $(( cx + 30 )) -gt "$SW" ]; then
       adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 250; sleep 1
-      off=$(( 608 - SW ))
+      off=$(( 668 - SW ))
     fi
     tap $(( (cx - off) * 9 * DPI / 1600 )) "$TOOL_Y"
   }
   launch --es debug_clear 1; sleep 1
   shot 12b_toolbar 1
-  tool 0; shot 13c_smart_sheet 3; back; sleep 1
-  tool 5; shot 13d_broll_sheet 3; back; sleep 1
+  tool 0; shot 12c_brief_full 3; back; sleep 1
+  tool 1; shot 13c_smart_sheet 3; back; sleep 1
+  tool 6; shot 13d_broll_sheet 3; back; sleep 1
   # Motion graphics detected from speech: jump to each and capture it.
   for gi in 0 1 2 3 4 5 6 7; do launch --ei debug_graphic $gi; shot 13g_graphic_$gi 3; done
   launch --es debug_clear 1; sleep 1
-  tool 4; shot 13h_graphics_sheet 3; back; sleep 1
-  tool 2; shot 14_style_sheet 3; back; sleep 1
-  tool 1; shot 15_captions_sheet 3; back; sleep 1
-  tool 8; shot 16_trim_sheet 3; back; sleep 1
-  tool 9; shot 17_effects_sheet 3; back; sleep 1
-  tool 3; shot 17b_text_dialog 2; back; sleep 1
+  tool 5; shot 13h_graphics_sheet 3; back; sleep 1
+  tool 3; shot 14_style_sheet 3; back; sleep 1
+  tool 2; shot 15_captions_sheet 3; back; sleep 1
+  tool 9; shot 16_trim_sheet 3; back; sleep 1
+  tool 10; shot 17_effects_sheet 3; back; sleep 1
+  tool 4; shot 17b_text_dialog 2; back; sleep 1
   launch --es debug_text "'Save this for later'"; shot 17c_text_overlay 3
   launch --es debug_clear 1; sleep 1
   # The sheets above can leave the editor: open it again for the grade shots and the clean export.
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
   launch --es debug_grade golden; sleep 1
-  tool 6; shot 17d_color_sheet 3; back; sleep 1
+  tool 7; shot 17d_color_sheet 3; back; sleep 1
   launch --es debug_grade noir; shot 17e_color_noir 2
   launch --es debug_grade none; sleep 1
   # Export the speaker edit itself (B-roll and the test text overlay off).
   launch --ez debug_clear_broll true; sleep 2
   shot 17f_speaker_only 1
+  # Camera follow: find the speaker, then export with it on.
+  adb logcat -c || true
+  launch --ez debug_follow true; sleep 2; shot 17g_follow_running 0
+  for _ in $(seq 1 40); do adb logcat -d -s EdioFollow:* | grep -q "found" && break; sleep 3; done
+  adb logcat -d -s EdioFollow:* -v raw | sed 's/^/FOLLOW /'
+  tool 10; shot 17h_effects_follow 3; back; sleep 1
 
   # ---------------------------------------------------------------- home with a project
   back; sleep 1.5; back; sleep 1.5
@@ -218,11 +229,33 @@ if [ -f test.mp4 ]; then
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; shot 44_dark_editor 2
   launch --es debug_add_graphic QUOTE:2; shot 45_dark_editor_graphic 3
   launch --es debug_clear 1; sleep 1
-  tool 2; shot 46_dark_style 3; back; sleep 1
-  tool 6; shot 47_dark_color 3; back; sleep 1
-  tool 9; shot 48_dark_effects 3; back; sleep 1
+  tool 3; shot 46_dark_style 3; back; sleep 1
+  tool 7; shot 47_dark_color 3; back; sleep 1
+  tool 10; shot 48_dark_effects 3; back; sleep 1
   launch --es debug_open export; shot 49_dark_export 5
   launch --ez debug_dark false; sleep 1
+
+  # ---------------------------------------------------------------- a video with music is refused
+  if [ -f music.mp4 ]; then
+    adb push music.mp4 /data/local/tmp/music.mp4 >/dev/null && adb shell chmod 644 /data/local/tmp/music.mp4
+    adb shell "run-as $PKG sh -c 'cp /data/local/tmp/music.mp4 files/inbox/'"
+    adb shell am start -n "$ACT" -a android.intent.action.SEND -t video/mp4 \
+      --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/music.mp4" >/dev/null
+    for _ in $(seq 1 40); do
+      if project_json | grep -q '"musicBlocked":true'; then echo "MUSIC blocked"; break; fi
+      sleep 3
+    done
+    project_json | grep -q '"musicBlocked":true' || echo "MUSIC not blocked"
+    shot 80_music_blocked 2
+    back; sleep 1
+  fi
+
+  # ---------------------------------------------------------------- usage insights (filled by this whole run)
+  launch --es debug_tab settings; shot 84_settings_usage 3
+  launch --es debug_open insights; shot 85_insights 3
+  adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 25 / 100)) 300; shot 86_insights_more 1.5
+  adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 25 / 100)) 300; shot 87_insights_end 1.5
+  back; sleep 1
 else
   echo "no test.mp4, skipping project screens"
 fi

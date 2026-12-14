@@ -1,0 +1,75 @@
+package com.reelcap.app.audio
+
+import android.content.Context
+import org.tensorflow.lite.Interpreter
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+/**
+ * Finds music in a video's sound, on the device. Edio only edits voice videos, so a video with music
+ * (a song, a beat, background music under the voice) is turned away before any editing starts.
+ *
+ * A small sound classifier scores about one second of audio at a time; [decide] makes the call from
+ * those scores, so the rule can be tested without the model.
+ */
+object MusicDetector {
+    private const val MODEL = "sound/yamnet.tflite"
+    private const val WINDOW = 15_600 // 0.975 s at 16 kHz, the model's input
+    /** Class indices of the model's music group: "Music" through the genre and mood labels. */
+    private const val MUSIC_FIRST = 132
+    private const val MUSIC_LAST = 276
+    private const val CLASSES = 521
+    /** At most this many windows are scored, spread over the video, so long videos stay quick. */
+    private const val MAX_WINDOWS = 400
+
+    /** A window with a music score at least this high counts as music. Clean speech scores close to 0. */
+    const val WINDOW_THRESHOLD = 0.3f
+    /** Music must show up in at least this many windows (about two seconds) ... */
+    const val MIN_WINDOWS = 2
+    /** ... and in at least this share of the video, so one odd second never blocks a video. */
+    const val MIN_SHARE = 0.03f
+
+    data class Result(val hasMusic: Boolean, val musicSeconds: Float, val share: Float)
+
+    /** Scores [pcm] (16 kHz mono). Returns null if the classifier can't run on this phone. */
+    fun analyze(context: Context, pcm: FloatArray, onProgress: (Float) -> Unit = {}): Result? {
+        if (pcm.size < WINDOW) return Result(false, 0f, 0f)
+        val interpreter = runCatching { Interpreter(loadModel(context), Interpreter.Options().setNumThreads(2)) }.getOrNull() ?: return null
+        try {
+            val total = pcm.size / WINDOW
+            val step = if (total <= MAX_WINDOWS) 1f else total / MAX_WINDOWS.toFloat()
+            val count = minOf(total, MAX_WINDOWS)
+            val scores = FloatArray(count)
+            val input = ByteBuffer.allocateDirect(WINDOW * 4).order(ByteOrder.nativeOrder())
+            val output = Array(1) { FloatArray(CLASSES) }
+            for (i in 0 until count) {
+                val start = (i * step).toInt() * WINDOW
+                input.rewind()
+                for (k in 0 until WINDOW) input.putFloat(pcm[start + k])
+                input.rewind()
+                interpreter.run(input, output)
+                var m = 0f
+                for (c in MUSIC_FIRST..MUSIC_LAST) if (output[0][c] > m) m = output[0][c]
+                scores[i] = m
+                onProgress((i + 1) / count.toFloat())
+            }
+            val hits = scores.count { it >= WINDOW_THRESHOLD }
+            val seconds = hits * step * WINDOW / AudioDecoder.SAMPLE_RATE.toFloat()
+            return Result(decide(scores), seconds, if (count == 0) 0f else hits / count.toFloat())
+        } finally {
+            interpreter.close()
+        }
+    }
+
+    /** The call from per-second music scores. */
+    fun decide(scores: FloatArray): Boolean {
+        if (scores.isEmpty()) return false
+        val hits = scores.count { it >= WINDOW_THRESHOLD }
+        return hits >= MIN_WINDOWS && hits >= scores.size * MIN_SHARE
+    }
+
+    private fun loadModel(context: Context): ByteBuffer {
+        val bytes = context.assets.open(MODEL).use { it.readBytes() }
+        return ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).apply { put(bytes); rewind() }
+    }
+}

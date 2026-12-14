@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        watchFrames()
         // Theme: the Appearance setting, or the system's night mode for "Auto". A system change
         // recreates the activity, so reading the configuration here is enough.
         val systemDark = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
@@ -126,10 +127,28 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("debug_add_graphic")?.let { DebugNav.addGraphic.value = it }
         if (intent.hasExtra("debug_smart_edit")) DebugNav.smartEdit.value = true
         if (intent.hasExtra("debug_clear_broll")) DebugNav.clearBroll.value = true
+        if (intent.hasExtra("debug_follow")) DebugNav.follow.value = true
+        if (intent.hasExtra("debug_simple")) {
+            val simple = intent.getBooleanExtra("debug_simple", true)
+            lifecycleScope.launch { settings.setSimpleEditor(simple) }
+        }
         if (intent.hasExtra("debug_clear")) DebugNav.clearSelection.value = true
         if (intent.hasExtra("debug_graphic")) DebugNav.graphic.value = intent.getIntExtra("debug_graphic", 0)
         intent.getStringExtra("debug_auto_broll")?.let { list -> DebugNav.autoBroll.value = list.split(',').map { Uri.parse(it.trim()) } }
         intent.getStringExtra("debug_open")?.let { launchRequests.value = LaunchRequest.OpenLatest(it) }
+    }
+
+    /** Counts every drawn frame (and the slow ones) for the current screen in usage insights. */
+    private fun watchFrames() {
+        val thread = android.os.HandlerThread("frames").apply { start() }
+        @Suppress("DEPRECATION")
+        val hz = (if (Build.VERSION.SDK_INT >= 30) display?.refreshRate else windowManager.defaultDisplay.refreshRate)?.takeIf { it > 1f } ?: 60f
+        val budgetMs = 1000f / hz
+        window.addOnFrameMetricsAvailableListener({ _, metrics, _ ->
+            val ms = metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION) / 1_000_000f
+            val deadline = if (Build.VERSION.SDK_INT >= 31) metrics.getMetric(android.view.FrameMetrics.DEADLINE) / 1_000_000f else budgetMs
+            com.reelcap.app.analytics.Analytics.frame(ms, ms > deadline.coerceAtLeast(4f) * 1.5f)
+        }, android.os.Handler(thread.looper))
     }
 
     companion object {

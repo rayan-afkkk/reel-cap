@@ -47,6 +47,9 @@ private val libraries = listOf(
     Library("Dagger Hilt", "Apache License 2.0", "https://dagger.dev/hilt"),
     Library("Coil", "Apache License 2.0", "https://coil-kt.github.io/coil"),
     Library("Haze", "Apache License 2.0", "https://github.com/chrisbanes/haze"),
+    Library("TensorFlow Lite", "Apache License 2.0", "https://www.tensorflow.org/lite"),
+    Library("YAMNet sound classifier", "Apache License 2.0", "https://github.com/tensorflow/models/tree/master/research/audioset/yamnet"),
+    Library("ML Kit Face Detection", "ML Kit Terms of Service", "https://developers.google.com/ml-kit/terms"),
     Library("Google Play Billing Library", "Android SDK License", "https://developer.android.com/google/play/billing"),
     Library("Lucide icons", "ISC License", "https://lucide.dev"),
     Library("Geist", "SIL Open Font License 1.1", "https://vercel.com/font"),
@@ -58,7 +61,7 @@ private val libraries = listOf(
     Library("Noto Nastaliq Urdu & Noto Sans Devanagari", "SIL Open Font License 1.1", "https://fonts.google.com/noto"),
 )
 
-private const val UPDATED = "8 December 2026"
+private const val UPDATED = "14 December 2026"
 
 private val privacy = listOf(
     "The short version" to "Edio edits your videos on your phone. We have no accounts, no servers that receive your videos, and no ads. Your videos, captions and projects never leave your device unless you share or export them yourself.",
@@ -66,7 +69,9 @@ private val privacy = listOf(
     "Captions are made on your phone" to "Speech-to-text runs entirely on your device. During setup the app downloads its caption engine files once from a public file host. That request contains no personal data, only the file being downloaded, plus the standard technical information any web request carries (such as your IP address), which the host may log under its own policy.",
     "Purchases" to "Subscriptions and the lifetime unlock are handled by Google Play. We never see your card or payment details. The app only checks with Google Play whether you have an active purchase.",
     "Permissions" to "Photos and videos: only the items you pick, to edit them. Notifications: to show progress while a reel is processing or exporting. Nothing else.",
-    "Analytics and tracking" to "None. Edio does not include analytics, advertising or tracking SDKs, and does not build a profile about you.",
+    "Sound and face checks" to "To keep Edio for voice videos, the app checks a video's sound for music before editing it. Camera follow finds where your face is in the frame so it can keep you framed. Both run on your phone; nothing is uploaded.",
+    "Usage insights" to "The app keeps simple usage stats on your phone: time on each screen, which tools you use, how smoothly screens run, how long captioning and exports take, and crash notes. You can see them in Settings → Usage insights and clear them anytime. They are never sent anywhere.",
+    "Advertising and tracking" to "None. Edio does not include advertising or tracking SDKs, and does not build a profile about you.",
     "Children" to "Edio is not directed at children under 13 and does not knowingly collect information from anyone.",
     "Changes" to "If this policy changes, the new version will appear in the app with a new date at the top.",
     "Contact" to "Questions about privacy: ${BillingConfig.SUPPORT_EMAIL}",

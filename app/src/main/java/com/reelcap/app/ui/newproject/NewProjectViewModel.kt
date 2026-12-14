@@ -50,6 +50,7 @@ class NewProjectViewModel @Inject constructor(
     private val repo: ProjectRepository,
     private val models: ModelManager,
     private val settings: SettingsRepository,
+    @com.reelcap.app.di.AppScope private val appScope: kotlinx.coroutines.CoroutineScope,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
     private val workManager = WorkManager.getInstance(context)
@@ -136,4 +137,9 @@ class NewProjectViewModel @Inject constructor(
     }
     fun downloadModel() = models.download(state.value.model)
     fun retry() = restartTranscription()
+
+    /** Throws this project away (a video Edio can't edit). */
+    fun discard() {
+        appScope.launch { repo.delete(id) }
+    }
 }

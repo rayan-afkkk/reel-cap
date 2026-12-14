@@ -97,6 +97,7 @@ private val SheetTop = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
 private val ToolWidth = 60.dp
 
 private enum class Panel(val label: String, val icon: LucideIcon) {
+    Brief("Brief", Lucide.ClipboardList),
     Smart("Smart", Lucide.WandSparkles),
     Captions("Captions", Lucide.Captions),
     Style("Style", Lucide.Palette),
@@ -108,6 +109,9 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
     Trim("Trim", Lucide.Scissors),
     Effects("Effects", Lucide.Sparkles),
 }
+
+/** The tools the simple editor shows: what most people need. */
+private val SimplePanels = setOf(Panel.Brief, Panel.Smart, Panel.Captions, Panel.Style, Panel.Text, Panel.BRoll)
 
 @Composable
 fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewModel = hiltViewModel()) {
@@ -168,6 +172,18 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
 
     var position by remember { mutableLongStateOf(0L) }
     var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
+    val simple by vm.simpleEditor.collectAsStateWithLifecycle()
+    // Time in each tool counts separately in usage insights.
+    LaunchedEffect(panel) { com.reelcap.app.analytics.Analytics.screen(panel?.let { "Editor · ${it.label}" } ?: "Editor") }
+    // The brief opens by itself the first time a project is opened, so a beginner sees what was done.
+    LaunchedEffect(state.project?.id) {
+        val p = state.project ?: return@LaunchedEffect
+        if (!p.briefSeen) {
+            kotlinx.coroutines.delay(700)
+            if (panel == null) panel = Panel.Brief
+            vm.markBriefSeen()
+        }
+    }
     var renaming by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<String?>(null) }
     var addingText by remember { mutableStateOf(false) }
@@ -259,6 +275,11 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 Box(Modifier.fillMaxWidth().heightIn(max = dockMax)) {
                     androidx.compose.runtime.CompositionLocalProvider(com.reelcap.app.ui.components.LocalDockedSheet provides true) {
                         when (panel) {
+                            Panel.Brief -> BriefSheet(
+                                project, state, vm, simple = simple,
+                                onShowAllTools = { vm.setSimpleEditor(false); panel = null },
+                                onOpenStyle = { panel = Panel.Style },
+                            ) { panel = null }
                             Panel.Smart -> SmartEditPanel(vm) { panel = null }
                             Panel.Captions -> CaptionsPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Style -> CaptionStyleSheet(
@@ -352,11 +373,16 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Panel.entries.forEach { p ->
+                                Panel.entries.filter { !simple || it in SimplePanels }.forEach { p ->
                                     ToolItem(p.icon, p.label, active = panel == p, enabled = project != null, width = ToolWidth) {
                                         haptic.tick(); vm.pause()
+                                        com.reelcap.app.analytics.Analytics.event("tool_open", p.name)
                                         if (p == Panel.Text) addingText = true else panel = p
                                     }
+                                }
+                                // Simple editor: the other tools are one tap away.
+                                if (simple) ToolItem(Lucide.LayoutGrid, "All tools", enabled = project != null, width = ToolWidth) {
+                                    haptic.tick(); vm.setSimpleEditor(false)
                                 }
                             }
                         }
@@ -371,7 +397,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     if (project != null && ideasOpen) BRollIdeasSheet(vm, brollThumbs)
     LaunchedEffect(vm) {
         com.reelcap.app.ui.navigation.DebugNav.closeIdeas.collect { c ->
-            if (c) { com.reelcap.app.ui.navigation.DebugNav.closeIdeas.value = false; vm.closeBRollIdeas() }
+            if (c) { com.reelcap.app.ui.navigation.DebugNav.closeIdeas.value = false; vm.closeBRollIdeas(); if (panel == Panel.Brief) panel = null }
         }
     }
     LaunchedEffect(vm, project != null) {
@@ -387,6 +413,11 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                     type, rest.substringBefore('@').toIntOrNull() ?: 0, rest.substringAfter('@', "1600").toLongOrNull() ?: 1600,
                     label = spec.substringAfter('#', ""),
                 )
+            }
+        }
+        launch {
+            com.reelcap.app.ui.navigation.DebugNav.follow.collect { go ->
+                if (go) { com.reelcap.app.ui.navigation.DebugNav.follow.value = false; vm.setFollow(true) }
             }
         }
         launch {
@@ -486,7 +517,21 @@ private fun Preview(
             ),
             contentAlignment = Alignment.Center,
         ) {
-            PlayerSurface(player = vm.player, modifier = Modifier.requiredSize(pw, ph), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
+            // Camera follow pans the whole video under the frame (and the viral camera moves on top).
+            val follow = remember(project.effects.follow, project.track, project.export.frame) { com.reelcap.app.caption.followPathFor(project) }
+            val pan = remember { com.reelcap.app.caption.Pan() }
+            PlayerSurface(
+                player = vm.player,
+                modifier = Modifier.requiredSize(pw, ph).graphicsLayer {
+                    if (follow != null) {
+                        follow.at(state.timeMap.toSource(positionMs()), pan)
+                        scaleX = pan.zoom; scaleY = pan.zoom
+                        translationX = (0.5f - pan.cx) * size.width * pan.zoom
+                        translationY = (0.5f - pan.cy) * size.height * pan.zoom
+                    }
+                },
+                surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
+            )
         }
         BRollLayer(vm, state, positionMs, fw, fh)
         Canvas(Modifier.fillMaxSize()) {

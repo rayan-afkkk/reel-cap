@@ -40,6 +40,8 @@ data class Settings(
     val defaultFps: Int = 30,
     val cachedPro: Boolean = false,
     val appearance: Appearance = Appearance.SYSTEM,
+    /** Shows only the main editing tools; the rest stay one tap away. On for new users. */
+    val simpleEditor: Boolean = true,
 )
 
 @Singleton
@@ -61,6 +63,7 @@ class SettingsRepository @Inject constructor(
         val fps = intPreferencesKey("default_fps")
         val cachedPro = booleanPreferencesKey("cached_pro")
         val appearance = stringPreferencesKey("appearance")
+        val simpleEditor = booleanPreferencesKey("simple_editor")
     }
 
     private inline fun <reified E : Enum<E>> Preferences.enum(key: Preferences.Key<String>, default: E): E =
@@ -82,6 +85,7 @@ class SettingsRepository @Inject constructor(
             defaultFps = p[K.fps] ?: 30,
             cachedPro = p[K.cachedPro] ?: false,
             appearance = p.enum(K.appearance, Appearance.SYSTEM),
+            simpleEditor = p[K.simpleEditor] ?: true,
         )
     }.stateIn(scope, SharingStarted.Eagerly, Settings())
 
@@ -104,4 +108,5 @@ class SettingsRepository @Inject constructor(
     suspend fun setDefaultFps(v: Int) = set(K.fps, v)
     suspend fun setCachedPro(v: Boolean) = set(K.cachedPro, v)
     suspend fun setAppearance(v: Appearance) = set(K.appearance, v.name)
+    suspend fun setSimpleEditor(v: Boolean) = set(K.simpleEditor, v)
 }

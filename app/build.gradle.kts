@@ -148,6 +148,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.haze)
     implementation(libs.billing.ktx)
+    implementation(libs.tflite)
+    implementation(libs.mlkit.face)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
 }

@@ -48,6 +48,7 @@ object DebugNav {
     /** Opens Smart edit and runs it on the open project (screenshot runs). */
     val smartEdit = kotlinx.coroutines.flow.MutableStateFlow(false)
     val clearBroll = kotlinx.coroutines.flow.MutableStateFlow(false)
+    val follow = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Onboarding step to jump to, with sample answers filled in (screenshot runs). */
     val onboardingStep = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     /** Forces dark (true) or light (false) over the Appearance setting (screenshot runs). */
@@ -81,6 +82,7 @@ class RootViewModel @Inject constructor(
         var project = projects.createFromUri(uri, s)
         Templates.byId(templateId)?.let { t -> project = projects.save(project.copy(style = t.style)) }
         ProcessingWorker.enqueue(context, project.id)
+        com.reelcap.app.analytics.Analytics.event("project_created")
         onCreated(project.id)
     }
 

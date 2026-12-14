@@ -1,0 +1,33 @@
+package com.reelcap.app.audio
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MusicDetectorTest {
+    @Test
+    fun clean_speech_passes() {
+        assertFalse(MusicDetector.decide(FloatArray(60) { 0.01f }))
+        assertFalse(MusicDetector.decide(FloatArray(0)))
+    }
+
+    @Test
+    fun one_odd_second_does_not_block() {
+        val s = FloatArray(60) { 0.02f }
+        s[10] = 0.9f
+        assertFalse(MusicDetector.decide(s))
+    }
+
+    @Test
+    fun background_music_under_the_voice_blocks() {
+        // Music under the whole video, scored moderately because the voice is on top.
+        assertTrue(MusicDetector.decide(FloatArray(40) { if (it % 2 == 0) 0.35f else 0.2f }))
+    }
+
+    @Test
+    fun a_short_song_clip_blocks() {
+        val s = FloatArray(30) { 0f }
+        for (i in 5..8) s[i] = 0.8f
+        assertTrue(MusicDetector.decide(s))
+    }
+}

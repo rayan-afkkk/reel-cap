@@ -45,10 +45,15 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
+
+/** The parts of the automatic edit the brief lists, each removable in one tap. */
+enum class BriefItem { PAUSES, FILLERS, VIRAL, FOLLOW, POPUPS, TEXT, ZOOMS, EMOJI, BROLL, COLOR, HOOK }
 
 data class EditorState(
     val project: Project? = null,
@@ -479,6 +484,8 @@ class EditorViewModel @Inject constructor(
                     )
                 }
                 _smart.value = SmartRun.Done(plan.graphics.size, plan.zooms.size)
+                com.reelcap.app.analytics.Analytics.timing("Smart edit", android.os.SystemClock.elapsedRealtime() - t0)
+                com.reelcap.app.analytics.Analytics.event("smart_edit", "done")
                 android.util.Log.i("EdioSmart", "done: ${plan.graphics.size} graphics, ${plan.zooms.size} zooms in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
             } catch (e: kotlinx.coroutines.CancellationException) {
                 _smart.value = SmartRun.Idle
@@ -707,6 +714,116 @@ class EditorViewModel @Inject constructor(
         }
     }
     fun setEffects(effects: Effects) = edit { it.copy(effects = effects) }
+
+    // ------------------------------------------------------------ edit brief
+
+    /** What a remove in the brief took away, so "Add back" can restore exactly that. */
+    private val briefStash = mutableMapOf<BriefItem, Project>()
+    private val _briefRemoved = MutableStateFlow<Set<BriefItem>>(emptySet())
+    val briefRemoved: StateFlow<Set<BriefItem>> = _briefRemoved.asStateFlow()
+
+    /** Takes one part of the automatic edit out, from the brief. */
+    fun briefRemove(item: BriefItem) {
+        val p = _state.value.project ?: return
+        briefStash[item] = p
+        edit {
+            when (item) {
+                BriefItem.PAUSES -> it.copy(cutSilences = false).withDerived()
+                BriefItem.FILLERS -> it.copy(cutFillers = false).withDerived()
+                BriefItem.VIRAL -> it.copy(effects = it.effects.copy(viral = false))
+                BriefItem.POPUPS -> it.copy(graphics = it.graphics.filter { g -> g.type == GraphicType.TEXT })
+                BriefItem.TEXT -> it.copy(graphics = it.graphics.filter { g -> g.type != GraphicType.TEXT })
+                BriefItem.ZOOMS -> it.copy(zooms = emptyList())
+                BriefItem.EMOJI -> it.copy(effects = it.effects.copy(emojiPops = false))
+                BriefItem.BROLL -> it.copy(broll = emptyList())
+                BriefItem.COLOR -> it.copy(grade = com.reelcap.app.data.ColorGrade())
+                BriefItem.HOOK -> it.copy(effects = it.effects.copy(hookText = ""))
+                BriefItem.FOLLOW -> it.copy(effects = it.effects.copy(follow = false))
+            }
+        }
+        _briefRemoved.value = _briefRemoved.value + item
+        com.reelcap.app.analytics.Analytics.event("brief_remove", item.name)
+    }
+
+    /** Puts back what [briefRemove] took out. */
+    fun briefRestore(item: BriefItem) {
+        val before = briefStash.remove(item) ?: return
+        edit {
+            when (item) {
+                BriefItem.PAUSES -> it.copy(cutSilences = before.cutSilences).withDerived()
+                BriefItem.FILLERS -> it.copy(cutFillers = before.cutFillers).withDerived()
+                BriefItem.VIRAL -> it.copy(effects = it.effects.copy(viral = before.effects.viral))
+                BriefItem.POPUPS -> it.copy(graphics = before.graphics.filter { g -> g.type != GraphicType.TEXT } + it.graphics.filter { g -> g.type == GraphicType.TEXT })
+                BriefItem.TEXT -> it.copy(graphics = it.graphics.filter { g -> g.type != GraphicType.TEXT } + before.graphics.filter { g -> g.type == GraphicType.TEXT })
+                BriefItem.ZOOMS -> it.copy(zooms = before.zooms)
+                BriefItem.EMOJI -> it.copy(effects = it.effects.copy(emojiPops = before.effects.emojiPops))
+                BriefItem.BROLL -> it.copy(broll = before.broll)
+                BriefItem.COLOR -> it.copy(grade = before.grade)
+                BriefItem.HOOK -> it.copy(effects = it.effects.copy(hookText = before.effects.hookText))
+                BriefItem.FOLLOW -> it.copy(effects = it.effects.copy(follow = before.effects.follow))
+            }
+        }
+        _briefRemoved.value = _briefRemoved.value - item
+        com.reelcap.app.analytics.Analytics.event("brief_add_back", item.name)
+    }
+
+    /** Simple editor: only the main tools in the toolbar. */
+    val simpleEditor: StateFlow<Boolean> = settings.settings
+        .map { it.simpleEditor }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, settings.settings.value.simpleEditor)
+
+    fun setSimpleEditor(on: Boolean) {
+        viewModelScope.launch { settings.setSimpleEditor(on) }
+        com.reelcap.app.analytics.Analytics.event("simple_editor", if (on) "on" else "off")
+    }
+
+    /** Marks the brief as seen for this project, so it only opens by itself once. */
+    fun markBriefSeen() {
+        val p = _state.value.project ?: return
+        if (!p.briefSeen) apply(p.copy(briefSeen = true), pushHistory = false)
+    }
+
+    /** Progress of finding the speaker for camera follow (0..1), or null when not running. */
+    private val _followProgress = MutableStateFlow<Float?>(null)
+    val followProgress: StateFlow<Float?> = _followProgress.asStateFlow()
+    private var followJob: kotlinx.coroutines.Job? = null
+
+    /** Turns camera follow on or off; the first time, finds the speaker through the video. */
+    fun setFollow(on: Boolean) {
+        edit { it.copy(effects = it.effects.copy(follow = on)) }
+        val p = _state.value.project ?: return
+        if (!on) { followJob?.cancel(); _followProgress.value = null; return }
+        if (p.track != null) {
+            if (com.reelcap.app.caption.followPathFor(p) == null) _message.value = "The speaker stays in place, so there's nothing to follow in this video."
+            return
+        }
+        if (followJob?.isActive == true) return
+        _followProgress.value = 0f
+        com.reelcap.app.analytics.Analytics.event("follow", "on")
+        followJob = viewModelScope.launch {
+            val t0 = android.os.SystemClock.elapsedRealtime()
+            try {
+                val track = com.reelcap.app.render.SubjectTracker.track(
+                    repo.sourceFile(id), p.durationMs, p.displayWidth, p.displayHeight,
+                ) { f -> _followProgress.value = f }
+                apply(_state.value.project?.copy(track = track) ?: return@launch, pushHistory = false)
+                com.reelcap.app.analytics.Analytics.timing("Camera follow", android.os.SystemClock.elapsedRealtime() - t0)
+                android.util.Log.i("EdioFollow", "found ${track.x.count { it >= 0f }}/${track.x.size} zoom=${_state.value.project?.let { com.reelcap.app.caption.followPathFor(it)?.zoom }}")
+                val now = _state.value.project
+                if (now != null && com.reelcap.app.caption.followPathFor(now) == null) {
+                    _message.value = if (track.x.count { it >= 0f } < track.x.size * com.reelcap.app.caption.FollowPath.MIN_FOUND)
+                        "Couldn't find a face to follow in this video." else "The speaker stays in place, so there's nothing to follow in this video."
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _message.value = "Couldn't run camera follow on this video."
+                edit { it.copy(effects = it.effects.copy(follow = false)) }
+            } finally {
+                _followProgress.value = null
+            }
+        }
+    }
 
     fun setGrade(grade: com.reelcap.app.data.ColorGrade) = edit { it.copy(grade = grade) }
 

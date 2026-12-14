@@ -81,7 +81,7 @@ import com.reelcap.app.whisper.WhisperModel
 private enum class SheetKind { Language, Script, Model, Template, Quality, Fps }
 
 @Composable
-fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
+fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenInsights: () -> Unit = {}) {
     val vm: SettingsViewModel = hiltViewModel()
     val s by vm.settings.collectAsStateWithLifecycle()
     val modelStates by vm.modelStates.collectAsStateWithLifecycle()
@@ -142,6 +142,7 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
 
             GroupLabel("Editing")
             Group {
+                SRow(Lucide.LayoutGrid, "Simple editor", subtitle = "Only the main tools. Turn off to see every tool", toggle = s.simpleEditor, onToggle = vm::setSimpleEditor)
                 ExpandHeader(Lucide.SlidersHorizontal, "Editing defaults", "Silence cuts, auto zoom, haptics", editingOpen) { editingOpen = !editingOpen }
                 AnimatedVisibility(editingOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     Column {
@@ -163,6 +164,11 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
                         SRow(Lucide.Gauge, "Frame rate", value = "${s.defaultFps} fps", last = true) { sheet = SheetKind.Fps }
                     }
                 }
+            }
+
+            GroupLabel("Your usage")
+            Group {
+                SRow(Lucide.Activity, "Usage insights", subtitle = "Time spent, tools used, smoothness", last = true, onClick = onOpenInsights)
             }
 
             GroupLabel("Support")

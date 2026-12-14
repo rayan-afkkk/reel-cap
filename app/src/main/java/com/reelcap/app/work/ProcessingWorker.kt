@@ -94,6 +94,7 @@ class ProcessingWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.Default) {
+        val started = android.os.SystemClock.elapsedRealtime()
         try {
             runCatching { setForeground(foreground("Preparing your reel…", 0)) }
             val s = settings.current()
@@ -118,6 +119,19 @@ class ProcessingWorker @AssistedInject constructor(
                 decoded
             }
             lastProgress = 1f
+
+            // Music check: Edio only edits voice videos, so a video with music stops here.
+            currentStatus = "Checking the sound"
+            val musicStart = android.os.SystemClock.elapsedRealtime()
+            val music = com.reelcap.app.audio.MusicDetector.analyze(applicationContext, pcm)
+            com.reelcap.app.analytics.Analytics.timing("Music check", android.os.SystemClock.elapsedRealtime() - musicStart)
+            if (music?.hasMusic == true) {
+                com.reelcap.app.analytics.Analytics.event("music_blocked")
+                projects.update(projectId) {
+                    it.copy(stage = Stage.FAILED, musicBlocked = true, errorMessage = MUSIC_MESSAGE)
+                }
+                return@withContext Result.failure(workDataOf(KEY_ERROR to MUSIC_MESSAGE))
+            }
 
             // 1. Word timings
             project = projects.load(projectId) ?: return@withContext Result.failure()
@@ -163,6 +177,7 @@ class ProcessingWorker @AssistedInject constructor(
                 ).withDerived()
             )
             publish(3, 1f, "Your reel is ready", force = true)
+            com.reelcap.app.analytics.Analytics.timing("Captioning a video", android.os.SystemClock.elapsedRealtime() - started)
             notifyDone(project.name)
             Result.success()
         } catch (e: CancellationException) {
@@ -225,6 +240,7 @@ class ProcessingWorker @AssistedInject constructor(
         const val KEY_PROGRESS = "progress"
         const val KEY_STATUS = "status"
         const val KEY_ERROR = "error"
+        const val MUSIC_MESSAGE = "This video has music. Edio only edits voice videos, so remove the music and import it again."
 
         fun workName(projectId: String) = "process-$projectId"
 

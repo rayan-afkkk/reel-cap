@@ -21,6 +21,11 @@ class ReelCapApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        com.reelcap.app.analytics.Analytics.init(this)
+        androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = com.reelcap.app.analytics.Analytics.onForeground()
+            override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = com.reelcap.app.analytics.Analytics.onBackground()
+        })
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL_PROCESSING, "Captioning", NotificationManager.IMPORTANCE_LOW))
         nm.createNotificationChannel(NotificationChannel(CHANNEL_DOWNLOADS, "Setup", NotificationManager.IMPORTANCE_LOW))

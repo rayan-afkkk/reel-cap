@@ -10,10 +10,11 @@ ffmpeg -y -loglevel error -i "$TMP/a.wav" -f lavfi -t 1.6 -i anullsrc=r=22050:cl
   -filter_complex "[0:a][1:a][2:a][3:a]concat=n=4:v=0:a=1[a]" -map "[a]" "$TMP/speech.wav"
 DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$TMP/speech.wav")
 # A drawn stand-in speaker (with a little grain) so camera moves are visible in the export.
+# The speaker drifts left and right, so camera follow has someone to follow.
 ffmpeg -y -loglevel error \
   -loop 1 -framerate 30 -i "$(dirname "$0")/speaker.jpg" \
   -i "$TMP/speech.wav" -t "$DUR" \
-  -vf "scale=720:1280,noise=alls=4:allf=t+u,format=yuv420p" \
+  -vf "scale=900:1600,crop=720:1280:'90+90*sin(2*PI*t/9)':160,noise=alls=4:allf=t+u,format=yuv420p" \
   -c:v libx264 -preset veryfast -c:a aac -b:a 128k -shortest "$OUT"
 echo "made $OUT ($DUR s)"
 
@@ -23,3 +24,12 @@ ffmpeg -y -loglevel error -f lavfi -i "gradients=s=1080x1920:c0=0x0f4c5c:c1=0xc6
   -c:v libx264 -pix_fmt yuv420p -preset veryfast "$DIR/broll.mp4"
 ffmpeg -y -loglevel error -f lavfi -i "gradients=s=1600x1200:c0=0xffd23d:c1=0xff6a3d:c2=0x3dd6ff:n=3:type=radial" -frames:v 1 "$DIR/photo.jpg"
 echo "made b-roll samples"
+
+# The same speaker talking over background music: Edio must refuse it.
+ffmpeg -y -loglevel error \
+  -loop 1 -framerate 30 -i "$(dirname "$0")/speaker.jpg" \
+  -i "$TMP/a.wav" -stream_loop -1 -i "$(dirname "$0")/test_music.m4a" \
+  -filter_complex "[1:a]aresample=16000[s];[2:a]aresample=16000,volume=0.3[m];[s][m]amix=2:duration=first[a]" \
+  -map 0:v -map "[a]" -vf "scale=720:1280,format=yuv420p" -t 6 \
+  -c:v libx264 -preset veryfast -c:a aac -b:a 128k -shortest "$DIR/music.mp4"
+echo "made music sample"
