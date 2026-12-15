@@ -127,13 +127,13 @@ if [ -f test.mp4 ]; then
   tool 2; shot 15_captions_sheet 3; back; sleep 1
   tool 10; shot 16_trim_sheet 3; back; sleep 1
   tool 11; shot 17_effects_sheet 3; back; sleep 1
-  tool 5; shot 17b_text_dialog 2; back; sleep 1
   # Caption placement: all captions at once, then just one, then back to normal.
   tool 4; shot 17p_position 3
   launch --es debug_place all:0.5,0.3,1.15; shot 17q_position_all 2
   launch --es debug_place one:0.32,0.8,0.85; shot 17r_position_one 2
   back; sleep 1; shot 17s_position_after 1
   launch --es debug_place reset; sleep 1
+  tool 5; shot 17b_text_dialog 2; back; sleep 1
   launch --es debug_text "'Save this for later'"; shot 17c_text_overlay 3
   launch --es debug_clear 1; sleep 1
   # The sheets above can leave the editor: open it again for the grade shots and the clean export.
