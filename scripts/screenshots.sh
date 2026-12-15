@@ -103,14 +103,14 @@ if [ -f test.mp4 ]; then
   adb shell "run-as $PKG sh -c 'cp files/inbox/photo.jpg files/inbox/photo2.jpg; cp files/inbox/broll.mp4 files/inbox/broll2.mp4'"
   launch --es debug_auto_broll "$INBOX/photo2.jpg,$INBOX/broll2.mp4"; shot 13e_auto_broll 6
   TOOL_Y=$((H - NAV - $(dp 42)))
-  # Toolbar scrolls sideways: 60dp per tool at the app's 0.9 UI scale, 4dp padding, 10 tools.
-  # 0 smart, 1 captions, 2 style, 3 text, 4 graphics, 5 b-roll, 6 color, 7 zoom, 8 trim, 9 effects.
+  # Toolbar scrolls sideways: 60dp per tool at the app's 0.9 UI scale, 4dp padding, 12 tools.
+  # 0 brief, 1 smart, 2 captions, 3 style, 4 position, 5 text, 6 graphics, 7 b-roll, 8 color, 9 zoom, 10 trim, 11 effects.
   SW=$(( W * 1600 / (DPI * 9) ))   # screen width in the app's dp
   tool() {
     local cx=$(( 34 + 60 * $1 )) off=0
     if [ $(( cx + 30 )) -gt "$SW" ]; then
       adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 250; sleep 1
-      off=$(( 668 - SW ))
+      off=$(( 728 - SW ))
     fi
     tap $(( (cx - off) * 9 * DPI / 1600 )) "$TOOL_Y"
   }
@@ -118,22 +118,28 @@ if [ -f test.mp4 ]; then
   shot 12b_toolbar 1
   tool 0; shot 12c_brief_full 3; back; sleep 1
   tool 1; shot 13c_smart_sheet 3; back; sleep 1
-  tool 6; shot 13d_broll_sheet 3; back; sleep 1
+  tool 7; shot 13d_broll_sheet 3; back; sleep 1
   # Motion graphics detected from speech: jump to each and capture it.
   for gi in 0 1 2 3 4 5 6 7; do launch --ei debug_graphic $gi; shot 13g_graphic_$gi 3; done
   launch --es debug_clear 1; sleep 1
-  tool 5; shot 13h_graphics_sheet 3; back; sleep 1
+  tool 6; shot 13h_graphics_sheet 3; back; sleep 1
   tool 3; shot 14_style_sheet 3; back; sleep 1
   tool 2; shot 15_captions_sheet 3; back; sleep 1
-  tool 9; shot 16_trim_sheet 3; back; sleep 1
-  tool 10; shot 17_effects_sheet 3; back; sleep 1
-  tool 4; shot 17b_text_dialog 2; back; sleep 1
+  tool 10; shot 16_trim_sheet 3; back; sleep 1
+  tool 11; shot 17_effects_sheet 3; back; sleep 1
+  tool 5; shot 17b_text_dialog 2; back; sleep 1
+  # Caption placement: all captions at once, then just one, then back to normal.
+  tool 4; shot 17p_position 3
+  launch --es debug_place all:0.5,0.3,1.15; shot 17q_position_all 2
+  launch --es debug_place one:0.32,0.8,0.85; shot 17r_position_one 2
+  back; sleep 1; shot 17s_position_after 1
+  launch --es debug_place reset; sleep 1
   launch --es debug_text "'Save this for later'"; shot 17c_text_overlay 3
   launch --es debug_clear 1; sleep 1
   # The sheets above can leave the editor: open it again for the grade shots and the clean export.
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
   launch --es debug_grade golden; sleep 1
-  tool 7; shot 17d_color_sheet 3; back; sleep 1
+  tool 8; shot 17d_color_sheet 3; back; sleep 1
   launch --es debug_grade noir; shot 17e_color_noir 2
   launch --es debug_grade none; sleep 1
   # Export the speaker edit itself (B-roll and the test text overlay off).
@@ -144,7 +150,7 @@ if [ -f test.mp4 ]; then
   launch --ez debug_follow true; sleep 2; shot 17g_follow_running 0
   for _ in $(seq 1 40); do adb logcat -d -s EdioFollow:* | grep -q "found" && break; sleep 3; done
   adb logcat -d -s EdioFollow:* -v raw | sed 's/^/FOLLOW /'
-  tool 10; shot 17h_effects_follow 3; back; sleep 1
+  tool 11; shot 17h_effects_follow 3; back; sleep 1
 
   # ---------------------------------------------------------------- home with a project
   back; sleep 1.5; back; sleep 1.5
@@ -230,8 +236,8 @@ if [ -f test.mp4 ]; then
   launch --es debug_add_graphic QUOTE:2; shot 45_dark_editor_graphic 3
   launch --es debug_clear 1; sleep 1
   tool 3; shot 46_dark_style 3; back; sleep 1
-  tool 7; shot 47_dark_color 3; back; sleep 1
-  tool 10; shot 48_dark_effects 3; back; sleep 1
+  tool 8; shot 47_dark_color 3; back; sleep 1
+  tool 11; shot 48_dark_effects 3; back; sleep 1
   launch --es debug_open export; shot 49_dark_export 5
   launch --ez debug_dark false; sleep 1
 

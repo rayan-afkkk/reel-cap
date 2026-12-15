@@ -20,6 +20,7 @@ import com.reelcap.app.caption.CaptionTimeline
 import com.reelcap.app.caption.EmphasisDetector
 import com.reelcap.app.data.AudioSettings
 import com.reelcap.app.data.CaptionGroup
+import com.reelcap.app.data.CaptionPlace
 import com.reelcap.app.data.CaptionStyle
 import com.reelcap.app.data.Effects
 import com.reelcap.app.data.Project
@@ -52,6 +53,12 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
+/** Caption placement edits either every caption at once or just one. */
+enum class PlaceScope { ALL, ONE }
+
+/** Snap guides shown on the preview while a caption is dragged (fractions of the frame). */
+data class PlaceGuides(val centerX: Boolean, val lineY: Float?, val showSafe: Boolean)
+
 /** The parts of the automatic edit the brief lists, each removable in one tap. */
 enum class BriefItem { PAUSES, FILLERS, VIRAL, FOLLOW, POPUPS, TEXT, ZOOMS, EMOJI, BROLL, COLOR, HOOK }
 
@@ -68,6 +75,9 @@ data class EditorState(
     val importingBRoll: Boolean = false,
     val selectedGraphicId: String? = null,
 )
+
+/** How far (fraction of frame height) a caption keeps from the face centre. */
+private const val FACE_CLEAR = 0.2f
 
 @HiltViewModel
 class EditorViewModel @Inject constructor(
@@ -365,7 +375,13 @@ class EditorViewModel @Inject constructor(
 
     fun setStyle(style: CaptionStyle) = edit { p ->
         val regroup = style.wordsPerLine != p.style.wordsPerLine
-        val groups = if (regroup) EmphasisDetector.markKeys(CaptionGrouper.group(p.groups.flatMap { it.words }, style.wordsPerLine)) else p.groups
+        val groups = if (regroup) {
+            // Captions moved on their own keep their spot after regrouping (matched by time).
+            val placed = p.groups.filter { it.place != null }
+            EmphasisDetector.markKeys(CaptionGrouper.group(p.groups.flatMap { it.words }, style.wordsPerLine)).map { g ->
+                g.copy(place = placed.firstOrNull { g.startMs in it.startMs until it.endMs.coerceAtLeast(it.startMs + 1) }?.place)
+            }
+        } else p.groups
         p.copy(style = style, groups = groups)
     }
 
@@ -445,6 +461,150 @@ class EditorViewModel @Inject constructor(
         _state.value = _state.value.copy(canUndo = true, canRedo = false)
         scheduleSave(p)
     }
+
+    // ------------------------------------------------------------ caption placement
+
+    private val _placeScope = MutableStateFlow(PlaceScope.ALL)
+    val placeScope: StateFlow<PlaceScope> = _placeScope.asStateFlow()
+    fun setPlaceScope(scope: PlaceScope) { _placeScope.value = scope }
+
+    private val _guides = MutableStateFlow<PlaceGuides?>(null)
+    val guides: StateFlow<PlaceGuides?> = _guides.asStateFlow()
+    fun showGuides(g: PlaceGuides?) { _guides.value = g }
+
+    private var positionOpen = false
+    private val idleGuides = PlaceGuides(centerX = false, lineY = null, showSafe = false)
+
+    /** While the Position tool is open the caption keeps a light frame around it. */
+    fun setPositionOpen(open: Boolean) {
+        positionOpen = open
+        _guides.value = if (open) idleGuides else null
+    }
+
+    fun endGuides() { _guides.value = if (positionOpen) idleGuides else null }
+
+    /** If no caption is on screen, jump to the next one so there is something to place. */
+    fun showACaption() {
+        val tl = _state.value.timeline
+        val pos = editedPosition()
+        if (tl.groupAt(pos) != null) return
+        val next = tl.groups.firstOrNull { it.startMs > pos } ?: tl.groups.lastOrNull() ?: return
+        player.pause()
+        seekEdited(next.startMs + ((next.endMs - next.startMs) / 2).coerceAtMost(400))
+    }
+
+    /** Counts snaps while dragging, so the screen can give a small tick each time. */
+    val snaps = MutableStateFlow(0)
+    fun snapTick() { snaps.value++ }
+
+    /** The caption the "just this one" controls act on: the selected one, else the one under the playhead. */
+    fun focusGroupId(): String? = _state.value.selectedGroupId?.takeIf { id -> _state.value.project?.groups?.any { it.id == id } == true }
+        ?: _state.value.timeline.groupAt(editedPosition())?.first?.id
+
+    fun placeOf(groupId: String?): CaptionPlace {
+        val p = _state.value.project ?: return CaptionPlace()
+        return p.groups.firstOrNull { it.id == groupId }?.place ?: p.style.basePlace
+    }
+
+    private fun placed(p: Project, scope: PlaceScope, groupId: String?, place: CaptionPlace): Project {
+        val c = place.clamped()
+        return if (scope == PlaceScope.ONE && groupId != null) p.copy(groups = p.groups.map { if (it.id == groupId) it.copy(place = c) else it })
+        else p.copy(style = p.style.copy(place = c))
+    }
+
+    /** While a finger or slider is moving: cheap, no history or save until [commitLive]. */
+    fun placeLive(scope: PlaceScope, groupId: String?, place: CaptionPlace) = editLive { placed(it, scope, groupId, place) }
+
+    fun setPlace(scope: PlaceScope, groupId: String?, place: CaptionPlace) = edit { placed(it, scope, groupId, place) }
+
+    /** One caption goes back to following all the others. */
+    fun matchAll(groupId: String) = edit { p -> p.copy(groups = p.groups.map { if (it.id == groupId) it.copy(place = null) else it }) }
+
+    /** This caption's spot becomes the spot for every caption. */
+    fun useForAll(groupId: String) = edit { p ->
+        val pl = p.groups.firstOrNull { it.id == groupId }?.place ?: return@edit p
+        p.copy(style = p.style.copy(place = pl), groups = p.groups.map { it.copy(place = null) })
+    }
+
+    /** Every caption follows the shared placement again. */
+    fun debugPlace(spec: String) {
+        if (spec == "reset") { edit { p -> p.copy(style = p.style.copy(place = null), groups = p.groups.map { it.copy(place = null) }) }; return }
+        val scope = if (spec.startsWith("one")) PlaceScope.ONE else PlaceScope.ALL
+        val n = spec.substringAfter(':').split(',').mapNotNull { it.trim().toFloatOrNull() }
+        if (n.size < 3) return
+        setPlaceScope(scope)
+        setPlace(scope, if (scope == PlaceScope.ONE) focusGroupId() else null, CaptionPlace(n[0], n[1], n[2]))
+    }
+
+    fun lineUpAll() = edit { p -> p.copy(groups = p.groups.map { if (it.place != null) it.copy(place = null) else it }) }
+
+    private val _faceProgress = MutableStateFlow<Float?>(null)
+    val faceProgress: StateFlow<Float?> = _faceProgress.asStateFlow()
+
+    /** Moves the captions that would sit on the speaker's face above or below it. */
+    fun keepOffFace() {
+        val p0 = _state.value.project ?: return
+        if (_faceProgress.value != null) return
+        com.reelcap.app.analytics.Analytics.event("captions_off_face")
+        viewModelScope.launch {
+            var track = p0.track
+            if (track == null) {
+                _faceProgress.value = 0f
+                track = try {
+                    com.reelcap.app.render.SubjectTracker.track(repo.sourceFile(id), p0.durationMs, p0.displayWidth, p0.displayHeight) { f -> _faceProgress.value = f }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    null
+                } finally {
+                    _faceProgress.value = null
+                }
+                if (track == null) { _message.value = "Couldn't find your face in this video."; return@launch }
+                val withTrack = track
+                _state.value.project?.let { apply(it.copy(track = withTrack), pushHistory = false) }
+            }
+            val t = track ?: return@launch
+            var moved = 0
+            edit { p ->
+                val base = p.style.basePlace
+                p.copy(groups = p.groups.map { g ->
+                    val face = faceY(t, (g.startMs + g.endMs) / 2) ?: return@map g
+                    val pl = g.place ?: base
+                    if (kotlin.math.abs(face - pl.y) >= FACE_CLEAR) return@map g
+                    moved++
+                    g.copy(place = pl.copy(y = if (face < 0.5f) (face + FACE_CLEAR + 0.04f).coerceAtMost(0.86f) else (face - FACE_CLEAR - 0.04f).coerceAtLeast(0.14f)))
+                })
+            }
+            _message.value = when {
+                t.x.none { it >= 0f } -> "Couldn't find your face in this video."
+                moved == 0 -> "Your captions are already clear of your face."
+                moved == 1 -> "Moved 1 caption off your face."
+                else -> "Moved $moved captions off your face."
+            }
+        }
+    }
+
+    private fun faceY(track: com.reelcap.app.data.SubjectTrack, sourceMs: Long): Float? {
+        if (track.stepMs <= 0 || track.y.isEmpty()) return null
+        val i = (sourceMs / track.stepMs).toInt().coerceIn(0, track.y.lastIndex)
+        // Nearest sample with a face, within about a second.
+        for (d in 0..4) {
+            track.y.getOrNull(i - d)?.takeIf { it >= 0f }?.let { return it }
+            track.y.getOrNull(i + d)?.takeIf { it >= 0f }?.let { return it }
+        }
+        return null
+    }
+
+    private fun editLive(transform: (Project) -> Project) {
+        val s = _state.value
+        val p = s.project ?: return
+        if (liveBase == null) liveBase = p
+        val np = transform(p)
+        val timeline = CaptionTimeline.build(np.groups, np.zooms, s.timeMap, np.style.uppercase, romanize = false, graphics = np.graphics, punchCuts = np.effects.punchCuts, viral = np.effects.viral)
+        _state.value = s.copy(project = np, timeline = timeline)
+    }
+
+    fun commitLive() = commitGraphicTransform()
 
     fun resetGraphicTransform(id: String) = updateGraphic(id) { it.copy(x = -1f, y = -1f, scale = 1f, rotation = 0f) }
 

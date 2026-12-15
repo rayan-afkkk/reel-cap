@@ -13,7 +13,6 @@ import com.reelcap.app.caption.CaptionRenderer.Companion.clamp01
 import com.reelcap.app.caption.CaptionRenderer.Companion.contrastOn
 import com.reelcap.app.caption.CaptionRenderer.Companion.easeOutCubic
 import com.reelcap.app.caption.CaptionRenderer.Companion.withAlpha
-import com.reelcap.app.data.CaptionPosition
 import com.reelcap.app.data.CaptionStyle
 import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicLook
@@ -124,9 +123,11 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val rise = if (calm) 0f else ((1f - inK) * 2.5f - outK * 1.5f) * u
         frameBlur = if (calm) 0f else max(1f - inK, outK) * FOCUS_BLUR * u
 
-        val defaultCy = when (style.position) {
-            CaptionPosition.TOP -> 0.5f
-            CaptionPosition.MIDDLE -> 0.2f
+        // Graphics sit away from the captions.
+        val capY = style.basePlace.y
+        val defaultCy = when {
+            capY < 0.38f -> 0.5f
+            capY < 0.6f -> 0.2f
             else -> 0.22f
         }
         val cx = if (g.x >= 0f) g.x * w else w / 2f

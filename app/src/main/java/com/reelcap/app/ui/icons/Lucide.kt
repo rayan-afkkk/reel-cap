@@ -98,6 +98,7 @@ object Lucide {
     val FolderOpen = LucideIcon("folder-open", listOf("m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"))
     val Gauge = LucideIcon("gauge", listOf("m12 14 4-4", "M3.34 19a10 10 0 1 1 17.32 0"))
     val Droplet = LucideIcon("droplet", listOf("M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7"))
+    val Move = LucideIcon("move", listOf("M12 2v20", "m15 19-3 3-3-3", "m19 9 3 3-3 3", "M2 12h20", "m5 9-3 3 3 3", "m9 5 3-3 3 3"))
     val MoveVertical = LucideIcon("move-vertical", listOf("M12 2v20", "m8 18 4 4 4-4", "m8 6 4-4 4 4"))
     val CaseUpper = LucideIcon("case-upper", listOf("M15 11h4.5a1 1 0 0 1 0 5h-4a.5.5 0 0 1-.5-.5v-9a.5.5 0 0 1 .5-.5h3a1 1 0 0 1 0 5", "m2 16 4.039-9.69a.5.5 0 0 1 .923 0L11 16", "M3.304 13h6.392"))
     val AlignCenter = LucideIcon("align-center", listOf("M21 5H3", "M17 12H7", "M19 19H5"))

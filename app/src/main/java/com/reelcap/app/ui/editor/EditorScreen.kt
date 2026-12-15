@@ -101,6 +101,7 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
     Smart("Smart", Lucide.WandSparkles),
     Captions("Captions", Lucide.Captions),
     Style("Style", Lucide.Palette),
+    Position("Position", Lucide.Move),
     Text("Text", Lucide.Type),
     Graphics("Graphics", Lucide.ChartColumn),
     BRoll("B-roll", Lucide.Film),
@@ -111,7 +112,7 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
 }
 
 /** The tools the simple editor shows: what most people need. */
-private val SimplePanels = setOf(Panel.Brief, Panel.Smart, Panel.Captions, Panel.Style, Panel.Text, Panel.BRoll)
+private val SimplePanels = setOf(Panel.Brief, Panel.Smart, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll)
 
 @Composable
 fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewModel = hiltViewModel()) {
@@ -281,6 +282,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 onOpenStyle = { panel = Panel.Style },
                             ) { panel = null }
                             Panel.Smart -> SmartEditPanel(vm) { panel = null }
+                            Panel.Position -> PositionPanel(vm) { panel = null }
                             Panel.Captions -> CaptionsPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Style -> CaptionStyleSheet(
                                 style = project.style,
@@ -366,6 +368,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 ToolItem(Lucide.Pencil, "Edit text") { vm.pause(); editingGroup = selGroup.id }
                                 ToolItem(Lucide.Split, "Split") { haptic.tick(); vm.splitGroup(selGroup.id) }
                                 ToolItem(Lucide.Merge, "Merge") { haptic.tick(); vm.mergeWithNext(selGroup.id) }
+                                ToolItem(Lucide.Move, "Move") { vm.pause(); vm.setPlaceScope(PlaceScope.ONE); panel = Panel.Position }
                                 ToolItem(Lucide.Palette, "Style") { vm.pause(); panel = Panel.Style }
                                 ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.deleteGroup(selGroup.id) }
                             }
@@ -377,6 +380,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                     ToolItem(p.icon, p.label, active = panel == p, enabled = project != null, width = ToolWidth) {
                                         haptic.tick(); vm.pause()
                                         com.reelcap.app.analytics.Analytics.event("tool_open", p.name)
+                                        if (p == Panel.Position) vm.setPlaceScope(PlaceScope.ALL)
                                         if (p == Panel.Text) addingText = true else panel = p
                                     }
                                 }
@@ -413,6 +417,11 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                     type, rest.substringBefore('@').toIntOrNull() ?: 0, rest.substringAfter('@', "1600").toLongOrNull() ?: 1600,
                     label = spec.substringAfter('#', ""),
                 )
+            }
+        }
+        launch {
+            com.reelcap.app.ui.navigation.DebugNav.place.collect { spec ->
+                if (spec != null) { com.reelcap.app.ui.navigation.DebugNav.place.value = null; vm.debugPlace(spec) }
             }
         }
         launch {
@@ -485,6 +494,9 @@ private fun Preview(
     // Video fills (crops) the frame
     val (pw, ph) = if (videoAspect > frameAspect) (fh * videoAspect) to fh else fw to (fw / videoAspect)
     val playing by vm.playing.collectAsStateWithLifecycle()
+    val guides by vm.guides.collectAsStateWithLifecycle()
+    val snapHaptic = rememberHaptic()
+    LaunchedEffect(vm) { vm.snaps.collect { if (it > 0) snapHaptic.tick() } }
 
     Box(
         Modifier.size(fw, fh).shadow(18.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.Black)
@@ -541,7 +553,11 @@ private fun Preview(
             // CapCut-style selection frame around the selected graphic, with a resize/rotate handle.
             val box = vm.renderer.lastGraphicBox
             if (box != null && box.id == state.selectedGraphicId) drawSelection(box)
+            // The caption being worked on gets a light frame (selected, or the Position tool is open).
+            val cap = vm.renderer.lastCaptionBox
+            if (cap != null && (cap.groupId == state.selectedGroupId || guides != null)) drawCaptionFrame(cap)
         }
+        guides?.let { PlacementGuides(it) }
         if (project.groups.isEmpty()) {
             Text(
                 "No speech found. Add captions from the Captions tool.",
@@ -654,6 +670,42 @@ private fun PlayClock(positionMs: () -> Long) {
     Text(Format.clock(tenth * 100), style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = RC.TextPrimary)
 }
 
+/** A soft rounded frame around the caption being moved or selected. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCaptionFrame(b: com.reelcap.app.caption.CaptionBox) {
+    val tl = androidx.compose.ui.geometry.Offset(b.left, b.top)
+    val sz = androidx.compose.ui.geometry.Size(b.right - b.left, b.bottom - b.top)
+    val r = androidx.compose.ui.geometry.CornerRadius(10.dp.toPx())
+    drawRoundRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.3f), tl, sz, r, style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+    drawRoundRect(androidx.compose.ui.graphics.Color.White, tl, sz, r, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 7f))))
+}
+
+/**
+ * While a caption is dragged: snap lines, and the areas that TikTok, Reels and Shorts cover with their
+ * own buttons and text (keep captions out of them).
+ */
+@Composable
+private fun PlacementGuides(g: PlaceGuides) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    Canvas(Modifier.fillMaxSize()) {
+        if (g.showSafe) {
+            val shade = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.32f)
+            // Top bar, bottom caption/description area, right-hand buttons.
+            drawRect(shade, size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.1f))
+            drawRect(shade, topLeft = androidx.compose.ui.geometry.Offset(0f, size.height * 0.82f), size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.18f))
+            drawRect(shade, topLeft = androidx.compose.ui.geometry.Offset(size.width * 0.86f, size.height * 0.38f), size = androidx.compose.ui.geometry.Size(size.width * 0.14f, size.height * 0.44f))
+            val edge = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8f, 8f)))
+            drawRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(0f, size.height * 0.1f), androidx.compose.ui.geometry.Size(size.width * 0.86f, size.height * 0.72f), style = edge)
+        }
+        val line = androidx.compose.ui.graphics.Color(0xFFFFC94A)
+        if (g.centerX) drawLine(line, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height), 1.5.dp.toPx())
+        g.lineY?.let { y -> drawLine(line, androidx.compose.ui.geometry.Offset(0f, size.height * y), androidx.compose.ui.geometry.Offset(size.width, size.height * y), 1.5.dp.toPx()) }
+    }
+    Text(
+        "Keep captions out of the shaded areas, where apps put their buttons",
+        style = RCType.NavLabel.copy(fontSize = 10.sp), color = androidx.compose.ui.graphics.Color.White,
+        modifier = Modifier.padding(top = 10.dp).clip(RCShapes.Pill).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)).padding(horizontal = 10.dp, vertical = 4.dp),
+    )
+}
+
 /** Dashed frame + corner handles around a selected graphic; the bottom-right handle resizes and rotates. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSelection(box: com.reelcap.app.caption.GraphicBox) {
     val pad = 3.dp.toPx() / box.scale
@@ -704,6 +756,12 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewG
             onGraphic -> box!!.id
             selId != null && box?.id == selId -> selId
             else -> null
+        }
+        // Captions: drag to move (every caption, or just this one), pinch to resize.
+        val capBox = vm.renderer.lastCaptionBox
+        if (target == null && capBox != null && capBox.contains(down.position.x, down.position.y, slop)) {
+            dragCaption(vm, capBox, onDoubleTap)
+            return@awaitEachGesture
         }
         val g0 = target?.let { id -> st.project?.graphics?.firstOrNull { it.id == id } }
         val w = size.width.toFloat()
@@ -768,6 +826,63 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewG
                 else -> { lastTap = now; onTap() }
             }
         }
+    }
+}
+
+/** Snap lines for captions: centred across, and the three classic heights. */
+private val SnapYs = floatArrayOf(0.22f, 0.5f, 0.72f)
+private const val SNAP = 0.018f
+
+/**
+ * Moves captions on the preview. With "All captions" every caption moves together; with "This caption"
+ * only the one under the finger. Pinch resizes. Snaps to the centre line and the classic heights.
+ */
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.dragCaption(
+    vm: EditorViewModel,
+    box: com.reelcap.app.caption.CaptionBox,
+    onDoubleTap: () -> Unit,
+) {
+    val w = size.width.toFloat()
+    val h = size.height.toFloat()
+    val scope = vm.placeScope.value
+    val groupId = box.groupId
+    val start = vm.placeOf(if (scope == PlaceScope.ONE) groupId else null)
+    // The finger moves the caption's centre; keep the offset between them.
+    var x = start.x
+    var y = start.y
+    var scale = start.scale
+    var travel = 0f
+    var moved = false
+    var lastSnapX = false
+    var lastSnapY: Float? = null
+    do {
+        val event = awaitPointerEvent()
+        val pan = event.calculatePan()
+        travel += kotlin.math.hypot(pan.x, pan.y)
+        val multi = event.changes.count { it.pressed } > 1
+        if (!moved && (travel > viewConfiguration.touchSlop || multi)) {
+            moved = true
+            vm.pause()
+            if (scope == PlaceScope.ONE) vm.select(groupId)
+        }
+        if (moved) {
+            x += pan.x / w
+            y += pan.y / h
+            scale = (scale * event.calculateZoom()).coerceIn(com.reelcap.app.data.CaptionPlace.MIN_SCALE, com.reelcap.app.data.CaptionPlace.MAX_SCALE)
+            val snapX = kotlin.math.abs(x - 0.5f) < SNAP
+            val snapY = SnapYs.firstOrNull { kotlin.math.abs(y - it) < SNAP }
+            if ((snapX && !lastSnapX) || (snapY != null && snapY != lastSnapY)) vm.snapTick()
+            lastSnapX = snapX; lastSnapY = snapY
+            vm.showGuides(PlaceGuides(centerX = snapX, lineY = snapY, showSafe = true))
+            vm.placeLive(scope, groupId, com.reelcap.app.data.CaptionPlace(if (snapX) 0.5f else x, snapY ?: y, scale))
+            event.changes.forEach { it.consume() }
+        }
+    } while (event.changes.any { it.pressed })
+    vm.endGuides()
+    if (moved) vm.commitLive()
+    else {
+        // A tap on a caption selects it; a second tap opens its text.
+        if (vm.state.value.selectedGroupId == groupId) onDoubleTap() else vm.select(groupId)
     }
 }
 

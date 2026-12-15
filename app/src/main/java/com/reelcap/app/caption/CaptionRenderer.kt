@@ -23,6 +23,13 @@ import kotlin.math.pow
  * function of time: the same (time, timeline, style) always produces the same pixels.
  * Not thread-safe: use one instance per drawing thread.
  */
+/** Where a caption was drawn, in canvas pixels. */
+data class CaptionBox(val groupId: String, val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    val cx get() = (left + right) / 2f
+    val cy get() = (top + bottom) / 2f
+    fun contains(x: Float, y: Float, slop: Float) = x in left - slop..right + slop && y in top - slop..bottom + slop
+}
+
 class CaptionRenderer(private val fonts: CaptionFonts) {
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
@@ -34,6 +41,10 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val graphicRenderer = GraphicRenderer(fonts)
 
+    /** The caption drawn in the last [draw] call, in canvas pixels (for dragging captions on the preview). */
+    var lastCaptionBox: CaptionBox? = null
+        private set
+
     /** The motion graphic drawn in the last [draw] call (for on-preview selection). */
     val lastGraphicBox: GraphicBox? get() = graphicRenderer.lastBox
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -41,9 +52,9 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     private val prevRect = RectF()
 
     private class WordBox(val text: String, val typeface: Typeface, var x: Float, var baseline: Float, val width: Float, val line: Int)
-    private class Layout(val words: List<WordBox>, val textSize: Float, val top: Float, val bottom: Float, val ascent: Float, val descent: Float)
+    private class Layout(val words: List<WordBox>, val textSize: Float, val top: Float, val bottom: Float, val ascent: Float, val descent: Float, val cx: Float, val left: Float, val right: Float)
 
-    private data class LayoutKey(val groupId: String, val w: Int, val h: Int, val style: CaptionStyle, val firstText: String)
+    private data class LayoutKey(val groupId: String, val w: Int, val h: Int, val style: CaptionStyle, val firstText: String, val place: com.reelcap.app.data.CaptionPlace?)
     private val layoutCache = object : LinkedHashMap<LayoutKey, Layout>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<LayoutKey, Layout>?) = size > 48
     }
@@ -58,6 +69,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         effects: Effects = Effects(),
     ) {
         if (width <= 0 || height <= 0) return
+        lastCaptionBox = null
         if (effects.vignette) drawVignette(canvas, width, height)
         if (effects.cinemaBars) {
             // Bars slide in over the first 400 ms.
@@ -108,10 +120,12 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     }
 
     private fun layout(group: RenderGroup, w: Int, h: Int, style: CaptionStyle): Layout {
-        val key = LayoutKey(group.id, w, h, style, group.words.joinToString("|") { it.text })
+        val key = LayoutKey(group.id, w, h, style, group.words.joinToString("|") { it.text }, group.place)
         layoutCache[key]?.let { return it }
-        val textSize = baseTextSize(w, h, style)
-        val maxWidth = w * 0.86f
+        val place = (group.place ?: style.basePlace).clamped()
+        val textSize = baseTextSize(w, h, style) * place.scale
+        // Off-centre captions wrap narrower so they stay on the frame.
+        val maxWidth = w * (0.86f - 2f * kotlin.math.abs(place.x - 0.5f)).coerceAtLeast(0.4f)
         val space = textSize * 0.3f
         fill.textSize = textSize
         val measured = group.words.map { word ->
@@ -135,13 +149,17 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val urdu = group.rtl
         val lineHeight = textSize * if (urdu) 1.7f else 1.12f
         val blockHeight = lineHeight * (lines.size - 1) + (-fm.ascent + fm.descent) * if (urdu) 1f else 0.82f
-        val centerY = h * style.position.yFraction
-        val top = (centerY - blockHeight / 2).coerceIn(h * 0.06f, h * 0.94f - blockHeight)
+        val centerY = h * place.y
+        val top = (centerY - blockHeight / 2).coerceIn(h * 0.04f, (h * 0.96f - blockHeight).coerceAtLeast(h * 0.04f))
+        val centerX = w * place.x
+        var left = Float.MAX_VALUE
+        var right = 0f
         val firstBaseline = top + (-fm.ascent) * if (urdu) 1f else 0.82f
         val boxes = ArrayList<WordBox>(measured.size)
         lines.forEachIndexed { li, idxs ->
             val total = idxs.sumOf { measured[it].third.toDouble() }.toFloat() + space * (idxs.size - 1)
-            var x = (w - total) / 2f
+            var x = (centerX - total / 2f).coerceIn(w * 0.03f, (w * 0.97f - total).coerceAtLeast(w * 0.03f))
+            left = minOf(left, x); right = maxOf(right, x + total)
             val baseline = firstBaseline + li * lineHeight
             val ordered = if (urdu) idxs.reversed() else idxs
             val lineBoxes = ordered.map { i ->
@@ -151,7 +169,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
             // Keep boxes in word order so indices match the group's words.
             boxes += if (urdu) lineBoxes.reversed() else lineBoxes
         }
-        val result = Layout(boxes, textSize, top, top + blockHeight, fm.ascent, fm.descent)
+        val result = Layout(boxes, textSize, top, top + blockHeight, fm.ascent, fm.descent, (left + right) / 2f, left, right)
         layoutCache[key] = result
         return result
     }
@@ -174,8 +192,9 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         if (alpha <= 0.01f) return
 
         val current = group.words.indexOfLast { it.startMs <= t }
-        val cx = w / 2f
+        val cx = lay.cx
         val cy = (lay.top + lay.bottom) / 2f
+        lastCaptionBox = CaptionBox(group.id, lay.left - textSize * 0.2f, lay.top - textSize * 0.15f, lay.right + textSize * 0.2f, lay.bottom + textSize * 0.15f)
 
         canvas.save()
         canvas.translate(0f, dy)
@@ -358,7 +377,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val e = exp(-lt / 90f)
         val shakeX = size * 0.065f * e * kotlin.math.sin(lt / 12f)
         val cx = w / 2f
-        val cy = (h * style.position.yFraction).coerceIn(h * 0.2f, h * 0.8f)
+        val cy = (h * style.basePlace.y).coerceIn(h * 0.2f, h * 0.8f)
         val baseline = cy + size * 0.35f
         canvas.save()
         canvas.translate(shakeX, 0f)

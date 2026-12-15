@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
         if (intent.hasExtra("debug_smart_edit")) DebugNav.smartEdit.value = true
         if (intent.hasExtra("debug_clear_broll")) DebugNav.clearBroll.value = true
         if (intent.hasExtra("debug_follow")) DebugNav.follow.value = true
+        intent.getStringExtra("debug_place")?.let { DebugNav.place.value = it }
         if (intent.hasExtra("debug_remove_music")) DebugNav.removeMusic.value = true
         if (intent.hasExtra("debug_simple")) {
             val simple = intent.getBooleanExtra("debug_simple", true)

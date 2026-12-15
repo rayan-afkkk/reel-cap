@@ -7,7 +7,14 @@ import com.reelcap.app.data.Zoom
 /** A word positioned on the EDITED timeline, ready for drawing. */
 data class RenderWord(val text: String, val startMs: Long, val endMs: Long, val isKey: Boolean)
 
-data class RenderGroup(val id: String, val startMs: Long, val endMs: Long, val words: List<RenderWord>) {
+data class RenderGroup(
+    val id: String,
+    val startMs: Long,
+    val endMs: Long,
+    val words: List<RenderWord>,
+    /** Own placement when moved on its own; null follows the style's. */
+    val place: com.reelcap.app.data.CaptionPlace? = null,
+) {
     val rtl: Boolean = words.any { Transliterator.hasArabicScript(it.text) }
 }
 
@@ -96,7 +103,7 @@ class CaptionTimeline(
                     if (uppercase) text = text.uppercase()
                     RenderWord(text, map.toEdited(w.startMs), map.toEdited(w.endMs).coerceAtLeast(map.toEdited(w.startMs) + 40), w.isKey)
                 }.filter { it.text.isNotBlank() }
-                if (words.isEmpty()) null else RenderGroup(g.id, words.first().startMs, words.last().endMs, words)
+                if (words.isEmpty()) null else RenderGroup(g.id, words.first().startMs, words.last().endMs, words, g.place)
             }.sortedBy { it.startMs }
             val rz = zooms.filter { map.isKept(it.atMs, it.atMs + 1) }.map {
                 val s = map.toEdited(it.atMs)

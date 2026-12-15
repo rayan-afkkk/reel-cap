@@ -115,7 +115,7 @@ fun CaptionStyleSheet(
             PillSegmented(CaptionSize.entries, style.size, { onChange(style.copy(size = it)) }, label = { it.label }, height = 42.dp)
             VSpacer(18.dp)
             Label("Position")
-            PillSegmented(CaptionPosition.entries, style.position, { onChange(style.copy(position = it)) }, label = { it.label }, height = 42.dp)
+            PillSegmented(CaptionPosition.entries, style.position, { onChange(style.copy(position = it, place = null)) }, label = { it.label }, height = 42.dp)
             VSpacer(18.dp)
             Label("Words per line")
             PillSegmented(listOf(1, 2, 3, 4), style.wordsPerLine, { onChange(style.copy(wordsPerLine = it)) }, label = { it.toString() }, height = 42.dp)

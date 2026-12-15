@@ -15,7 +15,12 @@ data class Word(
 
 /** A caption shown on screen at once (2–4 words). Times in SOURCE time. */
 @Serializable
-data class CaptionGroup(val id: String, val words: List<Word>) {
+data class CaptionGroup(
+    val id: String,
+    val words: List<Word>,
+    /** Where this one caption sits, if it was moved on its own; null follows the project's placement. */
+    val place: CaptionPlace? = null,
+) {
     val startMs: Long get() = words.firstOrNull()?.startMs ?: 0
     val endMs: Long get() = words.lastOrNull()?.endMs ?: 0
     val text: String get() = words.joinToString(" ") { it.text }
@@ -57,6 +62,20 @@ enum class CaptionPosition(val label: String, val yFraction: Float) {
     TOP("Top", 0.22f), MIDDLE("Middle", 0.5f), LOWER_THIRD("Lower third", 0.72f)
 }
 
+/**
+ * Where captions sit on the frame: centre as fractions of the frame ([x] across, [y] down) and a size
+ * multiplier on top of [CaptionSize].
+ */
+@Serializable
+data class CaptionPlace(val x: Float = 0.5f, val y: Float = 0.72f, val scale: Float = 1f) {
+    fun clamped() = CaptionPlace(x.coerceIn(0.12f, 0.88f), y.coerceIn(0.08f, 0.92f), scale.coerceIn(MIN_SCALE, MAX_SCALE))
+
+    companion object {
+        const val MIN_SCALE = 0.5f
+        const val MAX_SCALE = 2.2f
+    }
+}
+
 enum class CaptionAnimation(val label: String) {
     POP("Pop"), BOUNCE("Bounce"), FADE("Fade"), SLIDE("Slide"), TYPEWRITER("Typewriter")
 }
@@ -73,7 +92,12 @@ data class CaptionStyle(
     val uppercase: Boolean = true,
     val animation: CaptionAnimation = CaptionAnimation.POP,
     val templateId: String? = null,
-)
+    /** Free placement for all captions (dragged on the preview); null uses [position]. */
+    val place: CaptionPlace? = null,
+) {
+    /** Where every caption sits unless one was moved on its own. */
+    val basePlace: CaptionPlace get() = place ?: CaptionPlace(y = position.yFraction)
+}
 
 @Serializable
 data class Effects(

@@ -49,6 +49,8 @@ object DebugNav {
     val smartEdit = kotlinx.coroutines.flow.MutableStateFlow(false)
     val clearBroll = kotlinx.coroutines.flow.MutableStateFlow(false)
     val follow = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** "all:x,y,scale", "one:x,y,scale" or "reset": caption placement (screenshot runs). */
+    val place = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** Taps "Remove music" on a blocked import (screenshot runs). */
     val removeMusic = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Onboarding step to jump to, with sample answers filled in (screenshot runs). */

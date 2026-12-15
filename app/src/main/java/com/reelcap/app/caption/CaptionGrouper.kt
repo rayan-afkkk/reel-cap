@@ -65,7 +65,7 @@ object CaptionGrouper {
         if (at <= 0 || at >= group.words.size) return listOf(group)
         return listOf(
             group.copy(words = group.words.subList(0, at)),
-            CaptionGroup(UUID.randomUUID().toString(), group.words.subList(at, group.words.size)),
+            CaptionGroup(UUID.randomUUID().toString(), group.words.subList(at, group.words.size), place = group.place),
         )
     }
 
