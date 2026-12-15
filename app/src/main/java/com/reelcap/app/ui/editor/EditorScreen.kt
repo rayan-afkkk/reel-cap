@@ -699,7 +699,7 @@ private fun PlacementGuides(g: PlaceGuides) = Box(Modifier.fillMaxSize(), conten
         if (g.centerX) drawLine(line, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height), 1.5.dp.toPx())
         g.lineY?.let { y -> drawLine(line, androidx.compose.ui.geometry.Offset(0f, size.height * y), androidx.compose.ui.geometry.Offset(size.width, size.height * y), 1.5.dp.toPx()) }
     }
-    Text(
+    if (g.showSafe) Text(
         "Keep captions out of the shaded areas, where apps put their buttons",
         style = RCType.NavLabel.copy(fontSize = 10.sp), color = androidx.compose.ui.graphics.Color.White,
         modifier = Modifier.padding(top = 10.dp).clip(RCShapes.Pill).background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)).padding(horizontal = 10.dp, vertical = 4.dp),
