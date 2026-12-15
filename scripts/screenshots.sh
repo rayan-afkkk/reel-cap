@@ -109,7 +109,9 @@ if [ -f test.mp4 ]; then
   tool() {
     local cx=$(( 34 + 60 * $1 )) off=0
     if [ $(( cx + 30 )) -gt "$SW" ]; then
-      adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 250; sleep 1
+      # Two slow swipes so the toolbar always ends fully scrolled to the end.
+      adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 400; sleep 0.6
+      adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 400; sleep 1
       off=$(( 728 - SW ))
     fi
     tap $(( (cx - off) * 9 * DPI / 1600 )) "$TOOL_Y"
