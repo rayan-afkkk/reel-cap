@@ -59,6 +59,8 @@ launch --ez debug_dark false; sleep 1
 launch --ez debug_onboarding_done true --es debug_model tiny; shot 05_paywall 6
 launch --ez debug_dark true; shot 55_dark_paywall 3
 launch --ez debug_dark false; sleep 1
+launch --es debug_live_ui demo; shot 05b_paywall_live_ui 3
+launch --es debug_live_ui off; sleep 1
 
 # ---------------------------------------------------------------- tabs
 launch --ez debug_unlock true; shot 06_home_empty 6
@@ -71,6 +73,8 @@ launch --es debug_update available; shot 08b_update_available 2.5
 back; sleep 1
 launch --es debug_tab settings; sleep 1.5
 adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300; shot 08c_settings_updates 1.5
+launch --es debug_tab home --es debug_live_ui demo; shot 08e_home_live_ui 3
+launch --es debug_live_ui off; sleep 1
 launch --es debug_announce required; shot 08d_update_required 2.5
 launch --es debug_announce off --es debug_update off --es debug_tab home; sleep 1.5
 

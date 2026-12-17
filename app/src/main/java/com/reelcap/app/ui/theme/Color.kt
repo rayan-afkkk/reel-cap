@@ -42,11 +42,17 @@ object RC {
     /** Text and icons drawn on an ink (TextPrimary) or accent fill. */
     val OnInk: Color get() = if (dark) Color(0xFF111114) else Color(0xFFFFFFFF)
 
-    val Accent: Color get() = if (dark) Color(0xFFF0402C) else Color(0xFFE0301E)
-    val AccentSoft: Color get() = if (dark) Color(0xFFFF6E5A) else Color(0xFFC42614)
-    val AccentTint: Color get() = if (dark) Color(0xFF3B1814) else Color(0xFFFDECEA)
-    val AccentCircle: Color get() = if (dark) Color(0xFF4C1E18) else Color(0xFFFBD9D4)
-    val AccentBorder: Color get() = if (dark) Color(0xFF7C2E23) else Color(0xFFF4B5AC)
+    /** Brand color sent over the air (live config), light and dark. Null keeps the built-in red. */
+    var liveAccent by mutableStateOf<Color?>(null)
+    var liveAccentDark by mutableStateOf<Color?>(null)
+    private val live: Color? get() = if (dark) liveAccentDark ?: liveAccent else liveAccent
+    private fun mix(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
+
+    val Accent: Color get() = live ?: if (dark) Color(0xFFF0402C) else Color(0xFFE0301E)
+    val AccentSoft: Color get() = live?.let { mix(it, if (dark) Color.White else Color.Black, 0.18f) } ?: if (dark) Color(0xFFFF6E5A) else Color(0xFFC42614)
+    val AccentTint: Color get() = live?.let { mix(Bg, it, if (dark) 0.2f else 0.1f) } ?: if (dark) Color(0xFF3B1814) else Color(0xFFFDECEA)
+    val AccentCircle: Color get() = live?.let { mix(Bg, it, if (dark) 0.28f else 0.18f) } ?: if (dark) Color(0xFF4C1E18) else Color(0xFFFBD9D4)
+    val AccentBorder: Color get() = live?.let { mix(Bg, it, if (dark) 0.5f else 0.35f) } ?: if (dark) Color(0xFF7C2E23) else Color(0xFFF4B5AC)
 
     val Navy: Color get() = if (dark) Color(0xFF1F3A52) else Color(0xFF1F3A52)
     val Success: Color get() = if (dark) Color(0xFF2FBF71) else Color(0xFF12804A)

@@ -153,6 +153,20 @@ class MainActivity : ComponentActivity() {
                 else live.copy(announcement = com.reelcap.app.update.LiveConfig.Announcement(id = "debug", title = title, message = "New caption looks just landed in Templates. Tap one to try it on your next reel.")),
             )
         }
+        intent.getStringExtra("debug_live_ui")?.let { mode ->
+            val live = com.reelcap.app.update.Live.current
+            com.reelcap.app.update.Live.override(
+                live.copy(
+                    ui = if (mode == "off") com.reelcap.app.update.LiveConfig.Ui() else com.reelcap.app.update.LiveConfig.Ui(
+                        accent = "#1F6FEB",
+                        text = mapOf("home.title" to "Your edits", "paywall.headline" to "Go viral without the grind", "paywall.feature1" to "Unlimited reels, no watermark"),
+                        toolOrder = listOf("Captions", "B-roll", "Style"),
+                        banners = listOf(com.reelcap.app.update.LiveConfig.Banner("debug", "Music removal is here", "Clean up any clip and keep just your voice.", link = "https://example.com", button = "See how")),
+                        paywall = com.reelcap.app.update.LiveConfig.PaywallUi(highlight = "lifetime", badge = "Most loved"),
+                    ),
+                ),
+            )
+        }
         intent.getStringExtra("debug_open")?.let { launchRequests.value = LaunchRequest.OpenLatest(it) }
     }
 

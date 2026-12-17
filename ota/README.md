@@ -15,11 +15,32 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `templates` | Extra caption templates. Each one is `{ "id", "name", "category", "style": { ...CaptionStyle... }, "sample", "description" }`. |
 | `announcement` | A card on Home until the person closes it: `{ "id", "title", "message", "from": "2026-12-20", "until": "2026-12-31" }`. Use a new `id` for each message. |
 
+| `ui.accent` / `ui.accentDark` | Brand color as `"#RRGGBB"` for light / dark mode. Buttons, tints and highlights follow it. `null` keeps Edio red. |
+| `ui.text` | Replace words. Keys: `home.title`, `templates.title`, `projects.title`, `paywall.headline`, `paywall.button`, `paywall.feature1` to `paywall.feature5`. Max 140 characters each. |
+| `ui.toolOrder` | Editor tools in this order, e.g. `["Captions", "B-roll", "Style"]`. Tools: Brief, Smart, Captions, Style, Position, Text, Graphics, B-roll, Color, Zoom, Trim, Effects. Ones you leave out follow in their usual order. |
+| `ui.simpleTools` | Which tools the simple editor shows. Empty keeps the built-in set. |
+| `ui.banners` | Up to 3 promo cards on Home: `{ "id", "title", "message", "imageUrl": "https://…", "link": "https://…", "button": "See how", "from", "until" }`. Only https links and images. |
+| `ui.paywall.highlight` | Plan picked when the paywall opens: `"monthly"`, `"yearly"` or `"lifetime"`. |
+| `ui.paywall.badge` | Badge on that plan, e.g. `"Most loved"`. `""` hides it. |
+
 Example announcement:
 
 ```json
 "announcement": { "id": "dec-looks", "title": "New caption looks", "message": "Three new styles just landed in Templates.", "until": "2026-12-31" }
 ```
+
+Example look change:
+
+```json
+"ui": {
+  "accent": "#1F6FEB",
+  "text": { "home.title": "Your edits", "paywall.headline": "Go viral without the grind" },
+  "banners": [{ "id": "music-removal", "title": "Music removal is here", "message": "Keep just your voice.", "link": "https://example.com", "button": "See how" }],
+  "paywall": { "highlight": "lifetime", "badge": "Most loved" }
+}
+```
+
+What can't change over the air: new screens, new buttons and layout. Those ship in a new version, which people get from the update popup.
 
 ## App updates
 

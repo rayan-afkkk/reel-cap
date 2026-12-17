@@ -92,7 +92,7 @@ fun TemplatesScreen() {
         .filter { query.isBlank() || it.name.contains(query, true) || it.description.contains(query, true) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        LargeHeader("Templates") {
+        LargeHeader(com.reelcap.app.ui.update.liveText("templates.title", "Templates")) {
             HeaderIconButton(if (searching) Lucide.X else Lucide.Search, if (searching) "Close search" else "Search", {
                 searching = !searching
                 if (!searching) query = ""

@@ -94,8 +94,9 @@ fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, on
                     }
                 }
                 com.reelcap.app.ui.update.AnnouncementCard(Modifier.padding(top = 10.dp))
+                com.reelcap.app.ui.update.LiveBanners(Modifier.padding(top = 10.dp))
                 VSpacer(10.dp)
-                Text("Your reels", style = RCType.ScreenTitle.copy(fontSize = 34.sp), modifier = Modifier.padding(horizontal = 4.dp))
+                Text(com.reelcap.app.ui.update.liveText("home.title", "Your reels"), style = RCType.ScreenTitle.copy(fontSize = 34.sp), modifier = Modifier.padding(horizontal = 4.dp))
                 VSpacer(6.dp)
                 Text(subtitle, style = RCType.Body, modifier = Modifier.padding(horizontal = 4.dp))
                 VSpacer(16.dp)

@@ -376,7 +376,11 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Panel.entries.filter { (!simple || it in SimplePanels) && (it != Panel.Smart || com.reelcap.app.update.Live.current.flags.smartEdit) }.forEach { p ->
+                                val liveUi = com.reelcap.app.update.Live.current.ui
+                                val simpleSet = liveUi.simpleTools.mapNotNull { n -> Panel.entries.firstOrNull { com.reelcap.app.ui.update.toolKey(it.name) == com.reelcap.app.ui.update.toolKey(n) } }
+                                    .toSet().ifEmpty { SimplePanels }
+                                com.reelcap.app.ui.update.orderedByLive(Panel.entries, liveUi.toolOrder) { it.name }
+                                    .filter { (!simple || it in simpleSet) && (it != Panel.Smart || com.reelcap.app.update.Live.current.flags.smartEdit) }.forEach { p ->
                                     ToolItem(p.icon, p.label, active = panel == p, enabled = project != null, width = ToolWidth) {
                                         haptic.tick(); vm.pause()
                                         com.reelcap.app.analytics.Analytics.event("tool_open", p.name)

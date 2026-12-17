@@ -15,5 +15,17 @@
     "updateCheckHours": 6
   },
   "templates": [],
-  "announcement": null
+  "announcement": null,
+  "ui": {
+    "accent": null,
+    "accentDark": null,
+    "text": {},
+    "toolOrder": [],
+    "simpleTools": [],
+    "banners": [],
+    "paywall": {
+      "highlight": null,
+      "badge": null
+    }
+  }
 }

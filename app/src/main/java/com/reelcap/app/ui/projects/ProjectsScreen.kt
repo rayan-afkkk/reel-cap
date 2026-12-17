@@ -81,7 +81,7 @@ fun ProjectsScreen(onOpenProject: (Project) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            LargeHeader("Projects") {
+            LargeHeader(com.reelcap.app.ui.update.liveText("projects.title", "Projects")) {
                 HeaderIconButton(if (searching) Lucide.X else Lucide.Search, if (searching) "Close search" else "Search", {
                     searching = !searching
                     if (!searching) vm.setQuery("")

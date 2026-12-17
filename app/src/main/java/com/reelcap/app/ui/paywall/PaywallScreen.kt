@@ -103,6 +103,12 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
     LaunchedEffect(isPro) { if (isPro) onClose?.invoke() }
 
     var legal by remember { mutableStateOf<LegalDoc?>(null) }
+    // Over the air: which plan is picked first and carries the badge, and the badge's words.
+    val liveUi by com.reelcap.app.update.Live.config.collectAsStateWithLifecycle()
+    val livePlan = liveUi.ui.paywall.highlight?.let { h -> Plan.entries.firstOrNull { it.name.equals(h.trim(), true) } }
+    val badgePlan = livePlan ?: Plan.YEARLY
+    val badgeText = liveUi.ui.paywall.badge?.trim()?.take(18) ?: "Best value"
+    LaunchedEffect(livePlan) { if (livePlan != null) vm.select(livePlan) }
     Box(Modifier.fillMaxSize().background(RC.Bg)) {
         PaywallMosaic(Modifier.fillMaxWidth().height(330.dp))
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())) {
@@ -126,11 +132,11 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                 Badge("PRO", bg = RC.Accent, fg = Color.White)
                 VSpacer(10.dp)
                 Text(
-                    "Every reel, finished for you",
+                    com.reelcap.app.ui.update.liveText("paywall.headline", "Every reel, finished for you"),
                     style = RCType.ScreenTitle.copy(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.04).em, lineHeight = 33.sp),
                 )
                 VSpacer(16.dp)
-                features.forEachIndexed { i, (icon, f) ->
+                features.mapIndexed { i, (icon, f) -> icon to com.reelcap.app.ui.update.liveText("paywall.feature${i + 1}", f) }.forEachIndexed { i, (icon, f) ->
                     Row(Modifier.padding(vertical = 5.dp).staggeredAppear(i), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(RC.AccentTint), contentAlignment = Alignment.Center) {
                             LIcon(icon, null, tint = RC.Accent, size = 16.dp, strokeWidth = 2.2f)
@@ -152,7 +158,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                         PrimaryButton("Try again", vm::retry, kind = ButtonKind.Surface, icon = Lucide.RefreshCw)
                     }
                     else -> products.offers.forEach { offer ->
-                        PlanCard(offer, offer.plan == selected) { vm.select(offer.plan) }
+                        PlanCard(offer, offer.plan == selected, badgePlan, badgeText) { vm.select(offer.plan) }
                         VSpacer(10.dp)
                     }
                 }
@@ -165,7 +171,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                         .pressScale(enabled = products.offers.isNotEmpty()) { activity?.let(vm::purchase) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (selectedOffer?.trialLabel != null) "Start ${selectedOffer.trialLabel}" else "Start Pro", style = RCType.Button.copy(fontWeight = FontWeight.Bold), color = Color.White)
+                    Text(com.reelcap.app.ui.update.liveText("paywall.button", "").ifEmpty { if (selectedOffer?.trialLabel != null) "Start ${selectedOffer.trialLabel}" else "Start Pro" }, style = RCType.Button.copy(fontWeight = FontWeight.Bold), color = Color.White)
                 }
                 if (selectedOffer != null) {
                     VSpacer(8.dp)
@@ -215,7 +221,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
 }
 
 @Composable
-private fun PlanCard(offer: PlanOffer, selected: Boolean, onClick: () -> Unit) {
+private fun PlanCard(offer: PlanOffer, selected: Boolean, badgePlan: Plan, badgeText: String, onClick: () -> Unit) {
     val haptic = rememberHaptic()
     val border by animateColorAsState(if (selected) RC.TextPrimary else RC.Border, label = "border")
     val bg by animateColorAsState(if (selected) RC.Card else RC.Card.copy(alpha = 0.55f), label = "bg")
@@ -249,7 +255,7 @@ private fun PlanCard(offer: PlanOffer, selected: Boolean, onClick: () -> Unit) {
                 Text(offer.periodLabel, style = RCType.Meta.copy(fontSize = 11.sp))
             }
         }
-        if (offer.plan == Plan.YEARLY) Badge("Best value", Modifier.align(Alignment.TopEnd).padding(end = 14.dp).offset(y = (-9).dp), bg = RC.Accent, fg = Color.White)
+        if (offer.plan == badgePlan && badgeText.isNotEmpty()) Badge(badgeText, Modifier.align(Alignment.TopEnd).padding(end = 14.dp).offset(y = (-9).dp), bg = RC.Accent, fg = Color.White)
     }
 }
 

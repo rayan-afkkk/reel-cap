@@ -36,7 +36,56 @@ data class LiveConfig(
     val tuning: Tuning = Tuning(),
     val templates: List<LiveTemplate> = emptyList(),
     val announcement: Announcement? = null,
+    val ui: Ui = Ui(),
 ) {
+    /** Look and words of the app, changed over the air. Anything left out keeps the built-in value. */
+    @Serializable
+    data class Ui(
+        /** Brand color as "#RRGGBB", for light and (optionally) dark mode. */
+        val accent: String? = null,
+        val accentDark: String? = null,
+        /** Replacement words for the keys listed in ota/README.md, e.g. "home.title". */
+        val text: Map<String, String> = emptyMap(),
+        /** Editor tools in this order (names like "Captions", "Style"); tools left out follow in their usual order. */
+        val toolOrder: List<String> = emptyList(),
+        /** Tools shown in the simple editor. Empty keeps the built-in set. */
+        val simpleTools: List<String> = emptyList(),
+        /** Promo cards on Home. */
+        val banners: List<Banner> = emptyList(),
+        val paywall: PaywallUi = PaywallUi(),
+    ) {
+        fun text(key: String): String? = text[key]?.trim()?.takeIf { it.isNotEmpty() }?.take(Live.MAX_TEXT)
+    }
+
+    @Serializable
+    data class Banner(
+        val id: String,
+        val title: String,
+        val message: String = "",
+        /** https image shown on the card's left. */
+        val imageUrl: String? = null,
+        /** https link opened by the button. */
+        val link: String? = null,
+        val button: String? = null,
+        val from: String? = null,
+        val until: String? = null,
+        val minVersionCode: Int = 0,
+        val maxVersionCode: Int = Int.MAX_VALUE,
+    ) {
+        fun activeNow(versionCode: Int): Boolean =
+            id.isNotBlank() && title.isNotBlank() && Announcement(id, title, from = from, until = until, minVersionCode = minVersionCode, maxVersionCode = maxVersionCode).activeNow(versionCode)
+        val safeImage: String? get() = imageUrl?.takeIf { it.startsWith("https://") }
+        val safeLink: String? get() = link?.takeIf { it.startsWith("https://") }
+    }
+
+    @Serializable
+    data class PaywallUi(
+        /** Plan picked when the paywall opens: "monthly", "yearly" or "lifetime". */
+        val highlight: String? = null,
+        /** Badge on the highlighted plan. Empty string hides it. */
+        val badge: String? = null,
+    )
+
     @Serializable
     data class Flags(
         val smartEdit: Boolean = true,
@@ -161,4 +210,12 @@ object Live {
 
     val versionCode: Int get() = BuildConfig.VERSION_CODE
     const val SUPPORTED_SCHEMA = 1
+    const val MAX_TEXT = 140
+
+    /** Parses "#RRGGBB" (or "RRGGBB") into an ARGB int, or null when it isn't one. */
+    fun parseColor(hex: String?): Int? {
+        val h = hex?.trim()?.removePrefix("#") ?: return null
+        if (h.length != 6 || !h.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) return null
+        return (0xFF000000 or h.toLong(16)).toInt()
+    }
 }

@@ -1,5 +1,8 @@
 package com.reelcap.app.ui.theme
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
@@ -46,7 +49,13 @@ private fun scheme() = lightColorScheme(
 @Composable
 fun ReelCapTheme(content: @Composable () -> Unit) {
     val dark = RC.dark
-    val colors = remember(dark) { scheme() }
+    val live by com.reelcap.app.update.Live.config.collectAsState()
+    androidx.compose.runtime.SideEffect {
+        RC.liveAccent = com.reelcap.app.update.Live.parseColor(live.ui.accent)?.let { Color(it) }
+        RC.liveAccentDark = com.reelcap.app.update.Live.parseColor(live.ui.accentDark)?.let { Color(it) }
+    }
+    val accent = RC.Accent
+    val colors = remember(dark, accent) { scheme() }
     val type = remember(dark) { rcTypography() }
     MaterialTheme(colorScheme = colors, typography = type, shapes = RCMaterialShapes) {
         // Fixed UI scale: slightly tighter than stock, and the system font-size setting never resizes the app.

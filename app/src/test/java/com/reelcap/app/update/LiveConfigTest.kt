@@ -48,4 +48,34 @@ class LiveConfigTest {
         assertTrue(LiveConfig.Announcement("b", "Hi", from = "2000-01-01").activeNow(10))
         assertFalse(LiveConfig.Announcement("c", "Hi", maxVersionCode = 5).activeNow(10))
     }
+
+    @Test fun uiTextIsTrimmedAndCapped() {
+        val ui = parse("{\"ui\":{\"text\":{\"a\":\"  hi  \",\"b\":\"   \",\"c\":\"${"x".repeat(500)}\"}}}").ui
+        assertEquals("hi", ui.text("a"))
+        assertNull(ui.text("b"))
+        assertEquals(Live.MAX_TEXT, ui.text("c")!!.length)
+        assertNull(ui.text("missing"))
+    }
+
+    @Test fun colorsParseOnlyWhenValid() {
+        assertEquals(0xFF1F6FEB.toInt(), Live.parseColor("#1F6FEB"))
+        assertEquals(0xFF1F6FEB.toInt(), Live.parseColor("1f6feb"))
+        assertNull(Live.parseColor("#12345"))
+        assertNull(Live.parseColor("red"))
+        assertNull(Live.parseColor(null))
+    }
+
+    @Test fun toolOrderPutsListedFirst() {
+        val tools = listOf("Brief", "Smart", "Captions", "Style", "BRoll", "Trim")
+        val out = com.reelcap.app.ui.update.orderedByLive(tools, listOf("b-roll", "Captions", "nope")) { it }
+        assertEquals(listOf("BRoll", "Captions", "Brief", "Smart", "Style", "Trim"), out)
+        assertEquals(tools, com.reelcap.app.ui.update.orderedByLive(tools, emptyList()) { it })
+    }
+
+    @Test fun bannersOnlyAllowHttps() {
+        val b = LiveConfig.Banner("x", "T", imageUrl = "http://a/b.png", link = "javascript:alert(1)")
+        assertNull(b.safeImage); assertNull(b.safeLink)
+        assertTrue(b.activeNow(1))
+        assertFalse(LiveConfig.Banner("", "T").activeNow(1))
+    }
 }
