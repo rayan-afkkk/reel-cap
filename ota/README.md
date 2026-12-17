@@ -23,6 +23,20 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ui.paywall.highlight` | Plan picked when the paywall opens: `"monthly"`, `"yearly"` or `"lifetime"`. |
 | `ui.paywall.badge` | Badge on that plan, e.g. `"Most loved"`. `""` hides it. |
 
+## Free access (skip the paywall)
+
+```json
+"freeAccess": { "on": true, "maxVersionCode": 88, "until": "2027-01-31" }
+```
+
+| Key | What it does |
+| --- | --- |
+| `freeAccess.on` | `true` lets people past the paywall without paying, e.g. testers before Play billing is set up. `false` brings the paywall back. |
+| `freeAccess.maxVersionCode` | Only builds up to this version code get it (the run number of the GitHub Actions build). A newer build stays locked, so a store release can't be opened up by a switch you forgot. Required: without it nothing is unlocked. |
+| `freeAccess.until` | Optional last day, `yyyy-MM-dd`. |
+
+Settings shows "Free access is on" while it applies. Purchases are untouched: people who paid keep Pro.
+
 Example announcement:
 
 ```json

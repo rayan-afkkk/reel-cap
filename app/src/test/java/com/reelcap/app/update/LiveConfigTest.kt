@@ -16,8 +16,8 @@ class LiveConfigTest {
     @Test fun repoFileParsesToDefaults() {
         val file = listOf(File("../ota/live.json"), File("ota/live.json")).first { it.exists() }
         val c = parse(file.readText())
-        // Everything but the analytics key stays at the built-in defaults.
-        assertEquals(LiveConfig(), c.copy(analytics = LiveConfig.AnalyticsKey()))
+        // Everything but the analytics key and the free-access switch stays at the built-in defaults.
+        assertEquals(LiveConfig(), c.copy(analytics = LiveConfig.AnalyticsKey(), freeAccess = LiveConfig.FreeAccess()))
         assertTrue(c.analytics.key.orEmpty().startsWith("phc_"))
     }
 
@@ -49,6 +49,19 @@ class LiveConfigTest {
         assertFalse(a.activeNow(10))
         assertTrue(LiveConfig.Announcement("b", "Hi", from = "2000-01-01").activeNow(10))
         assertFalse(LiveConfig.Announcement("c", "Hi", maxVersionCode = 5).activeNow(10))
+    }
+
+    @Test fun freeAccessNeedsTheSwitchThisBuildAndADate() {
+        val today = "2026-12-17"
+        assertFalse(LiveConfig().freeAccess.activeNow(10, today))
+        assertFalse(LiveConfig.FreeAccess(on = true).activeNow(10, today)) // no build named: stays locked
+        assertTrue(LiveConfig.FreeAccess(on = true, maxVersionCode = 10).activeNow(10, today))
+        assertFalse(LiveConfig.FreeAccess(on = true, maxVersionCode = 10).activeNow(11, today)) // newer build
+        assertFalse(LiveConfig.FreeAccess(on = false, maxVersionCode = 10).activeNow(10, today))
+        assertTrue(LiveConfig.FreeAccess(on = true, maxVersionCode = 10, until = today).activeNow(10, today))
+        assertFalse(LiveConfig.FreeAccess(on = true, maxVersionCode = 10, until = "2026-12-16").activeNow(10, today))
+        assertFalse(LiveConfig.FreeAccess(on = true, maxVersionCode = 10, until = "17-12-2026").activeNow(10, today))
+        assertTrue(parse("""{"freeAccess":{"on":true,"maxVersionCode":10}}""").freeAccess.activeNow(10, today))
     }
 
     @Test fun uiTextIsTrimmedAndCapped() {

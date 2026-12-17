@@ -38,7 +38,27 @@ data class LiveConfig(
     val announcement: Announcement? = null,
     val ui: Ui = Ui(),
     val analytics: AnalyticsKey = AnalyticsKey(),
+    val freeAccess: FreeAccess = FreeAccess(),
 ) {
+    /**
+     * Lets people past the paywall without paying, e.g. testers before Play billing is set up.
+     * Only works when switched [on] AND this build is no newer than [maxVersionCode], so a later
+     * store build stays locked even if the switch is forgotten. [until] (yyyy-MM-dd) is the last day.
+     */
+    @Serializable
+    data class FreeAccess(
+        val on: Boolean = false,
+        val maxVersionCode: Int = 0,
+        val until: String? = null,
+    ) {
+        fun activeNow(versionCode: Int, today: String = liveToday()): Boolean {
+            if (!on || versionCode > maxVersionCode) return false
+            val end = until?.trim()?.takeIf { it.isNotEmpty() } ?: return true
+            // A date we can't read ends it, rather than leaving it on.
+            return DATE.matches(end) && today <= end
+        }
+    }
+
     /** Where anonymous usage goes (PostHog). Empty keeps the key built into the app. */
     @Serializable
     data class AnalyticsKey(val key: String? = null, val host: String? = null)
@@ -148,11 +168,14 @@ data class LiveConfig(
     ) {
         fun activeNow(versionCode: Int): Boolean {
             if (versionCode !in minVersionCode..maxVersionCode) return false
-            val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val today = liveToday()
             return (from == null || today >= from) && (until == null || today <= until)
         }
     }
 }
+
+private val DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
+internal fun liveToday(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
 
 object Live {
     const val URL_CONFIG = "https://raw.githubusercontent.com/rayan-afkkk/reel-cap/HEAD/ota/live.json"

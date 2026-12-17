@@ -27,6 +27,7 @@ class SettingsViewModel @Inject constructor(
     val settings: StateFlow<Settings> = repo.settings
     val modelStates: StateFlow<Map<WhisperModel, ModelState>> = models.states
     val isPro: StateFlow<Boolean> = entitlements.isPro
+    val freeAccess: StateFlow<Boolean> = entitlements.freeAccess
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()

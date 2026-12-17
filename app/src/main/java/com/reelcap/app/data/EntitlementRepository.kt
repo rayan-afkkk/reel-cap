@@ -16,6 +16,7 @@ import com.android.billingclient.api.QueryProductDetailsParams
 import com.android.billingclient.api.QueryPurchasesParams
 import com.reelcap.app.BuildConfig
 import com.reelcap.app.di.AppScope
+import com.reelcap.app.update.Live
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -56,8 +57,16 @@ class EntitlementRepository @Inject constructor(
     @AppScope private val scope: CoroutineScope,
 ) : PurchasesUpdatedListener {
 
+    /** Pro: bought (or unlocked in a test build), or free access switched on over the air. */
     private val _isPro = MutableStateFlow(false)
     val isPro: StateFlow<Boolean> = _isPro.asStateFlow()
+
+    /** Bought through Play (or unlocked in a test build). */
+    private val paid = MutableStateFlow(false)
+
+    /** Free access from ota/live.json is on for this build. */
+    private val _freeAccess = MutableStateFlow(false)
+    val freeAccess: StateFlow<Boolean> = _freeAccess.asStateFlow()
 
     /** True once we have either a cached answer or a fresh one from Play. */
     private val _resolved = MutableStateFlow(false)
@@ -81,12 +90,21 @@ class EntitlementRepository @Inject constructor(
     private var lastRefresh = android.os.SystemClock.elapsedRealtime()
 
     init {
+        scope.launch { Live.config.collect { publish() } }
         scope.launch {
             val cached = settings.current().cachedPro
-            _isPro.value = cached || debugUnlocked
+            paid.value = cached || debugUnlocked
+            publish()
             _resolved.value = true
             connectAndRefresh()
         }
+    }
+
+    /** Reads the live switch each time, so the answer never lags behind a fresh config or purchase. */
+    private fun publish() {
+        val free = Live.current.freeAccess.activeNow(Live.versionCode)
+        _freeAccess.value = free
+        _isPro.value = paid.value || free
     }
 
     private suspend fun connect(): Boolean {
@@ -159,8 +177,9 @@ class EntitlementRepository @Inject constructor(
     }
 
     private suspend fun setPro(value: Boolean) {
-        _isPro.value = value
-        settings.setCachedPro(value)
+        paid.value = value
+        publish()
+        settings.setCachedPro(value) // only what was bought: free access must end when it's switched off
     }
 
     private fun acknowledge(p: Purchase) {
@@ -273,6 +292,7 @@ class EntitlementRepository @Inject constructor(
     fun debugUnlock() {
         if (!BuildConfig.TEST_TOOLS) return
         debugPrefs.edit().putBoolean("unlocked", true).apply()
-        _isPro.value = true
+        paid.value = true
+        publish()
     }
 }
