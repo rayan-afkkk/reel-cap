@@ -2,4 +2,7 @@
 <full-backup-content>
     <exclude domain="file" path="models/" />
     <exclude domain="file" path="projects/" />
+    <!-- The anonymous install ID stays with this phone, so a new phone counts as a new install. -->
+    <exclude domain="sharedpref" path="cloud_analytics.xml" />
+    <exclude domain="file" path="cloud_events.jsonl" />
 </full-backup-content>
