@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "minVersionCode": 0,
+  "flags": {
+    "smartEdit": true,
+    "musicRemoval": true,
+    "cameraFollow": true,
+    "brollIdeas": true,
+    "keepOffFace": true,
+    "updatePrompts": true
+  },
+  "tuning": {
+    "musicThreshold": 0.3,
+    "musicMinShare": 0.03,
+    "updateCheckHours": 6
+  },
+  "templates": [],
+  "announcement": null
+}

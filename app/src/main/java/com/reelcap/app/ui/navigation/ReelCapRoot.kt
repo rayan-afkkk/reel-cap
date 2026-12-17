@@ -79,6 +79,7 @@ fun ReelCapRoot(launchRequests: StateFlow<LaunchRequest?>, onLaunchHandled: () -
                     Gate.Main -> MainNav(vm, launchRequests, onLaunchHandled)
                 }
             }
+            com.reelcap.app.ui.update.UpdateOverlay(optionalPrompts = gate == Gate.Main)
         }
     }
 }

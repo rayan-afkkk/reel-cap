@@ -15,7 +15,7 @@ data class CaptionTemplate(
 object Templates {
     private fun c(hex: Long) = hex.toInt()
 
-    val all: List<CaptionTemplate> = listOf(
+    private val builtIn: List<CaptionTemplate> = listOf(
         CaptionTemplate("bold_pop", "Bold Pop", TemplateCategory.VIRAL,
             CaptionStyle(CaptionStyleType.BOLD_POP, CaptionFont.GEIST_BLACK, c(0xFFFF8A63), templateId = "bold_pop"),
             "This is how you go viral", "Punchy words that pop on every beat"),
@@ -56,6 +56,15 @@ object Templates {
             CaptionStyle(CaptionStyleType.GLOW, CaptionFont.MONTSERRAT, c(0xFFFF6B4A), position = CaptionPosition.TOP, templateId = "top_hook"),
             "Here is the full story", "Captions up top, coral glow"),
     )
+
+    /** Templates delivered over the air (see [com.reelcap.app.update.Live]), after the built-in ones. */
+    @Volatile private var live: List<CaptionTemplate> = emptyList()
+
+    fun setLive(templates: List<CaptionTemplate>) {
+        live = templates.distinctBy { it.id }.filter { t -> builtIn.none { it.id == t.id } }
+    }
+
+    val all: List<CaptionTemplate> get() = builtIn + live
 
     fun byId(id: String?): CaptionTemplate? = all.firstOrNull { it.id == id }
 }

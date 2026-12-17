@@ -22,8 +22,14 @@ class ReelCapApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         com.reelcap.app.analytics.Analytics.init(this)
+        com.reelcap.app.update.Live.init(this)
+        com.reelcap.app.update.AppUpdater.init(this)
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
-            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) = com.reelcap.app.analytics.Analytics.onForeground()
+            override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
+                com.reelcap.app.analytics.Analytics.onForeground()
+                com.reelcap.app.update.Live.refresh()
+                com.reelcap.app.update.AppUpdater.checkIfDue()
+            }
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = com.reelcap.app.analytics.Analytics.onBackground()
         })
         val nm = getSystemService(NotificationManager::class.java)

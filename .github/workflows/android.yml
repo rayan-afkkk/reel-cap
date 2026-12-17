@@ -7,6 +7,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 concurrency:
   group: android-${{ github.ref }}
   cancel-in-progress: true
@@ -76,3 +79,33 @@ jobs:
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/bundle/release/*.aab
+
+      # Test builds update themselves from this release (see ota/README.md).
+      - name: Publish test builds for in-app updates
+        if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.run_number }}
+          SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          set -e
+          mkdir -p ota-out
+          cp "$(ls app/build/outputs/apk/debug/*.apk | head -1)" ota-out/edio-debug.apk
+          cp "$(ls app/build/outputs/apk/preview/*.apk | head -1)" ota-out/edio-preview.apk
+          python3 - <<'PY'
+          import json, os
+          subject = (os.environ.get("SUBJECT") or "").splitlines()[0][:120] if os.environ.get("SUBJECT") else ""
+          info = {
+              "versionCode": int(os.environ["RUN"]),
+              "versionName": "1.0.0 (" + os.environ["RUN"] + ")",
+              "notes": [subject] if subject else [],
+              "apks": {"debug": "edio-debug.apk", "preview": "edio-preview.apk"},
+          }
+          json.dump(info, open("ota-out/version.json", "w"))
+          PY
+          gh release view edio-dev --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create edio-dev --repo "$GITHUB_REPOSITORY" --prerelease --title "Edio test builds" \
+              --notes "Latest debug and preview builds. The app downloads these for in-app updates." --target "$GITHUB_SHA"
+          # APKs first, version.json last, so phones never see a version before its APK is there.
+          gh release upload edio-dev ota-out/edio-debug.apk ota-out/edio-preview.apk --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload edio-dev ota-out/version.json --repo "$GITHUB_REPOSITORY" --clobber

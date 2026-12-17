@@ -177,7 +177,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                 }
                 if (musicBlocked) {
                     VSpacer(12.dp)
-                    MusicBlockedCard(project?.musicRemoved == true, state.removeError, removeMusic, pickAnother)
+                    MusicBlockedCard(project?.musicRemoved == true, state.removeError, removeMusic, pickAnother, canRemove = com.reelcap.app.update.Live.current.flags.musicRemoval)
                 } else if (state.failed) {
                     VSpacer(10.dp)
                     Text(project?.errorMessage ?: "Processing failed.", style = RCType.Body, color = RC.Danger)
@@ -211,6 +211,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
     }
     }
     val stillMusic = project?.musicRemoved == true
+    val canRemove = com.reelcap.app.update.Live.config.collectAsStateWithLifecycle().value.flags.musicRemoval
     AppAlert(
         visible = showAlert,
         icon = Lucide.VolumeX,
@@ -223,10 +224,12 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
         message = when {
             state.removeError != null -> "${state.removeError} You can try again, or pick a different video."
             stillMusic -> "We took out what we could, but music can still be heard. Pick a video without music to edit it on Edio."
+            !canRemove -> "This video has music, and Edio only edits voice videos. Pick a video without music. " +
+                "If you want music later, you can add it in another app after you export."
             else -> "This video has music, and Edio only edits voice videos. Remove the music right here to keep just your voice, then edit. " +
                 "If you want music later, you can add it in another app after you export."
         },
-        actions = if (stillMusic && state.removeError == null) listOf(
+        actions = if ((stillMusic || !canRemove) && state.removeError == null) listOf(
             AlertAction("Pick another video", { pickAnother() }, preferred = true),
             AlertAction("Cancel", { alertDismissed = true }),
         ) else listOf(
@@ -318,7 +321,7 @@ fun ModelDownloadCard(model: WhisperModel, state: ModelState, onSelect: (Whisper
 
 /** Shown when the imported video has music: Edio only edits voice videos. */
 @Composable
-private fun MusicBlockedCard(stillMusic: Boolean, error: String?, onRemove: () -> Unit, onPickAnother: () -> Unit) {
+private fun MusicBlockedCard(stillMusic: Boolean, error: String?, onRemove: () -> Unit, onPickAnother: () -> Unit, canRemove: Boolean = true) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(RC.Danger.copy(alpha = 0.1f)).padding(14.dp),
     ) {
@@ -333,12 +336,12 @@ private fun MusicBlockedCard(stillMusic: Boolean, error: String?, onRemove: () -
         }
         VSpacer(8.dp)
         Text(
-            error ?: if (stillMusic) "Edio only edits voice videos. Pick a video without music."
+            error ?: if (stillMusic || !canRemove) "Edio only edits voice videos. Pick a video without music."
             else "Edio only edits voice videos. Remove the music to keep just your voice, then edit.",
             style = RCType.Body,
         )
         VSpacer(12.dp)
-        if (!stillMusic || error != null) {
+        if ((!stillMusic && canRemove) || error != null) {
             PrimaryButton(if (error != null) "Try again" else "Remove music", onRemove, icon = Lucide.VolumeX)
             VSpacer(8.dp)
         }

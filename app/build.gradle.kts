@@ -153,6 +153,7 @@ dependencies {
     implementation(libs.mlkit.face)
     implementation(libs.onnxruntime)
     implementation(libs.commons.compress)
+    implementation(libs.play.app.update)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
 }

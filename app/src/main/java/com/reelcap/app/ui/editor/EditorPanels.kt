@@ -239,7 +239,7 @@ fun BRollPanel(
             style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
         )
         VSpacer(12.dp)
-        Row(
+        if (com.reelcap.app.update.Live.current.flags.brollIdeas) Row(
             Modifier.padding(horizontal = 22.dp).fillMaxWidth().clip(RCShapes.Card).background(RC.AccentTint)
                 .pressScale(scaleTo = 0.98f) { vm.openBRollIdeas() }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -607,7 +607,7 @@ fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
     RCBottomSheet(onDismiss = onDismiss) {
         SheetTitle("Effects")
         ListRow(Lucide.Zap, "Viral motion", subtitle = "Camera punch-ins, big-word hits and flash cuts", trailing = RowTrailing.Toggle(effects.viral) { vm.setEffects(effects.copy(viral = it)) })
-        FollowRow(effects.follow, vm)
+        if (com.reelcap.app.update.Live.current.flags.cameraFollow) FollowRow(effects.follow, vm)
         ListRow(Lucide.Smile, "Emoji pop-ins", subtitle = "Pops an emoji over key words", trailing = RowTrailing.Toggle(effects.emojiPops) { vm.setEffects(effects.copy(emojiPops = it)) })
         ListRow(Lucide.Timer, "Progress bar", subtitle = "Thin bar along the top", trailing = RowTrailing.Toggle(effects.progressBar) { vm.setEffects(effects.copy(progressBar = it)) })
         ListRow(Lucide.Aperture, "Vignette", subtitle = "Darker edges, eyes on you", trailing = RowTrailing.Toggle(effects.vignette) { vm.setEffects(effects.copy(vignette = it)) })

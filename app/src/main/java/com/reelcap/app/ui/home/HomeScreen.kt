@@ -93,6 +93,7 @@ fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, on
                         if (busy.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(11.dp).size(8.dp).clip(CircleShape).background(RC.Accent))
                     }
                 }
+                com.reelcap.app.ui.update.AnnouncementCard(Modifier.padding(top = 10.dp))
                 VSpacer(10.dp)
                 Text("Your reels", style = RCType.ScreenTitle.copy(fontSize = 34.sp), modifier = Modifier.padding(horizontal = 4.dp))
                 VSpacer(6.dp)

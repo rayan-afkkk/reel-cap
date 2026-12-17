@@ -171,6 +171,39 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenInsights: () -> Unit =
                 SRow(Lucide.Activity, "Usage insights", subtitle = "Time spent, tools used, smoothness", last = true, onClick = onOpenInsights)
             }
 
+            GroupLabel("App updates")
+            Group {
+                val up by com.reelcap.app.update.AppUpdater.state.collectAsStateWithLifecycle()
+                val activity = context as? android.app.Activity
+                val u = up
+                SRow(
+                    if (u is com.reelcap.app.update.UpdateState.Available || u is com.reelcap.app.update.UpdateState.Ready) Lucide.Download else Lucide.RefreshCw,
+                    when (u) {
+                        is com.reelcap.app.update.UpdateState.Available -> "Update to ${u.versionName.ifBlank { "the new version" }}"
+                        is com.reelcap.app.update.UpdateState.Ready -> "Finish updating"
+                        else -> "Check for updates"
+                    },
+                    subtitle = when (u) {
+                        is com.reelcap.app.update.UpdateState.Checking -> "Checking…"
+                        is com.reelcap.app.update.UpdateState.UpToDate -> "You're on the latest version"
+                        is com.reelcap.app.update.UpdateState.Available -> "A new version is ready to download"
+                        is com.reelcap.app.update.UpdateState.Downloading -> "Downloading ${(u.progress * 100).toInt()}%"
+                        is com.reelcap.app.update.UpdateState.Ready -> "Tap to restart and finish"
+                        is com.reelcap.app.update.UpdateState.NeedsPermission -> "Allow installs from Edio, then tap again"
+                        is com.reelcap.app.update.UpdateState.Failed -> u.message
+                        else -> "You're on version ${BuildConfig.VERSION_NAME}"
+                    },
+                    last = true,
+                ) {
+                    when (u) {
+                        is com.reelcap.app.update.UpdateState.Available -> activity?.let { com.reelcap.app.update.AppUpdater.start(it) }
+                        is com.reelcap.app.update.UpdateState.Ready, is com.reelcap.app.update.UpdateState.NeedsPermission -> activity?.let { com.reelcap.app.update.AppUpdater.install(it) }
+                        is com.reelcap.app.update.UpdateState.Downloading, is com.reelcap.app.update.UpdateState.Checking -> Unit
+                        else -> { com.reelcap.app.update.AppUpdater.check(); com.reelcap.app.update.Live.refresh(force = true) }
+                    }
+                }
+            }
+
             GroupLabel("Support")
             Group {
                 SRow(Lucide.Star, "Rate Edio") { openStore(context) }

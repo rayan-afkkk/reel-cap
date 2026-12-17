@@ -57,9 +57,9 @@ object MusicDetector {
                 scores[i] = m
                 onProgress((i + 1) / count.toFloat())
             }
-            val hits = scores.count { it >= (if (cleaned) CLEANED_THRESHOLD else WINDOW_THRESHOLD) }
+            val hits = scores.count { it >= (if (cleaned) CLEANED_THRESHOLD else liveThreshold()) }
             val seconds = hits * step * WINDOW / AudioDecoder.SAMPLE_RATE.toFloat()
-            return Result(if (cleaned) decideCleaned(scores) else decide(scores), seconds, if (count == 0) 0f else hits / count.toFloat())
+            return Result(if (cleaned) decideCleaned(scores) else decide(scores, liveThreshold(), liveShare()), seconds, if (count == 0) 0f else hits / count.toFloat())
         } finally {
             interpreter.close()
         }
@@ -73,11 +73,15 @@ object MusicDetector {
     }
 
     /** The call from per-second music scores. */
-    fun decide(scores: FloatArray): Boolean {
+    fun decide(scores: FloatArray, threshold: Float = WINDOW_THRESHOLD, share: Float = MIN_SHARE): Boolean {
         if (scores.isEmpty()) return false
-        val hits = scores.count { it >= WINDOW_THRESHOLD }
-        return hits >= MIN_WINDOWS && hits >= scores.size * MIN_SHARE
+        val hits = scores.count { it >= threshold }
+        return hits >= MIN_WINDOWS && hits >= scores.size * share
     }
+
+    /** The thresholds can be tuned over the air (clamped to safe ranges). */
+    private fun liveThreshold() = com.reelcap.app.update.Live.current.tuning.safeMusicThreshold
+    private fun liveShare() = com.reelcap.app.update.Live.current.tuning.safeMusicMinShare
 
     private fun loadModel(context: Context): ByteBuffer {
         val bytes = context.assets.open(MODEL).use { it.readBytes() }

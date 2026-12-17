@@ -1,5 +1,6 @@
 package com.reelcap.app.ui.templates
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -85,6 +86,8 @@ fun TemplatesScreen() {
     var query by rememberSaveable { mutableStateOf("") }
     var preview by remember { mutableStateOf<CaptionTemplate?>(null) }
 
+    // Templates can arrive over the air: re-read the list when they do.
+    @Suppress("UNUSED_VARIABLE") val liveConfig = com.reelcap.app.update.Live.config.collectAsStateWithLifecycle().value
     val list = Templates.all.filter { category == null || it.category == category }
         .filter { query.isBlank() || it.name.contains(query, true) || it.description.contains(query, true) }
 

@@ -144,7 +144,7 @@ fun PositionPanel(vm: EditorViewModel, onDismiss: () -> Unit) {
         }
         VSpacer(6.dp)
         val fp = faceProgress
-        ListRow(
+        if (com.reelcap.app.update.Live.current.flags.keepOffFace) ListRow(
             Lucide.ScanFace, "Keep captions off my face",
             subtitle = if (fp != null) "Finding your face… ${(fp * 100).toInt()}%" else "Moves any caption that covers your face",
             trailing = RowTrailing.Chevron,

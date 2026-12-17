@@ -86,6 +86,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        com.reelcap.app.update.AppUpdater.onResume(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
@@ -137,6 +142,17 @@ class MainActivity : ComponentActivity() {
         if (intent.hasExtra("debug_clear")) DebugNav.clearSelection.value = true
         if (intent.hasExtra("debug_graphic")) DebugNav.graphic.value = intent.getIntExtra("debug_graphic", 0)
         intent.getStringExtra("debug_auto_broll")?.let { list -> DebugNav.autoBroll.value = list.split(',').map { Uri.parse(it.trim()) } }
+        intent.getStringExtra("debug_update")?.let {
+            if (it == "off") com.reelcap.app.update.AppUpdater.debugClear() else com.reelcap.app.update.AppUpdater.debugShow(required = it == "required")
+        }
+        intent.getStringExtra("debug_announce")?.let { title ->
+            val live = com.reelcap.app.update.Live.current
+            com.reelcap.app.update.Live.override(
+                if (title == "off") live.copy(announcement = null, minVersionCode = 0)
+                else if (title == "required") live.copy(minVersionCode = BuildConfig.VERSION_CODE + 1)
+                else live.copy(announcement = com.reelcap.app.update.LiveConfig.Announcement(id = "debug", title = title, message = "New caption looks just landed in Templates. Tap one to try it on your next reel.")),
+            )
+        }
         intent.getStringExtra("debug_open")?.let { launchRequests.value = LaunchRequest.OpenLatest(it) }
     }
 
