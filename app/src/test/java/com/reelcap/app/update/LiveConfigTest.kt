@@ -16,7 +16,9 @@ class LiveConfigTest {
     @Test fun repoFileParsesToDefaults() {
         val file = listOf(File("../ota/live.json"), File("ota/live.json")).first { it.exists() }
         val c = parse(file.readText())
-        assertEquals(LiveConfig(), c)
+        // Everything but the analytics key stays at the built-in defaults.
+        assertEquals(LiveConfig(), c.copy(analytics = LiveConfig.AnalyticsKey()))
+        assertTrue(c.analytics.key.orEmpty().startsWith("phc_"))
     }
 
     @Test fun unknownKeysAndMissingFieldsAreFine() {
