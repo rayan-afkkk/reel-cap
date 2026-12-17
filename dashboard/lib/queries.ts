@@ -4,7 +4,7 @@ import type { BuildFilter, CrashRow, DashboardData, Day, Item, Kpis, LagRow, Pan
 
 /** Events the app sends for bookkeeping; everything else counts as "a feature was used". */
 const SYSTEM = [
-  "app_open", "app_close", "screen_view", "screen_time", "frames", "task_time", "app_crash",
+  "app_open", "app_close", "screen_view", "screen_time", "frames", "task_time", "app_crash", "app_error",
   "onboarding_step", "onboarding_done", "paywall_view", "purchase_start", "purchase_done",
   "purchase_cancel", "purchase_failed", "purchase_pending", "restore_tapped",
 ];
@@ -130,11 +130,15 @@ export async function loadDashboard(range: Range, build: BuildFilter): Promise<D
       }),
       panel<CrashRow[]>(async () => {
         const rows = await hogql(`
-          select toString(properties.error) as e, toString(properties.at) as at, toString(properties.screen) as s,
-                 any(toString(properties.message)), count() as c, uniq(distinct_id), toString(max(timestamp)), max(toString(properties.app_version))
-          from events where event = 'app_crash' and ${since} ${b}
-          group by e, at, s order by c desc limit 15`);
-        return rows.map((r) => ({ error: str(r[0]), at: str(r[1]), screen: str(r[2]), message: str(r[3]), count: num(r[4]), users: num(r[5]), last: str(r[6]), version: str(r[7]) }));
+          select event = 'app_crash' as crashed, toString(properties.error) as e, toString(properties.at) as at, toString(properties.screen) as s,
+                 any(toString(properties.message)), count() as c, uniq(distinct_id), toString(max(timestamp)), max(toString(properties.app_version)),
+                 any(toString(properties.where))
+          from events where event in ('app_crash', 'app_error') and ${since} ${b}
+          group by crashed, e, at, s order by crashed desc, c desc limit 20`);
+        return rows.map((r) => ({
+          crashed: num(r[0]) === 1, error: str(r[1]), at: str(r[2]), screen: str(r[3]), message: str(r[4]),
+          count: num(r[5]), users: num(r[6]), last: str(r[7]), version: str(r[8]), during: str(r[9]),
+        }));
       }),
       panel<Record<string, Item[]>>(async () => {
         const p = (k: string) => `coalesce(toString(properties.${k}), '')`;

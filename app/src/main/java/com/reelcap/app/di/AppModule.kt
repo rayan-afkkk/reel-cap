@@ -22,7 +22,7 @@ object AppModule {
     @Provides
     @Singleton
     @AppScope
-    fun appScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun appScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default + com.reelcap.app.analytics.Analytics.coroutineErrors)
 
     /** Main-thread renderer for Compose previews (each export creates its own). */
     @Provides

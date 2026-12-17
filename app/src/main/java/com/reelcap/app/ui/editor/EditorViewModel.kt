@@ -187,7 +187,7 @@ class EditorViewModel @Inject constructor(
                 apply(p.copy(broll = p.broll.filterNot { it.id == previous } + placed))
                 _filledIdeas.value = _filledIdeas.value + (idea.id to placed.id)
             } catch (e: Exception) {
-                _message.value = e.message ?: "Couldn't add that file."
+                _message.value = com.reelcap.app.data.UserErrors.message(e, "Couldn't add that file.")
             } finally {
                 _fillingIdea.value = null
             }
@@ -359,6 +359,7 @@ class EditorViewModel @Inject constructor(
         if (i < 0) return@edit p
         val prevEnd = p.groups.getOrNull(i - 1)?.endMs ?: 0
         val nextStart = p.groups.getOrNull(i + 1)?.startMs ?: Long.MAX_VALUE
+        if (nextStart - prevEnd < 120) return@edit p // no room between its neighbours
         val start = s.coerceIn(prevEnd, nextStart - 120)
         val end = e.coerceIn(start + 120, nextStart)
         p.copy(groups = p.groups.toMutableList().apply { this[i] = CaptionGrouper.retime(this[i], start, end) })
@@ -388,7 +389,9 @@ class EditorViewModel @Inject constructor(
     // ------------------------------------------------------------ trim / silences / zoom / audio / effects
 
     fun setTrim(startMs: Long, endMs: Long) = edit { p ->
-        val t = Segment(startMs.coerceIn(0, p.durationMs - 500), endMs.coerceIn(startMs + 500, p.durationMs))
+        if (p.durationMs < 1000) return@edit p // too short to trim
+        val start = startMs.coerceIn(0, p.durationMs - 500)
+        val t = Segment(start, endMs.coerceIn(start + 500, p.durationMs))
         p.copy(trim = if (t.startMs <= 0 && t.endMs >= p.durationMs) null else t).withDerived()
     }
 
@@ -771,7 +774,7 @@ class EditorViewModel @Inject constructor(
                 seekEdited(at + com.reelcap.app.data.BROLL_FADE_MS + 40) // past the fade-in so it's visible
 
             } catch (e: Exception) {
-                _message.value = e.message ?: "Couldn't add that file."
+                _message.value = com.reelcap.app.data.UserErrors.message(e, "Couldn't add that file.")
             } finally {
                 _state.value = _state.value.copy(importingBRoll = false)
             }
@@ -798,7 +801,7 @@ class EditorViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
-                _message.value = e.message ?: "Couldn't add those files."
+                _message.value = com.reelcap.app.data.UserErrors.message(e, "Couldn't add those files.")
             } finally {
                 _state.value = _state.value.copy(importingBRoll = false)
             }

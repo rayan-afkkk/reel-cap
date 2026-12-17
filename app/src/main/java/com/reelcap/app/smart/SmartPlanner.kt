@@ -269,7 +269,7 @@ icon ::= ${ICONS.joinToString(" | ") { "\"$it\"" }}
                     // A title over the opening seconds, whatever line the model named.
                     if (graphics.any { it.type == GraphicType.TEXT }) continue
                     val text = parts.getOrNull(2)?.takeIf { it.length >= 3 } ?: continue
-                    val at = lines.first().startMs
+                    val at = lines.firstOrNull()?.startMs ?: continue
                     if (!free(at, HOOK_MS)) continue
                     graphics += Graphic(id(), GraphicType.TEXT, at, HOOK_MS, label = text, design = 1, y = 0.2f)
                 }

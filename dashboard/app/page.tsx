@@ -108,16 +108,17 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
           {(rows) => <LagTable rows={rows} first="Phone" />}
         </Card>
 
-        <Card title="Crashes" sub="Grouped by error and where in the code it happened" panel={d.crashes} className="span-4">
+        <Card title="Crashes and errors" sub="Crashes closed the app. Errors were caught: the person saw a message and carried on." panel={d.crashes} className="span-4">
           {(c) =>
             c.length ? (
               <table className="tbl">
-                <thead><tr><th>Error</th><th>Where</th><th>Screen</th><th className="r">Times</th><th className="r">People</th><th>Last seen</th><th>Version</th></tr></thead>
+                <thead><tr><th>Kind</th><th>Error</th><th>Where</th><th>Screen</th><th className="r">Times</th><th className="r">People</th><th>Last seen</th><th>Version</th></tr></thead>
                 <tbody>
                   {c.map((r, i) => (
                     <tr key={i}>
+                      <td><span className={`status ${r.crashed ? "critical" : "warning"}`}><i aria-hidden>!</i>{r.crashed ? "Crash" : "Caught"}</span></td>
                       <td><b>{r.error}</b>{r.message && <div className="small">{r.message}</div>}</td>
-                      <td><code>{r.at || "–"}</code></td>
+                      <td><code>{r.at || "–"}</code>{r.during && <div className="small">while {r.during}</div>}</td>
                       <td>{r.screen}</td>
                       <td className="r">{r.count}</td>
                       <td className="r">{r.users}</td>
@@ -127,7 +128,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
                   ))}
                 </tbody>
               </table>
-            ) : <Empty text="No crashes in this period." />
+            ) : <Empty text="No crashes or errors in this period." />
           }
         </Card>
       </div>

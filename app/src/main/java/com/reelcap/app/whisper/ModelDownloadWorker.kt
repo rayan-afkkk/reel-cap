@@ -61,6 +61,10 @@ class ModelDownloadWorker @AssistedInject constructor(
         val part = models.partFile(model)
         try {
             var existing = if (part.exists()) part.length() else 0L
+            val free = runCatching { models.dir.usableSpace }.getOrDefault(Long.MAX_VALUE)
+            if (free < model.approxBytes - existing + 32L * 1024 * 1024) {
+                return@withContext Result.failure(workDataOf(KEY_ERROR to noSpaceMessage()))
+            }
             val conn = (URL(model.url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000
                 readTimeout = 30_000
@@ -69,9 +73,10 @@ class ModelDownloadWorker @AssistedInject constructor(
             }
             val code = conn.responseCode
             if (code == 416) {
-                // Range not satisfiable: the part file is already complete.
+                // Range not satisfiable: the part file is already complete (or bad, then start over).
                 conn.disconnect()
-                part.renameTo(target)
+                if (!ModelManager.looksValid(part, model)) { part.delete(); throw IOException("Bad partial download") }
+                if (!part.renameTo(target)) throw IOException("Could not finish setup")
                 models.setState(model, ModelState.Ready(target.length()))
                 return@withContext Result.success()
             }
@@ -101,16 +106,28 @@ class ModelDownloadWorker @AssistedInject constructor(
                 }
             }
             if (total > 0 && part.length() < total) throw IOException("Incomplete download")
+            if (!ModelManager.looksValid(part, model)) {
+                // Not the engine file (a Wi-Fi sign-in page, a cut-off file): throw it away and retry.
+                part.delete()
+                throw IOException("Downloaded file is not valid")
+            }
             if (!part.renameTo(target)) throw IOException("Could not finish setup")
             models.setState(model, ModelState.Ready(target.length()))
             Result.success()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (runAttemptCount < 3) Result.retry()
-            else Result.failure(workDataOf(KEY_ERROR to "Setup failed. Check your connection and try again."))
+            val noSpace = com.reelcap.app.data.UserErrors.isNoSpace(e)
+            if (noSpace) part.delete()
+            if (runAttemptCount < 3 && !noSpace) Result.retry()
+            else Result.failure(
+                workDataOf(KEY_ERROR to if (noSpace) noSpaceMessage() else "Setup failed. Check your connection and try again."),
+            )
         }
     }
+
+    private fun noSpaceMessage() =
+        "Your phone is full. Captions need ${model.sizeLabel} of free space to set up. Free some up and try again."
 
     companion object {
         const val KEY_MODEL = "model"

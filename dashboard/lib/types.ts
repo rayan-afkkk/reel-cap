@@ -17,7 +17,8 @@ export interface Day { day: string; users: number; newUsers: number }
 export interface Item { label: string; value: number; sub?: string; display?: string; note?: string }
 export interface LagRow { name: string; frames: number; janky: number; slowestMs: number }
 export interface TaskRow { task: string; runs: number; avgMs: number; p90Ms: number }
-export interface CrashRow { error: string; at: string; screen: string; message: string; count: number; users: number; last: string; version: string }
+/** [crashed] is false for a problem the app caught and recovered from; [during] says what it was doing then. */
+export interface CrashRow { crashed: boolean; error: string; at: string; screen: string; message: string; count: number; users: number; last: string; version: string; during: string }
 export interface Retention { d1: number | null; d7: number | null; d30: number | null }
 
 /** Each panel can fail on its own; the page shows the error in that card only. */

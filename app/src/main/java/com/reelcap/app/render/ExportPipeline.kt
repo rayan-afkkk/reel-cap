@@ -85,6 +85,12 @@ class ExportPipeline @Inject constructor(
      * Falls back to 1080p once if the device encoder refuses the requested size.
      */
     suspend fun export(p: Project, onProgress: (Float) -> Unit): Uri {
+        // The reel is written to the cache, then copied to the gallery: it needs room twice.
+        val need = estimateBytes(p, p.export.resolution, p.export.fps, p.audio.keepOriginal) * 2 + 64L * 1024 * 1024
+        val free = runCatching { context.cacheDir.usableSpace }.getOrDefault(Long.MAX_VALUE)
+        if (free in 1 until need) {
+            throw ExportFailure("Not enough storage. This export needs about ${need / (1024 * 1024)} MB free. Free up some space and try again.")
+        }
         val out = File(context.cacheDir, "export/${p.id}.mp4").apply { parentFile?.mkdirs(); delete() }
         try {
             try {
@@ -280,7 +286,9 @@ class ExportPipeline @Inject constructor(
         return uri
     }
 
-    private fun friendly(e: ExportException): String = when (e.errorCode) {
+    private fun friendly(e: ExportException): String = if (com.reelcap.app.data.UserErrors.isNoSpace(e)) {
+        "Your phone ran out of storage while exporting. Free up some space and try again."
+    } else when (e.errorCode) {
         in ENCODER_ERRORS -> "Your phone's video encoder couldn't handle these settings. Try 1080p or 30 fps."
         ExportException.ERROR_CODE_DECODER_INIT_FAILED, ExportException.ERROR_CODE_DECODING_FAILED,
         ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "This video's format couldn't be decoded on this phone."

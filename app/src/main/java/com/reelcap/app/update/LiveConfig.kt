@@ -163,7 +163,7 @@ object Live {
     val config: StateFlow<LiveConfig> = _config.asStateFlow()
     val current: LiveConfig get() = _config.value
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.reelcap.app.analytics.Analytics.coroutineErrors)
     private lateinit var cache: File
     private var lastFetch = 0L
 

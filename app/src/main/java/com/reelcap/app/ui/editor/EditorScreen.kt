@@ -205,7 +205,8 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     BoxWithConstraints(Modifier.fillMaxSize().background(RC.Bg)) {
         val totalH = maxHeight
         // The editing area below the preview: drag its handle to trade preview size for timeline room.
-        val sheetH = (totalH * sheetFrac).coerceIn(250.dp, totalH * 0.74f)
+        // minOf: a short window (split screen) can be under 250 dp tall, and an empty range would crash.
+        val sheetH = (totalH * sheetFrac).coerceIn(minOf(250.dp, totalH * 0.74f), totalH * 0.74f)
         val dockMax = maxOf(sheetH, totalH * 0.5f)
         com.reelcap.app.ui.components.BlurredBackdrop(remember(vm) { vm.thumb().takeIf { it.exists() } }, Modifier.fillMaxSize(), veil = 0.22f)
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -315,7 +316,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 detectVerticalDragGestures { change, dy ->
                                     change.consume()
                                     val dyDp = with(density) { dy.toDp() }
-                                    sheetFrac = ((sheetH - dyDp) / totalH).coerceIn(250.dp / totalH, 0.74f)
+                                    sheetFrac = ((sheetH - dyDp) / totalH).coerceIn(minOf(250.dp / totalH, 0.74f), 0.74f)
                                 }
                             }
                             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { sheetFrac = if (sheetFrac > 0.5f) 0.4f else 0.62f }) }

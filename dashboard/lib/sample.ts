@@ -65,8 +65,10 @@ export function sampleDashboard(range: Range): DashboardData {
       { task: "Removing music", runs: 138, avgMs: 64000, p90Ms: 140000 },
     ]),
     crashes: ok([
-      { error: "OutOfMemoryError", at: "ExportPipeline.render:212", screen: "Export", message: "Failed to allocate a 33177612 byte allocation", count: 8, users: 6, last: new Date(Date.now() - 3600e3 * 5).toISOString(), version: "1.0.0" },
-      { error: "IllegalStateException", at: "EditorViewModel.applyBroll:530", screen: "Editor · B-roll", message: "Clip not ready", count: 4, users: 4, last: new Date(Date.now() - 3600e3 * 30).toISOString(), version: "1.0.0" },
+      { crashed: true, error: "OutOfMemoryError", at: "ExportPipeline.render:212", screen: "Export", message: "Failed to allocate a 33177612 byte allocation", count: 8, users: 6, last: new Date(Date.now() - 3600e3 * 5).toISOString(), version: "1.0.0", during: "" },
+      { crashed: true, error: "IllegalStateException", at: "EditorViewModel.applyBroll:530", screen: "Editor · B-roll", message: "Clip not ready", count: 4, users: 4, last: new Date(Date.now() - 3600e3 * 30).toISOString(), version: "1.0.0", during: "" },
+      { crashed: false, error: "IOException", at: "ProjectRepository.save:121", screen: "Editor", message: "write failed: ENOSPC (No space left on device)", count: 23, users: 9, last: new Date(Date.now() - 3600e3 * 2).toISOString(), version: "1.0.0", during: "save project" },
+      { crashed: false, error: "UserFacingException", at: "AudioDecoder.open:36", screen: "New project", message: "Your phone can't read this video's sound.", count: 6, users: 5, last: new Date(Date.now() - 3600e3 * 11).toISOString(), version: "1.0.0", during: "captioning" },
     ]),
     answers: ok({
       makes: [{ label: "Talking-head tips", value: 410 }, { label: "Business & money", value: 260 }, { label: "Teaching & how-to", value: 190 }, { label: "Podcasts & interviews", value: 92 }, { label: "Vlogs & lifestyle", value: 60 }],

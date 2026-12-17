@@ -57,6 +57,10 @@ class SmartPackWorker @AssistedInject constructor(
         val part = pack.partFile
         try {
             var existing = if (part.exists()) part.length() else 0L
+            val free = runCatching { pack.dir.usableSpace }.getOrDefault(Long.MAX_VALUE)
+            if (free < SmartPack.APPROX_BYTES - existing + 64L * 1024 * 1024) {
+                return@withContext Result.failure(workDataOf(KEY_ERROR to NO_SPACE))
+            }
             val conn = (URL(SmartPack.URL).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000
                 readTimeout = 30_000
@@ -65,8 +69,10 @@ class SmartPackWorker @AssistedInject constructor(
             }
             val code = conn.responseCode
             if (code == 416) {
+                // Range not satisfiable: the part file is already complete (or bad, then start over).
                 conn.disconnect()
-                part.renameTo(target)
+                if (!SmartPackManager.looksValid(part)) { part.delete(); throw IOException("Bad partial download") }
+                if (!part.renameTo(target)) throw IOException("Could not finish setup")
                 pack.set(ModelState.Ready(target.length()))
                 return@withContext Result.success()
             }
@@ -96,20 +102,27 @@ class SmartPackWorker @AssistedInject constructor(
                 }
             }
             if (total > 0 && part.length() < total) throw IOException("Incomplete download")
+            if (!SmartPackManager.looksValid(part)) {
+                part.delete()
+                throw IOException("Downloaded file is not valid")
+            }
             if (!part.renameTo(target)) throw IOException("Could not finish setup")
             pack.set(ModelState.Ready(target.length()))
             Result.success()
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (runAttemptCount < 3) Result.retry()
-            else Result.failure(workDataOf(KEY_ERROR to "Download failed. Check your connection and try again."))
+            val noSpace = com.reelcap.app.data.UserErrors.isNoSpace(e)
+            if (noSpace) part.delete()
+            if (runAttemptCount < 3 && !noSpace) Result.retry()
+            else Result.failure(workDataOf(KEY_ERROR to if (noSpace) NO_SPACE else "Download failed. Check your connection and try again."))
         }
     }
 
     companion object {
         const val KEY_ERROR = "error"
         private const val NOTIFICATION_ID = 2100
+        private val NO_SPACE = "Your phone is full. Smart edit needs ${SmartPack.sizeLabel} of free space. Free some up and try again."
 
         fun request() = OneTimeWorkRequestBuilder<SmartPackWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

@@ -26,8 +26,10 @@ android {
         applicationId = "com.reelcap.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = "1.0.0"
+        // CI passes its run number, so every build has a higher code than the last (Play needs that).
+        versionCode = (System.getenv("VERSION_CODE")?.takeIf { it.isNotBlank() } ?: "1").toInt()
+        // A release tag like v1.2.0 sets the name people see; otherwise 1.0.0.
+        versionName = System.getenv("VERSION_NAME")?.trim()?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "1.0.0"
         // Test tools (paywall skip, debug launch extras): on for debug and preview, never in release.
         buildConfigField("boolean", "TEST_TOOLS", "false")
         // Anonymous usage for the owner's dashboard. The PostHog project key is public (it can only send
@@ -83,6 +85,8 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Native crash reports in Play Console show function names (the symbols ride inside the AAB).
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
         }
         // Optimised like release (R8, no debuggable overhead) so it plays as smoothly as the real app,
         // but keeps the test tools and installs next to the debug build.

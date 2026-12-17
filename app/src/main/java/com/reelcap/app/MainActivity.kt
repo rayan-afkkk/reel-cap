@@ -107,15 +107,20 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent ?: return
-        if (BuildConfig.TEST_TOOLS) handleDebugIntent(intent)
-        intent.getStringExtra(EXTRA_PROJECT_ID)?.let {
-            launchRequests.value = LaunchRequest.OpenProject(it)
-            return
-        }
-        if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("video/") == true) {
-            val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-            else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM)
-            if (uri != null) launchRequests.value = LaunchRequest.ImportVideo(uri)
+        // Intents can come from any app; a malformed one must not crash Edio.
+        try {
+            if (BuildConfig.TEST_TOOLS) handleDebugIntent(intent)
+            intent.getStringExtra(EXTRA_PROJECT_ID)?.let {
+                launchRequests.value = LaunchRequest.OpenProject(it)
+                return
+            }
+            if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("video/") == true) {
+                val uri = androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+                    ?: intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                if (uri != null) launchRequests.value = LaunchRequest.ImportVideo(uri)
+            }
+        } catch (e: RuntimeException) {
+            com.reelcap.app.analytics.Analytics.error(e, "open intent")
         }
     }
 

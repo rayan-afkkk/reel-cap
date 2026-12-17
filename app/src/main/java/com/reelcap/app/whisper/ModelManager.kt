@@ -62,7 +62,7 @@ class ModelManager @Inject constructor(
 
     private fun diskState(model: WhisperModel): ModelState {
         val f = file(model)
-        return if (f.exists() && f.length() > 1_000_000) ModelState.Ready(f.length()) else ModelState.NotDownloaded
+        return if (looksValid(f, model)) ModelState.Ready(f.length()) else ModelState.NotDownloaded
     }
 
     internal fun setState(model: WhisperModel, state: ModelState) = _states.update { it + (model to state) }
@@ -96,6 +96,20 @@ class ModelManager @Inject constructor(
     }
 
     companion object {
+        /** whisper.cpp model files start with the GGML magic number, stored little-endian. */
+        private val GGML_MAGIC = byteArrayOf(0x6c, 0x6d, 0x67, 0x67)
+
+        /**
+         * True if [f] looks like a complete caption engine file. Catches a Wi-Fi login page or a cut-off
+         * download saved in its place, which would otherwise break captions until reinstalling.
+         */
+        fun looksValid(f: File, model: WhisperModel): Boolean {
+            if (!f.exists() || f.length() < model.approxBytes / 2) return false
+            val head = ByteArray(4)
+            val read = runCatching { f.inputStream().use { it.read(head) } }.getOrDefault(-1)
+            return read == 4 && head.contentEquals(GGML_MAGIC)
+        }
+
         fun workName(model: WhisperModel) = "model-download-${model.name}"
     }
 }

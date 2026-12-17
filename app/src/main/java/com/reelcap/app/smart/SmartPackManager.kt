@@ -22,7 +22,7 @@ class SmartPackManager @Inject constructor(
     @ApplicationContext private val context: Context,
     @AppScope private val scope: CoroutineScope,
 ) {
-    private val dir: File = File(context.filesDir, "models").apply {
+    val dir: File = File(context.filesDir, "models").apply {
         mkdirs()
         SmartPack.OLD_FILES.forEach { File(this, it).delete() }
     }
@@ -54,7 +54,7 @@ class SmartPackManager @Inject constructor(
     val isReady: Boolean get() = _state.value is ModelState.Ready
 
     private fun diskState(): ModelState =
-        if (file.exists() && file.length() > 100_000_000) ModelState.Ready(file.length()) else ModelState.NotDownloaded
+        if (looksValid(file)) ModelState.Ready(file.length()) else ModelState.NotDownloaded
 
     internal fun set(s: ModelState) { _state.value = s }
 
@@ -74,5 +74,16 @@ class SmartPackManager @Inject constructor(
 
     companion object {
         const val WORK = "smart-pack-download"
+
+        /** GGUF files start with the ASCII bytes "GGUF". */
+        private val GGUF_MAGIC = byteArrayOf(0x47, 0x47, 0x55, 0x46)
+
+        /** True if [f] looks like a complete Smart edit file, not a cut-off download or a Wi-Fi sign-in page. */
+        fun looksValid(f: File): Boolean {
+            if (!f.exists() || f.length() < SmartPack.APPROX_BYTES / 2) return false
+            val head = ByteArray(4)
+            val read = runCatching { f.inputStream().use { it.read(head) } }.getOrDefault(-1)
+            return read == 4 && head.contentEquals(GGUF_MAGIC)
+        }
     }
 }

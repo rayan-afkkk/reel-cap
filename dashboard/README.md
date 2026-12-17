@@ -52,6 +52,7 @@ Copy `.env.example` to `.env.local` and fill it in, or leave it empty to see sam
 | `frames` | screen, frames, janky, slowest_ms |
 | `task_time` | task (captioning, export, smart edit…), ms |
 | `app_crash` | error type, message, code location, screen |
+| `app_error` | a problem the app caught and recovered from: error type, message, code location, screen, what it was doing |
 | `onboarding_step`, `onboarding_done` | answers: makes, platforms, speaks, script, edit_time, goals |
 | `paywall_view`, `purchase_start`, `purchase_done`, `purchase_cancel`, `purchase_failed` | plan |
 | feature events (`tool_open`, `export_done`, `smart_edit`, `captions_made`, …) | detail |

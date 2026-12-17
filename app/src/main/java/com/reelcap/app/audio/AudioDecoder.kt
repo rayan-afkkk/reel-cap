@@ -13,27 +13,51 @@ import java.nio.ByteOrder
 object AudioDecoder {
     const val SAMPLE_RATE = 16_000
 
-    suspend fun decode(file: File, targetRate: Int = SAMPLE_RATE, onProgress: (Float) -> Unit = {}): FloatArray {
-        val extractor = MediaExtractor()
+    /** Selects the audio track and starts a decoder for it; null when the file has no sound. */
+    private fun open(extractor: MediaExtractor, file: File): Pair<MediaFormat, MediaCodec>? {
         extractor.setDataSource(file.absolutePath)
         val trackIndex = (0 until extractor.trackCount).firstOrNull {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+        } ?: return null
+        extractor.selectTrack(trackIndex)
+        val format = extractor.getTrackFormat(trackIndex)
+        val codec = try {
+            MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!).apply {
+                try {
+                    configure(format, null, null, 0)
+                    start()
+                } catch (e: Exception) {
+                    release()
+                    throw e
+                }
+            }
+        } catch (e: Exception) {
+            // e.g. Dolby (AC-3) sound, which many phones can't decode.
+            throw com.reelcap.app.data.UserFacingException(
+                "Your phone can't read this video's sound. Save or export it again from your camera or gallery app, then pick it again.",
+                e,
+            )
         }
-        if (trackIndex == null) {
+        return format to codec
+    }
+
+    suspend fun decode(file: File, targetRate: Int = SAMPLE_RATE, onProgress: (Float) -> Unit = {}): FloatArray {
+        val extractor = MediaExtractor()
+        val opened = try {
+            open(extractor, file)
+        } catch (e: Exception) {
+            extractor.release()
+            throw e
+        }
+        if (opened == null) {
             extractor.release()
             return FloatArray(0)
         }
-        extractor.selectTrack(trackIndex)
-        val format = extractor.getTrackFormat(trackIndex)
-        val mime = format.getString(MediaFormat.KEY_MIME)!!
+        val (format, codec) = opened
         val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
-        var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-        var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+        var sampleRate = (if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 0).takeIf { it > 0 } ?: 44_100
+        var channels = (if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 1).coerceAtLeast(1)
         var pcmFloat = false
-
-        val codec = MediaCodec.createDecoderByType(mime)
-        codec.configure(format, null, null, 0)
-        codec.start()
 
         var resampler = Resampler(sampleRate, targetRate)
         val out = FloatBuffer()
@@ -63,8 +87,8 @@ object AudioDecoder {
                 when {
                     outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         val of = codec.outputFormat
-                        sampleRate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                        channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                        if (of.containsKey(MediaFormat.KEY_SAMPLE_RATE)) sampleRate = of.getInteger(MediaFormat.KEY_SAMPLE_RATE).takeIf { it > 0 } ?: sampleRate
+                        if (of.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
                         pcmFloat = of.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
                             of.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
                         resampler = Resampler(sampleRate, targetRate)

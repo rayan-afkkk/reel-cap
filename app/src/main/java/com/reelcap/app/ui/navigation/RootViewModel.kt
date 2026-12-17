@@ -82,12 +82,23 @@ class RootViewModel @Inject constructor(
 
     /** Creates a project from a picked video and starts processing. */
     fun createProject(uri: Uri, templateId: String?, onCreated: (String) -> Unit) = viewModelScope.launch {
-        val s = settings.current()
-        var project = projects.createFromUri(uri, s)
-        Templates.byId(templateId)?.let { t -> project = projects.save(project.copy(style = t.style)) }
-        ProcessingWorker.enqueue(context, project.id)
-        com.reelcap.app.analytics.Analytics.event("project_created")
-        onCreated(project.id)
+        try {
+            val s = settings.current()
+            var project = projects.createFromUri(uri, s)
+            Templates.byId(templateId)?.let { t -> project = projects.save(project.copy(style = t.style)) }
+            ProcessingWorker.enqueue(context, project.id)
+            com.reelcap.app.analytics.Analytics.event("project_created")
+            onCreated(project.id)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            com.reelcap.app.analytics.Analytics.error(e, "create project")
+            android.widget.Toast.makeText(
+                context,
+                com.reelcap.app.data.UserErrors.message(e, "Edio couldn't open that video. Try another one."),
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
+        }
     }
 
     suspend fun latestProjectId(): String? =

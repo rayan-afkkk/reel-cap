@@ -75,7 +75,10 @@ class EntitlementRepository @Inject constructor(
     private val client: BillingClient = BillingClient.newBuilder(context)
         .setListener(this)
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+        .enableAutoServiceReconnection()
         .build()
+
+    private var lastRefresh = android.os.SystemClock.elapsedRealtime()
 
     init {
         scope.launch {
@@ -113,6 +116,20 @@ class EntitlementRepository @Inject constructor(
         }
         refreshPurchases()
         loadProducts()
+    }
+
+    /**
+     * Called when the app comes back to the front, at most once a minute: a pending payment may have gone
+     * through, a subscription may have ended, or Play may have been unreachable at launch.
+     */
+    fun refreshOnForeground() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastRefresh < 60_000L) return
+        lastRefresh = now
+        scope.launch {
+            if (_products.value.error != null || _products.value.offers.isEmpty()) connectAndRefresh()
+            else refreshPurchases()
+        }
     }
 
     fun retry() = scope.launch {
@@ -173,7 +190,7 @@ class EntitlementRepository @Inject constructor(
             }
             pick(BillingConfig.BASE_PLAN_YEARLY)?.let { o ->
                 val phases = o.pricingPhases.pricingPhaseList
-                val recurring = phases.last()
+                val recurring = phases.lastOrNull() ?: return@let
                 val monthly = recurring.priceAmountMicros / 12
                 offers += PlanOffer(
                     Plan.YEARLY, recurring.formattedPrice, "per year", trialLabel(phases),
@@ -182,7 +199,8 @@ class EntitlementRepository @Inject constructor(
             }
             pick(BillingConfig.BASE_PLAN_MONTHLY)?.let { o ->
                 val phases = o.pricingPhases.pricingPhaseList
-                offers += PlanOffer(Plan.MONTHLY, phases.last().formattedPrice, "per month", trialLabel(phases), null, subs, o.offerToken)
+                val price = phases.lastOrNull()?.formattedPrice ?: return@let
+                offers += PlanOffer(Plan.MONTHLY, price, "per month", trialLabel(phases), null, subs, o.offerToken)
             }
         }
         @Suppress("DEPRECATION")

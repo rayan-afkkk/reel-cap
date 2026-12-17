@@ -2,6 +2,8 @@ package com.reelcap.app.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -14,6 +16,7 @@ import com.reelcap.app.whisper.WhisperModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -21,7 +24,12 @@ import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+// A damaged settings file (power cut mid-write) is replaced with defaults instead of crashing
+// the app on every launch.
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 enum class Appearance(val label: String) { SYSTEM("Auto"), LIGHT("Light"), DARK("Dark") }
 
@@ -69,7 +77,10 @@ class SettingsRepository @Inject constructor(
     private inline fun <reified E : Enum<E>> Preferences.enum(key: Preferences.Key<String>, default: E): E =
         this[key]?.let { v -> runCatching { enumValueOf<E>(v) }.getOrNull() } ?: default
 
-    val settings: StateFlow<Settings> = context.dataStore.data.map { p ->
+    val settings: StateFlow<Settings> = context.dataStore.data.catch { e ->
+        // Unreadable storage: run on defaults rather than crash.
+        if (e is java.io.IOException) emit(emptyPreferences()) else throw e
+    }.map { p ->
         Settings(
             loaded = true,
             onboardingDone = p[K.onboarding] ?: false,
@@ -92,7 +103,12 @@ class SettingsRepository @Inject constructor(
     suspend fun current(): Settings = settings.first { it.loaded }
 
     private suspend fun <T> set(key: Preferences.Key<T>, value: T) {
-        context.dataStore.edit { it[key] = value }
+        // A full disk must not crash whoever changed a setting; the old value just stays.
+        try {
+            context.dataStore.edit { it[key] = value }
+        } catch (e: java.io.IOException) {
+            android.util.Log.w("Settings", "Could not save ${key.name}", e)
+        }
     }
 
     suspend fun setOnboardingDone(done: Boolean) = set(K.onboarding, done)

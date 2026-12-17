@@ -180,10 +180,10 @@ fun EditorTimeline(
                                     pos = (pos - dx / ppm.floatValue).coerceIn(0f, duration.toFloat())
                                     onSeek(pos.toLong())
                                 }
-                                1 -> { dStart = (dStart + (dx / ppm.floatValue).toLong()).coerceIn(0, dEnd - 120); drag = Triple(selId!!, dStart, dEnd) }
-                                2 -> { dEnd = (dEnd + (dx / ppm.floatValue).toLong()).coerceIn(dStart + 120, duration); drag = Triple(selId!!, dStart, dEnd) }
-                                3 -> { dStart = (dStart + (dx / ppm.floatValue).toLong()).coerceIn(maxOf(0, dEnd - bMax), dEnd - 300); bdrag = Triple(selB!!, dStart, dEnd) }
-                                4 -> { dEnd = (dEnd + (dx / ppm.floatValue).toLong()).coerceIn(dStart + 300, minOf(duration, dStart + bMax)); bdrag = Triple(selB!!, dStart, dEnd) }
+                                1 -> { dStart = (dStart + (dx / ppm.floatValue).toLong()).clampOr(0, dEnd - 120, dStart); drag = Triple(selId!!, dStart, dEnd) }
+                                2 -> { dEnd = (dEnd + (dx / ppm.floatValue).toLong()).clampOr(dStart + 120, duration, dEnd); drag = Triple(selId!!, dStart, dEnd) }
+                                3 -> { dStart = (dStart + (dx / ppm.floatValue).toLong()).clampOr(maxOf(0, dEnd - bMax), dEnd - 300, dStart); bdrag = Triple(selB!!, dStart, dEnd) }
+                                4 -> { dEnd = (dEnd + (dx / ppm.floatValue).toLong()).clampOr(dStart + 300, minOf(duration, dStart + bMax), dEnd); bdrag = Triple(selB!!, dStart, dEnd) }
                                 5 -> {
                                     val len = dEnd - dStart
                                     dStart = (dStart + (dx / ppm.floatValue).toLong()).coerceIn(0, (duration - len).coerceAtLeast(0))
@@ -441,3 +441,6 @@ private fun nearestFrame(frames: List<Pair<Long, ImageBitmap>>, src: Long): Pair
     }
     return frames[lo]
 }
+
+/** Like coerceIn, but keeps [keep] when the range is empty (an item too short or too close to the end to move). */
+private fun Long.clampOr(min: Long, max: Long, keep: Long): Long = if (min > max) keep else coerceIn(min, max)

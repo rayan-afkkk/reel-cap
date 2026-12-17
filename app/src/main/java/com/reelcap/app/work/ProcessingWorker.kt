@@ -77,7 +77,7 @@ class ProcessingWorker @AssistedInject constructor(
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .build()
-        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(notificationId, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(notificationId, n, ForegroundTypes.mediaProcessing)
         else ForegroundInfo(notificationId, n)
     }
 
@@ -184,13 +184,28 @@ class ProcessingWorker @AssistedInject constructor(
             Result.success()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: com.reelcap.app.whisper.ModelLoadException) {
+            com.reelcap.app.analytics.Analytics.error(e, "captioning")
+            val model = com.reelcap.app.whisper.WhisperModel.entries.firstOrNull { models.file(it) == e.file }
+            if (model != null && e.file.length() != model.approxBytes) {
+                // The engine file is damaged: remove it so Try again downloads a fresh copy.
+                runCatching { models.delete(model) }
+                fail("Captions couldn't start. Tap Try again to set them up again.")
+            } else {
+                // A complete file that won't load means the phone is short on memory.
+                whisper.release()
+                fail("Your phone ran out of memory for captions. Close other apps, or pick Fast caption quality in Settings, then try again.")
+            }
         } catch (e: TranscriptionException) {
+            com.reelcap.app.analytics.Analytics.error(e, "captioning")
             fail(e.message ?: "Something went wrong")
         } catch (e: OutOfMemoryError) {
             whisper.release()
+            com.reelcap.app.analytics.Analytics.error(e, "captioning")
             fail("This video is too long for your phone's memory. Try a shorter clip or Fast caption quality.")
         } catch (e: Exception) {
-            fail("We couldn't process this video. ${e.message.orEmpty()}".trim())
+            com.reelcap.app.analytics.Analytics.error(e, "captioning")
+            fail(com.reelcap.app.data.UserErrors.message(e, "We couldn't process this video. Try again, or pick a different video."))
         } finally {
             ticker?.cancel()
         }
@@ -208,7 +223,7 @@ class ProcessingWorker @AssistedInject constructor(
     private var currentStatus = ""
 
     private suspend fun fail(message: String): Result {
-        projects.update(projectId) { it.copy(stage = Stage.FAILED, errorMessage = message) }
+        runCatching { projects.update(projectId) { it.copy(stage = Stage.FAILED, errorMessage = message) } }
         return Result.failure(workDataOf(KEY_ERROR to message))
     }
 

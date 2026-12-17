@@ -12,7 +12,10 @@ import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-class TranscriptionException(message: String) : Exception(message)
+open class TranscriptionException(message: String) : Exception(message)
+
+/** The caption engine file at [file] would not load: it is damaged, or the phone is short on memory. */
+class ModelLoadException(val file: java.io.File) : TranscriptionException("Captions couldn't start. Tap Try again.")
 
 data class Transcript(val words: List<Word>, val language: String)
 
@@ -48,7 +51,7 @@ class WhisperEngine @Inject constructor() {
         if (handle != 0L) WhisperLib.nativeFree(handle)
         handle = WhisperLib.nativeInit(model.absolutePath)
         loadedPath = if (handle != 0L) model.absolutePath else null
-        if (handle == 0L) throw TranscriptionException("Captions could not start. Open Settings > Caption quality and set it up again.")
+        if (handle == 0L) throw ModelLoadException(model)
     }
 
     /** Releases the loaded model (e.g. on low memory). */

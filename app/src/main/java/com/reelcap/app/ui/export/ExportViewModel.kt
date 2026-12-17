@@ -90,7 +90,9 @@ class ExportViewModel @Inject constructor(
                 com.reelcap.app.analytics.Analytics.event("export_failed")
                 _state.update { it.copy(phase = ExportPhase.Failed(e.message ?: "Export failed.")) }
             } catch (t: Throwable) {
-                _state.update { it.copy(phase = ExportPhase.Failed("Export failed: ${t.message ?: t.javaClass.simpleName}")) }
+                com.reelcap.app.analytics.Analytics.error(t, "export")
+                com.reelcap.app.analytics.Analytics.event("export_failed")
+                _state.update { it.copy(phase = ExportPhase.Failed(com.reelcap.app.data.UserErrors.message(t, "Export failed. Try again, or lower the resolution."))) }
             }
         }
     }
@@ -102,5 +104,10 @@ class ExportViewModel @Inject constructor(
     }
 
     fun dismissError() = _state.update { it.copy(phase = ExportPhase.Setup) }
+
+    /** Android 8 and 9 only: saving to the gallery needs storage access, and it was refused. */
+    fun storageDenied() = _state.update {
+        it.copy(phase = ExportPhase.Failed("Edio needs storage access to save your reel to the gallery. Allow it and try again."))
+    }
 
 }

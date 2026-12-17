@@ -38,7 +38,15 @@ class SmartEditEngine @Inject constructor(private val pack: SmartPackManager) {
         val promptTokens = (prompt.length / 3.2f).toInt().coerceAtLeast(1) // rough guess, only for progress
 
         val h = LlamaLib.nativeLoad(pack.file.absolutePath, 4096, threads)
-        if (h == 0L) throw SmartEditException("Smart edit couldn't start. Try downloading it again in Settings.")
+        if (h == 0L) {
+            if (!SmartPackManager.looksValid(pack.file)) {
+                // A damaged file: remove it so the next try downloads a fresh copy.
+                pack.delete()
+                throw SmartEditException("Smart edit couldn't start. Tap Smart edit again to set it up again.")
+            }
+            // A complete file that won't load means the phone is short on memory.
+            throw SmartEditException("Your phone ran out of memory for Smart edit. Close other apps and try again.")
+        }
         try {
             val reply = suspendCancellableCoroutine<ByteArray?> { cont ->
                 cont.invokeOnCancellation { LlamaLib.nativeAbort(h) }

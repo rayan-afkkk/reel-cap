@@ -68,7 +68,7 @@ object AppUpdater {
     )
 
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + com.reelcap.app.analytics.Analytics.coroutineErrors)
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 

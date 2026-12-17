@@ -75,7 +75,7 @@ class MusicRemovalWorker @AssistedInject constructor(
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .build()
-        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(notificationId, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        return if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(notificationId, n, ForegroundTypes.mediaProcessing)
         else ForegroundInfo(notificationId, n)
     }
 
@@ -147,9 +147,14 @@ class MusicRemovalWorker @AssistedInject constructor(
             tmp.delete()
             android.util.Log.e("EdioMusic", "Music removal failed", e)
             Analytics.event("music_remove_failed")
+            Analytics.error(e, "music removal")
             failure(
-                if (e is java.io.IOException) "Couldn't finish the one-time setup. Check your internet and try again."
-                else "Couldn't remove the music from this video.",
+                when {
+                    com.reelcap.app.data.UserErrors.isNoSpace(e) -> "Your phone is out of storage. Free up some space and try again."
+                    e is OutOfMemoryError -> "This video is too long for your phone's memory. Try a shorter clip."
+                    e is java.io.IOException -> "Couldn't finish the one-time setup. Check your internet and try again."
+                    else -> "Couldn't remove the music from this video."
+                },
             )
         } finally {
             ticker?.cancel()

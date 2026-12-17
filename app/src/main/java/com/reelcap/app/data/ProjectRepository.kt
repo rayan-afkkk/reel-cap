@@ -30,7 +30,9 @@ class ProjectRepository @Inject constructor(
     @AppScope private val scope: CoroutineScope,
 ) {
     private val root = File(context.filesDir, "projects").apply { mkdirs() }
-    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
+    // coerceInputValues: a value this version doesn't know (from a newer or older Edio) falls back to its default
+    // instead of making the whole project unreadable.
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false; coerceInputValues = true }
     private val writeLock = Mutex()
 
     private val _projects = MutableStateFlow<List<Project>?>(null)
@@ -60,25 +62,30 @@ class ProjectRepository @Inject constructor(
         val dir = brollDir(projectId).apply { mkdirs() }
         val out = File(dir, "$bid.$ext")
         resolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it, 1 shl 16) } }
-            ?: throw java.io.IOException("Couldn't read that file.")
+            ?: throw UserFacingException("Couldn't read that file.")
         val thumbFile = File(dir, "${bid}_thumb.jpg")
         if (isVideo) {
             val r = android.media.MediaMetadataRetriever()
             try {
-                r.setDataSource(out.absolutePath)
+                try {
+                    r.setDataSource(out.absolutePath)
+                } catch (e: RuntimeException) {
+                    out.delete()
+                    throw UserFacingException("That video couldn't be read.", e)
+                }
                 val dur = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 val w = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
                 val h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 val rot = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-                if (dur <= 0 || w <= 0) { out.delete(); throw java.io.IOException("That video couldn't be read.") }
-                r.getFrameAtTime(0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { saveThumb(it, thumbFile) }
+                if (dur <= 0 || w <= 0) { out.delete(); throw UserFacingException("That video couldn't be read.") }
+                runCatching { frameAt(r, 0, 360) }.getOrNull()?.let { saveThumb(it, thumbFile) }
                 val (dw, dh) = if (rot % 180 == 0) w to h else h to w
                 BRoll(bid, BRollKind.VIDEO, out.name, mediaDurationMs = dur, width = dw, height = dh)
             } finally {
                 r.release()
             }
         } else {
-            val bmp = BRollImages.decode(out, 360) ?: run { out.delete(); throw java.io.IOException("That photo couldn't be read.") }
+            val bmp = BRollImages.decode(out, 360) ?: run { out.delete(); throw UserFacingException("That photo couldn't be read.") }
             saveThumb(bmp, thumbFile)
             val (w, h) = BRollImages.size(out)
             BRoll(bid, BRollKind.IMAGE, out.name, width = w, height = h)
@@ -109,18 +116,37 @@ class ProjectRepository @Inject constructor(
     suspend fun save(project: Project, touch: Boolean = true): Project = withContext(Dispatchers.IO) {
         val p = if (touch) project.copy(updatedAt = System.currentTimeMillis()) else project
         writeLock.withLock {
-            val d = dir(p.id).apply { mkdirs() }
-            val tmp = File(d, "project.json.tmp")
-            tmp.writeText(json.encodeToString(Project.serializer(), p))
-            if (!tmp.renameTo(File(d, "project.json"))) {
-                File(d, "project.json").writeText(tmp.readText())
-                tmp.delete()
+            try {
+                val d = dir(p.id).apply { mkdirs() }
+                val tmp = File(d, "project.json.tmp")
+                tmp.writeText(json.encodeToString(Project.serializer(), p))
+                if (!tmp.renameTo(File(d, "project.json"))) {
+                    File(d, "project.json").writeText(tmp.readText())
+                    tmp.delete()
+                }
+            } catch (e: java.io.IOException) {
+                // Usually a full phone. Keep the change in memory so the session goes on, and say so.
+                com.reelcap.app.analytics.Analytics.error(e, "save project")
+                warnSaveFailed(e)
             }
         }
         _projects.update { list ->
             ((list ?: emptyList()).filterNot { it.id == p.id } + p).sortedByDescending { it.updatedAt }
         }
         p
+    }
+
+    private var lastSaveWarning = 0L
+
+    private fun warnSaveFailed(e: Throwable) {
+        val now = System.currentTimeMillis()
+        if (now - lastSaveWarning < 15_000) return
+        lastSaveWarning = now
+        val text = if (UserErrors.isNoSpace(e)) "Your phone is full, so Edio couldn't save your latest changes. Free up some space."
+        else "Edio couldn't save your latest changes."
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     suspend fun update(id: String, transform: (Project) -> Project): Project? {
@@ -136,14 +162,26 @@ class ProjectRepository @Inject constructor(
     /** Re-inserts a project deleted moments ago (undo). Media is gone, so it is only kept in memory until saved. */
     suspend fun restore(project: Project, files: Map<String, ByteArray>) = withContext(Dispatchers.IO) {
         val d = dir(project.id).apply { mkdirs() }
-        files.forEach { (name, bytes) -> File(d, name).writeBytes(bytes) }
+        try {
+            files.forEach { (name, bytes) -> File(d, name).writeBytes(bytes) }
+        } catch (e: java.io.IOException) {
+            com.reelcap.app.analytics.Analytics.error(e, "restore project")
+            warnSaveFailed(e)
+        }
         save(project, touch = false)
     }
 
     suspend fun duplicate(id: String): Project? = withContext(Dispatchers.IO) {
         val src = load(id) ?: return@withContext null
         val newId = UUID.randomUUID().toString()
-        dir(id).copyRecursively(dir(newId), overwrite = true)
+        try {
+            dir(id).copyRecursively(dir(newId), overwrite = true)
+        } catch (e: Exception) {
+            dir(newId).deleteRecursively()
+            com.reelcap.app.analytics.Analytics.error(e, "duplicate project")
+            warnSaveFailed(e)
+            return@withContext null
+        }
         save(src.copy(id = newId, name = "${src.name} copy", createdAt = System.currentTimeMillis(), status = Status.DRAFT, lastExportUri = null))
     }
 
@@ -157,10 +195,15 @@ class ProjectRepository @Inject constructor(
         val d = dir(id).apply { mkdirs() }
         var fileName = "Video"
         var size = 0L
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
-            if (c.moveToFirst()) {
-                c.getString(0)?.let { fileName = it }
-                size = c.getLong(1)
+        // Keep read access past this app session: the copy runs in the background and may resume
+        // after Android restarts the app. (Shared files can't be kept; those are copied right away.)
+        runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    c.getString(0)?.let { fileName = it }
+                    if (!c.isNull(1)) size = c.getLong(1)
+                }
             }
         }
         val now = System.currentTimeMillis()
@@ -188,7 +231,7 @@ class ProjectRepository @Inject constructor(
 
     /** Copies the picked video into the project folder and fills in metadata + thumbnail. */
     suspend fun importMedia(id: String, onProgress: (Float) -> Unit): Project = withContext(Dispatchers.IO) {
-        val p = load(id) ?: error("Project not found")
+        val p = load(id) ?: throw UserFacingException("This project was deleted.")
         val target = sourceFile(id)
         if (!target.exists() || target.length() == 0L) {
             val tmp = File(dir(id), "source.tmp")
@@ -204,18 +247,27 @@ class ProjectRepository @Inject constructor(
                         if (p.sizeBytes > 0) onProgress((copied.toFloat() / p.sizeBytes).coerceIn(0f, 1f))
                     }
                 }
-            } ?: error("Could not open the video")
-            tmp.renameTo(target)
+            } ?: throw UserFacingException("Edio couldn't open this video. Pick it again from your gallery.")
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            // The copy is ours now; give back the long-lived access taken when it was picked.
+            runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(p.sourceUri), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
         val retriever = MediaMetadataRetriever()
         try {
-            retriever.setDataSource(target.absolutePath)
+            try {
+                retriever.setDataSource(target.absolutePath)
+            } catch (e: RuntimeException) {
+                throw UserFacingException("This file isn't a video Edio can read. Try a different video.", e)
+            }
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
             val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
             if (!thumbFile(id).exists()) {
-                retriever.getFrameAtTime(minOf(1_000_000L, duration * 500), MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { bmp ->
+                runCatching { frameAt(retriever, minOf(1_000_000L, duration * 500), 480) }.getOrNull()?.let { bmp ->
                     val scaled = scaleDown(bmp, 480)
                     thumbFile(id).outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
                 }
@@ -224,6 +276,14 @@ class ProjectRepository @Inject constructor(
         } finally {
             retriever.release()
         }
+    }
+
+    /** A frame already scaled down by the decoder, so a 4K video doesn't need a 33 MB bitmap. */
+    private fun frameAt(r: MediaMetadataRetriever, timeUs: Long, maxSide: Int): Bitmap? {
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
+            r.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxSide, maxSide)?.let { return it }
+        }
+        return r.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
     }
 
     private fun scaleDown(bmp: Bitmap, maxSide: Int): Bitmap {

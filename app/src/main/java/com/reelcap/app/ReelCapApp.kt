@@ -15,6 +15,7 @@ class ReelCapApp : Application(), Configuration.Provider {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
     @Inject lateinit var whisper: WhisperEngine
+    @Inject lateinit var entitlements: dagger.Lazy<com.reelcap.app.data.EntitlementRepository>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
@@ -29,6 +30,7 @@ class ReelCapApp : Application(), Configuration.Provider {
                 com.reelcap.app.analytics.Analytics.onForeground()
                 com.reelcap.app.update.Live.refresh()
                 com.reelcap.app.update.AppUpdater.checkIfDue()
+                entitlements.get().refreshOnForeground()
             }
             override fun onStop(owner: androidx.lifecycle.LifecycleOwner) = com.reelcap.app.analytics.Analytics.onBackground()
         })

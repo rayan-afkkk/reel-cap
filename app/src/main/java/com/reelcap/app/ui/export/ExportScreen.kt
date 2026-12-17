@@ -129,7 +129,8 @@ fun ExportScreen(onBack: () -> Unit, onHome: () -> Unit, vm: ExportViewModel = h
     }
 
     if (phase is ExportPhase.Failed) {
-        ErrorSheet("Export didn't finish", phase.message, onDismiss = vm::dismissError, onRetry = { vm.dismissError(); vm.start() })
+        val retry = rememberExportStarter(vm)
+        ErrorSheet("Export didn't finish", phase.message, onDismiss = vm::dismissError, onRetry = { vm.dismissError(); retry() })
     }
     if (confirmCancel) {
         ConfirmDialog(
@@ -140,10 +141,31 @@ fun ExportScreen(onBack: () -> Unit, onHome: () -> Unit, vm: ExportViewModel = h
     }
 }
 
+/**
+ * Starts the export. On Android 8 and 9, saving into the gallery needs storage access, so it asks
+ * for that first; newer Android versions need no permission.
+ */
+@Composable
+private fun rememberExportStarter(vm: ExportViewModel): () -> Unit {
+    val context = LocalContext.current
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted -> if (granted) vm.start() else vm.storageDenied() }
+    return remember(vm, ask) {
+        {
+            val needs = android.os.Build.VERSION.SDK_INT < 29 &&
+                androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (needs) ask.launch(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) else vm.start()
+        }
+    }
+}
+
 @Composable
 private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit) {
     val p = state.project
     val context = LocalContext.current
+    val startExport = rememberExportStarter(vm)
     Column(Modifier.fillMaxSize()) {
         SubHeader("Export", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -198,7 +220,7 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
             }
         }
         PrimaryButton(
-            "Export video", vm::start,
+            "Export video", startExport,
             Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp),
             enabled = p != null, icon = Lucide.Download,
         )

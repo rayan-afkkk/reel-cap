@@ -169,6 +169,28 @@ object Analytics {
         Cloud.capture(name, if (detail.isNullOrBlank()) mapOf("screen" to currentScreen) else mapOf("detail" to detail, "screen" to currentScreen))
     }
 
+    /**
+     * Background work in the app-wide scopes reports a failure here instead of crashing the app:
+     * it is logged and sent as a handled error for the dashboard.
+     */
+    val coroutineErrors = kotlinx.coroutines.CoroutineExceptionHandler { _, e -> error(e, "background") }
+
+    /** A failure the app recovered from. Shows on the dashboard next to crashes. */
+    fun error(e: Throwable, where: String) {
+        android.util.Log.e("Edio", "Handled error in $where", e)
+        // Not counted in Insights: that list is about the tools people use.
+        Cloud.capture(
+            "app_error",
+            mapOf(
+                "screen" to currentScreen,
+                "where" to where,
+                "error" to e.javaClass.simpleName,
+                "message" to e.message.orEmpty().take(140),
+                "at" to e.stackTrace.firstOrNull { it.className.startsWith("com.reelcap") }?.let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" },
+            ),
+        )
+    }
+
     /** How long a heavy task took. */
     fun timing(name: String, ms: Long) {
         synchronized(lock) {
