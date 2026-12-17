@@ -112,9 +112,10 @@ jobs:
           if [ "$aab_sha" = "$debug_sha" ]; then echo "::error::The AAB is signed with the debug key. Google Play would reject it."; exit 1; fi
           # Play reads the R8 mapping and the native symbols from inside the bundle: make sure both are there.
           entries="$(unzip -l "$aab")"
-          echo "$entries" | grep -q 'BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map' || { echo "::error::The AAB has no R8 mapping file."; exit 1; }
-          echo "$entries" | grep -q 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/' || { echo "::error::The AAB has no native debug symbols."; exit 1; }
-          if echo "$entries" | grep -qE 'lib/x86'; then echo "::warning::The AAB includes x86 libraries."; fi
+          grep -q 'BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map' <<< "$entries" || { echo "::error::The AAB has no R8 mapping file."; exit 1; }
+          grep -q 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/' <<< "$entries" || { echo "::error::The AAB has no native debug symbols."; exit 1; }
+          if grep -qE 'lib/x86' <<< "$entries"; then echo "::warning::The AAB includes x86 libraries."; fi
+          echo "AAB $(du -h "$aab" | cut -f1), signer SHA-256 $aab_sha"
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
           badging="$("$aapt2" dump badging "$apk" 2>/dev/null | head -1 || true)"
           {

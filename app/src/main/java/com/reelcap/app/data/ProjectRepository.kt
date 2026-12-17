@@ -192,7 +192,6 @@ class ProjectRepository @Inject constructor(
     /** Creates a project for a picked video: copies it into app storage and reads its metadata. */
     suspend fun createFromUri(uri: Uri, settings: Settings): Project = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString()
-        val d = dir(id).apply { mkdirs() }
         var fileName = "Video"
         var size = 0L
         // Keep read access past this app session: the copy runs in the background and may resume
@@ -206,6 +205,8 @@ class ProjectRepository @Inject constructor(
                 }
             }
         }
+        checkCanImport(uri, size)
+        val d = dir(id).apply { mkdirs() }
         val now = System.currentTimeMillis()
         val template = Templates.byId(settings.defaultTemplateId) ?: Templates.all.first()
         val project = Project(
@@ -227,6 +228,33 @@ class ProjectRepository @Inject constructor(
         )
         File(d, "project.json").writeText(json.encodeToString(Project.serializer(), project))
         save(project, touch = false)
+    }
+
+    /**
+     * Stops before any copying when a video can't work: longer than [MAX_VIDEO_MS] (captioning that much
+     * would run out of memory after a long wait) or bigger than the free space.
+     */
+    private fun checkCanImport(uri: Uri, size: Long) {
+        val durationMs = runCatching {
+            val r = MediaMetadataRetriever()
+            try {
+                r.setDataSource(context, uri)
+                r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            } finally {
+                runCatching { r.release() }
+            }
+        }.getOrNull()
+        if (durationMs != null && durationMs > MAX_VIDEO_MS) {
+            throw UserFacingException(
+                "This video is ${durationMs / 60_000} minutes long. Edio is made for short videos: pick one up to " +
+                    "${MAX_VIDEO_MS / 60_000} minutes, or trim it in your gallery first.",
+            )
+        }
+        val need = size + 200L * 1024 * 1024 // the copy, plus room for its sound and thumbnails
+        val free = runCatching { root.usableSpace }.getOrDefault(Long.MAX_VALUE)
+        if (size > 0 && free < need) {
+            throw UserFacingException("Your phone needs about ${com.reelcap.app.util.Format.bytes(need)} free to open this video. Free up some space and try again.")
+        }
     }
 
     /** Copies the picked video into the project folder and fills in metadata + thumbnail. */
@@ -290,5 +318,10 @@ class ProjectRepository @Inject constructor(
         val scale = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
         if (scale >= 1f) return bmp
         return Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+    }
+
+    companion object {
+        /** Longest video Edio takes. Reels are short; captioning an hour of audio would run out of memory. */
+        const val MAX_VIDEO_MS = 15 * 60_000L
     }
 }

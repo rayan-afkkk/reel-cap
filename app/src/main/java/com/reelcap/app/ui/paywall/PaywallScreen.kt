@@ -199,8 +199,9 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                 when {
                     selectedOffer == null -> "Cancel anytime in Google Play."
                     selectedOffer.plan == Plan.LIFETIME -> "One payment. No subscription."
-                    selectedOffer.trialLabel != null -> "Then ${selectedOffer.price} ${selectedOffer.periodLabel}. Cancel anytime in Google Play."
-                    else -> "${selectedOffer.price} ${selectedOffer.periodLabel}. Cancel anytime in Google Play."
+                    // Play's subscription rules: say the price after the trial and that it renews by itself.
+                    selectedOffer.trialLabel != null -> "Then ${selectedOffer.price} ${selectedOffer.periodLabel}, renews automatically. Cancel anytime in Google Play."
+                    else -> "${selectedOffer.price} ${selectedOffer.periodLabel}, renews automatically. Cancel anytime in Google Play."
                 },
                 style = RCType.Meta.copy(fontSize = 12.5.sp),
                 color = PW.sub,

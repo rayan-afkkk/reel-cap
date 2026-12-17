@@ -219,6 +219,9 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenInsights: () -> Unit =
                 SRow(Lucide.Mail, "Help & feedback") {
                     runCatching {
                         context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${BillingConfig.SUPPORT_EMAIL}?subject=" + Uri.encode("Edio ${BuildConfig.VERSION_NAME} feedback"))))
+                    }.onFailure {
+                        // No email app on this phone: show the address instead.
+                        android.widget.Toast.makeText(context, "Email us at ${BillingConfig.SUPPORT_EMAIL}", android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
                 SRow(Lucide.RotateCcw, "Restore purchases", last = true, onClick = vm::restore)
