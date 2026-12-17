@@ -68,7 +68,7 @@ launch --es debug_tab templates; shot 07_templates 5
 launch --es debug_tab settings; shot 08_settings 3
 
 # ---------------------------------------------------------------- over-the-air: announcement, update popup, settings row, forced update
-launch --es debug_tab home --es debug_announce "New caption looks are here"; shot 08a_home_announcement 3
+launch --es debug_tab home --es debug_announce "New\\ caption\\ looks\\ are\\ here"; shot 08a_home_announcement 3
 launch --es debug_update available; shot 08b_update_available 2.5
 back; sleep 1
 launch --es debug_tab settings; sleep 1.5
