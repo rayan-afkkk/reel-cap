@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<!--
+  Edio promo video, 1080x1920. Every frame is drawn by draw(t) from the time alone, so render.js can
+  step through it frame by frame. Open this file in Chrome and add ?t=12.5 to see one moment.
+  Silent on purpose: no music.
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Edio promo</title>
+<style>
+@font-face{font-family:Geist;font-weight:400;src:url(../../app/src/main/res/font/geist_regular.ttf)}
+@font-face{font-family:Geist;font-weight:500;src:url(../../app/src/main/res/font/geist_medium.ttf)}
+@font-face{font-family:Geist;font-weight:600;src:url(../../app/src/main/res/font/geist_semibold.ttf)}
+@font-face{font-family:Geist;font-weight:700;src:url(../../app/src/main/res/font/geist_bold.ttf)}
+@font-face{font-family:Geist;font-weight:900;src:url(../../app/src/main/res/font/geist_black.ttf)}
+@font-face{font-family:Anton;src:url(../../app/src/main/res/font/anton_regular.ttf)}
+@font-face{font-family:Bebas;src:url(../../app/src/main/res/font/bebas_neue_regular.ttf)}
+@font-face{font-family:Montserrat;font-weight:800;src:url(../../app/src/main/res/font/montserrat_extrabold.ttf)}
+@font-face{font-family:Nastaliq;src:url(../../app/src/main/res/font/noto_nastaliq_urdu_bold.ttf)}
+@font-face{font-family:Deva;src:url(../../app/src/main/res/font/noto_sans_devanagari_bold.ttf)}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#0B0807}
+body{font-family:Geist,Nastaliq,Deva,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+#stage{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:hidden;background:#0B0807}
+.full{position:absolute;left:0;top:0;width:1080px;height:1920px}
+.scene{position:absolute;left:0;top:0;width:1080px;height:1920px;display:none}
+.a{position:absolute}
+
+/* background */
+.glow{position:absolute;width:1600px;height:1600px;margin:-800px 0 0 -800px;border-radius:50%;
+  background:radial-gradient(circle at center,rgba(236,63,32,.50) 0%,rgba(236,63,32,.19) 30%,rgba(236,63,32,0) 64%)}
+#grid{position:absolute;left:0;top:-90px;width:1080px;height:2100px;
+  background-image:linear-gradient(rgba(255,255,255,.05) 2px,transparent 2px),linear-gradient(90deg,rgba(255,255,255,.05) 2px,transparent 2px);
+  background-size:90px 90px;background-position:-15px 0;
+  -webkit-mask-image:radial-gradient(ellipse 75% 50% at 50% 45%,#000 0%,rgba(0,0,0,.45) 45%,transparent 85%)}
+#vig{background:radial-gradient(ellipse 90% 70% at 50% 45%,transparent 55%,rgba(0,0,0,.45) 100%)}
+#grain{pointer-events:none;z-index:50}
+
+/* headers */
+.ebw{position:absolute;left:0;right:0;top:190px;text-align:center}
+.eyebrow{display:inline-flex;align-items:center;gap:14px;padding:14px 28px 14px 22px;border-radius:999px;
+  background:rgba(236,63,32,.13);border:2px solid rgba(236,63,32,.45);color:#FF8466;font:600 27px/1 Geist;letter-spacing:.17em}
+.eyebrow i{width:12px;height:12px;border-radius:50%;background:#FF5A36;box-shadow:0 0 14px 3px rgba(255,90,54,.7)}
+.h1{position:absolute;left:0;right:0;top:270px;text-align:center;font:900 116px/1.0 Geist;letter-spacing:-.045em}
+.wm{display:inline-block;overflow:hidden;vertical-align:top;padding:.05em .06em .17em;margin:-.05em -.06em -.17em}
+.wi{display:inline-block;will-change:transform}
+.acc{background:linear-gradient(180deg,#FF9068 0%,#EC3F20 80%);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* shared bits */
+.chip{position:absolute;left:0;top:0;display:flex;align-items:center;gap:18px;padding:16px 36px 16px 16px;border-radius:999px;
+  background:#1B1615;border:2px solid #342B29;font:600 50px/1 Geist;color:#F5EFED;white-space:nowrap;box-shadow:0 20px 44px rgba(0,0,0,.5)}
+.ic{flex:none;width:72px;height:72px;border-radius:50%;background:rgba(236,63,32,.17);display:flex;align-items:center;justify-content:center;color:#FF6A45}
+.reel{position:absolute;border-radius:50px;overflow:hidden;background:#14110F;border:2px solid rgba(255,255,255,.16);
+  box-shadow:0 60px 120px rgba(0,0,0,.65),0 0 0 1px rgba(0,0,0,.4)}
+.reel img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.shade{position:absolute;left:0;top:0;width:100%;height:100%;background:linear-gradient(180deg,rgba(0,0,0,0) 48%,rgba(0,0,0,.5) 100%)}
+.card{position:absolute;border-radius:40px;background:#151112;border:2px solid #2B2426;box-shadow:0 40px 90px rgba(0,0,0,.55)}
+.badge{position:absolute;left:0;top:0;display:flex;align-items:center;gap:14px;padding:14px 28px 14px 14px;border-radius:999px;background:#fff;
+  color:#1C0D09;font:700 36px/1 Geist;white-space:nowrap;box-shadow:9px 11px 0 #EC3F20}
+.badge .bi{width:54px;height:54px;border-radius:50%;background:#EC3F20;color:#fff;display:flex;align-items:center;justify-content:center}
+.sticker{position:absolute;left:0;top:0;background:#EC3F20;color:#fff;border:7px solid #fff;border-radius:26px;font:900 54px/1 Geist;
+  letter-spacing:-.03em;padding:16px 26px 18px;white-space:nowrap;box-shadow:0 18px 40px rgba(0,0,0,.55)}
+.row{position:absolute;left:0;right:0;display:flex;justify-content:center;gap:14px}
+.sc{padding:17px 28px;border-radius:999px;background:#1B1615;border:2px solid #342B29;font:600 31px/1 Geist;color:#B9AEAA;white-space:nowrap}
+.sc.on{background:#EC3F20;border-color:#EC3F20;color:#fff;box-shadow:0 12px 34px rgba(236,63,32,.45)}
+
+/* captions in reels */
+.cg{position:absolute;left:0;right:0;text-align:center;white-space:nowrap}
+.cw{display:inline-block;position:relative;z-index:1;margin:0 7px}
+.hl{position:absolute;left:0;top:0;border-radius:16px;background:#EC3F20;z-index:0}
+.anton{font:400 86px/1.18 Anton;color:#fff;text-shadow:3px 3px 0 #000,-3px 3px 0 #000,3px -3px 0 #000,-3px -3px 0 #000,0 9px 0 rgba(0,0,0,.45)}
+.bebas{font:400 118px/1.05 Bebas;color:#fff;letter-spacing:.01em;text-shadow:4px 4px 0 #000,-3px 3px 0 #000,3px -3px 0 #000,-3px -3px 0 #000,0 10px 0 rgba(0,0,0,.45)}
+.neon{font:800 80px/1.2 Montserrat;color:#fff;letter-spacing:.02em;text-shadow:0 0 10px rgba(255,120,80,.95),0 0 26px rgba(236,63,32,.95),0 0 60px rgba(236,63,32,.8)}
+
+/* timeline */
+.trk{position:absolute;left:0;top:0;height:76px;border-radius:16px;padding:0 18px;font:600 27px/72px Geist;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tc{background:#25252B;border:2px solid #3A3A42;color:#DADAE0}
+.tg{background:#33270F;border:2px solid #8A6A2A;color:#FFD27A}
+.tb{background:#161F3C;border:2px solid #3552A6;color:#AFC2FF}
+.tl{position:absolute;left:24px;width:60px;height:76px;display:flex;align-items:center;justify-content:center;color:#8E8790}
+.ck{position:absolute;display:flex;align-items:center;gap:14px;height:84px;padding:0 26px 0 14px;border-radius:999px;background:#1B1615;border:2px solid #342B29;font:600 32px/1 Geist;color:#EDE6E4;white-space:nowrap}
+.ck .cc{width:52px;height:52px;border-radius:50%;border:3px solid #4A403E;display:flex;align-items:center;justify-content:center;color:#fff}
+
+/* orange scenes */
+.orange{background:radial-gradient(ellipse 80% 60% at 50% 42%,#FF5A36 0%,#EC3F20 48%,#CF3219 100%)}
+.word{position:absolute;left:0;right:0;text-align:center;font:900 170px/1.1 Geist;letter-spacing:-.05em;color:#fff;perspective:900px}
+.word span{display:inline-block;text-shadow:.075em .09em 0 #1C0D09;transform-origin:50% 100%}
+.tag{position:absolute;left:0;right:0;text-align:center;font:900 78px/1.08 Geist;letter-spacing:-.04em;color:#fff}
+.tag .ln{position:relative;display:inline-block}
+.inkpill{position:absolute;left:-22px;top:2px;bottom:-6px;right:-22px;background:#1C0D09;border-radius:20px;transform-origin:0 50%;z-index:-1}
+.cta{position:absolute;left:0;top:0;display:flex;align-items:center;gap:22px;padding:34px 54px 34px 60px;border-radius:999px;background:#fff;color:#1C0D09;
+  font:900 58px/1 Geist;letter-spacing:-.03em;white-space:nowrap;box-shadow:11px 13px 0 #1C0D09;overflow:hidden}
+.sheen{position:absolute;top:-40%;left:0;width:120px;height:180%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.75),rgba(255,255,255,0));transform:rotate(18deg)}
+
+/* brand mark */
+#mark{position:absolute;left:0;right:0;top:1806px;display:flex;justify-content:center;align-items:center;gap:12px;font:900 44px/1 Geist;letter-spacing:-.05em;z-index:20}
+</style></head>
+<body>
+<div id="stage">
+  <div id="bg" class="full">
+    <div id="glowA" class="glow"></div><div id="glowB" class="glow"></div><div id="glowC" class="glow"></div>
+    <div id="grid"></div>
+    <div id="vig" class="full"></div>
+  </div>
+  <div id="mark"></div>
+  <canvas id="grain" class="full" width="1080" height="1920"></canvas>
+</div>
+<script>
+const W = 1080, H = 1920, DURATION = 33;
+window.DURATION = DURATION;
+const IMG = '../../scripts/speaker.jpg';
+const ORANGE = '#EC3F20', INK = '#1C0D09';
+
+// ---------- maths ----------
+const C = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const P = (t, a, d) => C((t - a) / d);          // progress of t through [a, a+d]
+const L = (a, b, p) => a + (b - a) * p;
+const E = {
+  in2: p => p * p, in3: p => p * p * p,
+  out2: p => 1 - (1 - p) * (1 - p), out3: p => 1 - Math.pow(1 - p, 3), out4: p => 1 - Math.pow(1 - p, 4),
+  inOut3: p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2,
+  inOut4: p => p < .5 ? 8 * p * p * p * p : 1 - Math.pow(-2 * p + 2, 4) / 2,
+  outExpo: p => p >= 1 ? 1 : 1 - Math.pow(2, -10 * p),
+  inOutExpo: p => p <= 0 ? 0 : p >= 1 ? 1 : p < .5 ? Math.pow(2, 20 * p - 10) / 2 : (2 - Math.pow(2, -20 * p + 10)) / 2,
+  outBack: (p, s = 1.70158) => { const c = s + 1; return 1 + c * Math.pow(p - 1, 3) + s * Math.pow(p - 1, 2); },
+  spring: (p, d = 6.5, f = 11) => p <= 0 ? 0 : p >= 1 ? 1 : 1 - Math.exp(-d * p) * Math.cos(f * p),
+};
+const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+// ---------- dom ----------
+const stage = document.getElementById('stage');
+function el(tag, cls, parent, html) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  (parent || stage).appendChild(e);
+  return e;
+}
+function pos(e, x, y, w, h) {
+  e.style.left = x + 'px'; e.style.top = y + 'px';
+  if (w != null) e.style.width = w + 'px';
+  if (h != null) e.style.height = h + 'px';
+  return e;
+}
+// One transform for an element. c: centre the element on (x, y). pre: something to put first (perspective).
+function tf(e, o = {}) {
+  const sx = o.sx ?? o.s ?? 1, sy = o.sy ?? o.s ?? 1;
+  let t = (o.pre || '') + ` translate(${(o.x || 0).toFixed(2)}px,${(o.y || 0).toFixed(2)}px)`;
+  if (o.c) t += ' translate(-50%,-50%)';
+  if (o.rx) t += ` rotateX(${o.rx.toFixed(2)}deg)`;
+  if (o.ry) t += ` rotateY(${o.ry.toFixed(2)}deg)`;
+  if (o.r) t += ` rotate(${o.r.toFixed(2)}deg)`;
+  if (sx !== 1 || sy !== 1) t += ` scale(${sx.toFixed(4)},${sy.toFixed(4)})`;
+  e.style.transform = t;
+  e.style.opacity = o.o === undefined ? 1 : C(o.o).toFixed(3);
+  e.style.filter = o.b > .05 ? `blur(${o.b.toFixed(2)}px)` : '';
+}
+
+const IC = {
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  captions: '<rect width="18" height="14" x="3" y="5" rx="2" ry="2"/><path d="M7 15h4m4 0h2M7 11h2m4 0h4"/>',
+  scissors: '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
+  zoom: '<circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/>',
+  sticker: '<path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/><path d="M8 13h.01"/><path d="M16 13h.01"/><path d="M10 16s.8 1 2 1c1.3 0 2-1 2-1"/>',
+  image: '<rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  timer: '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
+  audio: '<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
+  mic: '<path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/>',
+  music: '<path d="M21 16V3a1 1 0 0 0-1.28-.96l-10 2.917a1 1 0 0 0-.72.96V19"/><circle cx="18" cy="16" r="3"/><circle cx="6" cy="19" r="3"/>',
+  wand: '<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/>',
+  arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
+  cloudOff: '<path d="M10.94 5.274A7 7 0 0 1 15.71 10h1.79a4.5 4.5 0 0 1 4.222 6.057"/><path d="M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78"/><path d="m2 2 20 20"/>',
+  userX: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" x2="22" y1="8" y2="13"/><line x1="22" x2="17" y1="8" y2="13"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/>',
+  flame: '<path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/>',
+  chevL: '<path d="m15 18-6-6 6-6"/>', chevR: '<path d="m9 18 6-6-6-6"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/>',
+};
+const icon = (n, size = 40, sw = 2.4, color = 'currentColor') =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
+
+// The sticker "e" from the app icon and splash: a white mark over a hard ink shadow.
+const E_ARC = 'M718 512 A206 206 0 1 0 676 660', E_BAR = 'M358,454 H718 A58,58 0,0 1 718,570 H358 A58,58 0,0 1 358,454 Z';
+const logo = (size, shadow = INK, fill = '#fff') =>
+  `<svg width="${size}" height="${size}" viewBox="203 226 640 640" style="display:block;overflow:visible">` +
+  (shadow ? `<g transform="translate(30,34)"><path d="${E_ARC}" fill="none" stroke="${shadow}" stroke-width="116" stroke-linecap="round"/><path d="${E_BAR}" fill="${shadow}"/></g>` : '') +
+  `<g transform="translate(-10,-10)"><path d="${E_ARC}" fill="none" stroke="${fill}" stroke-width="116" stroke-linecap="round"/><path d="${E_BAR}" fill="${fill}"/></g></svg>`;
+
+// Headline: eyebrow pill + lines of words that rise out of a mask. "*word*" is drawn in orange.
+function header(parent, eyebrow, lines, top = 270) {
+  const ebw = el('div', 'ebw', parent);
+  const eb = el('span', 'eyebrow', ebw, `<i></i>${eyebrow}`);
+  const h = el('div', 'h1', parent); h.style.top = top + 'px';
+  const spans = [];
+  lines.forEach(line => {
+    const ln = el('div', '', h);
+    line.split(' ').forEach(w => {
+      const acc = w.startsWith('*');
+      const wm = el('span', 'wm', ln);
+      spans.push(el('span', 'wi' + (acc ? ' acc' : ''), wm, w.replace(/\*/g, '')));
+      ln.appendChild(document.createTextNode(' '));
+    });
+  });
+  return { eb, spans };
+}
+function drawHeader(hd, lt, start = .1) {
+  const pe = E.out4(P(lt, start, .5));
+  tf(hd.eb, { y: 26 * (1 - pe), o: pe, s: .9 + .1 * pe });
+  hd.spans.forEach((sp, i) => {
+    const p = E.outExpo(P(lt, start + .1 + i * .065, .8));
+    sp.style.transform = `translateY(${((1 - p) * 118).toFixed(2)}%) rotate(${((1 - p) * 8).toFixed(2)}deg)`;
+  });
+}
+// Leaving a dark scene: everything drifts up, blurs and fades.
+function leave(root, lt, start, dur = .32) {
+  const p = P(lt, start, dur), m = E.in2(p);
+  root.style.transform = `translateY(${(-140 * m).toFixed(1)}px) scale(${(1 - .05 * m).toFixed(4)})`;
+  root.style.opacity = (1 - E.out2(p)).toFixed(3);
+  root.style.filter = p > .01 ? `blur(${(16 * p).toFixed(2)}px)` : '';
+}
+
+// Camera shake after hard landings.
+const IMPACTS = [[.42, 7], [.58, 7], [.74, 9], [2.17, 16], [2.95, 9], [15.32, 10], [17.42, 6]];
+function shake(t) {
+  let x = 0, y = 0;
+  for (const [ti, a] of IMPACTS) {
+    const d = t - ti; if (d < 0 || d > .7) continue;
+    const k = a * Math.exp(-d * 9);
+    x += k * Math.sin(d * 88); y += k * Math.cos(d * 71) * .8;
+  }
+  return [x, y];
+}
+
+const scenes = [];
+function scene(a, b, z, build, draw) {
+  const root = el('div', 'scene'); root.style.zIndex = z;
+  const s = { a, b, root, draw }; s.ctx = build(root) || {};
+  scenes.push(s); return s;
+}
+
+// =====================================================================================
+// S1  Hook: "You filmed it. Now the boring part..." chores pile up. "Hours." -> "Minutes."
+// =====================================================================================
+scene(0, 3.8, 1, root => {
+  const l1 = el('div', 'a', root); pos(l1, 0, 330, 1080);
+  l1.style.cssText += 'text-align:center;font:900 136px/1 Geist;letter-spacing:-.05em';
+  const w1 = ['You', 'filmed', 'it.'].map(w => { const s = el('span', '', l1, w); s.style.cssText = 'display:inline-block;margin:0 .1em'; return s; });
+  const l2 = el('div', 'a', root); pos(l2, 0, 505, 1080);
+  l2.style.cssText += 'text-align:center;font:600 60px/1.1 Geist;color:#A49C99;letter-spacing:-.02em';
+  const w2 = [];
+  'Now the boring part:'.split(' ').forEach(w => { const m = el('span', 'wm', l2); w2.push(el('span', 'wi', m, w)); l2.appendChild(document.createTextNode(' ')); });
+  const chores = [
+    ['Captions', 'captions', 330, 760, -6], ['Cut silences', 'scissors', 735, 800, 5], ['Zooms', 'zoom', 290, 935, 4],
+    ['Pop-ups', 'sticker', 690, 968, -5], ['B-roll', 'image', 390, 1095, -3], ['Timing', 'timer', 760, 1112, 7],
+  ].map(([t, ic, x, y, r], i) => ({ e: el('div', 'chip', root, `<span class="ic">${icon(ic, 36, 2.4)}</span>${t}`), x, y, r, i }));
+  const hours = el('div', 'a', root); pos(hours, 0, 1240, 1080);
+  hours.style.cssText += 'text-align:center;font:900 210px/1 Geist;letter-spacing:-.055em';
+  const hw = el('span', '', hours, 'Hours.'); hw.style.cssText = 'display:inline-block;position:relative';
+  const strike = el('div', '', hw); strike.style.cssText = 'position:absolute;left:-26px;right:-26px;top:47%;height:22px;border-radius:12px;background:#EC3F20;transform-origin:0 50%;box-shadow:0 6px 24px rgba(236,63,32,.6)';
+  const mins = el('div', 'a', root); pos(mins, 0, 1450, 1080);
+  mins.style.cssText += 'text-align:center;font:900 210px/1 Geist;letter-spacing:-.055em';
+  const mw = el('span', 'acc', mins, 'Minutes.'); mw.style.cssText += ';display:inline-block;padding:0 .04em .1em';
+  return { w1, w2, chores, hw, strike, mw };
+}, (s, lt, t) => {
+  const c = s.ctx;
+  c.w1.forEach((w, i) => {
+    const p = P(lt, .1 + i * .16, .32), e = E.out4(p);
+    tf(w, { s: L(2.3, 1, e), o: E.out2(P(lt, .1 + i * .16, .12)), b: 14 * (1 - e) });
+  });
+  c.w2.forEach((w, i) => { const p = E.outExpo(P(lt, .86 + i * .06, .7)); w.style.transform = `translateY(${(1 - p) * 118}%)`; });
+  const stress = E.out3(P(lt, 2.2, .3));
+  c.chores.forEach(ch => {
+    const st = 1.22 + ch.i * .11, p = P(lt, st, .7), e = E.spring(p, 6, 10);
+    const jit = stress * 3 * Math.sin(lt * 50 + ch.i * 2);
+    tf(ch.e, { c: true, x: ch.x + jit, y: ch.y - 300 * (1 - e), r: ch.r + 28 * (1 - e) * (ch.i % 2 ? 1 : -1) + jit * .6,
+      s: .7 + .3 * E.out3(p), o: E.out2(P(lt, st, .16)) * (1 - .55 * stress), b: 4 * stress });
+  });
+  // "Hours." slams in, gets struck out, "Minutes." takes over.
+  const hp = P(lt, 1.98, .26), he = E.out4(hp);
+  const hOut = E.inOut3(P(lt, 2.72, .4));
+  tf(c.hw, { s: L(2.6, 1, he) * (1 - .32 * hOut), y: -80 * hOut, o: E.out2(P(lt, 1.98, .1)) * (1 - .62 * hOut), b: 16 * (1 - he) });
+  c.strike.style.transform = `scaleX(${E.inOut3(P(lt, 2.45, .28)).toFixed(3)}) rotate(-3deg)`;
+  const mp = P(lt, 2.8, .5), me = E.spring(mp, 6.5, 10);
+  tf(c.mw, { s: .4 + .6 * me, y: 40 * (1 - E.out3(mp)), o: E.out2(P(lt, 2.8, .14)), r: -5 * (1 - me) });
+});
+
+// =====================================================================================
+// S2  Orange: the sticker "e" flips in, "edio" letters flip up, tagline.
+// =====================================================================================
+scene(3.25, 6.7, 30, root => {
+  root.classList.add('orange');
+  const lw = el('div', 'a', root); pos(lw, 540, 760);
+  const lg = el('div', '', lw, logo(430)); lg.style.cssText = 'position:absolute;left:-215px;top:-215px;width:430px;height:430px';
+  const word = el('div', 'word', root); word.style.top = '995px';
+  const letters = [...'edio'].map(ch => el('span', '', word, ch));
+  const tag = el('div', 'tag', root); tag.style.top = '1238px';
+  const ln1 = el('div', '', tag), ln2 = el('div', '', tag);
+  ln2.style.marginTop = '14px';
+  const sp1 = [], sp2 = [];
+  'Raw clip in.'.split(' ').forEach(w => { const m = el('span', 'wm', ln1); sp1.push(el('span', 'wi', m, w)); ln1.appendChild(document.createTextNode(' ')); });
+  const l2 = el('span', 'ln', ln2);
+  const pill = el('div', 'inkpill', l2);
+  'Finished reel out.'.split(' ').forEach(w => { const m = el('span', 'wm', l2); sp2.push(el('span', 'wi', m, w)); l2.appendChild(document.createTextNode(' ')); });
+  l2.style.zIndex = 0; l2.style.isolation = 'isolate';
+  return { lw, lg, letters, sp1, sp2, pill, word, tag };
+}, (s, lt) => {
+  const c = s.ctx, root = s.root;
+  // Enter: an orange circle grows out of "Minutes.".
+  const ri = E.inOut4(P(lt, 0, .62));
+  root.style.clipPath = ri < 1 ? `circle(${(ri * 2100).toFixed(1)}px at 540px 1560px)` : '';
+  // Leave: the whole sheet slides up and away.
+  const out = E.inOutExpo(P(lt, 2.86, .6));
+  root.style.transform = `translateY(${(-1980 * out).toFixed(1)}px)`;
+  root.style.borderRadius = out > 0 ? `0 0 ${(160 * Math.min(1, out * 3)).toFixed(0)}px ${(160 * Math.min(1, out * 3)).toFixed(0)}px` : '';
+  const lp = P(lt, .28, .9), le = E.spring(lp, 6, 9.5);
+  const float = Math.sin(lt * 2.4) * 8;
+  tf(c.lw, { y: -26 * E.out3(P(lt, .9, .6)) + float + 260 * out, ry: 100 * (1 - le), s: .45 + .55 * le, r: -14 * (1 - le), o: E.out2(P(lt, .28, .15)) });
+  c.letters.forEach((l, i) => {
+    const p = P(lt, .62 + i * .075, .7), e = E.spring(p, 6, 10.5);
+    tf(l, { rx: 92 * (1 - e), o: E.out2(P(lt, .62 + i * .075, .12)), y: 0 });
+  });
+  tf(c.word, { y: 200 * out });
+  c.sp1.forEach((w, i) => { const p = E.outExpo(P(lt, 1.12 + i * .06, .8)); w.style.transform = `translateY(${(1 - p) * 118}%)`; });
+  c.sp2.forEach((w, i) => { const p = E.outExpo(P(lt, 1.34 + i * .06, .8)); w.style.transform = `translateY(${(1 - p) * 118}%)`; });
+  c.pill.style.transform = `scaleX(${E.inOut4(P(lt, 1.5, .5)).toFixed(3)}) rotate(-1.5deg)`;
+  tf(c.tag, { y: 120 * out });
+});
+
+// =====================================================================================
+// S3  Captions: a reel card with word-by-word captions in three of the app's styles.
+// =====================================================================================
+scene(6.1, 10.75, 1, root => {
+  const hd = header(root, 'CAPTIONS', ['Captions that', 'actually *pop.*']);
+  const glow = el('div', 'a', root); pos(glow, 140, 760, 800, 800);
+  glow.style.cssText += 'border-radius:50%;background:radial-gradient(circle,rgba(236,63,32,.55),rgba(236,63,32,0) 65%)';
+  const card = el('div', 'reel', root, `<img src="${IMG}"><div class="shade"></div>`); pos(card, 240, 600, 600, 1066);
+  const img = card.querySelector('img');
+  const groups = [
+    { cls: 'anton', words: ['STOP', 'SCROLLING'], at: [1.12, 1.42], end: 2.3, top: 690, pill: true },
+    { cls: 'bebas', words: ['WATCH', 'THIS'], at: [2.36, 2.7], end: 3.42, top: 680 },
+    { cls: 'neon', words: ['SO', 'EASY'], at: [3.48, 3.76], end: 9, top: 700 },
+  ].map(g => {
+    const e = el('div', 'cg ' + g.cls, card); e.style.top = g.top + 'px';
+    const hl = g.pill ? el('div', 'hl', e) : null;
+    const ws = g.words.map(w => el('span', 'cw', e, w));
+    return { ...g, e, hl, ws };
+  });
+  const styles = ['Bold Pop', 'Sun Sweep', 'Neon Glow', '+10 more'];
+  const row = el('div', 'row', root); row.style.top = '1712px';
+  const chips = styles.map(n => el('div', 'sc', row, n));
+  const b1 = el('div', 'badge', root, `<span class="bi">${icon('check', 30, 3.2)}</span>Word by word`);
+  const b2 = el('div', 'badge', root, `<span class="bi">${icon('timer', 30, 2.8)}</span>Auto-timed`);
+  return { hd, card, img, groups, chips, b1, b2, glow };
+}, (s, lt, t) => {
+  const c = s.ctx;
+  drawHeader(c.hd, lt);
+  const ce = E.outExpo(P(lt, .32, 1.1));
+  tf(c.card, { pre: 'perspective(1800px)', y: 260 * (1 - ce), rx: 22 * (1 - ce), ry: 4 * Math.sin(lt * 1.3), s: .86 + .14 * ce, o: E.out2(P(lt, .32, .3)) });
+  tf(c.glow, { o: .9 * ce, s: .8 + .2 * ce + .04 * Math.sin(lt * 2) });
+  tf(c.img, { s: 1.12 - .08 * P(lt, 0, 4.6) });
+  c.groups.forEach((g, gi) => {
+    const vis = lt >= g.at[0] - .02 && lt < g.end;
+    g.e.style.display = vis ? '' : 'none';
+    if (!vis) return;
+    let active = -1;
+    g.ws.forEach((w, i) => {
+      const p = P(lt, g.at[i], .26);
+      if (lt >= g.at[i]) active = i;
+      const on = i === active;
+      let sc = .35 + .65 * E.outBack(p, 2.2);
+      if (g.cls === 'bebas' && on) sc *= 1.1;
+      if (g.cls === 'neon' && on) sc *= 1.06;
+      tf(w, { s: sc, o: E.out2(P(lt, g.at[i], .08)), y: (1 - E.out3(p)) * 22 });
+      if (g.cls === 'bebas') w.style.color = on ? '#FFD23F' : '#fff';
+      if (g.cls === 'neon') w.style.color = on ? '#FFE2D8' : '#fff';
+    });
+    if (g.hl && active >= 0) {
+      const w = g.ws[active], prev = g.ws[Math.max(0, active - 1)];
+      const k = active === 0 ? 1 : E.out3(P(lt, g.at[active], .16));
+      const x = L(prev.offsetLeft, w.offsetLeft, k) - 14, wd = L(prev.offsetWidth, w.offsetWidth, k) + 28;
+      g.hl.style.left = x + 'px'; g.hl.style.width = wd + 'px';
+      g.hl.style.top = (w.offsetTop + 6) + 'px'; g.hl.style.height = (w.offsetHeight - 4) + 'px';
+      const pp = E.outBack(P(lt, g.at[0], .25), 2);
+      g.hl.style.transform = `rotate(-2deg) scale(${pp.toFixed(3)})`;
+    }
+  });
+  const styleIdx = lt < 2.36 ? 0 : lt < 3.48 ? 1 : 2;
+  c.chips.forEach((ch, i) => {
+    const p = E.outExpo(P(lt, .9 + i * .07, .7));
+    ch.classList.toggle('on', i === styleIdx);
+    const bump = i === styleIdx ? 1 + .08 * Math.exp(-Math.max(0, lt - [0, 2.36, 3.48][styleIdx]) * 10) : 1;
+    tf(ch, { y: 50 * (1 - p), o: p, s: bump });
+  });
+  const p1 = P(lt, 1.0, .8), p2 = P(lt, 1.28, .8);
+  tf(c.b1, { x: 52, y: 820 + Math.sin(lt * 2.2) * 8, r: -5 + 10 * (1 - E.spring(p1)), s: .5 + .5 * E.spring(p1), o: E.out2(P(lt, 1.0, .15)) });
+  tf(c.b2, { x: 680, y: 1505 + Math.cos(lt * 2) * 8, r: 5 - 10 * (1 - E.spring(p2)), s: .5 + .5 * E.spring(p2), o: E.out2(P(lt, 1.28, .15)) });
+  leave(s.root, lt, 4.3);
+});
+
+// =====================================================================================
+// S4  Cuts: the pauses light up, the switch flips, the gaps close.
+// =====================================================================================
+const BARS = 72, SIL = [[13, 21], [36, 45], [57, 62]];
+const isSil = i => SIL.some(([a, b]) => i >= a && i <= b);
+scene(10.4, 14.05, 1, root => {
+  const hd = header(root, 'AUTO CUTS', ['Dead air?', '*Gone.*']);
+  const card = el('div', 'card', root); pos(card, 70, 690, 940, 470);
+  const top = el('div', 'a', card); pos(top, 36, 34, 868, 60);
+  top.style.cssText += 'display:flex;align-items:center;gap:14px;font:600 32px/1 Geist;color:#CFC6C3';
+  top.innerHTML = `<span style="color:#FF6A45;display:flex">${icon('audio', 36, 2.6)}</span>Your clip<span style="flex:1"></span>`;
+  const dur = el('span', '', top); dur.style.cssText = 'font:700 32px/1 Geist;color:#fff;background:#262022;border-radius:999px;padding:12px 20px;font-variant-numeric:tabular-nums';
+  const area = el('div', 'a', card); pos(area, 40, 130, 860, 300);
+  const pitch = 860 / BARS;
+  const boxes = SIL.map(([a, b], k) => {
+    const bx = el('div', 'a', area);
+    bx.style.cssText += 'top:10px;height:280px;border-radius:14px;background:rgba(236,63,32,.15);border:2.5px dashed rgba(255,106,69,.85)';
+    const lab = el('div', 'a', bx, ['1.2s', '1.6s', '0.8s'][k]);
+    lab.style.cssText += 'left:50%;top:-22px;transform:translateX(-50%);background:#EC3F20;color:#fff;font:700 24px/1 Geist;padding:8px 12px;border-radius:10px';
+    const sc = el('div', 'a', bx, icon('scissors', 44, 2.6, '#fff'));
+    sc.style.cssText += 'left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:#EC3F20;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px rgba(236,63,32,.6)';
+    return { bx, sc, a, b, k };
+  });
+  const bars = [];
+  for (let i = 0; i < BARS; i++) {
+    const b = el('div', 'a', area);
+    const sil = isSil(i);
+    const h = sil ? 6 + 4 * rnd(i) : 44 + 226 * Math.abs(Math.sin(i * .62) * Math.cos(i * .21 + 1)) * (.55 + .45 * rnd(i + 9));
+    b.style.cssText += `width:${(pitch * .56).toFixed(2)}px;border-radius:6px;background:${sil ? '#5B4D4A' : '#fff'}`;
+    bars.push({ b, h, sil });
+  }
+  const row = el('div', 'card', root); pos(row, 70, 1210, 940, 150);
+  row.innerHTML = `<span class="ic a" style="left:30px;top:41px">${icon('scissors', 36, 2.4)}</span>
+    <div class="a" style="left:120px;top:36px;font:700 42px/1 Geist">Cut silences</div>
+    <div class="a" style="left:120px;top:90px;font:500 28px/1 Geist;color:#9C9290">Removes every pause</div>`;
+  const track = el('div', 'a', row); pos(track, 800, 43, 112, 64); track.style.borderRadius = '32px';
+  const knob = el('div', 'a', track); pos(knob, 6, 6, 52, 52); knob.style.cssText += 'border-radius:50%;background:#fff;box-shadow:0 4px 10px rgba(0,0,0,.35)';
+  const tap = el('div', 'a', row); pos(tap, 856, 75, 0, 0);
+  tap.style.cssText += 'width:140px;height:140px;margin:-70px 0 0 -70px;border-radius:50%;border:4px solid rgba(255,255,255,.8)';
+  const sticker = el('div', 'sticker', root, '−14s');
+  const sub = el('div', 'a', root, 'No more awkward pauses.'); pos(sub, 0, 1440, 1080);
+  sub.style.cssText += 'text-align:center;font:600 46px/1 Geist;color:#B5ABA8;letter-spacing:-.02em';
+  return { hd, card, dur, boxes, bars, pitch, track, knob, tap, sticker, sub, row };
+}, (s, lt) => {
+  const c = s.ctx;
+  drawHeader(c.hd, lt);
+  const ce = E.outExpo(P(lt, .26, 1));
+  tf(c.card, { y: 160 * (1 - ce), s: .92 + .08 * ce, o: E.out2(P(lt, .26, .3)) });
+  const re = E.outExpo(P(lt, .56, 1));
+  tf(c.row, { y: 140 * (1 - re), o: E.out2(P(lt, .56, .3)) });
+  // switch
+  const on = E.out3(P(lt, 1.5, .22));
+  c.track.style.background = on > .5 ? ORANGE : '#3B3B44';
+  tf(c.knob, { x: 48 * on });
+  const tp = P(lt, 1.42, .5);
+  tf(c.tap, { s: .4 + .8 * E.out3(tp), o: tp > 0 && tp < 1 ? (1 - tp) : 0 });
+  // collapse the pauses
+  const cut = E.inOut4(P(lt, 2.02, .5));
+  const pitch = c.pitch;
+  let removedTotal = 0; c.bars.forEach(b => { if (b.sil) removedTotal += pitch; });
+  let removed = 0;
+  c.bars.forEach((b, i) => {
+    const x0 = i * pitch + pitch * .22;
+    const x = x0 - removed * cut + removedTotal * cut / 2;
+    const wig = b.sil ? 1 : .82 + .18 * Math.sin(lt * 9 + i * 1.7);
+    const grow = E.out3(P(lt, .5 + i * .006, .6));
+    const h = Math.max(4, b.h * wig * grow);
+    b.b.style.left = x.toFixed(2) + 'px'; b.b.style.top = (150 - h / 2).toFixed(2) + 'px'; b.b.style.height = h.toFixed(2) + 'px';
+    if (b.sil) { b.b.style.opacity = (1 - cut).toFixed(3); b.b.style.transform = `scaleX(${(1 - cut).toFixed(3)})`; removed += pitch; }
+  });
+  c.boxes.forEach(bx => {
+    let before = 0; for (let i = 0; i < bx.a; i++) if (isSil(i)) before += pitch;
+    const w0 = (bx.b - bx.a + 1) * pitch;
+    const x = bx.a * pitch - before * cut + removedTotal * cut / 2;
+    const show = E.outBack(P(lt, .95 + bx.k * .14, .4), 2);
+    bx.bx.style.left = x.toFixed(2) + 'px'; bx.bx.style.width = Math.max(0, w0 * (1 - cut)).toFixed(2) + 'px';
+    bx.bx.style.opacity = (C(show) * (1 - E.in2(P(lt, 2.02, .4)))).toFixed(3);
+    bx.bx.style.transform = `scaleY(${(.6 + .4 * show).toFixed(3)})`;
+    const sp = P(lt, 1.66 + bx.k * .08, .3);
+    tf(bx.sc, { s: E.outBack(sp, 2.4) * (1 - cut), r: -40 * (1 - E.out3(sp)) + 18 * Math.sin(lt * 26) * C((lt - 1.75) * 3) });
+  });
+  const secs = Math.round(42 - 14 * cut);
+  c.dur.textContent = `0:${secs}`;
+  c.dur.style.background = cut > .98 ? ORANGE : '#262022';
+  const sp = P(lt, 2.42, .6), se = E.spring(sp, 6, 11);
+  tf(c.sticker, { c: true, x: 880, y: 640, s: .3 + .7 * se, r: 8 + 18 * (1 - se), o: E.out2(P(lt, 2.42, .1)) });
+  const ue = E.outExpo(P(lt, 2.55, .8));
+  tf(c.sub, { y: 40 * (1 - ue), o: ue });
+  leave(s.root, lt, 3.3);
+});
+
+// =====================================================================================
+// S5  Music out, voice stays.
+// =====================================================================================
+scene(13.7, 16.75, 1, root => {
+  const hd = header(root, 'CLEAN AUDIO', ['Music out.', '*Voice* *stays.*']);
+  const card = el('div', 'card', root); pos(card, 70, 690, 940, 600);
+  const lane = (top, label, ic, tileBg, tileFg, barColor) => {
+    const tile = el('div', 'a', card, icon(ic, 64, 2.3, tileFg)); pos(tile, 40, top, 150, 150);
+    tile.style.cssText += `border-radius:40px;background:${tileBg};display:flex;align-items:center;justify-content:center`;
+    const lab = el('div', 'a', card, label); pos(lab, 222, top + 4);
+    lab.style.cssText += 'font:700 40px/1 Geist;color:#fff';
+    const bars = [];
+    for (let i = 0; i < 42; i++) {
+      const b = el('div', 'a', card); b.style.cssText += `left:${222 + i * 16.2}px;width:8.5px;border-radius:5px;background:${barColor}`;
+      bars.push(b);
+    }
+    return { tile, lab, bars, top };
+  };
+  const voice = lane(60, 'Voice', 'mic', '#fff', INK, '#fff');
+  const music = lane(330, 'Music', 'music', 'rgba(236,63,32,.18)', '#FF6A45', '#FF6A45');
+  const slash = el('div', 'a', card); pos(slash, 40 + 26, 330 + 124 - 5, 140, 10);
+  slash.style.cssText += 'border-radius:6px;background:#fff;transform-origin:0 50%;box-shadow:0 0 0 6px #151112';
+  const strike = el('div', 'a', card); pos(strike, 216, 330 + 24, 132, 6); strike.style.cssText += 'background:#fff;border-radius:4px;transform-origin:0 50%';
+  const kept = el('div', 'a', card, `${icon('check', 26, 3.2, INK)}<span>Kept</span>`); pos(kept, 770, 56);
+  kept.style.cssText += 'display:flex;align-items:center;gap:8px;background:#fff;color:#1C0D09;font:700 28px/1 Geist;padding:10px 18px 10px 12px;border-radius:999px';
+  const stamp = el('div', 'sticker', root, 'REMOVED');
+  const div = el('div', 'a', card); pos(div, 40, 285, 860, 2); div.style.background = '#2B2426';
+  const sub = el('div', 'a', root, 'Clean voice. Nothing else.'); pos(sub, 0, 1380, 1080);
+  sub.style.cssText += 'text-align:center;font:600 46px/1 Geist;color:#B5ABA8;letter-spacing:-.02em';
+  return { hd, card, voice, music, slash, strike, kept, stamp, sub };
+}, (s, lt) => {
+  const c = s.ctx;
+  drawHeader(c.hd, lt);
+  const ce = E.outExpo(P(lt, .24, 1));
+  tf(c.card, { y: 170 * (1 - ce), s: .92 + .08 * ce, o: E.out2(P(lt, .24, .3)) });
+  const kill = P(lt, 1.42, .55);
+  const drawLane = (ln, seed, isMusic) => {
+    ln.bars.forEach((b, i) => {
+      const base = isMusic ? 26 + 70 * Math.abs(Math.sin(i * .9 + lt * 7 + seed)) : 18 + 92 * Math.abs(Math.sin(i * .47 + seed) * Math.cos(i * .19 + lt * 5));
+      const grow = E.out3(P(lt, .45 + i * .008, .5));
+      const fall = isMusic ? 1 - E.inOut3(C((kill * 1.6) - i / ln.bars.length * .6)) : 1;
+      const h = Math.max(4, base * grow * fall);
+      b.style.top = (ln.top + 98 - h / 2).toFixed(1) + 'px'; b.style.height = h.toFixed(1) + 'px';
+      if (isMusic) b.style.opacity = (.35 + .65 * fall).toFixed(3);
+    });
+  };
+  drawLane(c.voice, 0, false); drawLane(c.music, 2, true);
+  const sl = E.out4(P(lt, 1.3, .3));
+  c.slash.style.transform = `rotate(-45deg) scaleX(${(sl * .7).toFixed(3)})`;
+  c.strike.style.transform = `scaleX(${E.out4(P(lt, 1.45, .3)).toFixed(3)})`;
+  c.music.tile.style.opacity = c.music.lab.style.opacity = (1 - .55 * E.out3(kill)).toFixed(3);
+  const kp = P(lt, 1.75, .5);
+  tf(c.kept, { s: .4 + .6 * E.outBack(kp, 2.2), o: E.out2(P(lt, 1.75, .1)) });
+  const sp = P(lt, 1.55, .5), se = E.out4(sp);
+  tf(c.stamp, { c: true, x: 700, y: 1135, s: L(2.4, 1, se), r: -8, o: E.out2(P(lt, 1.55, .08)), b: 10 * (1 - se) });
+  const ue = E.outExpo(P(lt, 1.9, .8));
+  tf(c.sub, { y: 40 * (1 - ue), o: ue });
+  leave(s.root, lt, 2.7);
+});
+
+// =====================================================================================
+// S6  Smart edit: one tap, the timeline fills itself.
+// =====================================================================================
+const TRACKS = [
+  { cls: 'tc', ic: 'captions', items: [[0, 230, 'STOP SCROLLING'], [244, 150, 'WATCH'], [408, 110, 'THIS'], [532, 160, 'SO EASY'], [706, 120, 'LET’S'], [840, 100, 'GO']] },
+  { cls: 'tg', ic: 'sticker', items: [[40, 150, 'Zoom'], [300, 236, 'Pop-up · Viral'], [640, 210, 'Counter · 3']] },
+  { cls: 'tb', ic: 'image', items: [[130, 250, 'B-roll · City'], [520, 260, 'B-roll · Desk']] },
+];
+scene(16.4, 21.1, 1, root => {
+  const hd = header(root, 'SMART EDIT', ['One tap.', '*Fully* *edited.*']);
+  const btn = el('div', 'a', root); pos(btn, 540, 716);
+  const face = el('div', 'a', btn, `${icon('wand', 52, 2.4, '#fff')}<span>Smart edit</span>`);
+  face.style.cssText += 'left:-280px;top:-66px;width:560px;height:132px;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:20px;font:900 56px/1 Geist;letter-spacing:-.03em;overflow:hidden;background:linear-gradient(180deg,#FF6A45,#E0301E)';
+  const sheen = el('div', 'sheen', face);
+  const finger = el('div', 'a', root); finger.style.cssText += 'width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 10px 30px rgba(0,0,0,.45),0 0 0 10px rgba(255,255,255,.18)';
+  const ring = el('div', 'a', root); ring.style.cssText += 'width:200px;height:200px;margin:-100px 0 0 -100px;border-radius:50%;border:5px solid #fff';
+  const sparks = Array.from({ length: 12 }, (_, i) => {
+    const sp = el('div', 'a', root, `<svg width="34" height="34" viewBox="0 0 24 24"><path d="M12 0 C13 8 16 11 24 12 C16 13 13 16 12 24 C11 16 8 13 0 12 C8 11 11 8 12 0Z" fill="${i % 3 ? '#FF8A63' : '#fff'}"/></svg>`);
+    sp.style.cssText += 'left:540px;top:716px;margin:-17px 0 0 -17px';
+    return sp;
+  });
+  const tl = el('div', 'card', root); pos(tl, 50, 900, 980, 560);
+  tl.style.overflow = 'hidden';
+  const ruler = el('div', 'a', tl); pos(ruler, 110, 22, 840, 30);
+  ruler.style.cssText += 'display:flex;justify-content:space-between;font:600 22px/1 Geist;color:#7C7376';
+  ruler.innerHTML = ['0:00', '0:05', '0:10', '0:15', '0:20', '0:25'].map(x => `<span>${x}</span>`).join('');
+  const strip = el('div', 'a', tl); pos(strip, 110, 64, 840, 128);
+  strip.style.cssText += 'border-radius:16px;overflow:hidden;display:flex;gap:4px';
+  for (let i = 0; i < 7; i++) {
+    const f = el('div', '', strip); f.style.cssText = `flex:1;background:url(${IMG}) ${[50, 46, 54, 50, 44, 56, 50][i]}% ${[22, 24, 20, 23, 21, 24, 22][i]}%/240% auto;filter:brightness(.9)`;
+  }
+  const wave = el('div', 'a', strip); pos(wave, 0, 84, 840, 40); wave.style.cssText += 'display:flex;align-items:flex-end;gap:5px;padding:0 6px;opacity:.75';
+  for (let i = 0; i < 100; i++) { const b = el('div', '', wave); b.style.cssText = `width:3px;border-radius:2px;background:#fff;height:${(6 + 30 * Math.abs(Math.sin(i * .5) * Math.cos(i * .17))).toFixed(1)}px`; }
+  const lanes = TRACKS.map((tr, k) => {
+    const top = 218 + k * 100;
+    const lab = el('div', 'tl', tl, icon(tr.ic, 34, 2.2)); lab.style.top = top + 'px';
+    const items = tr.items.map(([x, w, txt]) => { const e = el('div', 'trk ' + tr.cls, tl, txt); e.style.width = w + 'px'; return { e, x: 110 + x, w, top }; });
+    return { lab, items };
+  });
+  const scan = el('div', 'a', tl); pos(scan, 0, 56, 6, 480);
+  scan.style.cssText += 'border-radius:3px;background:#FF6A45;box-shadow:0 0 22px 6px rgba(255,90,54,.75)';
+  const scanFill = el('div', 'a', tl); pos(scanFill, 110, 56, 0, 480);
+  scanFill.style.cssText += 'background:linear-gradient(90deg,rgba(236,63,32,0),rgba(236,63,32,.16))';
+  const head = el('div', 'a', tl); pos(head, 110, 56, 4, 480); head.style.cssText += 'background:#fff;border-radius:2px';
+  const headKnob = el('div', 'a', head); headKnob.style.cssText += 'left:-10px;top:-8px;width:24px;height:24px;border-radius:50%;background:#fff';
+  const ckRow = el('div', 'row', root); ckRow.style.top = '1510px';
+  const checks = [['Captions', 1.62], ['Zooms', 1.9], ['Pop-ups', 2.18], ['B-roll', 2.46]].map(([t, at], i) => {
+    const e = el('div', 'ck', ckRow, `<span class="cc">${icon('check', 28, 3.4)}</span>${t}`);
+    e.style.position = 'relative';
+    return { e, at, i, cc: e.querySelector('.cc'), svg: e.querySelector('svg') };
+  });
+  return { hd, btn, face, sheen, finger, ring, sparks, tl, lanes, scan, scanFill, head, checks };
+}, (s, lt) => {
+  const c = s.ctx;
+  drawHeader(c.hd, lt);
+  const be = E.spring(P(lt, .3, .8), 6.5, 10);
+  const press = lt > 1.0 && lt < 1.17 ? E.out3(P(lt, 1.0, .06)) : lt >= 1.17 ? 1 - E.out3(P(lt, 1.17, .2)) : 0;
+  tf(c.btn, { s: (.5 + .5 * be) * (1 - .07 * press), o: E.out2(P(lt, .3, .15)) });
+  c.face.style.boxShadow = `0 ${(14 - 9 * press).toFixed(1)}px 0 #9E2512, 0 30px 80px rgba(236,63,32,${(.45 + .3 * E.out3(P(lt, 1.0, .3)) * (1 - P(lt, 1.6, .8))).toFixed(3)})`;
+  c.face.style.transform = `translateY(${(9 * press).toFixed(1)}px)`;
+  c.sheen.style.transform = `translateX(${L(-200, 760, E.inOut3(P(lt, 1.15, .7))).toFixed(1)}px) rotate(18deg)`;
+  // finger comes in, taps, leaves
+  const fin = E.out4(P(lt, .55, .45)), fout = E.in3(P(lt, 1.3, .35));
+  tf(c.finger, { x: L(860, 600, fin) + 200 * fout, y: L(1040, 740, fin) + 260 * fout, s: 1 - .14 * press, o: E.out2(P(lt, .55, .2)) * (1 - fout) });
+  const rp = P(lt, 1.02, .55);
+  tf(c.ring, { x: 600, y: 740, s: .3 + 1.2 * E.out3(rp), o: rp > 0 && rp < 1 ? 1 - rp : 0 });
+  c.sparks.forEach((sp, i) => {
+    const a = i / 12 * Math.PI * 2 + rnd(i) * .5, d = 210 + 140 * rnd(i + 3);
+    const p = P(lt, 1.04 + rnd(i + 7) * .08, .7), e = E.out3(p);
+    tf(sp, { x: Math.cos(a) * d * e * 1.25, y: Math.sin(a) * d * e * .8, s: (.4 + 1.1 * Math.sin(Math.PI * Math.min(1, p * 1.2))) * (.7 + .6 * rnd(i + 1)), r: 90 * e, o: p > 0 && p < 1 ? 1 - E.in2(p) : 0 });
+  });
+  // timeline
+  const te = E.outExpo(P(lt, .42, 1.1));
+  tf(c.tl, { y: 200 * (1 - te), s: .93 + .07 * te, o: E.out2(P(lt, .42, .3)) });
+  const sp = E.inOut3(P(lt, 1.22, 1.45));
+  const sx = L(110, 950, sp);
+  const scanOn = lt > 1.18 && lt < 2.75 ? 1 : 0;
+  c.scan.style.left = sx + 'px'; c.scan.style.opacity = scanOn * (1 - P(lt, 2.6, .15));
+  c.scanFill.style.width = Math.max(0, sx - 110) + 'px'; c.scanFill.style.opacity = scanOn * .9 * (1 - P(lt, 2.6, .15));
+  c.lanes.forEach(ln => {
+    tf(ln.lab, { o: E.out2(P(lt, .9, .3)) });
+    ln.items.forEach(it => {
+      // each clip pops in the moment the scan line reaches it
+      const p = P(lt, 1.22 + 1.45 * invInOut3((it.x + 10 - 110) / 840), .4);
+      it.e.style.transformOrigin = '0 50%';
+      it.e.style.transform = `translate(${it.x}px,${it.top}px) scale(${(.55 + .45 * E.outBack(p, 2)).toFixed(3)})`;
+      it.e.style.opacity = E.out2(Math.min(1, p * 3)).toFixed(3);
+    });
+  });
+  // the playhead plays once the edit is done
+  const play = E.inOut3(P(lt, 2.85, 1.5));
+  c.head.style.left = L(110, 950, play) + 'px'; c.head.style.opacity = E.out2(P(lt, .9, .3));
+  c.checks.forEach(ck => {
+    const ee = E.outExpo(P(lt, .7 + ck.i * .06, .9));
+    const done = P(lt, ck.at, .3);
+    tf(ck.e, { y: 60 * (1 - ee), o: ee, s: 1 + .1 * Math.sin(Math.PI * done) });
+    ck.cc.style.background = done > 0 ? `rgba(236,63,32,${E.out3(done)})` : 'transparent';
+    ck.cc.style.borderColor = done > .3 ? ORANGE : '#4A403E';
+    ck.svg.style.opacity = E.out3(done);
+    ck.e.style.borderColor = done > .3 ? 'rgba(236,63,32,.7)' : '#342B29';
+  });
+  leave(s.root, lt, 4.34);
+});
+function invInOut3(y) { // inverse of E.inOut3 on [0, 1]
+  y = C(y);
+  return y < .5 ? Math.cbrt(y / 4) : 1 - Math.cbrt(2 * (1 - y)) / 2;
+}
+
+// =====================================================================================
+// S7  Languages: one caption, rolling through scripts.
+// =====================================================================================
+const LANGS = [
+  { tag: 'URDU · ROMAN', text: 'yeh dekho', font: '900 112px/1 Geist', ls: '-.04em', chip: 1, at: .55 },
+  { tag: 'URDU · اردو', text: 'یہ دیکھو', font: '400 92px/2.1 Nastaliq', ls: '0', chip: 1, at: 1.33, dy: -10 },
+  { tag: 'HINDI · हिन्दी', text: 'ये देखो', font: '400 112px/1.4 Deva', ls: '0', chip: 2, at: 2.1 },
+  { tag: 'ENGLISH', text: 'watch this', font: '900 112px/1 Geist', ls: '-.04em', chip: 0, at: 2.86 },
+];
+scene(20.75, 24.3, 1, root => {
+  const hd = header(root, 'LANGUAGES', ['Speaks your', '*language.*']);
+  const ghosts = [['A', '900 560px/1 Geist', 40, 760], ['ا', '400 520px/1 Nastaliq', 690, 640], ['अ', '400 470px/1 Deva', 560, 1250]].map(([g, f, x, y]) => {
+    const e = el('div', 'a', root, g); e.style.cssText += `left:${x}px;top:${y}px;font:${f};color:rgba(255,255,255,.05)`; return e;
+  });
+  const tagw = el('div', 'a', root); pos(tagw, 0, 830, 1080); tagw.style.textAlign = 'center';
+  const tags = LANGS.map(l => { const t = el('span', 'eyebrow', tagw, `<i></i>${l.tag}`); t.style.cssText += ';position:absolute;left:50%;top:0;white-space:nowrap'; return t; });
+  const card = el('div', 'a', root); pos(card, 110, 940, 860, 290);
+  card.style.cssText += 'border-radius:44px;background:#fff;box-shadow:16px 18px 0 #EC3F20;overflow:hidden';
+  const texts = LANGS.map(l => {
+    const e = el('div', 'a', card, l.text);
+    e.style.cssText += `left:0;top:0;width:860px;height:290px;display:flex;align-items:center;justify-content:center;font:${l.font};letter-spacing:${l.ls};color:#1C0D09;white-space:nowrap`;
+    return e;
+  });
+  const row = el('div', 'row', root); row.style.top = '1360px';
+  const chips = ['English', 'Urdu', 'Hindi'].map(n => el('div', 'sc', row, n));
+  chips.forEach(ch => ch.style.fontSize = '36px');
+  const sub = el('div', 'a', root, 'Roman or native script.'); pos(sub, 0, 1490, 1080);
+  sub.style.cssText += 'text-align:center;font:600 46px/1 Geist;color:#B5ABA8;letter-spacing:-.02em';
+  return { hd, ghosts, tags, card, texts, chips, sub };
+}, (s, lt) => {
+  const c = s.ctx;
+  drawHeader(c.hd, lt);
+  c.ghosts.forEach((g, i) => tf(g, { y: Math.sin(lt * .9 + i * 2) * 20 - lt * 14, o: E.out2(P(lt, .3, .8)) }));
+  const ce = E.spring(P(lt, .32, .9), 6.5, 9);
+  let cur = 0; LANGS.forEach((l, i) => { if (lt >= l.at) cur = i; });
+  const bump = lt >= LANGS[0].at ? 1 + .045 * Math.sin(Math.PI * P(lt, LANGS[cur].at, .3)) : 1;
+  tf(c.card, { s: (.6 + .4 * ce) * bump, r: -2.5 * ce, o: E.out2(P(lt, .32, .15)) });
+  c.texts.forEach((tx, i) => {
+    const l = LANGS[i], next = LANGS[i + 1];
+    const pin = i === 0 ? E.outExpo(P(lt, l.at - .15, .5)) : E.outExpo(P(lt, l.at, .5));
+    const pout = next ? E.inOut3(P(lt, next.at - .02, .32)) : 0;
+    tf(tx, { y: 170 * (1 - pin) - 170 * pout + (l.dy || 0), o: Math.min(pin * 1.4, 1 - pout), b: 8 * (1 - pin) + 8 * pout });
+  });
+  c.tags.forEach((tg, i) => {
+    const l = LANGS[i], next = LANGS[i + 1];
+    const pin = E.out3(P(lt, l.at - (i === 0 ? .15 : 0), .35)), pout = next ? E.in2(P(lt, next.at - .05, .2)) : 0;
+    tf(tg, { pre: 'translateX(-50%)', y: 20 * (1 - pin) - 20 * pout, o: pin * (1 - pout) });
+  });
+  c.chips.forEach((ch, i) => {
+    const p = E.outExpo(P(lt, .75 + i * .07, .7));
+    const on = i === LANGS[cur].chip && lt >= LANGS[0].at;
+    ch.classList.toggle('on', on);
+    tf(ch, { y: 50 * (1 - p), o: p });
+  });
+  const ue = E.outExpo(P(lt, 1.0, .8));
+  tf(c.sub, { y: 40 * (1 - ue), o: ue });
+  leave(s.root, lt, 3.2);
+});
+
+// =====================================================================================
+// S8  Privacy: the lock clicks shut.
+// =====================================================================================
+scene(23.95, 26.95, 1, root => {
+  const hd = header(root, 'PRIVATE', ['Stays on', '*your* *phone.*']);
+  const rings = [0, 1, 2].map(() => { const r = el('div', 'a', root); r.style.cssText += 'left:540px;top:930px;width:330px;height:330px;margin:-165px 0 0 -165px;border-radius:50%;border:4px solid rgba(255,106,69,.8)'; return r; });
+  const lock = el('div', 'a', root); lock.style.cssText += 'left:540px;top:930px;width:330px;height:330px;margin:-165px 0 0 -165px;border-radius:96px;background:linear-gradient(180deg,#FF6A45,#E0301E);box-shadow:0 16px 0 #9E2512,0 40px 110px rgba(236,63,32,.55);display:flex;align-items:center;justify-content:center';
+  lock.innerHTML = `<svg width="186" height="186" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="overflow:visible"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path id="shackle" d="M7 11V7a5 5 0 0 1 10 0v4"/><circle cx="12" cy="16.5" r="1.3" fill="#fff" stroke="none"/></svg>`;
+  const rows = [['cloudOff', 'No uploads'], ['userX', 'No sign-up'], ['phone', 'Edits on your phone']].map(([ic, t], i) => {
+    const e = el('div', 'card', root, `<span class="ic a" style="left:24px;top:20px">${icon(ic, 34, 2.4)}</span>
+      <div class="a" style="left:112px;top:36px;font:700 40px/1 Geist">${t}</div>
+      <span class="a" style="right:28px;top:26px;width:54px;height:54px;border-radius:50%;background:#EC3F20;display:flex;align-items:center;justify-content:center">${icon('check', 30, 3.4, '#fff')}</span>`);
+    pos(e, 140, 1250 + i * 132, 800, 108); e.style.borderRadius = '32px';
+    return e;
+  });
+  return { hd, rings, lock, shackle: lock.querySelector('#shackle'), rows };
+}, (s, lt) => {
+  const c = s.ctx;
+  drawHeader(c.hd, lt);
+  const le = E.spring(P(lt, .35, .9), 6.5, 10);
+  const click = E.outBack(P(lt, 1.05, .25), 3);
+  tf(c.lock, { s: (.3 + .7 * le) * (1 + .06 * Math.sin(Math.PI * P(lt, 1.05, .25))), r: -12 * (1 - le), o: E.out2(P(lt, .35, .15)) });
+  c.shackle.style.transform = `translateY(${(-3.6 * (1 - click)).toFixed(3)}px)`;
+  c.rings.forEach((r, i) => {
+    const p = P(lt, 1.12 + i * .28, 1.3);
+    tf(r, { s: 1 + 2.1 * E.out3(p), o: p > 0 && p < 1 ? .9 * (1 - p) : 0 });
+  });
+  c.rows.forEach((r, i) => {
+    const p = E.outExpo(P(lt, 1.25 + i * .14, .8));
+    tf(r, { x: 140 * (1 - p), o: p });
+  });
+  leave(s.root, lt, 2.62);
+});
+
+// =====================================================================================
+// S9  Before / after: drag the line, the raw clip becomes a reel.
+// =====================================================================================
+scene(26.6, 29.75, 1, root => {
+  const t1 = el('div', 'a', root); pos(t1, 0, 176, 1080);
+  t1.style.cssText += 'text-align:center;font:900 96px/1 Geist;letter-spacing:-.045em';
+  const sp1 = []; 'Raw clip in.'.split(' ').forEach(w => { const m = el('span', 'wm', t1); sp1.push(el('span', 'wi', m, w)); t1.appendChild(document.createTextNode(' ')); });
+  const card = el('div', 'reel', root); pos(card, 220, 320, 640, 1138);
+  const raw = el('div', 'full', card, `<img src="${IMG}" style="filter:grayscale(.85) brightness(.78) contrast(.9)">`);
+  raw.style.cssText += 'width:100%;height:100%';
+  const rawTag = el('div', 'a', card, 'RAW'); rawTag.style.cssText += 'left:28px;top:28px;background:rgba(0,0,0,.55);color:#fff;font:700 26px/1 Geist;letter-spacing:.14em;padding:12px 18px;border-radius:12px';
+  const ed = el('div', 'a', card); ed.style.cssText += 'left:0;top:0;width:100%;height:100%;overflow:hidden';
+  const edImg = el('img', '', ed); edImg.src = IMG; edImg.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;filter:saturate(1.3) contrast(1.06)';
+  el('div', 'shade', ed);
+  const pop = el('div', 'a', ed, `<span style="width:60px;height:60px;border-radius:18px;background:#FFD23F;display:flex;align-items:center;justify-content:center">${icon('flame', 36, 2.4, INK)}</span>Viral`);
+  pop.style.cssText += 'left:70px;top:250px;display:flex;align-items:center;gap:14px;background:rgba(255,255,255,.94);border-radius:999px;padding:12px 30px 12px 12px;font:700 44px/1 Geist;color:#1C0D09;box-shadow:0 14px 34px rgba(0,0,0,.35)';
+  const cap = el('div', 'cg anton', ed); cap.style.top = '760px';
+  const hl = el('div', 'hl', cap);
+  const cw = ['STOP', 'SCROLLING'].map(w => el('span', 'cw', cap, w));
+  const prog = el('div', 'a', ed); prog.style.cssText += 'left:0;bottom:0;height:10px;background:#EC3F20';
+  const edTag = el('div', 'a', ed, 'EDIO'); edTag.style.cssText += 'right:28px;top:28px;background:#EC3F20;color:#fff;font:700 26px/1 Geist;letter-spacing:.14em;padding:12px 18px;border-radius:12px';
+  const line = el('div', 'a', card); line.style.cssText += 'top:0;width:6px;height:100%;margin-left:-3px;background:#fff;box-shadow:0 0 20px rgba(0,0,0,.5)';
+  const knob = el('div', 'a', line, `${icon('chevL', 30, 3, INK)}${icon('chevR', 30, 3, INK)}`);
+  knob.style.cssText += 'left:3px;top:569px;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 30px rgba(0,0,0,.45)';
+  const t2 = el('div', 'a', root); pos(t2, 0, 1520, 1080);
+  t2.style.cssText += 'text-align:center;font:900 96px/1 Geist;letter-spacing:-.045em';
+  const sp2 = []; 'Finished reel out.'.split(' ').forEach(w => { const m = el('span', 'wm', t2); sp2.push(el('span', 'wi acc', m, w)); t2.appendChild(document.createTextNode(' ')); });
+  return { sp1, sp2, card, ed, edImg, pop, cap, hl, cw, prog, line, knob };
+}, (s, lt) => {
+  const c = s.ctx;
+  c.sp1.forEach((w, i) => { const p = E.outExpo(P(lt, .12 + i * .07, .8)); w.style.transform = `translateY(${(1 - p) * 118}%)`; });
+  c.sp2.forEach((w, i) => { const p = E.outExpo(P(lt, 1.55 + i * .07, .8)); w.style.transform = `translateY(${(1 - p) * 118}%)`; });
+  const ce = E.outExpo(P(lt, .2, 1));
+  tf(c.card, { pre: 'perspective(1800px)', y: 120 * (1 - ce), s: .9 + .1 * ce, rx: 10 * (1 - ce), o: E.out2(P(lt, .2, .3)) });
+  const a = E.inOut3(P(lt, .7, .6)), b = E.inOut3(P(lt, 1.45, .6));
+  const X = 100 - 50 * a - 50 * b;            // percent of the card from the left where the line sits
+  c.ed.style.clipPath = `inset(0 0 0 ${X.toFixed(2)}%)`;
+  c.line.style.left = (X / 100 * 640).toFixed(1) + 'px';
+  c.line.style.opacity = (1 - P(lt, 2.1, .2)).toFixed(3);
+  tf(c.edImg, { s: 1.16 + .03 * Math.sin(lt * 3) });
+  tf(c.pop, { r: -4, s: 1 + .03 * Math.sin(lt * 4) });
+  // caption plays on the edited side
+  const k = lt < 1.2 ? 0 : 1;
+  const w = c.cw[k];
+  c.hl.style.left = (w.offsetLeft - 14) + 'px'; c.hl.style.width = (w.offsetWidth + 28) + 'px';
+  c.hl.style.top = (w.offsetTop + 6) + 'px'; c.hl.style.height = (w.offsetHeight - 4) + 'px';
+  c.hl.style.transform = 'rotate(-2deg)';
+  c.prog.style.width = (100 * P(lt, 0, 3.2)).toFixed(2) + '%';
+});
+
+// =====================================================================================
+// S10  End card.
+// =====================================================================================
+scene(29.2, DURATION, 30, root => {
+  root.classList.add('orange');
+  const lw = el('div', 'a', root); pos(lw, 540, 640);
+  const lg = el('div', '', lw, logo(360)); lg.style.cssText = 'position:absolute;left:-180px;top:-180px;width:360px;height:360px';
+  const word = el('div', 'word', root); word.style.top = '845px'; word.style.fontSize = '176px';
+  const letters = [...'edio'].map(ch => el('span', '', word, ch));
+  const tag = el('div', 'tag', root); tag.style.top = '1100px'; tag.style.fontSize = '72px';
+  const ln1 = el('div', '', tag), ln2 = el('div', '', tag); ln2.style.marginTop = '14px';
+  const sp1 = [], sp2 = [];
+  'Raw clip in.'.split(' ').forEach(w => { const m = el('span', 'wm', ln1); sp1.push(el('span', 'wi', m, w)); ln1.appendChild(document.createTextNode(' ')); });
+  const l2 = el('span', 'ln', ln2); l2.style.isolation = 'isolate';
+  const pill = el('div', 'inkpill', l2);
+  'Finished reel out.'.split(' ').forEach(w => { const m = el('span', 'wm', l2); sp2.push(el('span', 'wi', m, w)); l2.appendChild(document.createTextNode(' ')); });
+  const cta = el('div', 'cta', root, `Download Edio${icon('arrow', 52, 3, INK)}`);
+  const sheen = el('div', 'sheen', cta);
+  const sub = el('div', 'a', root, 'Captions · Cuts · Zooms · B-roll'); pos(sub, 0, 1650, 1080);
+  sub.style.cssText += 'text-align:center;font:600 40px/1 Geist;color:rgba(255,255,255,.85);letter-spacing:-.01em';
+  return { lw, letters, sp1, sp2, pill, cta, sheen, sub };
+}, (s, lt) => {
+  const c = s.ctx;
+  const ri = E.inOut4(P(lt, 0, .6));
+  s.root.style.clipPath = ri < 1 ? `circle(${(ri * 2100).toFixed(1)}px at 540px 890px)` : '';
+  const le = E.spring(P(lt, .22, .9), 6, 9.5);
+  const wig = lt > 2.6 ? Math.sin((lt - 2.6) * 9) * 6 * Math.exp(-(lt - 2.6) * 3) : 0;
+  tf(c.lw, { s: .3 + .7 * le, r: -20 * (1 - le) + wig, y: Math.sin(lt * 2.2) * 7, o: E.out2(P(lt, .22, .12)) });
+  c.letters.forEach((l, i) => { const p = P(lt, .45 + i * .07, .7), e = E.spring(p, 6, 10.5); tf(l, { rx: 92 * (1 - e), o: E.out2(P(lt, .45 + i * .07, .12)) }); });
+  c.sp1.forEach((w, i) => { const p = E.outExpo(P(lt, .8 + i * .06, .8)); w.style.transform = `translateY(${(1 - p) * 118}%)`; });
+  c.sp2.forEach((w, i) => { const p = E.outExpo(P(lt, 1.0 + i * .06, .8)); w.style.transform = `translateY(${(1 - p) * 118}%)`; });
+  c.pill.style.transform = `scaleX(${E.inOut4(P(lt, 1.12, .5)).toFixed(3)}) rotate(-1.5deg)`;
+  const cp = P(lt, 1.4, .8), cs = E.spring(cp, 6, 10);
+  const pulse = lt > 2.3 ? 1 + .025 * Math.sin((lt - 2.3) * 5.5) : 1;
+  tf(c.cta, { c: true, x: 540, y: 1480, s: (.4 + .6 * cs) * pulse, o: E.out2(P(lt, 1.4, .12)) });
+  c.sheen.style.transform = `translateX(${L(-200, 900, E.inOut3(P(lt, 2.0, .8))).toFixed(1)}px) rotate(18deg)`;
+  const ue = E.outExpo(P(lt, 1.65, .8));
+  tf(c.sub, { y: 30 * (1 - ue), o: ue });
+});
+
+// ---------- background, brand mark, grain ----------
+const mark = document.getElementById('mark');
+mark.innerHTML = `${logo(46)}<span style="text-shadow:.075em .09em 0 #1C0D09">edio</span>`;
+const gA = document.getElementById('glowA'), gB = document.getElementById('glowB'), gC = document.getElementById('glowC'), grid = document.getElementById('grid');
+const grainCv = document.getElementById('grain'), gctx = grainCv.getContext('2d');
+// A fine, still film grain over everything. Still on purpose: grain that changes every frame
+// makes the video many times bigger.
+{
+  const im = gctx.createImageData(W, H);
+  for (let i = 0; i < W * H; i++) {
+    const v = rnd(i * 7 + 13) > .5 ? 255 : 0;
+    im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = v; im.data[i * 4 + 3] = Math.floor(rnd(i * 13 + 5) * 14);
+  }
+  gctx.putImageData(im, 0, 0);
+}
+
+function draw(t) {
+  // background drifts slowly; it brightens behind the dark scenes
+  tf(gA, { x: 540 + 260 * Math.sin(t * .35), y: 620 + 140 * Math.cos(t * .27) });
+  tf(gB, { x: 180 + 120 * Math.cos(t * .31), y: 1560 + 120 * Math.sin(t * .4), s: .8, o: .8 });
+  tf(gC, { x: 980 + 80 * Math.sin(t * .5), y: 1180 + 160 * Math.cos(t * .33), s: .6, o: .7 });
+  grid.style.transform = `translateY(${(-(t * 18) % 90).toFixed(2)}px)`;
+  const [sx, sy] = shake(t);
+  for (const s of scenes) {
+    const on = t >= s.a && t < s.b;
+    s.root.style.display = on ? 'block' : 'none';
+    if (!on) continue;
+    if (s.root.style.zIndex === '1') { s.root.style.translate = `${sx.toFixed(2)}px ${sy.toFixed(2)}px`; }
+    s.draw(s, t - s.a, t);
+  }
+  const mo = P(t, 6.6, .5) * (1 - P(t, 29.15, .2));
+  mark.style.opacity = (.6 * mo).toFixed(3);
+}
+window.draw = draw;
+
+window.ready = (async () => {
+  const faces = ['400 20px Geist', '500 20px Geist', '600 20px Geist', '700 20px Geist', '900 20px Geist', '20px Anton', '20px Bebas', '800 20px Montserrat', '20px Nastaliq', '20px Deva'];
+  await Promise.all(faces.map(f => document.fonts.load(f, f.includes('Nastaliq') ? 'یہ' : f.includes('Deva') ? 'देखो' : 'Ag')));
+  await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+  await document.fonts.ready;
+  const q = new URLSearchParams(location.search).get('t');
+  draw(q ? +q : 0);
+  return true;
+})();
+</script>
+</body></html>
