@@ -47,7 +47,7 @@ data class Settings(
     val defaultResolution: Resolution = Resolution.P1080,
     val defaultFps: Int = 30,
     val cachedPro: Boolean = false,
-    val appearance: Appearance = Appearance.SYSTEM,
+    val appearance: Appearance = Appearance.LIGHT,
     /** Shows only the main editing tools; the rest stay one tap away. On for new users. */
     val simpleEditor: Boolean = true,
 )
@@ -95,7 +95,7 @@ class SettingsRepository @Inject constructor(
             defaultResolution = p.enum(K.resolution, Resolution.P1080),
             defaultFps = p[K.fps] ?: 30,
             cachedPro = p[K.cachedPro] ?: false,
-            appearance = p.enum(K.appearance, Appearance.SYSTEM),
+            appearance = p.enum(K.appearance, Appearance.LIGHT),
             simpleEditor = p[K.simpleEditor] ?: true,
         )
     }.stateIn(scope, SharingStarted.Eagerly, Settings())
