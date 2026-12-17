@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
                 live.copy(
                     ui = if (mode == "off") com.reelcap.app.update.LiveConfig.Ui() else com.reelcap.app.update.LiveConfig.Ui(
                         accent = "#1F6FEB",
-                        text = mapOf("home.title" to "Your edits", "paywall.headline" to "Go viral without the grind", "paywall.feature1" to "Unlimited reels, no watermark"),
+                        text = mapOf("home.title" to "Your edits", "paywall.headline" to "Go viral without the grind", "paywall.subline" to "Unlimited reels, no watermark, all on your phone."),
                         toolOrder = listOf("Captions", "B-roll", "Style"),
                         banners = listOf(com.reelcap.app.update.LiveConfig.Banner("debug", "Music removal is here", "Clean up any clip and keep just your voice.", link = "https://example.com", button = "See how")),
                         paywall = com.reelcap.app.update.LiveConfig.PaywallUi(highlight = "lifetime", badge = "Most loved"),
