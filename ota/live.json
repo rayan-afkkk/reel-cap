@@ -27,5 +27,9 @@
       "highlight": null,
       "badge": null
     }
+  },
+  "analytics": {
+    "key": "phc_uCd4LinjQUfHmjRMguHF7ztzVHquiAt7E3dT4DPyUPKH",
+    "host": "https://us.i.posthog.com"
   }
 }
