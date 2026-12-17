@@ -1,7 +1,5 @@
 package com.reelcap.app
 
-import android.animation.AnimatorSet
-import android.animation.ObjectAnimator
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -10,8 +8,9 @@ import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
 import androidx.activity.enableEdgeToEdge
-import androidx.core.animation.doOnEnd
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.reelcap.app.data.EntitlementRepository
@@ -34,23 +33,29 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var entitlements: EntitlementRepository
 
     private val launchRequests = MutableStateFlow<LaunchRequest?>(null)
+    /** Where the splash drew the sticker "e" (window px), while the in-app intro plays. */
+    private val intro = MutableStateFlow<android.graphics.RectF?>(null)
+    private val introHold = MutableStateFlow(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         splash.setKeepOnScreenCondition { !settings.settings.value.loaded || !entitlements.resolved.value }
         splash.setOnExitAnimationListener { provider ->
-            val icon: View = provider.iconView
-            val set = AnimatorSet().apply {
-                playTogether(
-                    ObjectAnimator.ofFloat(icon, View.SCALE_X, 1f, 1.25f),
-                    ObjectAnimator.ofFloat(icon, View.SCALE_Y, 1f, 1.25f),
-                    ObjectAnimator.ofFloat(provider.view, View.ALPHA, 1f, 0f),
-                )
-                duration = 320
-                doOnEnd { provider.remove() }
-            }
-            set.start()
+            // Hand the sticker "e" over to the in-app intro at exactly the spot the splash drew it,
+            // then fade the system splash away over the identical frame underneath.
+            val motionOff = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+            val rect = runCatching {
+                val icon: View = provider.iconView
+                val at = IntArray(2).also { icon.getLocationInWindow(it) }
+                android.graphics.RectF(at[0].toFloat(), at[1].toFloat(), (at[0] + icon.width).toFloat(), (at[1] + icon.height).toFloat())
+            }.getOrNull()?.takeIf { it.width() > 0f && !motionOff && savedInstanceState == null }
+            intro.value = rect
+            provider.view.animate().alpha(0f)
+                .setStartDelay(if (rect != null) 80 else 0)
+                .setDuration(if (rect != null) 140 else 280)
+                .withEndAction { provider.remove() }
+                .start()
         }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -80,8 +85,12 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             }
-            ReelCapTheme {
-                ReelCapRoot(launchRequests = launchRequests, onLaunchHandled = { launchRequests.value = null })
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                ReelCapTheme {
+                    ReelCapRoot(launchRequests = launchRequests, onLaunchHandled = { launchRequests.value = null })
+                }
+                val introRect = intro.collectAsState().value
+                if (introRect != null) com.reelcap.app.ui.splash.StickerIntro(introRect, hold = introHold.collectAsState().value) { intro.value = null }
             }
         }
     }
@@ -166,6 +175,16 @@ class MainActivity : ComponentActivity() {
                     ),
                 ),
             )
+        }
+        intent.getStringExtra("debug_intro")?.let { mode ->
+            // Replays the splash intro around a 288dp icon box in the middle of the window ("hold" stops on its last frame).
+            val m = resources.displayMetrics
+            val side = 288f * m.density
+            val w = window.decorView.width.takeIf { it > 0 } ?: m.widthPixels
+            val h = window.decorView.height.takeIf { it > 0 } ?: m.heightPixels
+            intro.value = null
+            introHold.value = mode == "hold"
+            if (mode != "off") intro.value = android.graphics.RectF((w - side) / 2f, (h - side) / 2f, (w + side) / 2f, (h + side) / 2f)
         }
         intent.getStringExtra("debug_open")?.let { launchRequests.value = LaunchRequest.OpenLatest(it) }
     }

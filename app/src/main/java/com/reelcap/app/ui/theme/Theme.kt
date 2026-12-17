@@ -1,7 +1,6 @@
 package com.reelcap.app.ui.theme
 
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
@@ -49,10 +48,13 @@ private fun scheme() = lightColorScheme(
 @Composable
 fun ReelCapTheme(content: @Composable () -> Unit) {
     val dark = RC.dark
-    val live by com.reelcap.app.update.Live.config.collectAsState()
+    // Brand color from live config. Read here in composition (not inside the effect) so a new value recomposes the theme.
+    val liveUi = com.reelcap.app.update.Live.config.collectAsState().value.ui
+    val liveAccent = remember(liveUi.accent) { com.reelcap.app.update.Live.parseColor(liveUi.accent)?.let { Color(it) } }
+    val liveAccentDark = remember(liveUi.accentDark) { com.reelcap.app.update.Live.parseColor(liveUi.accentDark)?.let { Color(it) } }
     androidx.compose.runtime.SideEffect {
-        RC.liveAccent = com.reelcap.app.update.Live.parseColor(live.ui.accent)?.let { Color(it) }
-        RC.liveAccentDark = com.reelcap.app.update.Live.parseColor(live.ui.accentDark)?.let { Color(it) }
+        RC.liveAccent = liveAccent
+        RC.liveAccentDark = liveAccentDark
     }
     val accent = RC.Accent
     val colors = remember(dark, accent) { scheme() }

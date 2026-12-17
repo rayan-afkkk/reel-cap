@@ -3,4 +3,6 @@
     <color name="rc_accent">#FFE0301E</color>
     <color name="rc_cream">#FFF2EDE4</color>
     <color name="ic_launcher_background">#FF0D0D10</color>
+    <!-- Splash: Edio orange-red, the same in light and dark mode. -->
+    <color name="rc_splash">#FFEC3F20</color>
 </resources>

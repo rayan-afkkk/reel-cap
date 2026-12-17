@@ -75,6 +75,8 @@ launch --es debug_tab settings; sleep 1.5
 adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300; shot 08c_settings_updates 1.5
 launch --es debug_tab home --es debug_live_ui demo; shot 08e_home_live_ui 3
 launch --es debug_live_ui off; sleep 1
+launch --es debug_intro hold; shot 00_splash_intro 2.5
+launch --es debug_intro off; sleep 1
 launch --es debug_announce required; shot 08d_update_required 2.5
 launch --es debug_announce off --es debug_update off --es debug_tab home; sleep 1.5
 
