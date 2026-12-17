@@ -34,11 +34,13 @@ class PaywallViewModel @Inject constructor(private val entitlements: Entitlement
 
     fun purchase(activity: Activity) {
         val offer: PlanOffer = products.value.offers.firstOrNull { it.plan == _selected.value } ?: products.value.offers.firstOrNull() ?: return
+        com.reelcap.app.analytics.Analytics.event("purchase_start", offer.plan.name.lowercase())
         entitlements.launchPurchase(activity, offer)
     }
 
     fun restore() = viewModelScope.launch {
         _restoring.value = true
+        com.reelcap.app.analytics.Analytics.event("restore_tapped")
         val result = entitlements.refreshPurchases()
         _restoring.value = false
         _restoreMessage.value = when (result) {

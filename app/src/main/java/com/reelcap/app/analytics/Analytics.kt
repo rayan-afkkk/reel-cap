@@ -2,6 +2,7 @@ package com.reelcap.app.analytics
 
 import android.content.Context
 import android.os.SystemClock
+import com.reelcap.app.analytics.CloudAnalytics as Cloud
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -41,7 +42,8 @@ data class UsageData(
 
 /**
  * Usage analytics, kept on the phone: time per screen, what gets used, where the app stutters, how long
- * the heavy jobs take, and crashes. Nothing is sent anywhere; the Insights screen shows it.
+ * the heavy jobs take, and crashes. The Insights screen shows it. The same moments also go, anonymously, to
+ * [CloudAnalytics] for the owner's dashboard, unless the person turned sharing off.
  */
 object Analytics {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
@@ -57,6 +59,7 @@ object Analytics {
     private var foreground = false
 
     fun init(context: Context) {
+        Cloud.init(context)
         val f = File(context.filesDir, "usage.json")
         synchronized(lock) {
             file = f
@@ -72,6 +75,8 @@ object Analytics {
                     dirty = true
                 }
                 writeNow()
+                Cloud.capture("app_crash", mapOf("screen" to currentScreen, "error" to e.javaClass.simpleName, "message" to e.message.orEmpty().take(140), "at" to e.stackTrace.firstOrNull { it.className.startsWith("com.reelcap") }?.let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }))
+                Cloud.persistNow()
             }
             previous?.uncaughtException(t, e)
         }
@@ -84,8 +89,12 @@ object Analytics {
             foreground = true
             screenSince = SystemClock.elapsedRealtime()
             val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+            val firstToday = day !in data.activeDays
             data = data.copy(sessions = data.sessions + 1, activeDays = (data.activeDays + day).toSortedSet().toList().takeLast(400).toSet())
             dirty = true
+            cloudSince = screenSince
+            Cloud.newSession()
+            Cloud.capture("app_open", mapOf("first_open" to (data.sessions == 1), "first_today" to firstToday, "screen" to currentScreen))
         }
     }
 
@@ -94,9 +103,13 @@ object Analytics {
         synchronized(lock) {
             if (!foreground) return
             closeScreen()
+            cloudScreenTime()
+            cloudFrames()
+            Cloud.capture("app_close", mapOf("screen" to currentScreen))
             foreground = false
         }
         flush()
+        Cloud.flush()
     }
 
     /** A new screen is showing. */
@@ -104,11 +117,34 @@ object Analytics {
         synchronized(lock) {
             if (name == currentScreen) return
             closeScreen()
+            cloudScreenTime()
             currentScreen = name
             screenSince = SystemClock.elapsedRealtime()
             data = data.copy(screenVisits = data.screenVisits + (name to (data.screenVisits[name] ?: 0) + 1))
             dirty = true
+            cloudSince = screenSince
+            Cloud.capture("screen_view", mapOf("screen" to name))
         }
+    }
+
+    // Time and smoothness for the cloud are counted apart from the local totals, because the Insights
+    // screen reads those every two seconds and that must not send anything.
+    private var cloudSince = 0L
+    private val cloudFrameAcc = HashMap<String, FloatArray>()
+
+    private fun cloudScreenTime() {
+        if (!foreground || cloudSince == 0L) return
+        val spent = SystemClock.elapsedRealtime() - cloudSince
+        cloudSince = SystemClock.elapsedRealtime()
+        if (spent >= 300) Cloud.capture("screen_time", mapOf("screen" to currentScreen, "ms" to spent))
+    }
+
+    private fun cloudFrames() {
+        for ((screen, acc) in cloudFrameAcc) {
+            if (acc[0] < 30f) continue
+            Cloud.capture("frames", mapOf("screen" to screen, "frames" to acc[0].toLong(), "janky" to acc[1].toLong(), "slowest_ms" to acc[2].toInt()))
+        }
+        cloudFrameAcc.clear()
     }
 
     private fun closeScreen() {
@@ -130,6 +166,7 @@ object Analytics {
             data = data.copy(events = data.events + (key to (data.events[key] ?: 0) + 1))
             dirty = true
         }
+        Cloud.capture(name, if (detail.isNullOrBlank()) mapOf("screen" to currentScreen) else mapOf("detail" to detail, "screen" to currentScreen))
     }
 
     /** How long a heavy task took. */
@@ -139,6 +176,7 @@ object Analytics {
             data = data.copy(timings = data.timings + (name to Timing(t.count + 1, t.totalMs + ms, maxOf(t.maxMs, ms))))
             dirty = true
         }
+        Cloud.capture("task_time", mapOf("task" to name, "ms" to ms))
     }
 
     /** One rendered frame on the current screen (from the frame monitor). */
@@ -149,6 +187,10 @@ object Analytics {
             acc[0] += 1f
             if (janky) acc[1] += 1f
             if (durationMs > acc[2]) acc[2] = durationMs
+            val c = cloudFrameAcc.getOrPut(currentScreen) { FloatArray(3) }
+            c[0] += 1f
+            if (janky) c[1] += 1f
+            if (durationMs > c[2]) c[2] = durationMs
         }
     }
 

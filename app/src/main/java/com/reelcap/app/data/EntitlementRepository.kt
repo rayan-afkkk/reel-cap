@@ -210,8 +210,11 @@ class EntitlementRepository @Inject constructor(
         f.format(micros / 1_000_000.0)
     }.getOrNull()
 
+    private var lastPlan: String? = null
+
     fun launchPurchase(activity: Activity, offer: PlanOffer) {
         _events.value = null
+        lastPlan = offer.plan.name.lowercase()
         val pdp = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(offer.details)
         offer.offerToken?.let { pdp.setOfferToken(it) }
         val result = client.launchBillingFlow(activity, BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(pdp.build())).build())
@@ -226,14 +229,21 @@ class EntitlementRepository @Inject constructor(
                 purchases?.forEach { acknowledge(it) }
                 val active = purchases?.any { it.purchaseState == Purchase.PurchaseState.PURCHASED } == true
                 if (active) setPro(true)
+                com.reelcap.app.analytics.Analytics.event(if (active) "purchase_done" else "purchase_pending", lastPlan)
                 _events.value = if (active) PurchaseEvent.Success else PurchaseEvent.Error("Your purchase is pending. Pro unlocks once it completes.")
             }
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch {
                 refreshPurchases()
                 _events.value = PurchaseEvent.Success
             }
-            BillingClient.BillingResponseCode.USER_CANCELED -> _events.value = PurchaseEvent.Cancelled
-            else -> _events.value = PurchaseEvent.Error("Purchase failed. Please try again.")
+            BillingClient.BillingResponseCode.USER_CANCELED -> {
+                com.reelcap.app.analytics.Analytics.event("purchase_cancel", lastPlan)
+                _events.value = PurchaseEvent.Cancelled
+            }
+            else -> {
+                com.reelcap.app.analytics.Analytics.event("purchase_failed", "code ${result.responseCode}")
+                _events.value = PurchaseEvent.Error("Purchase failed. Please try again.")
+            }
         }
     }
 

@@ -62,7 +62,7 @@ fun InsightsScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding()) {
         SubHeader("Usage insights", onBack)
         Column(Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-            Text("Counted on this phone only. Nothing is sent anywhere.", style = RCType.Meta, color = RC.TextTertiary)
+            Text("Counted on this phone. Anonymous usage sharing can be turned off in Settings.", style = RCType.Meta, color = RC.TextTertiary)
             VSpacer(14.dp)
             Overview(data)
 

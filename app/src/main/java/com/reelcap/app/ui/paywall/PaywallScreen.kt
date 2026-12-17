@@ -113,6 +113,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
 
     if (onClose != null) BackHandler(onBack = onClose)
     LaunchedEffect(isPro) { if (isPro) onClose?.invoke() }
+    LaunchedEffect(Unit) { com.reelcap.app.analytics.Analytics.event("paywall_view", if (onClose == null) "hard" else "upgrade") }
 
     var legal by remember { mutableStateOf<LegalDoc?>(null) }
     // Over the air: which plan is picked first and carries the badge, and the badge's words.

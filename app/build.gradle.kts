@@ -30,6 +30,14 @@ android {
         versionName = "1.0.0"
         // Test tools (paywall skip, debug launch extras): on for debug and preview, never in release.
         buildConfigField("boolean", "TEST_TOOLS", "false")
+        // Anonymous usage for the owner's dashboard. The PostHog project key is public (it can only send
+        // events), so it may live in gradle.properties; POSTHOG_KEY in the environment wins.
+        val posthogKey = System.getenv("POSTHOG_KEY")?.takeIf { it.isNotBlank() } ?: (project.findProperty("posthogKey") as String?).orEmpty()
+        val posthogHost = System.getenv("POSTHOG_HOST")?.takeIf { it.isNotBlank() } ?: (project.findProperty("posthogHost") as String?) ?: "https://us.i.posthog.com"
+        buildConfigField("String", "POSTHOG_KEY", "\"${posthogKey.trim()}\"")
+        buildConfigField("String", "POSTHOG_HOST", "\"${posthogHost.trim()}\"")
+        // CI screenshot builds must not send anything.
+        buildConfigField("boolean", "CLOUD_ANALYTICS_OFF", (System.getenv("NO_CLOUD_ANALYTICS") == "1").toString())
 
         ndk {
             // -Pabis=x86_64 overrides the ABIs (the CI screenshot job runs on an x86_64 emulator).

@@ -141,6 +141,21 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         forward = delta > 0
         haptic.tick()
         stepIdx = next
+        if (delta > 0) com.reelcap.app.analytics.CloudAnalytics.capture("onboarding_step", mapOf("step" to Step.entries[next].name, "index" to next))
+    }
+    fun finish() {
+        com.reelcap.app.analytics.CloudAnalytics.capture(
+            "onboarding_done",
+            mapOf(
+                "makes" to makeOpts.getOrNull(make)?.label,
+                "platforms" to platforms.sorted().mapNotNull { platformOpts.getOrNull(it)?.label }.joinToString(", "),
+                "speaks" to speakOpts.getOrNull(speak)?.label,
+                "script" to if (speak == 1 || speak == 2) (if (native) "Native" else "Roman") else null,
+                "edit_time" to timeOpts.getOrNull(time)?.label,
+                "goals" to goals.sorted().mapNotNull { goalOpts.getOrNull(it)?.label }.joinToString(", "),
+            ),
+        )
+        onFinish()
     }
     fun autoNext() {
         val at = stepIdx
@@ -299,7 +314,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 Box(
                     Modifier.padding(horizontal = 18.dp, vertical = 12.dp).fillMaxWidth().height(54.dp)
                         .clip(RCShapes.Pill).background(bg)
-                        .pressScale(enabled = canContinue) { if (step == Step.Result) onFinish() else go(1) },
+                        .pressScale(enabled = canContinue) { if (step == Step.Result) finish() else go(1) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

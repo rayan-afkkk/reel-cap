@@ -179,6 +179,7 @@ class ProcessingWorker @AssistedInject constructor(
             )
             publish(3, 1f, "Your reel is ready", force = true)
             com.reelcap.app.analytics.Analytics.timing("Captioning a video", android.os.SystemClock.elapsedRealtime() - started)
+            com.reelcap.app.analytics.Analytics.event("captions_made", "${project.detectedLanguage ?: project.language.name} · ${project.script.name}")
             notifyDone(project.name)
             Result.success()
         } catch (e: CancellationException) {

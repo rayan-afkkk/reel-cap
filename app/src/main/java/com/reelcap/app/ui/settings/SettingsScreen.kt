@@ -168,7 +168,16 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenInsights: () -> Unit =
 
             GroupLabel("Your usage")
             Group {
-                SRow(Lucide.Activity, "Usage insights", subtitle = "Time spent, tools used, smoothness", last = true, onClick = onOpenInsights)
+                SRow(Lucide.Activity, "Usage insights", subtitle = "Time spent, tools used, smoothness", onClick = onOpenInsights)
+                val share by com.reelcap.app.analytics.CloudAnalytics.enabled.collectAsStateWithLifecycle()
+                SRow(
+                    Lucide.ShieldCheck,
+                    "Share anonymous usage",
+                    subtitle = "Helps improve Edio. Never your videos or name.",
+                    toggle = share,
+                    onToggle = com.reelcap.app.analytics.CloudAnalytics::setEnabled,
+                    last = true,
+                )
             }
 
             GroupLabel("App updates")

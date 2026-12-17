@@ -37,6 +37,8 @@ jobs:
         env:
           # Newer than any real build, so the "new version" popup stays out of the screenshots.
           VERSION_CODE: "2000000000"
+          # Test runs must not show up in the analytics dashboard.
+          NO_CLOUD_ANALYTICS: "1"
 
       - name: Make test video
         run: |

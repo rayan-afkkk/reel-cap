@@ -66,7 +66,7 @@ private val libraries = listOf(
     Library("Noto Nastaliq Urdu & Noto Sans Devanagari", "SIL Open Font License 1.1", "https://fonts.google.com/noto"),
 )
 
-private const val UPDATED = "14 December 2026"
+private const val UPDATED = "17 December 2026"
 
 private val privacy = listOf(
     "The short version" to "Edio edits your videos on your phone. We have no accounts, no servers that receive your videos, and no ads. Your videos, captions and projects never leave your device unless you share or export them yourself.",
@@ -77,8 +77,9 @@ private val privacy = listOf(
     "Sound and face checks" to "To keep Edio for voice videos, the app checks a video's sound for music before editing it. Camera follow finds where your face is in the frame so it can keep you framed. Both run on your phone; nothing is uploaded.",
     "Updates" to "Edio checks for a newer version and reads a small public settings file from GitHub so features and caption styles can be updated without a new install. These checks send nothing about you or your videos. Store installs are updated through Google Play.",
     "Music removal" to "If you choose Remove music, Edio separates your voice from the music on your phone and keeps just the voice. The first time, it downloads the separation files once (about 35 MB) from GitHub; no video or sound is sent anywhere.",
-    "Usage insights" to "The app keeps simple usage stats on your phone: time on each screen, which tools you use, how smoothly screens run, how long captioning and exports take, and crash notes. You can see them in Settings → Usage insights and clear them anytime. They are never sent anywhere.",
-    "Advertising and tracking" to "None. Edio does not include advertising or tracking SDKs, and does not build a profile about you.",
+    "Usage insights" to "The app keeps simple usage stats on your phone: time on each screen, which tools you use, how smoothly screens run, how long captioning and exports take, and crash notes. You can see them in Settings → Usage insights and clear them anytime.",
+    "Anonymous usage sharing" to "To find what to improve, Edio sends anonymous usage events to our analytics provider, PostHog: which screens and tools are used and for how long, how smoothly the app runs, how long captioning and exports take, crash notes, onboarding answers, and paywall and purchase steps (never card details). Each event carries a random install ID, the app version, phone model, Android version and language. It never includes your videos, sound, captions, name, email or contacts, and there is no account. PostHog may see your IP address to estimate your country. You can turn this off anytime in Settings → Share anonymous usage; nothing more is sent after that.",
+    "Advertising and tracking" to "None. Edio has no ads, does not track you across other apps or websites, and does not build a profile about you.",
     "Children" to "Edio is not directed at children under 13 and does not knowingly collect information from anyone.",
     "Changes" to "If this policy changes, the new version will appear in the app with a new date at the top.",
     "Contact" to "Questions about privacy: ${BillingConfig.SUPPORT_EMAIL}",

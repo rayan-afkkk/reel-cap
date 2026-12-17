@@ -46,3 +46,13 @@ What can't change over the air: new screens, new buttons and layout. Those ship 
 
 - Play Store installs use Google Play's in-app updates.
 - Test builds (debug and preview) update themselves from the `edio-dev` release, which CI refreshes on every push to the default branch.
+
+## Analytics
+
+| Key | What it does |
+| --- | --- |
+| `analytics.key` | PostHog project key (`phc_...`) for anonymous usage, if it isn't built into the app yet. |
+| `analytics.host` | `https://us.i.posthog.com` (default) or `https://eu.i.posthog.com`. |
+| `flags.cloudAnalytics` | `false` stops sending usage (events wait on the phone). |
+
+See `dashboard/README.md` for the dashboard.

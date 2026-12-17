@@ -37,7 +37,12 @@ data class LiveConfig(
     val templates: List<LiveTemplate> = emptyList(),
     val announcement: Announcement? = null,
     val ui: Ui = Ui(),
+    val analytics: AnalyticsKey = AnalyticsKey(),
 ) {
+    /** Where anonymous usage goes (PostHog). Empty keeps the key built into the app. */
+    @Serializable
+    data class AnalyticsKey(val key: String? = null, val host: String? = null)
+
     /** Look and words of the app, changed over the air. Anything left out keeps the built-in value. */
     @Serializable
     data class Ui(
@@ -94,6 +99,8 @@ data class LiveConfig(
         val brollIdeas: Boolean = true,
         val keepOffFace: Boolean = true,
         val updatePrompts: Boolean = true,
+        /** Off stops sending anonymous usage to the dashboard (events wait on the phone). */
+        val cloudAnalytics: Boolean = true,
     )
 
     @Serializable
