@@ -76,6 +76,9 @@ fun ChatSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
     val progress by vm.chatProgress.collectAsStateWithLifecycle()
     val undoable by vm.chatUndoable.collectAsStateWithLifecycle()
     val pack by vm.smartPackState.collectAsStateWithLifecycle()
+    val memory by vm.chatMemory.collectAsStateWithLifecycle()
+    // Reads the video once as soon as the chat opens (or once the download finishes).
+    LaunchedEffect(pack is ModelState.Ready) { if (pack is ModelState.Ready) vm.openChat() }
     var input by rememberSaveable { mutableStateOf("") }
     val busy = requests.any { it.state == ChatState.WAITING || it.state == ChatState.RUNNING }
     val list = rememberLazyListState()
@@ -115,11 +118,31 @@ fun ChatSheet(vm: EditorViewModel, onDismiss: () -> Unit) {
             ) {
                 item {
                     EdioBubble {
-                        Text(
-                            "Tell me how you want this video to look and I'll edit it. It runs on your phone, even offline. " +
-                                "It takes a minute, so feel free to keep editing or leave the app. I'll let you know when it's done.",
-                            style = RCType.Body, color = RC.TextPrimary,
-                        )
+                        val reading = memory.reading
+                        when {
+                            reading != null -> {
+                                Text("Watching your video…", style = RCType.Body.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
+                                VSpacer(8.dp)
+                                ProgressLine(reading)
+                                VSpacer(6.dp)
+                                Text(
+                                    "I go through the whole video once, then every message is quick. You can type now, leave the app, or keep editing.",
+                                    style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary,
+                                )
+                            }
+                            memory.brief.isNotBlank() -> {
+                                Text("I've watched your video.", style = RCType.Body.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
+                                VSpacer(4.dp)
+                                Text(memory.brief, style = RCType.Body, color = RC.TextPrimary)
+                                VSpacer(4.dp)
+                                Text("Tell me what to change. It works offline, even with the editor closed.", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
+                            }
+                            else -> Text(
+                                "Tell me how you want this video to look and I'll edit it, right on your phone, even offline. " +
+                                    "First I watch the whole video once; after that every message is quick.",
+                                style = RCType.Body, color = RC.TextPrimary,
+                            )
+                        }
                     }
                 }
                 items(requests, key = { it.id }) { r ->
@@ -235,13 +258,11 @@ private fun Answer(r: ChatRequest, progress: Float?, canUndo: Boolean, onUndo: (
             ChatState.WAITING -> Text("Waiting for the one before…", style = RCType.Body, color = RC.TextSecondary)
             ChatState.RUNNING -> {
                 val p = progress ?: 0f
-                Text(if (p < 0.4f) "Watching your video…" else "Making the edit…", style = RCType.Body.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
+                Text("Making the edit…", style = RCType.Body.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
                 VSpacer(8.dp)
-                Box(Modifier.fillMaxWidth().heightIn(min = 6.dp).clip(RCShapes.Pill).background(RC.Border)) {
-                    Box(Modifier.fillMaxWidth(p.coerceIn(0.02f, 1f)).heightIn(min = 6.dp).clip(RCShapes.Pill).background(RC.Accent))
-                }
+                ProgressLine(p)
                 VSpacer(6.dp)
-                Text("You can leave the app. I'll send a notification when it's ready.", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
+                Text("You can close the editor or leave the app. The edit still happens, and I'll send a notification.", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
             }
             ChatState.DONE -> {
                 Text(r.reply, style = RCType.Body, color = RC.TextPrimary)
@@ -260,6 +281,10 @@ private fun Answer(r: ChatRequest, progress: Float?, canUndo: Boolean, onUndo: (
                         }
                     }
                 }
+                if (r.tookMs > 0) {
+                    VSpacer(4.dp)
+                    Text("Took ${formatTook(r.tookMs)}", style = RCType.Meta.copy(fontSize = 11.sp), color = RC.TextTertiary)
+                }
                 if (canUndo) {
                     VSpacer(6.dp)
                     Text("Undo", style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = RC.AccentSoft, modifier = Modifier.pressScale(onClick = onUndo).padding(vertical = 4.dp))
@@ -269,4 +294,16 @@ private fun Answer(r: ChatRequest, progress: Float?, canUndo: Boolean, onUndo: (
             ChatState.STOPPED -> Text("Stopped.", style = RCType.Body, color = RC.TextSecondary)
         }
     }
+}
+
+@Composable
+private fun ProgressLine(p: Float) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 6.dp).clip(RCShapes.Pill).background(RC.Border)) {
+        Box(Modifier.fillMaxWidth(p.coerceIn(0.02f, 1f)).heightIn(min = 6.dp).clip(RCShapes.Pill).background(RC.Accent))
+    }
+}
+
+private fun formatTook(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(1)
+    return if (s < 60) "${s}s" else "${s / 60}m ${s % 60}s"
 }

@@ -198,6 +198,8 @@ class EditorViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            // Before loading, so a chat answer finishing in the background waits for this editor to apply it.
+            chatStore.attach(id)
             var p = repo.load(id) ?: return@launch
             val needsGraphics = p.autoGraphics && (!p.graphicsDetected || !p.topicsDetected)
             if (needsGraphics) {
@@ -671,6 +673,12 @@ class EditorViewModel @Inject constructor(
 
     val chat: StateFlow<List<com.reelcap.app.smart.ChatRequest>> = chatStore.requests(id)
     val chatProgress: StateFlow<Map<String, Float>> = chatStore.progress
+    val chatMemory: StateFlow<com.reelcap.app.smart.ChatMemory> = chatStore.memory(id)
+
+    /** The chat opened: read the video now (once), so it's ready by the first message. */
+    fun openChat() {
+        if (smartPack.isReady) chatStore.prepare(id)
+    }
 
     /** The last chat answer applied and the edit it made, so Undo on it undoes just that. */
     private val _chatUndo = MutableStateFlow<Pair<String, Project>?>(null)
@@ -1071,7 +1079,12 @@ class EditorViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        _state.value.project?.let { p -> if (saveJob?.isActive == true) appScope.launch { repo.save(p) } }
+        val pending = _state.value.project?.takeIf { saveJob?.isActive == true }
+        // The last save first, then chat answers may go straight into the saved project again.
+        appScope.launch {
+            if (pending != null) repo.save(pending)
+            chatStore.detach(id)
+        }
         player.release()
         brollPlayer.release()
         super.onCleared()

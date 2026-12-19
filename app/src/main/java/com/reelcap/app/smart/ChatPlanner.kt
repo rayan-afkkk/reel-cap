@@ -50,7 +50,10 @@ object ChatPlanner {
     private val REMOVABLE = listOf("popups", "text", "zooms", "broll", "hook", "color", "emoji")
 
     private val SYSTEM = """
-You are Edio, a friendly video editor inside a phone app. The user is editing a short vertical video and asks for changes in a chat. Read the request, the numbered transcript and the current edit, then answer with a short message and the edits to make.
+You are Edio, a friendly video editor inside a phone app. First the user sends the numbered transcript of their short vertical video. Read all of it carefully and answer with:
+brief|What the video is about and its key moments, with line numbers, in two or three short sentences
+end
+After that the user asks for changes in a chat, each with the current edit. Remember the video and the chat, and answer each request.
 
 Answer in exactly this format, one item per line:
 say|Your reply to the user, one or two short sentences, in the language the user wrote in
@@ -86,67 +89,85 @@ Rules:
 - icon is one of: ${SmartPlanner.ICONS.joinToString(", ")}
 """.trim()
 
-    /** Short examples with different requests and languages, so the model reads the request. */
+    /** A worked example: a transcript, its brief, then requests with the edit at the time and the answer. */
+    private class Example(val transcript: String, val brief: String, val turns: List<Triple<String, String, String>>)
+
+    /** Short examples on different topics, requests and languages, so the model reads the request. */
     private val EXAMPLES = listOf(
-        """
-Transcript:
+        Example(
+            """
 1: Most people waste their first hour on the phone.
 2: I start with water, a walk and ten minutes of reading.
 3: It changed my whole day.
 4: Follow for part two.
-Current edit: captions Bold Pop; colour Original; effects viral, emoji; cuts on; 2 pop-ups; 1 zoom.
-Request: make it more hype
-""".trim() to """
-say|Done! Bigger captions, vivid colour and faster cuts. I also punched in on the big moment.
-style|hype
-zoom|3
-end
 """.trim(),
-        """
-Transcript:
+            "brief|A morning routine video: skip the phone, then water, a walk and reading (line 2). The payoff is line 3, and line 4 asks to follow.",
+            listOf(
+                Triple(
+                    "captions Bold Pop; colour Original; effects viral, emoji; cuts on; 2 pop-ups; 1 zoom.",
+                    "make it more hype",
+                    "say|Done! Bigger captions, vivid colour and faster cuts. I also punched in on the big moment.\nstyle|hype\nzoom|3\nend",
+                ),
+                Triple(
+                    "captions Money Talk; colour Vivid; effects viral, punch, emoji; cuts on; 2 pop-ups; 2 zooms.",
+                    "now add the routine as a list",
+                    "say|Added your routine as a list on line 2.\nlist|2|Water;Walk;Reading\nend",
+                ),
+            ),
+        ),
+        Example(
+            """
 1: I tested three cameras for a month.
 2: The cheap one was honestly the best.
 3: It costs two hundred dollars.
-Current edit: captions Money Talk; colour Vivid; effects viral, punch; cuts on; no pop-ups; no zooms.
-Request: add a title and a list of what I tested, and zoom when I say the price
-""".trim() to """
-say|Added a title, a pop-up for the winner and a zoom on the price.
-hook|1|Three Cameras Tested
-pop|2|Cheap Camera Wins|camera
-zoom|3
-end
 """.trim(),
-        """
-Transcript:
+            "brief|A camera review: three cameras tested for a month (line 1), the cheap one wins (line 2) and its price is on line 3.",
+            listOf(
+                Triple(
+                    "captions Money Talk; colour Vivid; effects viral, punch; cuts on; no pop-ups; no zooms.",
+                    "add a title and zoom when I say the price",
+                    "say|Added a title, a pop-up for the winner and a zoom on the price.\nhook|1|Three Cameras Tested\npop|2|Cheap Camera Wins|camera\nzoom|3\nend",
+                ),
+            ),
+        ),
+        Example(
+            """
 1: Here is how I edit videos with one prompt.
 2: First, make one folder for the project.
 3: Second, install three tools: Whisper, FFmpeg and an editor.
 4: Then just type: edit this video like my references.
-Current edit: captions Bold Pop; colour Original; effects viral; cuts on; no pop-ups; no zooms.
-Request: tutorial style with steps and show the prompt
-""".trim() to """
-say|Tutorial look on, with step labels, a checklist of the tools and the prompt typing out.
-style|tutorial
-heading|1|One Prompt Editing
-step|2|1|3|One Folder
-checklist|3|Whisper;FFmpeg;Editor
-prompt|4|Edit this video like my references
-end
 """.trim(),
-        """
-Transcript:
+            "brief|A how-to in three steps: one folder (line 2), three tools (line 3) and the prompt to type (line 4).",
+            listOf(
+                Triple(
+                    "captions Bold Pop; colour Original; effects viral; cuts on; no pop-ups; no zooms.",
+                    "tutorial style with steps and show the prompt",
+                    "say|Tutorial look on, with step labels, a checklist of the tools and the prompt typing out.\nstyle|tutorial\nheading|1|One Prompt Editing\nstep|2|1|3|One Folder\nchecklist|3|Whisper;FFmpeg;Editor\nprompt|4|Edit this video like my references\nend",
+                ),
+            ),
+        ),
+        Example(
+            """
 1: Aaj main apko batata hoon ghar pe chai kaise banate hain.
 2: Pehle pani, phir patti, phir doodh.
-Current edit: captions Bold Pop; colour Original; effects viral; cuts on; no pop-ups; no zooms.
-Request: colours warm kar do aur captions bare, aur music bhi lagao
-""".trim() to """
-say|Warm colour aur bare captions laga diye. Music Edio mein nahi lagta, sirf aapki awaz rehti hai.
-grade|warm
-size|L
-list|2|Pani;Patti;Doodh
-end
 """.trim(),
+            "brief|Ghar pe chai banane ki video: line 2 mein pani, patti aur doodh ke steps hain.",
+            listOf(
+                Triple(
+                    "captions Bold Pop; colour Original; effects viral; cuts on; no pop-ups; no zooms.",
+                    "colours warm kar do aur captions bare, aur music bhi lagao",
+                    "say|Warm colour aur bare captions laga diye. Music Edio mein nahi lagta, sirf aapki awaz rehti hai.\ngrade|warm\nsize|L\nlist|2|Pani;Patti;Doodh\nend",
+                ),
+            ),
+        ),
     )
+
+    private const val START = "<|im_start|>"
+    private const val END = "<|im_end|>\n"
+    /** Opens an answer with an empty thinking block, so the model answers straight away. */
+    private const val ANSWER = "<|im_start|>assistant\n<think>\n\n</think>\n\n"
+
+    private fun ask(edit: String, text: String) = "${START}user\nCurrent edit: $edit\nRequest: $text$END"
 
     /** One line describing the edit as it is now, so the model knows what "more" or "less" means. */
     fun describe(p: Project): String {
@@ -165,38 +186,62 @@ end
     }
 
     /**
-     * The prompt in ChatML. The transcript is shortened so the whole prompt stays near
-     * [budget] (in characters, letters beyond Latin counting double since they take more of the
-     * model's room), keeping every line number so edits still land on the right words.
+     * The part of the chat the model reads once per video: instructions, examples and the numbered
+     * transcript, ending where the model writes its brief (held by [BRIEF_GRAMMAR]). Its memory
+     * after the brief is kept, so each request only adds [turnPrompt]. The transcript is shortened
+     * to keep the whole near [budget] (characters, letters beyond Latin counting double), keeping
+     * every line number so edits still land on the right words.
      */
-    fun prompt(request: String, lines: List<SmartPlanner.Line>, project: Project, history: List<Turn> = emptyList(), budget: Int = 9_000): String {
+    fun memoryPrompt(lines: List<SmartPlanner.Line>, budget: Int = 13_500): String {
         val head = buildString {
-            append("<|im_start|>system\n").append(SYSTEM).append("<|im_end|>\n")
-            EXAMPLES.forEach { (input, output) ->
-                append("<|im_start|>user\n").append(input).append("<|im_end|>\n")
-                append("<|im_start|>assistant\n").append(output).append("<|im_end|>\n")
-            }
-            // Earlier turns of this chat, shortest form, so follow-ups make sense.
-            history.takeLast(2).forEach { t ->
-                append("<|im_start|>user\nRequest: ").append(t.user.take(200)).append("<|im_end|>\n")
-                append("<|im_start|>assistant\nsay|").append(t.reply.take(200).replace('\n', ' ')).append("\nend<|im_end|>\n")
+            append(START).append("system\n").append(SYSTEM).append(END)
+            EXAMPLES.forEach { ex ->
+                append(START).append("user\nTranscript:\n").append(ex.transcript).append(END)
+                append(START).append("assistant\n").append(ex.brief).append("\nend").append(END)
+                ex.turns.forEach { (edit, req, answer) ->
+                    append(ask(edit, req))
+                    append(START).append("assistant\n").append(answer).append(END)
+                }
             }
         }
-        val tail = "\nCurrent edit: " + describe(project) + "\nRequest: " + request.trim().replace('\n', ' ').take(400)
-        val room = (budget - weight(head) - weight(tail) - 120).coerceAtLeast(1200)
-        var cap = 200
+        val room = (budget - weight(head) - 200).coerceAtLeast(1500)
+        var cap = 220
         var transcript: String
         do {
             transcript = lines.joinToString("\n") { l -> "${l.index}: ${l.text.let { if (it.length > cap) it.take(cap).trimEnd() + "…" else it }}" }
             cap -= 20
         } while (weight(transcript) > room && cap > 30)
         while (weight(transcript) > room && transcript.contains('\n')) transcript = transcript.substringBeforeLast('\n')
-        return buildString {
-            append(head)
-            append("<|im_start|>user\nTranscript:\n").append(transcript.ifEmpty { "(no speech)" }).append(tail).append("<|im_end|>\n")
-            append("<|im_start|>assistant\n<think>\n\n</think>\n\n")
-        }
+        return head + START + "user\nTranscript:\n" + transcript.ifEmpty { "(no speech)" } + END + ANSWER
     }
+
+    /** The brief the model writes after reading the transcript. */
+    val BRIEF_GRAMMAR: String = """
+root ::= "brief|" sw (" " sw){3,59} "\n" "end"
+sw ::= [^ |\n\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]{1,24}
+""".trim()
+
+    /** The brief's text, without its markers. */
+    fun brief(answer: String): String = answer.lineSequence().map { it.trim() }
+        .firstOrNull { it.startsWith("brief|") }?.removePrefix("brief|")?.trim().orEmpty()
+
+    /**
+     * One request, read after the memory: closes the brief, recalls the last few turns of the chat
+     * and asks with the edit as it is now. Kept short, since this is what each message costs.
+     */
+    fun turnPrompt(request: String, project: Project, history: List<Turn> = emptyList()): String = buildString {
+        append(END)
+        history.takeLast(4).forEach { t ->
+            append(START).append("user\nRequest: ").append(t.user.take(200).replace('\n', ' ')).append(END)
+            append(START).append("assistant\nsay|").append(t.reply.take(200).replace('\n', ' ')).append("\nend").append(END)
+        }
+        append(ask(describe(project), request.trim().replace('\n', ' ').take(400)))
+        append(ANSWER)
+    }
+
+    /** Everything at once, for a model with no memory of the video yet (and for tests). */
+    fun prompt(request: String, lines: List<SmartPlanner.Line>, project: Project, history: List<Turn> = emptyList(), brief: String = ""): String =
+        memoryPrompt(lines) + "brief|" + brief.ifBlank { "A short video." } + "\nend" + turnPrompt(request, project, history)
 
     /** Rough size of [s] for the model: Latin letters count once, others twice. */
     internal fun weight(s: String): Int {

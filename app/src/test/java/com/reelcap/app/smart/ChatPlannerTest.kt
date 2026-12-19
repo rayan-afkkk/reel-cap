@@ -157,7 +157,7 @@ class ChatPlannerTest {
         val p = project(long)
         val lines = SmartPlanner.lines(p.groups.flatMap { it.words })
         val prompt = ChatPlanner.prompt("make it hype", lines, p, listOf(ChatPlanner.Turn("warmer colours", "Done, warmer now.")))
-        assertTrue(ChatPlanner.weight(prompt) < 9_400)
+        assertTrue(ChatPlanner.weight(prompt) < 15_000)
         assertTrue("1: This is sentence" in prompt)
         assertTrue("Request: make it hype" in prompt)
         assertTrue("Request: warmer colours" in prompt)
@@ -165,8 +165,29 @@ class ChatPlannerTest {
     }
 
     @Test
+    fun theVideoIsReadOnceAndEachMessageOnlyAddsItself() {
+        val p = project()
+        val lines = SmartPlanner.lines(p.groups.flatMap { it.words })
+        val memory = ChatPlanner.memoryPrompt(lines)
+        // The memory is the same whatever is asked or however the edit looks, so it can be kept.
+        assertEquals(memory, ChatPlanner.memoryPrompt(SmartPlanner.lines(ChatPlanner.apply("say|ok\nstyle|hype\nend", p).project.groups.flatMap { it.words })))
+        assertTrue("1: Most people waste" in memory)
+        assertTrue(memory.endsWith("<think>\n\n</think>\n\n"))
+        val turn = ChatPlanner.turnPrompt("bigger captions", p, listOf(ChatPlanner.Turn("make it hype", "Done!")))
+        assertTrue(turn.startsWith("<|im_end|>\n"))
+        assertTrue("Request: bigger captions" in turn && "Request: make it hype" in turn)
+        assertFalse("Most people waste" in turn)
+        assertTrue(turn.length < 1_500)
+        assertEquals("A morning video about routines.", ChatPlanner.brief("brief|A morning video about routines.\nend"))
+    }
+
+    @Test
     fun grammarDefinesEveryRuleItUses() {
-        val rules = ChatPlanner.GRAMMAR.lines().filter { "::=" in it }
+        listOf(ChatPlanner.GRAMMAR, ChatPlanner.BRIEF_GRAMMAR).forEach { grammar -> checkRules(grammar) }
+    }
+
+    private fun checkRules(grammar: String) {
+        val rules = grammar.lines().filter { "::=" in it }
         val defined = rules.map { it.substringBefore("::=").trim() }.toSet()
         val used = rules.flatMap { r ->
             r.substringAfter("::=").replace(Regex("\"(\\\\.|[^\"\\\\])*\""), " ").replace(Regex("\\[[^\\]]*\\]"), " ")

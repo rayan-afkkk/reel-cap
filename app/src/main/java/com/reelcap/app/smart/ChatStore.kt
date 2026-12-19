@@ -35,8 +35,20 @@ data class ChatRequest(
     val reply: String = "",
     /** Short names of what changed, shown under the reply. */
     val changes: List<String> = emptyList(),
-    /** The answer is in the project (the editor applies it, so it lands on the latest edit). */
+    /** The answer is in the project (applied by the editor if it's open, otherwise straight to the saved project). */
     val applied: Boolean = false,
+    /** How long the answer took, shown under it. */
+    val tookMs: Long = 0,
+)
+
+/** What the chat knows about a project's video: the brief from reading it, or how far the reading is. */
+@Serializable
+data class ChatMemory(
+    /** Which reading of the video the brief belongs to (changes when the captions change). */
+    val key: String = "",
+    val brief: String = "",
+    /** 0..1 while the video is being read; null otherwise. */
+    @kotlinx.serialization.Transient val reading: Float? = null,
 )
 
 /**
@@ -58,6 +70,44 @@ class ChatStore @Inject constructor(
     val progress: StateFlow<Map<String, Float>> = _progress.asStateFlow()
 
     private val visible = MutableStateFlow<Set<String>>(emptySet())
+
+    private val memories = ConcurrentHashMap<String, MutableStateFlow<ChatMemory>>()
+    private fun memoryFile(projectId: String) = File(repo.dir(projectId), "chat-memory.json")
+    private fun memoryFlow(projectId: String) = memories.getOrPut(projectId) {
+        MutableStateFlow(runCatching { json.decodeFromString(ChatMemory.serializer(), memoryFile(projectId).readText()) }.getOrDefault(ChatMemory()))
+    }
+
+    /** What the chat knows about this project's video. */
+    fun memory(projectId: String): StateFlow<ChatMemory> = memoryFlow(projectId).asStateFlow()
+
+    fun setReading(projectId: String, progress: Float?) {
+        val f = memoryFlow(projectId)
+        f.value = f.value.copy(reading = progress)
+    }
+
+    suspend fun setMemory(projectId: String, key: String, brief: String) {
+        val m = ChatMemory(key, brief)
+        memoryFlow(projectId).value = m
+        withContext(Dispatchers.IO) { runCatching { if (repo.dir(projectId).exists()) memoryFile(projectId).writeText(json.encodeToString(ChatMemory.serializer(), m)) } }
+    }
+
+    // Projects open in the editor. The editor applies chat answers itself while it's open; otherwise
+    // the worker writes them into the saved project. The lock keeps the two from crossing.
+    private val editorLock = Mutex()
+    private val attached = mutableSetOf<String>()
+
+    /** The editor opened [projectId]; call before it loads the project. */
+    suspend fun attach(projectId: String) = editorLock.withLock { attached += projectId }
+
+    /** The editor closed [projectId]; call after its last save. */
+    suspend fun detach(projectId: String) = editorLock.withLock { attached -= projectId }
+
+    /** Runs [block] if no editor has [projectId] open, keeping editors from opening it meanwhile. */
+    suspend fun <T> whileClosed(projectId: String, block: suspend () -> T): T? =
+        editorLock.withLock { if (projectId in attached) null else block() }
+
+    /** Reads the video ahead of the first message, so the chat is ready when the person types. */
+    fun prepare(projectId: String) = SmartChatWorker.enqueue(context, projectId, prepareOnly = true)
 
     private fun file(projectId: String) = File(repo.dir(projectId), "chat.json")
 
@@ -102,7 +152,7 @@ class ChatStore @Inject constructor(
         }
     }
 
-    /** Clears the chat (edits already made stay). */
+    /** Clears the chat (edits already made stay; the video stays read). */
     suspend fun clear(projectId: String) {
         stop(projectId)
         update(projectId) { emptyList() }
