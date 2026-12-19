@@ -36,6 +36,8 @@ class CaptionFonts @Inject constructor(@ApplicationContext private val context: 
     val watermark: Typeface get() = load(R.font.geist_bold)
     val label: Typeface get() = load(R.font.geist_semibold)
     val body: Typeface get() = load(R.font.geist_medium)
+    /** Tall condensed type for section headings and full-screen cards. */
+    val display: Typeface get() = load(R.font.anton_regular)
 
     /** Picks a typeface that can draw [text] (native-script captions fall back to Noto). */
     fun forText(font: CaptionFont, text: String): Typeface = when {

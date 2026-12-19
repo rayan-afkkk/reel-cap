@@ -133,6 +133,12 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val cx = if (g.x >= 0f) g.x * w else w / 2f
         val cy = (if (g.y >= 0f) g.y else defaultCy) * h
         setLook(resolveLook(look, list), style.highlightColor)
+        if (g.type == GraphicType.TEXT && design == 4) {
+            // A full-screen card covers the whole frame, so it skips the pop-up placement.
+            fullCard(canvas, w, h, u, lt, left, g)
+            lastBox = GraphicBox(g.id, w / 2f, h / 2f, RectF(0f, 0f, w.toFloat(), h.toFloat()), 1f, 0f)
+            return
+        }
 
         val userScale = g.scale.coerceIn(0.3f, 4f)
         canvas.save()
@@ -160,6 +166,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
             GraphicType.STEP -> when (design) {
                 1 -> numeral(canvas, cx, cy, u, lt, g, alpha)
                 2 -> checklist(canvas, cx, cy, u, lt, g, alpha)
+                3 -> stepLabel(canvas, cx, cy, u, lt, g, alpha)
                 else -> step(canvas, cx, cy, u, lt, g, alpha)
             }
             GraphicType.CALLOUT -> when (design) {
@@ -167,7 +174,11 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 2 -> bubble(canvas, cx, cy, u, lt, g, alpha)
                 else -> callout(canvas, cx, cy, u, lt, g, alpha)
             }
-            GraphicType.TEXT -> freeText(canvas, cx, cy, u, g, alpha, design)
+            GraphicType.TEXT -> when (design) {
+                3 -> heading(canvas, cx, cy, u, lt, g, alpha)
+                5 -> promptWindow(canvas, cx, cy, u, lt, g, alpha)
+                else -> freeText(canvas, cx, cy, u, g, alpha, design)
+            }
             GraphicType.COMPARE -> when (design) {
                 1 -> beforeAfter(canvas, cx, cy, u, lt, g, alpha)
                 2 -> compareBars(canvas, cx, cy, u, lt, g, alpha)
@@ -186,6 +197,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
             GraphicType.LIST -> when (design) {
                 1 -> listPills(canvas, cx, cy, u, lt, g, alpha)
                 2 -> listCard(canvas, cx, cy, u, lt, g, alpha, numbered = true)
+                3 -> tickList(canvas, cx, cy, u, lt, g, alpha)
                 else -> listCard(canvas, cx, cy, u, lt, g, alpha, numbered = false)
             }
             GraphicType.CTA -> when (design) {
@@ -781,6 +793,254 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 }
                 else -> label(c, s, cx, base, size, withAlpha(Color.WHITE, a), Paint.Align.CENTER, bold = true, shadow = true)
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ explainer cards
+
+    /** Paper and ink of the full-screen card, like a printed explainer slide. */
+    private val paper = 0xFFF6F1E7.toInt()
+    private val ink = 0xFF1C0D09.toInt()
+
+    private fun displayMeasure(s: String, size: Float): Float {
+        text.typeface = fonts.display; text.letterSpacing = 0.01f; text.textSize = size
+        return text.measureText(s)
+    }
+
+    private fun display(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, align: Paint.Align = Paint.Align.CENTER, shadow: Boolean = false) {
+        text.typeface = fonts.display; text.letterSpacing = 0.01f; text.textSize = size
+        text.textAlign = align; text.color = color
+        if (shadow) text.setShadowLayer(size * 0.1f, 0f, size * 0.04f, withAlpha(Color.BLACK, 0.55f * Color.alpha(color) / 255f))
+        c.drawText(s, x, y, text)
+        if (shadow) text.clearShadowLayer()
+    }
+
+    private fun displayWrap(s: String, size: Float, maxW: Float, maxLines: Int): List<String> {
+        val out = mutableListOf<String>()
+        var cur = ""
+        for (w in s.split(' ', '\n').filter { it.isNotEmpty() }) {
+            val next = if (cur.isEmpty()) w else "$cur $w"
+            if (displayMeasure(next, size) <= maxW || cur.isEmpty()) cur = next else { out += cur; cur = w }
+        }
+        if (cur.isNotEmpty()) out += cur
+        return if (out.size > maxLines) out.take(maxLines).toMutableList().also { it[maxLines - 1] = it[maxLines - 1] + "…" } else out
+    }
+
+    /** Small accent pill with spaced capitals, e.g. "STEP 02 / 06". Returns its height. */
+    private fun eyebrow(c: Canvas, s: String, cx: Float, top: Float, u: Float, a: Float, color: Int = hot()): Float {
+        val size = 3.3f * u
+        text.typeface = fonts.label; text.letterSpacing = 0.18f; text.textSize = size
+        val tw = text.measureText(s)
+        val ph = size * 2.1f
+        rect.set(cx - tw / 2 - 3 * u, top, cx + tw / 2 + 3 * u, top + ph)
+        fill.color = withAlpha(color, a)
+        c.drawRoundRect(rect, ph / 2, ph / 2, fill)
+        text.textAlign = Paint.Align.CENTER; text.color = withAlpha(contrastOn(color), a)
+        c.drawText(s, cx, top + ph / 2 + size * 0.36f, text)
+        record(rect.left, rect.top, rect.right, rect.bottom)
+        return ph
+    }
+
+    /** A section heading straight on the video: tall capitals that rise in word by word. */
+    private fun heading(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val raw = g.label.ifBlank { "Heading" }.uppercase()
+        var size = 17 * u
+        var lines = displayWrap(raw, size, 84 * u, 3)
+        while (lines.size > 2 && size > 11 * u) { size *= 0.9f; lines = displayWrap(raw, size, 84 * u, 3) }
+        val lh = size * 1.02f
+        val eb = g.prefix.isNotBlank()
+        val total = lh * lines.size + if (eb) 9 * u else 0f
+        var top = cy - total / 2
+        if (eb) top += eyebrow(c, g.prefix.uppercase(), cx, top, u, a * clamp01(lt / 200f)) + 3 * u
+        var word = 0
+        lines.forEachIndexed { i, ln ->
+            val base = top + lh * i + size * 0.88f
+            // Each word comes in on its own beat, left to right.
+            val words = ln.split(' ')
+            val widths = words.map { displayMeasure(it, size) }
+            val space = displayMeasure(" ", size)
+            val lw = widths.sum() + space * (words.size - 1)
+            var x = cx - lw / 2
+            words.forEachIndexed { j, wd ->
+                val k = easeOutCubic((lt - 80 - word * 70) / 300f)
+                if (k > 0f) {
+                    c.save()
+                    c.translate(0f, (1f - k) * 3 * u)
+                    display(c, wd, x, base, size, withAlpha(Color.WHITE, a * k), Paint.Align.LEFT, shadow = true)
+                    c.restore()
+                }
+                x += widths[j] + space
+                word++
+            }
+            record(cx - lw / 2 - 2 * u, base - size * 0.9f, cx + lw / 2 + 2 * u, base + size * 0.15f)
+        }
+    }
+
+    /** A full-screen paper card that slides over the video: an optional small line, then big words underlined. */
+    private fun fullCard(c: Canvas, w: Int, h: Int, u: Float, lt: Long, left: Long, g: Graphic) {
+        val inK = easeOutCubic(lt / 380f)
+        val a = (1f - clamp01(1f - left / 260f)) * clamp01(lt / 140f)
+        if (a <= 0.01f) return
+        soften(0f)
+        val dy = (1f - inK) * h * 0.06f
+        c.save()
+        c.translate(0f, dy)
+        card.clearShadowLayer()
+        card.color = withAlpha(paper, a)
+        c.drawRect(0f, -dy, w.toFloat(), h.toFloat(), card)
+        // A fine frame inset from the edge, like the cards in explainer videos.
+        border.strokeWidth = 0.35f * u
+        border.color = withAlpha(ink, 0.16f * a)
+        rect.set(5 * u, 5 * u, w - 5 * u, h - 5 * u)
+        c.drawRoundRect(rect, 3 * u, 3 * u, border)
+        val cx = w / 2f
+        val maxW = min(w.toFloat(), h * 9f / 16f) - 18 * u
+        val raw = g.label.ifBlank { "One idea" }
+        var size = 20 * u
+        var lines = displayWrap(raw, size, maxW, 4)
+        while (lines.size > 3 && size > 12 * u) { size *= 0.9f; lines = displayWrap(raw, size, maxW, 4) }
+        val lh = size * 1.08f
+        val eb = g.prefix.isNotBlank()
+        val total = lh * lines.size + (if (eb) 10 * u else 0f) + 6 * u
+        var top = h / 2f - total / 2
+        if (eb) top += eyebrow(c, g.prefix.uppercase(), cx, top, u, a * clamp01((lt - 120) / 220f)) + 4 * u
+        var lastW = 0f
+        lines.forEachIndexed { i, ln ->
+            val k = easeOutCubic((lt - 160 - i * 110) / 340f)
+            if (k <= 0f) return@forEachIndexed
+            val base = top + lh * i + size * 0.86f + (1f - k) * 3 * u
+            display(c, ln, cx, base, size, withAlpha(ink, a * k))
+            lastW = displayMeasure(ln, size)
+        }
+        // The accent underline draws itself under the last line.
+        val uk = easeOutCubic((lt - 260 - lines.size * 110) / 420f)
+        if (uk > 0f && lastW > 0f) {
+            val y = top + lh * lines.size + 2.5f * u
+            line.shader = null
+            line.strokeWidth = 1.6f * u
+            line.color = withAlpha(hot(), a)
+            c.drawLine(cx - lastW / 2, y, cx - lastW / 2 + lastW * uk, y, line)
+        }
+        c.restore()
+    }
+
+    /** A chat window where the words type themselves out, then the send button lights up. */
+    private fun promptWindow(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val msg = g.label.ifBlank { "Edit this video for me" }
+        val pw = 82 * u
+        val size = 4.6f * u
+        val rows = wrap(msg, size, pw - 22 * u, false, 4)
+        val lh = size * 1.4f
+        val barH = 8 * u
+        val boxH = lh * rows.size + 8 * u
+        val ph = barH + 5 * u + (if (g.prefix.isNotBlank()) 7 * u else 0f) + boxH + 5 * u
+        val l = cx - pw / 2; val t = cy - ph / 2
+        // Always a white window, like a real app, whatever the project look.
+        record(l, t, l + pw, t + ph)
+        rect.set(l, t, l + pw, t + ph)
+        card.color = withAlpha(Color.WHITE, a)
+        card.setShadowLayer(4 * u, 0f, 1.2f * u, withAlpha(Color.BLACK, 0.4f * a))
+        c.drawRoundRect(rect, 4.5f * u, 4.5f * u, card)
+        card.clearShadowLayer()
+        // Title bar: three dots and a hairline.
+        for (i in 0 until 3) {
+            fill.color = withAlpha(0xFFD5D2CC.toInt(), a)
+            c.drawCircle(l + 5 * u + i * 3.6f * u, t + barH / 2 + 0.5f * u, 1.2f * u, fill)
+        }
+        line.shader = null; line.strokeWidth = 0.25f * u; line.color = withAlpha(0xFF1C0D09.toInt(), 0.08f * a)
+        c.drawLine(l, t + barH, l + pw, t + barH, line)
+        var y = t + barH + 5 * u
+        if (g.prefix.isNotBlank()) {
+            label(c, g.prefix, l + 6 * u, y + 3.2f * u, 3.8f * u, withAlpha(0xFF1C0D09.toInt(), 0.85f * a), bold = true)
+            y += 7 * u
+        }
+        // The message box, with the text typing in.
+        rect.set(l + 4 * u, y, l + pw - 4 * u, y + boxH)
+        fill.color = withAlpha(0xFFF4F1EC.toInt(), a)
+        c.drawRoundRect(rect, 3 * u, 3 * u, fill)
+        val shown = ((lt - 300) / 32).toInt().coerceIn(0, msg.length)
+        var left = shown
+        rows.forEachIndexed { i, r ->
+            if (left <= 0) return@forEachIndexed
+            val part = r.take(left)
+            left -= r.length + 1
+            text.typeface = fonts.body; text.letterSpacing = 0f; text.textSize = size
+            text.textAlign = Paint.Align.LEFT; text.color = withAlpha(0xFF1C0D09.toInt(), a)
+            c.drawText(part, l + 7 * u, y + 4 * u + lh * i + size, text)
+        }
+        // Caret while typing.
+        if (shown < msg.length && (lt / 300) % 2 == 0L) {
+            val row = rows.indices.firstOrNull { i -> rows.take(i + 1).sumOf { it.length + 1 } >= shown } ?: rows.lastIndex
+            val before = shown - rows.take(row).sumOf { it.length + 1 }
+            text.typeface = fonts.body; text.textSize = size
+            val x = l + 7 * u + text.measureText(rows[row].take(before.coerceAtLeast(0)))
+            fill.color = withAlpha(hot(), a)
+            c.drawRect(x + 0.3f * u, y + 4 * u + lh * row + size * 0.1f, x + 0.8f * u, y + 4 * u + lh * row + size * 1.15f, fill)
+        }
+        // Send button: grey while typing, accent once the message is in.
+        val done = clamp01((lt - 300 - msg.length * 32L) / 200f)
+        val bx = l + pw - 9 * u; val by = y + boxH - 5 * u
+        val pulse = 1f + 0.12f * sin(clamp01((lt - 300 - msg.length * 32L - 200) / 360f) * Math.PI.toFloat())
+        fill.color = withAlpha(if (done > 0.5f) hot() else 0xFFD5D2CC.toInt(), a)
+        c.drawCircle(bx, by, 3.2f * u * pulse, fill)
+        line.strokeWidth = 0.7f * u; line.color = withAlpha(Color.WHITE, a)
+        c.drawLine(bx, by + 1.4f * u, bx, by - 1.4f * u, line)
+        c.drawLine(bx - 1.2f * u, by - 0.2f * u, bx, by - 1.4f * u, line)
+        c.drawLine(bx + 1.2f * u, by - 0.2f * u, bx, by - 1.4f * u, line)
+    }
+
+    /** A checklist whose boxes tick one after another; [Graphic.prefix] is an optional title. */
+    private fun tickList(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val list = items(g)
+        val size = list.minOf { fit(it, 5 * u, 54 * u, true) }
+        val rowH = size * 2.1f
+        val title = g.prefix.isNotBlank()
+        val pw = 74 * u
+        val ph = rowH * list.size + 7 * u + if (title) 9 * u else 0f
+        val l = cx - pw / 2; val t = cy - ph / 2
+        panel(c, l, t, l + pw, t + ph, u, a)
+        var y0 = t + 3.5f * u
+        if (title) {
+            label(c, g.prefix, l + 6 * u, y0 + 4.2f * u, 4.4f * u, withAlpha(fg, a), bold = true)
+            y0 += 9 * u
+        }
+        val each = ((g.durationMs - 700) / list.size.coerceAtLeast(1)).coerceIn(220L, 520L)
+        list.forEachIndexed { i, s ->
+            val k = easeOutCubic((lt - 120 - i * each) / 300f)
+            if (k <= 0f) return@forEachIndexed
+            val rowCy = y0 + rowH * i + rowH / 2
+            val box = 5.2f * u
+            val bx = l + 6 * u
+            focus(k, u) {
+                val tick = easeOutCubic((lt - 260 - i * each) / 260f)
+                rect.set(bx, rowCy - box / 2, bx + box, rowCy + box / 2)
+                fill.color = withAlpha(hot(), a * tick)
+                c.drawRoundRect(rect, 1.4f * u, 1.4f * u, fill)
+                border.strokeWidth = 0.5f * u
+                border.color = withAlpha(fg, 0.45f * a * k * (1f - tick))
+                c.drawRoundRect(rect, 1.4f * u, 1.4f * u, border)
+                if (tick > 0f) checkMark(c, rect.centerX(), rect.centerY(), box * 0.62f, withAlpha(contrastOn(hot()), a), tick)
+                label(c, s, bx + box + 3.5f * u, rowCy + size * 0.36f, size, withAlpha(fg, a * k * (1f - 0.35f * tick)), bold = true)
+            }
+        }
+    }
+
+    /** "STEP 02 / 06" in a pill with the step's name big under it. */
+    private fun stepLabel(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val n = g.value.toInt().coerceAtLeast(1)
+        val of = g.fromValue?.toInt()?.takeIf { it >= n }
+        val tag = "STEP " + n.toString().padStart(2, '0') + (of?.let { " / " + it.toString().padStart(2, '0') } ?: "")
+        val name = g.label.ifBlank { "" }.uppercase()
+        val size = if (name.isEmpty()) 0f else min(13 * u, 13 * u * 80 * u / displayMeasure(name, 13 * u).coerceAtLeast(1f))
+        val total = 7 * u + if (name.isEmpty()) 0f else 3 * u + size
+        val top = cy - total / 2
+        eyebrow(c, tag, cx, top, u, a * clamp01(lt / 200f))
+        if (name.isNotEmpty()) {
+            val k = easeOutCubic((lt - 140) / 320f)
+            val base = top + 7 * u + 3 * u + size * 0.88f + (1f - k) * 3 * u
+            display(c, name, cx, base, size, withAlpha(Color.WHITE, a * k), shadow = true)
+            val nw = displayMeasure(name, size)
+            record(cx - nw / 2 - 2 * u, base - size, cx + nw / 2 + 2 * u, base + size * 0.15f)
         }
     }
 

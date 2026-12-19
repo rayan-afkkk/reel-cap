@@ -466,7 +466,8 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
             VSpacer(10.dp)
             Text("Design", style = RCType.Meta, color = RC.TextTertiary)
             VSpacer(6.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            val many = g.type.designs.size > 3
+            Row(if (many) Modifier.horizontalScroll(rememberScrollState()) else Modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val current = when {
                     g.design in g.type.designs.indices -> g.design
                     g.type == GraphicType.TOPIC -> 0
@@ -475,9 +476,9 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                 g.type.designs.forEachIndexed { i, name ->
                     val on = i == current
                     Box(
-                        Modifier.weight(1f).clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
+                        (if (many) Modifier else Modifier.weight(1f)).clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
                             .pressScale { vm.updateGraphic(g.id) { it.copy(design = i) }; vm.previewGraphic(g) }
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = 8.dp, horizontal = if (many) 14.dp else 0.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(name, style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary, maxLines = 1, softWrap = false) }
                 }

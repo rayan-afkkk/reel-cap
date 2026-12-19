@@ -177,9 +177,11 @@ enum class GraphicType(val label: String, val designs: List<String>) {
     CHART("Chart", listOf("Bars", "Line", "Candles")),
     COUNTER("Counter", listOf("Card", "Big", "Ticker")),
     PERCENT("Percent", listOf("Ring", "Bar", "Gauge")),
-    STEP("Step", listOf("Badge", "Numeral", "Checklist")),
+    /** A step number; [Graphic.fromValue] is the number of steps for "STEP 2 / 6". */
+    STEP("Step", listOf("Badge", "Numeral", "Checklist", "Step label")),
     CALLOUT("Callout", listOf("Tag", "Highlight", "Bubble")),
-    TEXT("Text", listOf("Bold", "Box", "Outline")),
+    /** Free text. Heading, Full card and Prompt show [Graphic.prefix] as a small line above, if set. */
+    TEXT("Text", listOf("Bold", "Box", "Outline", "Heading", "Full card", "Prompt")),
     /** Two things side by side: names in [Graphic.label] as "A | B", amounts in fromValue (A) and value (B). */
     COMPARE("Compare", listOf("Versus", "Before/After", "Bars")),
     /** A score: value out of fromValue (5 or 10 when unset). */
@@ -187,7 +189,7 @@ enum class GraphicType(val label: String, val designs: List<String>) {
     /** Followers, likes or views counting up; label is a handle or short text. */
     SOCIAL("Social", listOf("Followers", "Likes", "Views")),
     /** A few items revealed one by one; label holds one item per line. */
-    LIST("List", listOf("Bullets", "Cards", "Numbered")),
+    LIST("List", listOf("Bullets", "Cards", "Numbered", "Ticks")),
     /** "Follow for more" style prompt, usually at the end. */
     CTA("Call to action", listOf("Follow", "Subscribe", "Save")),
     /** A quote on screen; label is the quote, prefix the name. */

@@ -69,6 +69,11 @@ list|LINE|A;B;C            a list, when the speaker lists 3 or more things
 quote|LINE|Quote           the punchline on screen, in the speaker's words
 cta|LINE|Text              a follow or save prompt
 text|LINE|Text             any short text on screen at that line
+heading|LINE|Text          a big section heading, for a new part of the video
+card|LINE|Text             a full-screen card with a few big words, to make one idea land
+prompt|LINE|Text           a chat window that types out what the speaker says to type into an app
+checklist|LINE|A;B;C       a checklist that ticks itself off
+step|LINE|N|TOTAL|Label    a "STEP 2 / 6" label where the speaker starts step N of TOTAL
 zoom|LINE                  punch in on that line
 remove|WHAT                take out: ${REMOVABLE.joinToString(", ")}
 Finish with: end
@@ -109,6 +114,23 @@ say|Added a title, a pop-up for the winner and a zoom on the price.
 hook|1|Three Cameras Tested
 pop|2|Cheap Camera Wins|camera
 zoom|3
+end
+""".trim(),
+        """
+Transcript:
+1: Here is how I edit videos with one prompt.
+2: First, make one folder for the project.
+3: Second, install three tools: Whisper, FFmpeg and an editor.
+4: Then just type: edit this video like my references.
+Current edit: captions Bold Pop; colour Original; effects viral; cuts on; no pop-ups; no zooms.
+Request: tutorial style with steps and show the prompt
+""".trim() to """
+say|Tutorial look on, with step labels, a checklist of the tools and the prompt typing out.
+style|tutorial
+heading|1|One Prompt Editing
+step|2|1|3|One Folder
+checklist|3|Whisper;FFmpeg;Editor
+prompt|4|Edit this video like my references
 end
 """.trim(),
         """
@@ -187,7 +209,7 @@ end
     val GRAMMAR: String = """
 root ::= say "\n" (act "\n"){0,12} "end"
 say ::= "say|" sw (" " sw){0,44}
-act ::= style | captions | grade | size | place | toggle | cuts | look | hook | pop | list | quote | cta | text | zoom | remove
+act ::= style | captions | grade | size | place | toggle | cuts | look | hook | pop | list | quote | cta | text | heading | card | prompt | checklist | step | zoom | remove
 style ::= "style|" (${EditStyle.entries.joinToString(" | ") { "\"${it.name.lowercase()}\"" }})
 captions ::= "captions|" (${CAPTIONS.joinToString(" | ") { "\"${it.first}\"" }})
 grade ::= "grade|" (${FILTERS.joinToString(" | ") { "\"$it\"" }})
@@ -202,6 +224,11 @@ list ::= "list|" num "|" note ";" note ";" note (";" note){0,2}
 quote ::= "quote|" num "|" qw (" " qw){2,11}
 cta ::= "cta|" num "|" qw (" " qw){1,6}
 text ::= "text|" num "|" qw (" " qw){0,7}
+heading ::= "heading|" num "|" qw (" " qw){0,5}
+card ::= "card|" num "|" qw (" " qw){0,7}
+prompt ::= "prompt|" num "|" qw (" " qw){1,24}
+checklist ::= "checklist|" num "|" note ";" note ";" note (";" note){0,2}
+step ::= "step|" num "|" [1-9] "|" [1-9] "|" qw (" " qw){0,4}
 zoom ::= "zoom|" num
 remove ::= "remove|" (${REMOVABLE.joinToString(" | ") { "\"$it\"" }})
 num ::= [1-9] [0-9]?
@@ -309,6 +336,32 @@ icon ::= ${SmartPlanner.ICONS.joinToString(" | ") { "\"$it\"" }}
                     p = p.copy(graphics = (p.graphics.filterNot { it.type == GraphicType.TEXT && it.atMs <= start + 1500 } + g).sortedBy { it.atMs })
                     note("Hook title")
                 }
+                "heading", "card", "prompt" -> {
+                    val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
+                    val t = parts.getOrNull(2)?.takeIf { it.length >= 2 } ?: continue
+                    val (design, dur) = when (parts[0]) {
+                        "heading" -> 3 to 2200L
+                        "card" -> 4 to (1400L + t.split(' ').size * 180L).coerceAtMost(2600)
+                        else -> 5 to (1700L + t.length * 32L).coerceIn(2600, 5200)
+                    }
+                    p = p.placed(Graphic(id(), GraphicType.TEXT, line.startMs, dur, label = t, auto = false, design = design))
+                    note(when (parts[0]) { "heading" -> "Heading"; "card" -> "Full-screen card"; else -> "Typing prompt" })
+                }
+                "checklist" -> {
+                    val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
+                    val items = parts.getOrNull(2).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..24 }.distinctBy { it.lowercase() }.take(5)
+                    if (items.size < 3) continue
+                    p = p.placed(Graphic(id(), GraphicType.LIST, line.startMs, 1600L + items.size * 700L, label = items.joinToString("\n"), auto = false, design = 3))
+                    note("Checklist")
+                }
+                "step" -> {
+                    val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
+                    val n = parts.getOrNull(2)?.toIntOrNull() ?: continue
+                    val of = parts.getOrNull(3)?.toIntOrNull()?.takeIf { it >= n }
+                    val name = parts.getOrNull(4).orEmpty()
+                    p = p.placed(Graphic(id(), GraphicType.STEP, line.startMs, 2000, value = n.toDouble(), fromValue = of?.toDouble(), label = name, auto = false, design = 3))
+                    note("Step label")
+                }
                 "pop", "list", "quote", "zoom" -> placed.append(raw.trim()).append('\n')
             }
         }
@@ -331,6 +384,16 @@ icon ::= ${SmartPlanner.ICONS.joinToString(" | ") { "\"$it\"" }}
 
         val say = said(answer) ?: if (changes.isEmpty()) "I couldn't find anything to change for that. Try saying it another way." else "Done."
         return Outcome(p, say, changes)
+    }
+
+    /**
+     * Adds [g]; pop-ups the app placed that would show at the same time make way for it (only one
+     * graphic shows at a time), while ones the person added stay.
+     */
+    private fun Project.placed(g: Graphic): Project {
+        val end = g.atMs + g.durationMs
+        val kept = graphics.filterNot { o -> o.auto && o.atMs < end && g.atMs < o.atMs + o.durationMs }
+        return copy(graphics = (kept + g).sortedBy { it.atMs })
     }
 
     private val EFFECT_NAMES = mapOf(

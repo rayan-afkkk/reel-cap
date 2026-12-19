@@ -86,6 +86,37 @@ class ChatPlannerTest {
     }
 
     @Test
+    fun explainerCardsLandWithTheirLooks() {
+        val p = project()
+        val out = ChatPlanner.apply(
+            """
+            say|Tutorial cards added.
+            heading|1|Morning Routine
+            step|2|1|3|Long Walk
+            checklist|3|Water;Walk;Reading
+            card|4|Part two
+            prompt|5|Plan my perfect morning routine
+            end
+            """.trimIndent(),
+            p,
+        )
+        val g = out.project.graphics
+        assertEquals(3, g.single { it.label == "Morning Routine" }.design)
+        val step = g.single { it.type == GraphicType.STEP }
+        assertEquals(3, step.design); assertEquals(1.0, step.value, 0.0); assertEquals(3.0, step.fromValue!!, 0.0)
+        assertEquals(3, g.single { it.type == GraphicType.LIST }.design)
+        assertEquals(4, g.single { it.label == "Part two" }.design)
+        assertEquals(5, g.single { it.label.startsWith("Plan my") }.design)
+        assertEquals(5, out.changes.size)
+    }
+
+    @Test
+    fun tutorialStyleTurnsListsIntoTicks() {
+        val p = project().let { it.copy(graphics = listOf(com.reelcap.app.data.Graphic("l", GraphicType.LIST, 3000, 3000, label = "A\nB\nC"))) }
+        assertEquals(3, EditStyles.apply(p, EditStyle.TUTORIAL).graphics.single().design)
+    }
+
+    @Test
     fun aNewHookReplacesTheOldOneAndRemoveTakesThingsOut() {
         val first = ChatPlanner.apply("say|ok\nhook|1|First Title Here\nzoom|2\nend", project()).project
         val second = ChatPlanner.apply("say|ok\nhook|1|Second Title Here\nend", first).project

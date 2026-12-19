@@ -30,6 +30,8 @@ object EditStyles {
                     grade = ColorGrade(ColorFilterKind.GOLDEN, intensity = 0.35f, contrast = 0.08f),
                     effects = e.copy(viral = false, punchCuts = true, emojiPops = false, graphicLook = GraphicLook.LIGHT, progressBar = true, vignette = false, cinemaBars = false),
                     cutSilences = true, cutFillers = true,
+                    // Explainer looks: lists tick off, steps get "STEP 2 / 6" labels, the title becomes a heading.
+                    graphics = explainer(p.graphics),
                 ).withDerived()
             EditStyle.HYPE -> p.withCaptionStyle(template("hormozi", p))
                 .copy(
@@ -55,6 +57,19 @@ object EditStyles {
                     effects = e.copy(viral = true, punchCuts = true, emojiPops = false, graphicLook = GraphicLook.DARK, vignette = false, cinemaBars = false),
                     cutSilences = true, cutFillers = true,
                 ).withDerived()
+        }
+    }
+
+    /** The tutorial look for pop-ups the app placed; ones the person styled themselves stay. */
+    private fun explainer(graphics: List<Graphic>): List<Graphic> {
+        val steps = graphics.count { it.type == GraphicType.STEP }
+        return graphics.map { g ->
+            when {
+                g.type == GraphicType.LIST && g.design < 0 -> g.copy(design = 3)
+                g.type == GraphicType.STEP && g.design < 0 -> g.copy(design = 3, fromValue = g.fromValue ?: steps.takeIf { it >= g.value.toInt() }?.toDouble())
+                g.type == GraphicType.TEXT && g.design == 1 && g.atMs < 1500 -> g.copy(design = 3)
+                else -> g
+            }
         }
     }
 
