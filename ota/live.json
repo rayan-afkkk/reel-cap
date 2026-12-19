@@ -34,7 +34,7 @@
   },
   "freeAccess": {
     "on": true,
-    "maxVersionCode": 90,
+    "maxVersionCode": 93,
     "until": null
   }
 }
