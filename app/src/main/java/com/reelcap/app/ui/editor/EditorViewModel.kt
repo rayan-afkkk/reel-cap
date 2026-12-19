@@ -35,6 +35,7 @@ import com.reelcap.app.data.activeAt
 import com.reelcap.app.data.buildBRolls
 import com.reelcap.app.data.Word
 import com.reelcap.app.data.Zoom
+import com.reelcap.app.data.withCaptionStyle
 import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicType
 import com.reelcap.app.caption.GraphicDetector
@@ -89,6 +90,7 @@ class EditorViewModel @Inject constructor(
     @com.reelcap.app.di.AppScope private val appScope: kotlinx.coroutines.CoroutineScope,
     private val smartPack: com.reelcap.app.smart.SmartPackManager,
     private val smartEngine: com.reelcap.app.smart.SmartEditEngine,
+    private val chatStore: com.reelcap.app.smart.ChatStore,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
 
@@ -205,6 +207,8 @@ class EditorViewModel @Inject constructor(
                 p = p.copy(graphics = (base + com.reelcap.app.caption.TopicDetector.detect(words, base)).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
             }
             apply(p.withDerived(), pushHistory = false, save = needsGraphics)
+            // Chat answers that finished while the editor was closed (or arrive while it's open) land here.
+            launch { chatStore.requests(id).collect { list -> list.filter { it.state == com.reelcap.app.smart.ChatState.DONE && !it.applied }.forEach { applyChat(it) } } }
             launch(Dispatchers.IO) { AudioAnalysis.readFloats(repo.waveformFile(id))?.let { _waveform.value = it } }
             launch(Dispatchers.IO) { loadFilmstrip(p) }
         }
@@ -374,16 +378,12 @@ class EditorViewModel @Inject constructor(
         p.copy(groups = (p.groups + g).sortedBy { it.startMs })
     }
 
-    fun setStyle(style: CaptionStyle) = edit { p ->
-        val regroup = style.wordsPerLine != p.style.wordsPerLine
-        val groups = if (regroup) {
-            // Captions moved on their own keep their spot after regrouping (matched by time).
-            val placed = p.groups.filter { it.place != null }
-            EmphasisDetector.markKeys(CaptionGrouper.group(p.groups.flatMap { it.words }, style.wordsPerLine)).map { g ->
-                g.copy(place = placed.firstOrNull { g.startMs in it.startMs until it.endMs.coerceAtLeast(it.startMs + 1) }?.place)
-            }
-        } else p.groups
-        p.copy(style = style, groups = groups)
+    fun setStyle(style: CaptionStyle) = edit { p -> p.withCaptionStyle(style) }
+
+    /** A whole-video edit style in one tap; one undo puts it back. */
+    fun applyEditStyle(style: com.reelcap.app.data.EditStyle) {
+        edit { p -> com.reelcap.app.data.EditStyles.apply(p, style) }
+        com.reelcap.app.analytics.Analytics.event("edit_style", style.name.lowercase())
     }
 
     // ------------------------------------------------------------ trim / silences / zoom / audio / effects
@@ -666,6 +666,52 @@ class EditorViewModel @Inject constructor(
     fun cancelSmartEdit() { smartJob?.cancel(); _smart.value = SmartRun.Idle }
 
     fun dismissSmartResult() { if (_smart.value !is SmartRun.Running) _smart.value = SmartRun.Idle }
+
+    // ---------------------------------------------------------------- Chat
+
+    val chat: StateFlow<List<com.reelcap.app.smart.ChatRequest>> = chatStore.requests(id)
+    val chatProgress: StateFlow<Map<String, Float>> = chatStore.progress
+
+    /** The last chat answer applied and the edit it made, so Undo on it undoes just that. */
+    private val _chatUndo = MutableStateFlow<Pair<String, Project>?>(null)
+    val chatUndoable: StateFlow<String?> = _chatUndo.map { it?.first }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+    fun sendChat(text: String) {
+        if (text.isBlank()) return
+        viewModelScope.launch { chatStore.send(id, text) }
+        com.reelcap.app.analytics.Analytics.event("chat_send")
+    }
+
+    fun stopChat() { viewModelScope.launch { chatStore.stop(id) } }
+
+    fun clearChat() { viewModelScope.launch { chatStore.clear(id) }; _chatUndo.value = null }
+
+    /** The editor is on screen (a finished answer then needs no notification). */
+    fun setEditorVisible(on: Boolean) = chatStore.setVisible(id, on)
+
+    private suspend fun applyChat(r: com.reelcap.app.smart.ChatRequest) {
+        val p = _state.value.project ?: return
+        val out = try {
+            com.reelcap.app.smart.ChatPlanner.apply(r.answer, p)
+        } catch (e: Exception) {
+            android.util.Log.w("EdioSmart", "Chat apply failed", e)
+            null
+        }
+        if (out != null && out.project != p) {
+            apply(out.project)
+            _chatUndo.value = r.id to out.project
+        }
+        chatStore.updateOne(id, r.id) { it.copy(applied = true, changes = out?.changes ?: emptyList()) }
+    }
+
+    /** Undoes a chat answer, if nothing was edited after it. */
+    fun undoChat(requestId: String) {
+        val (rid, after) = _chatUndo.value ?: return
+        if (rid != requestId) return
+        if (_state.value.project == after) undo() else _message.value = "You edited after that, so use Undo at the top."
+        _chatUndo.value = null
+        viewModelScope.launch { chatStore.updateOne(id, requestId) { it.copy(changes = emptyList(), reply = it.reply + " (undone)") } }
+    }
 
     fun setGraphicLook(look: com.reelcap.app.data.GraphicLook) = edit { it.copy(effects = it.effects.copy(graphicLook = look)) }
 

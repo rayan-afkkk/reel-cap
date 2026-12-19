@@ -1,0 +1,77 @@
+package com.reelcap.app.data
+
+import com.reelcap.app.caption.CaptionGrouper
+import com.reelcap.app.caption.EmphasisDetector
+
+/**
+ * Whole-video edit styles: the habits a pro editor brings to a kind of video, in one tap. Each sets
+ * the caption look, the colour, the pacing and which effects run; pop-ups and B-roll stay as they are.
+ */
+enum class EditStyle(val label: String, val blurb: String) {
+    TUTORIAL("Tutorial", "Clean words, light cards, steady pace"),
+    HYPE("Hype", "Fast cuts, loud captions, punchy camera"),
+    PODCAST("Podcast", "Calm captions, film colour, no gimmicks"),
+    STORY("Story", "Warm colour, soft captions, gentle fades"),
+    BUSINESS("Business", "Sharp captions, cool colour, tight cuts"),
+    ;
+
+    companion object {
+        fun byName(name: String): EditStyle? = entries.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+    }
+}
+
+object EditStyles {
+    /** Applies [style] to [p]. Captions moved by hand keep their spot. */
+    fun apply(p: Project, style: EditStyle): Project {
+        val e = p.effects
+        return when (style) {
+            EditStyle.TUTORIAL -> p.withCaptionStyle(template("one_word", p).copy(position = CaptionPosition.LOWER_THIRD, size = CaptionSize.L))
+                .copy(
+                    grade = ColorGrade(ColorFilterKind.GOLDEN, intensity = 0.35f, contrast = 0.08f),
+                    effects = e.copy(viral = false, punchCuts = true, emojiPops = false, graphicLook = GraphicLook.LIGHT, progressBar = true, vignette = false, cinemaBars = false),
+                    cutSilences = true, cutFillers = true,
+                ).withDerived()
+            EditStyle.HYPE -> p.withCaptionStyle(template("hormozi", p))
+                .copy(
+                    grade = ColorGrade(ColorFilterKind.VIVID, intensity = 0.8f, contrast = 0.15f),
+                    effects = e.copy(viral = true, punchCuts = true, emojiPops = true, graphicLook = GraphicLook.COLOR, vignette = false, cinemaBars = false),
+                    cutSilences = true, cutFillers = true,
+                ).withDerived()
+            EditStyle.PODCAST -> p.withCaptionStyle(template("podcast_clean", p))
+                .copy(
+                    grade = ColorGrade(ColorFilterKind.CINEMA, intensity = 0.55f),
+                    effects = e.copy(viral = false, punchCuts = false, emojiPops = false, graphicLook = GraphicLook.DARK, vignette = true, cinemaBars = false, progressBar = false),
+                    cutSilences = true, cutFillers = true,
+                ).withDerived()
+            EditStyle.STORY -> p.withCaptionStyle(template("minimal_soft", p).copy(size = CaptionSize.L))
+                .copy(
+                    grade = ColorGrade(ColorFilterKind.WARM, intensity = 0.7f, saturation = -0.05f),
+                    effects = e.copy(viral = false, punchCuts = false, emojiPops = false, graphicLook = GraphicLook.DARK, vignette = true, fadeIn = true, fadeOut = true, cinemaBars = false),
+                    cutSilences = true, cutFillers = true,
+                ).withDerived()
+            EditStyle.BUSINESS -> p.withCaptionStyle(template("box_slide", p))
+                .copy(
+                    grade = ColorGrade(ColorFilterKind.COOL, intensity = 0.45f, contrast = 0.1f),
+                    effects = e.copy(viral = true, punchCuts = true, emojiPops = false, graphicLook = GraphicLook.DARK, vignette = false, cinemaBars = false),
+                    cutSilences = true, cutFillers = true,
+                ).withDerived()
+        }
+    }
+
+    /** A built-in template's caption style, keeping where the user placed captions. */
+    private fun template(id: String, p: Project): CaptionStyle =
+        (Templates.byId(id)?.style ?: CaptionStyle(templateId = id)).copy(place = p.style.place)
+}
+
+/**
+ * The project with caption [style]; when the words per caption change, captions are regrouped and
+ * ones moved on their own keep their spot (matched by time).
+ */
+fun Project.withCaptionStyle(style: CaptionStyle): Project {
+    if (style.wordsPerLine == this.style.wordsPerLine) return copy(style = style)
+    val placed = groups.filter { it.place != null }
+    val regrouped = EmphasisDetector.markKeys(CaptionGrouper.group(groups.flatMap { it.words }, style.wordsPerLine)).map { g ->
+        g.copy(place = placed.firstOrNull { g.startMs in it.startMs until it.endMs.coerceAtLeast(it.startMs + 1) }?.place)
+    }
+    return copy(style = style, groups = regrouped)
+}

@@ -35,9 +35,25 @@ class SmartEditEngine @Inject constructor(private val pack: SmartPackManager) {
         // Lines that already show a number graphic, so the plan leaves them free.
         val busy = lines.filter { l -> taken.any { it.atMs in l.startMs..l.endMs } }.map { it.index }.toSet()
         val prompt = SmartPlanner.prompt(lines, busy, skipThinking = true, language = language)
-        val promptTokens = (prompt.length / 3.2f).toInt().coerceAtLeast(1) // rough guess, only for progress
+        val text = generate(prompt, SmartPlanner.GRAMMAR, MAX_TOKENS, EXPECTED_TOKENS, onProgress)
+        if (com.reelcap.app.BuildConfig.TEST_TOOLS) android.util.Log.i("EdioSmart", "plan:\n$text")
+        SmartPlanner.parse(text, lines, taken)
+    }
 
-        val h = LlamaLib.nativeLoad(pack.file.absolutePath, 4096, threads)
+    /**
+     * Answers a chat request: [prompt] from [ChatPlanner.prompt], held to [ChatPlanner.GRAMMAR].
+     * Returns the raw answer for [ChatPlanner.apply]. Same progress split as [plan].
+     */
+    suspend fun chat(prompt: String, onProgress: (Float) -> Unit): String = withContext(dispatcher) {
+        if (!pack.isReady) throw SmartEditException("Smart edit isn't downloaded yet.")
+        generate(prompt, ChatPlanner.GRAMMAR, CHAT_MAX_TOKENS, CHAT_EXPECTED_TOKENS, onProgress)
+            .also { if (com.reelcap.app.BuildConfig.TEST_TOOLS) android.util.Log.i("EdioSmart", "chat:\n$it") }
+    }
+
+    /** Loads the pack, writes one reply under [grammar] and frees the model again. */
+    private suspend fun generate(prompt: String, grammar: String, maxTokens: Int, expected: Int, onProgress: (Float) -> Unit): String {
+        val promptTokens = (prompt.length / 3.2f).toInt().coerceAtLeast(1) // rough guess, only for progress
+        val h = LlamaLib.nativeLoad(pack.file.absolutePath, CONTEXT, threads)
         if (h == 0L) {
             if (!SmartPackManager.looksValid(pack.file)) {
                 // A damaged file: remove it so the next try downloads a fresh copy.
@@ -50,24 +66,25 @@ class SmartEditEngine @Inject constructor(private val pack: SmartPackManager) {
         try {
             val reply = suspendCancellableCoroutine<ByteArray?> { cont ->
                 cont.invokeOnCancellation { LlamaLib.nativeAbort(h) }
-                val out = LlamaLib.nativeGenerate(h, prompt, SmartPlanner.GRAMMAR, MAX_TOKENS) { n ->
-                    val p = if (n < 0) 0.4f * (-n).toFloat() / promptTokens else 0.4f + 0.6f * n / EXPECTED_TOKENS
+                val out = LlamaLib.nativeGenerate(h, prompt, grammar, maxTokens) { n ->
+                    val p = if (n < 0) 0.4f * (-n).toFloat() / promptTokens else 0.4f + 0.6f * n / expected
                     onProgress(p.coerceIn(0f, 0.98f))
                     cont.isActive
                 }
                 if (cont.isActive) cont.resume(out)
             } ?: throw SmartEditException("Smart edit couldn't finish. Try again.")
             onProgress(1f)
-            val text = String(reply, Charsets.UTF_8)
-            if (com.reelcap.app.BuildConfig.TEST_TOOLS) android.util.Log.i("EdioSmart", "plan:\n$text")
-            SmartPlanner.parse(text, lines, taken)
+            return String(reply, Charsets.UTF_8)
         } finally {
             LlamaLib.nativeFree(h)
         }
     }
 
     private companion object {
+        const val CONTEXT = 4096
         const val MAX_TOKENS = 420
+        const val CHAT_MAX_TOKENS = 320
+        const val CHAT_EXPECTED_TOKENS = 90
         /** A typical plan is about this long; used only to pace the progress bar. */
         const val EXPECTED_TOKENS = 220
     }
