@@ -58,7 +58,18 @@ import javax.inject.Inject
 enum class PlaceScope { ALL, ONE }
 
 /** Snap guides shown on the preview while a caption is dragged (fractions of the frame). */
-data class PlaceGuides(val centerX: Boolean, val lineY: Float?, val showSafe: Boolean)
+/**
+ * What to draw while something is moved on the preview: snap lines ([centerX]/[lineY] for captions,
+ * [xs]/[ys] as frame fractions for anything), the app-covered areas, and a small readout such as "90°".
+ */
+data class PlaceGuides(
+    val centerX: Boolean,
+    val lineY: Float?,
+    val showSafe: Boolean,
+    val xs: List<Float> = emptyList(),
+    val ys: List<Float> = emptyList(),
+    val label: String? = null,
+)
 
 /** The parts of the automatic edit the brief lists, each removable in one tap. */
 enum class BriefItem { PAUSES, FILLERS, VIRAL, FOLLOW, POPUPS, TEXT, ZOOMS, EMOJI, BROLL, COLOR, HOOK }
@@ -727,6 +738,15 @@ class EditorViewModel @Inject constructor(
     fun commitLive() = commitGraphicTransform()
 
     fun resetGraphicTransform(id: String) = updateGraphic(id) { it.copy(x = -1f, y = -1f, scale = 1f, rotation = 0f) }
+
+    /** How fast a pop-up animates (0.5×–3×); replays it so the change can be seen. */
+    fun setGraphicSpeed(id: String, speed: Float) {
+        updateGraphic(id) { it.copy(animSpeed = speed.coerceIn(0.25f, 4f), auto = false) }
+        com.reelcap.app.analytics.Analytics.event("pop_speed", formatSpeed(speed))
+        val g = _state.value.project?.graphics?.firstOrNull { it.id == id } ?: return
+        seekEdited((_state.value.timeMap.toEdited(g.atMs) - 150).coerceAtLeast(0))
+        player.play()
+    }
 
     // ---------------------------------------------------------------- Chat (AI plan)
 

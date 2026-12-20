@@ -105,12 +105,14 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
     fun draw(canvas: Canvas, w: Int, h: Int, t: Long, list: List<RenderGraphic>, style: CaptionStyle, look: GraphicLook = GraphicLook.AUTO) {
         lastBox = null
         val r = list.lastOrNull { t >= it.startMs && t < it.endMs } ?: return
-        val g = r.g
+        // The animation clock runs at the graphic's own speed. A chart's second amount stays on its word.
+        val sp = r.g.animSpeed.coerceIn(0.25f, 4f)
+        val g = if (sp == 1f || r.g.revealMs <= 0) r.g else r.g.copy(revealMs = (r.g.revealMs * sp).toLong())
         val u = min(w, h * 9 / 16) / 100f
-        val lt = t - r.startMs
-        val left = r.endMs - t
+        val lt = ((t - r.startMs) * sp).toLong()
+        val left = ((r.endMs - t) * sp).toLong()
         frameLeft = left
-        frameDur = r.endMs - r.startMs
+        frameDur = ((r.endMs - r.startMs) * sp).toLong()
         val design = designOf(g)
         // Glass pills pull their own focus pill by pill; every other design comes in and goes out as a whole.
         val calm = g.type == GraphicType.TOPIC && (design == 0 || design == 1)

@@ -235,6 +235,8 @@ data class Graphic(
     val rotation: Float = 0f,
     /** Which look of this type (see [GraphicType.designs]); negative = picked automatically per graphic. */
     val design: Int = -1,
+    /** How fast its animation plays: 2 comes in, counts and goes out twice as fast; 0.5 at half speed. */
+    val animSpeed: Float = 1f,
 )
 
 @Serializable

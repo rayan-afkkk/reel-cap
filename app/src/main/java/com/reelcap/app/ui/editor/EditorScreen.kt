@@ -42,6 +42,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
@@ -119,6 +120,30 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
 private val SimplePanels = setOf(Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll, Panel.Split, Panel.Speed)
 
 private val Speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
+/** How fast a pop-up animates in, counts up and goes out. */
+private val PopSpeeds = listOf(0.5f, 0.75f, 1f, 1.5f, 2f, 3f)
+
+/** A scrolling row of speed chips with the current one lit. */
+@Composable
+private fun SpeedChips(speeds: List<Float>, current: Float, onPick: (Float) -> Unit) {
+    Row(
+        Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        speeds.forEach { sp ->
+            val on = kotlin.math.abs(current - sp) < 0.01f
+            Text(
+                formatSpeed(sp),
+                style = RCType.Button.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                color = if (on) RC.OnInk else RC.TextPrimary,
+                modifier = Modifier.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.Surface)
+                    .pressScale(scaleTo = 0.92f) { onPick(sp) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
+    }
+}
 
 @Composable
 fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewModel = hiltViewModel()) {
@@ -197,6 +222,8 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     var chatOpen by rememberSaveable { mutableStateOf(false) }
     var speedOpen by remember { mutableStateOf(false) }
     LaunchedEffect(state.selectedClip == null) { if (state.selectedClip == null) speedOpen = false }
+    var popSpeedOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.selectedGraphicId) { popSpeedOpen = false }
 
     LaunchedEffect(vm) {
         while (true) withFrameMillis {
@@ -372,23 +399,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                     Box(Modifier.fillMaxWidth().height(72.dp).topLine(RC.Border)) {
                         when {
                             selClip != null && speedOpen -> ContextBar("Speed", { speedOpen = false }) {
-                                Row(
-                                    Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Speeds.forEach { sp ->
-                                        val on = kotlin.math.abs(selClip.speed - sp) < 0.01f
-                                        Text(
-                                            formatSpeed(sp),
-                                            style = RCType.Button.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                                            color = if (on) RC.OnInk else RC.TextPrimary,
-                                            modifier = Modifier.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.Surface)
-                                                .pressScale(scaleTo = 0.92f) { haptic.tick(); vm.setClipSpeed(selClip, sp) }
-                                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        )
-                                    }
-                                }
+                                SpeedChips(Speeds, selClip.speed) { sp -> haptic.tick(); vm.setClipSpeed(selClip, sp) }
                             }
                             selClip != null -> ContextBar("Clip", { vm.clearSelection() }) {
                                 ToolItem(Lucide.Split, "Split") { haptic.tick(); vm.splitAtPlayhead() }
@@ -403,8 +414,12 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 ToolItem(Lucide.Eye, "Preview") { vm.seekEdited(selB.startMs); vm.togglePlay() }
                                 ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeBRoll(selB.id); vm.clearSelection() }
                             }
+                            selG != null && popSpeedOpen -> ContextBar("Speed", { popSpeedOpen = false }) {
+                                SpeedChips(PopSpeeds, selG.animSpeed) { sp -> haptic.tick(); vm.setGraphicSpeed(selG.id, sp) }
+                            }
                             selG != null -> ContextBar("Graphic", { vm.clearSelection() }) {
                                 ToolItem(Lucide.Pencil, "Edit") { vm.pause(); panel = Panel.Graphics }
+                                ToolItem(Lucide.Gauge, if (selG.animSpeed == 1f) "Speed" else formatSpeed(selG.animSpeed), active = selG.animSpeed != 1f) { haptic.tick(); popSpeedOpen = true }
                                 ToolItem(Lucide.LocateFixed, "Move here") { haptic.tick(); vm.moveGraphicToPlayhead(selG.id) }
                                 ToolItem(Lucide.Eye, "Preview") { vm.seekEdited((state.timeMap.toEdited(selG.atMs) - 200).coerceAtLeast(0)); vm.togglePlay() }
                                 ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeGraphic(selG.id) }
@@ -747,8 +762,18 @@ private fun PlacementGuides(g: PlaceGuides) = Box(Modifier.fillMaxSize(), conten
             drawRect(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.5f), androidx.compose.ui.geometry.Offset(0f, size.height * 0.1f), androidx.compose.ui.geometry.Size(size.width * 0.86f, size.height * 0.72f), style = edge)
         }
         val line = androidx.compose.ui.graphics.Color(0xFFFFC94A)
-        if (g.centerX) drawLine(line, androidx.compose.ui.geometry.Offset(size.width / 2, 0f), androidx.compose.ui.geometry.Offset(size.width / 2, size.height), 1.5.dp.toPx())
-        g.lineY?.let { y -> drawLine(line, androidx.compose.ui.geometry.Offset(0f, size.height * y), androidx.compose.ui.geometry.Offset(size.width, size.height * y), 1.5.dp.toPx()) }
+        val xs = g.xs + if (g.centerX) listOf(0.5f) else emptyList()
+        val ys = g.ys + listOfNotNull(g.lineY)
+        xs.distinct().forEach { x -> drawLine(line, androidx.compose.ui.geometry.Offset(size.width * x, 0f), androidx.compose.ui.geometry.Offset(size.width * x, size.height), 1.5.dp.toPx()) }
+        ys.distinct().forEach { y -> drawLine(line, androidx.compose.ui.geometry.Offset(0f, size.height * y), androidx.compose.ui.geometry.Offset(size.width, size.height * y), 1.5.dp.toPx()) }
+    }
+    g.label?.let {
+        Text(
+            it,
+            style = RCType.NavLabel.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold), color = androidx.compose.ui.graphics.Color.White,
+            modifier = Modifier.padding(top = if (g.showSafe) 36.dp else 10.dp).clip(RCShapes.Pill)
+                .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.6f)).padding(horizontal = 12.dp, vertical = 5.dp),
+        )
     }
     if (g.showSafe) Text(
         "Keep captions out of the shaded areas, where apps put their buttons",
@@ -828,6 +853,9 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewG
         var travel = 0f
         var moved = false
         var multi = false
+        // Sticky snapping: centre lines, safe-area edges, straight angles and the original size.
+        val magX = Magnet(); val magY = Magnet(); val magRot = Magnet(); val magScale = Magnet()
+        var turned = false
         do {
             val event = awaitPointerEvent()
             val pressed = event.changes.filter { it.pressed }
@@ -849,24 +877,44 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewG
                     val a = kotlin.math.atan2(p.y - cy, p.x - cx)
                     scale = (g0.scale * d / d0).coerceIn(0.3f, 4f)
                     rot = g0.rotation + Math.toDegrees((a - a0).toDouble()).toFloat()
+                    turned = true
                 } else {
                     x += pan.x / w
                     y += pan.y / h
                     scale = (scale * event.calculateZoom()).coerceIn(0.3f, 4f)
                     rot += event.calculateRotation()
+                    if (pressed.size > 1) turned = true
                 }
-                // Snap to straight and to the centre line.
-                val shownRot = ((rot % 360f) + 540f) % 360f - 180f
-                val snapRot = if (kotlin.math.abs(shownRot) < 4f) 0f else shownRot
-                val snapX = if (kotlin.math.abs(x - 0.5f) < 0.015f) 0.5f else x
-                val fx = snapX.coerceIn(0.03f, 0.97f)
-                val fy = y.coerceIn(0.03f, 0.97f)
-                vm.transformGraphicLive(target) { it.copy(x = fx, y = fy, scale = scale, rotation = snapRot) }
+                val shownScale = magScale.pull(scale, Snaps.scales)
+                val shownRot = magRot.pull(Snaps.angle(rot), Snaps.angles)
+                // Edges line up only while the graphic is straight (its box is then its real outline).
+                val straight = kotlin.math.abs(Snaps.angle(shownRot)) < 0.5f
+                val b = box
+                // The box was measured at the size the gesture started with; scale it to the new size.
+                val k = if (b != null) b.scale * shownScale / g0.scale.coerceAtLeast(0.01f) else shownScale
+                val (l, rgt, t, btm) = if (b != null && straight) listOf(
+                    (b.rect.left - b.cx) * k / w, (b.rect.right - b.cx) * k / w,
+                    (b.rect.top - b.cy) * k / h, (b.rect.bottom - b.cy) * k / h,
+                ) else listOf(0f, 0f, 0f, 0f)
+                val tx = if (straight) Snaps.xs(l, rgt) else Snaps.xs(0f, 0f).take(1)
+                val ty = if (straight) Snaps.ys(t, btm) else Snaps.ys(0f, 0f).take(1)
+                val fx = magX.pull(x, tx).coerceIn(0.03f, 0.97f)
+                val fy = magY.pull(y, ty).coerceIn(0.03f, 0.97f)
+                if (magX.justSnapped || magY.justSnapped || magRot.justSnapped || magScale.justSnapped) vm.snapTick()
+                vm.showGuides(
+                    PlaceGuides(
+                        centerX = false, lineY = null, showSafe = false,
+                        xs = listOfNotNull(Snaps.lineX(magX.held)), ys = listOfNotNull(Snaps.lineY(magY.held)),
+                        label = if (turned) "${(shownScale * 100).roundToInt()}%  ·  ${Snaps.angle(shownRot).roundToInt()}°" else null,
+                    ),
+                )
+                vm.transformGraphicLive(target) { it.copy(x = fx, y = fy, scale = shownScale, rotation = shownRot) }
                 event.changes.forEach { it.consume() }
             }
         } while (event.changes.any { it.pressed })
 
         if (moved) {
+            vm.endGuides()
             if (target != null) vm.commitGraphicTransform()
         } else {
             val now = System.currentTimeMillis()
@@ -904,8 +952,10 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.dra
     var scale = start.scale
     var travel = 0f
     var moved = false
-    var lastSnapX = false
-    var lastSnapY: Float? = null
+    val magX = Magnet()
+    val magY = Magnet()
+    val capXs = listOf(SnapTarget(0.5f, SNAP, "cx"))
+    val capYs = SnapYs.map { SnapTarget(it, SNAP, "y$it") }
     do {
         val event = awaitPointerEvent()
         val pan = event.calculatePan()
@@ -920,12 +970,11 @@ private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.dra
             x += pan.x / w
             y += pan.y / h
             scale = (scale * event.calculateZoom()).coerceIn(com.reelcap.app.data.CaptionPlace.MIN_SCALE, com.reelcap.app.data.CaptionPlace.MAX_SCALE)
-            val snapX = kotlin.math.abs(x - 0.5f) < SNAP
-            val snapY = SnapYs.firstOrNull { kotlin.math.abs(y - it) < SNAP }
-            if ((snapX && !lastSnapX) || (snapY != null && snapY != lastSnapY)) vm.snapTick()
-            lastSnapX = snapX; lastSnapY = snapY
-            vm.showGuides(PlaceGuides(centerX = snapX, lineY = snapY, showSafe = true))
-            vm.placeLive(scope, groupId, com.reelcap.app.data.CaptionPlace(if (snapX) 0.5f else x, snapY ?: y, scale))
+            val sx = magX.pull(x, capXs)
+            val sy = magY.pull(y, capYs)
+            if (magX.justSnapped || magY.justSnapped) vm.snapTick()
+            vm.showGuides(PlaceGuides(centerX = magX.held != null, lineY = magY.held?.at, showSafe = true))
+            vm.placeLive(scope, groupId, com.reelcap.app.data.CaptionPlace(sx, sy, scale))
             event.changes.forEach { it.consume() }
         }
     } while (event.changes.any { it.pressed })
