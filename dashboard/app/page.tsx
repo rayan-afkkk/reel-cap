@@ -58,7 +58,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
             <Stat label={`New installs, ${range} days`} value={fmt(k.installs)} />
             <Stat label="Time per person a day" value={minutes(k.minutesPerUserDay)} />
             <Stat label="Reels exported" value={fmt(k.exports)} />
-            <Stat label="Pro purchases" value={fmt(k.purchases)} />
+            <Stat label="Plans bought" value={fmt(k.purchases)} />
             <Stat label="Crashes" value={fmt(k.crashes)} sub={k.sessions ? `${(100 - Math.min(100, (k.crashes / k.sessions) * 100)).toFixed(k.crashes ? 2 : 0)}% of visits crash-free` : undefined} />
           </div>
         )}
@@ -130,6 +130,37 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
               </table>
             ) : <Empty text="No crashes or errors in this period." />
           }
+        </Card>
+      </div>
+
+      <h2 className="section">Plans and Spark</h2>
+      <p className="section-sub">The free plan, what people buy, and the AI chat</p>
+      <div className="grid">
+        <Card title="Free plan" sub="New videos on the free plan (3 a week)" panel={d.free} className="span-2">
+          {(f) => (
+            <div className="stats two">
+              <Stat label="People on free videos" value={fmt(f.people)} />
+              <Stat label="Free videos made" value={fmt(f.videos)} />
+              <Stat label="Hit the weekly limit" value={fmt(f.hitLimit)} sub={f.people ? `${pct(f.hitLimit / f.people)} of free users` : undefined} />
+              <Stat label="Bought after the limit" value={fmt(f.boughtAfterLimit)} sub={f.hitLimit ? `${pct(f.boughtAfterLimit / f.hitLimit)} of them` : undefined} />
+            </div>
+          )}
+        </Card>
+        <Card title="Plans bought" sub="Each purchase, by plan" panel={d.plans} className="span-2">
+          {(p) => (p.length ? <BarList items={p} /> : <Empty text="No purchases in this period." />)}
+        </Card>
+        <Card title="Edio Spark" sub="Requests in the chat on the AI plan" panel={d.spark} className="span-4">
+          {(s) => (
+            <div className="stats">
+              <Stat label="People using Spark" value={fmt(s.people)} />
+              <Stat label="Requests" value={fmt(s.requests)} sub={s.people ? `${(s.requests / s.people).toFixed(1)} per person` : undefined} />
+              <Stat label="Made an edit" value={fmt(s.edits)} sub={s.edits + s.talk ? `${pct(s.edits / (s.edits + s.talk))} of answers` : undefined} />
+              <Stat label="Just talked" value={fmt(s.talk)} />
+              <Stat label="Failed" value={fmt(s.failed)} sub={s.requests ? `${pct(s.failed / s.requests)} of requests` : undefined} />
+              <Stat label="Average answer time" value={s.avgMs ? dur(s.avgMs) : "–"} />
+              <Stat label="Pro + AI bought" value={fmt(s.trials)} />
+            </div>
+          )}
         </Card>
       </div>
 

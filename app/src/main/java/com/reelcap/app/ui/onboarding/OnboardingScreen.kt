@@ -79,7 +79,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Every screen of the onboarding, in order. Questions are mixed with feature reveals to keep it moving. */
-private enum class Step { Welcome, Make, Platforms, Captions, Speak, Cuts, Time, Graphics, BRoll, Goal, Building, Result }
+private enum class Step { Welcome, Make, Platforms, Captions, Speak, Cuts, Time, Graphics, BRoll, Editor, Goal, Spark, Building, Result }
 
 private data class Opt(val icon: LucideIcon?, val label: String, val sub: String? = null)
 
@@ -133,15 +133,18 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     var native by rememberSaveable { mutableStateOf(false) }
     var time by rememberSaveable { mutableIntStateOf(-1) }
     var goals by rememberSaveable { mutableStateOf(setOf<Int>()) }
-    val step = Step.entries[stepIdx]
+    // The Spark page only shows while the AI plan is on (it can be switched off over the air).
+    val ai = com.reelcap.app.update.Live.current.ai
+    val steps = remember { Step.entries.filter { it != Step.Spark || ai.on } }
+    val step = steps[stepIdx.coerceIn(0, steps.lastIndex)]
 
     fun go(delta: Int) {
-        val next = (stepIdx + delta).coerceIn(0, Step.entries.lastIndex)
+        val next = (stepIdx + delta).coerceIn(0, steps.lastIndex)
         if (next == stepIdx) return
         forward = delta > 0
         haptic.tick()
         stepIdx = next
-        if (delta > 0) com.reelcap.app.analytics.CloudAnalytics.capture("onboarding_step", mapOf("step" to Step.entries[next].name, "index" to next))
+        if (delta > 0) com.reelcap.app.analytics.CloudAnalytics.capture("onboarding_step", mapOf("step" to steps[next].name, "index" to next))
     }
     fun finish() {
         com.reelcap.app.analytics.CloudAnalytics.capture(
@@ -168,7 +171,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             val j = jump ?: return@LaunchedEffect
             make = 1; platforms = setOf(0, 2); speak = 1; time = 2; goals = setOf(0, 2)
             forward = true
-            stepIdx = j.coerceIn(0, Step.entries.lastIndex)
+            stepIdx = j.coerceIn(0, steps.lastIndex)
             com.reelcap.app.ui.navigation.DebugNav.onboardingStep.value = null
         }
     }
@@ -198,7 +201,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 Box(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                     if (step == Step.Welcome) Wordmark(Modifier.align(Alignment.Center), size = 18.sp)
                     else {
-                        val target = stepIdx / Step.entries.lastIndex.toFloat()
+                        val target = stepIdx / steps.lastIndex.toFloat()
                         val p by animateFloatAsState(target, tween(450, easing = FastOutSlowInEasing), label = "progress")
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(RCShapes.Pill).background(RC.Surface)) {
                             Box(Modifier.fillMaxWidth(p).height(6.dp).clip(RCShapes.Pill).background(RC.Accent))
@@ -261,6 +264,14 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         "B-roll, placed for you",
                         "We spot the moments that need a visual. Add your photos and clips and they drop right in, muted.",
                     ) { BRollMotion() }
+                    Step.Editor -> FeatureStep(
+                        "Edit it your way",
+                        "Split, trim and speed up any clip. Drag the edges to make captions and pop-ups last longer.",
+                    ) { EditorMotion() }
+                    Step.Spark -> FeatureStep(
+                        "Or just ask ${ai.safeName}",
+                        "Type what you want changed and it makes the edit for you. Part of the Pro + AI plan, in beta.",
+                    ) { SparkMotion(ai.safeName) }
                     Step.Goal -> Question("What do you want from your reels?", "Pick all that apply.") {
                         goalOpts.forEachIndexed { i, o ->
                             OptionRow(o, i in goals, multi = true) { goals = if (i in goals) goals - i else goals + i }
@@ -482,6 +493,7 @@ private fun ResultStep(minutes: Int, vm: OnboardingViewModel) {
             Lucide.Scissors to "Silences cut and zooms added",
             Lucide.TrendingUp to "Charts and counters from what you say",
             Lucide.Image to "B-roll suggestions for every video",
+            Lucide.Split to "Split, trim and speed any clip",
         ).forEachIndexed { i, (icon, text) ->
             val a = remember { Animatable(0f) }
             LaunchedEffect(Unit) { delay(500L + i * 110L); a.animateTo(1f, tween(380)) }

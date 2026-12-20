@@ -113,6 +113,7 @@ class ChatRunner @Inject constructor(
                 android.util.Log.w("EdioChat", "Chat failed", e)
                 Analytics.error(e, "chat edit")
             }
+            Analytics.event("chat_failed")
             val why = (e as? ChatException)?.message ?: "${Live.current.ai.safeName} couldn't finish. Try again."
             store.updateOne(projectId, req.id) {
                 if (it.counted) quota.giveBack(projectId)

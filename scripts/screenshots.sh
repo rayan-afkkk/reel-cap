@@ -45,14 +45,17 @@ launch --ei debug_step 4; shot 03b_onboarding_language 2
 launch --ei debug_step 5; shot 03c_onboarding_cuts 3
 launch --ei debug_step 7; shot 03d_onboarding_graphics 2.5
 launch --ei debug_step 8; shot 03e_onboarding_broll 3.5
-launch --ei debug_step 10; shot 03f_onboarding_building 2.5
+launch --ei debug_step 9; shot 03g_onboarding_editor 3.2
+launch --ei debug_step 11; shot 03h_onboarding_spark 4.6
+launch --ei debug_step 12; shot 03f_onboarding_building 2.5
 sleep 3; shot 04_onboarding_result 2
 # Onboarding in dark.
 launch --ez debug_dark true --ei debug_step 0; shot 50_dark_onboarding_welcome 4
 launch --ei debug_step 1; shot 51_dark_onboarding_question 2
 launch --ei debug_step 4; shot 52_dark_onboarding_language 2
 launch --ei debug_step 7; shot 53_dark_onboarding_graphics 2.5
-launch --ei debug_step 11; shot 54_dark_onboarding_result 3
+launch --ei debug_step 11; shot 53b_dark_onboarding_spark 4.6
+launch --ei debug_step 13; shot 54_dark_onboarding_result 3
 launch --ez debug_dark false; sleep 1
 
 # ---------------------------------------------------------------- paywall

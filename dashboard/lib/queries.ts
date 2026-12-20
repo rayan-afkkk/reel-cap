@@ -1,13 +1,17 @@
 import "server-only";
 import { hogql } from "./posthog";
-import type { BuildFilter, CrashRow, DashboardData, Day, Item, Kpis, LagRow, Panel, Range, Retention, TaskRow } from "./types";
+import type { BuildFilter, CrashRow, DashboardData, Day, FreeStats, Item, Kpis, LagRow, Panel, Range, Retention, SparkStats, TaskRow } from "./types";
 
 /** Events the app sends for bookkeeping; everything else counts as "a feature was used". */
 const SYSTEM = [
   "app_open", "app_close", "screen_view", "screen_time", "frames", "task_time", "app_crash", "app_error",
   "onboarding_step", "onboarding_done", "paywall_view", "purchase_start", "purchase_done",
   "purchase_cancel", "purchase_failed", "purchase_pending", "restore_tapped",
+  "free_video", "free_limit", "chat_failed",
 ];
+
+/** How the app names each plan in purchase events. */
+const PLANS: Record<string, string> = { yearly: "Pro yearly", monthly: "Pro monthly", ai: "Pro + AI" };
 
 const NAMES: Record<string, string> = {
   tool_open: "Opened tool",
@@ -25,6 +29,13 @@ const NAMES: Record<string, string> = {
   music_remove_failed: "Music removal failed",
   brief_remove: "Edit brief: removed",
   brief_add_back: "Edit brief: added back",
+  clip_split: "Split a clip",
+  clip_speed: "Clip speed",
+  clip_delete: "Deleted a clip",
+  chat_send: "Spark request",
+  chat_edit: "Spark answered",
+  edit_style: "Edit style",
+  look: "Look",
 };
 const pretty = (e: string) => NAMES[e] ?? e.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
@@ -44,7 +55,7 @@ export async function loadDashboard(range: Range, build: BuildFilter): Promise<D
   const since = `timestamp >= now() - interval ${range} day`;
   const firstOpen = "toString(properties.first_open) in ('true', '1')";
 
-  const [kpis, daily, retention, funnel, features, screens, lagScreens, lagDevices, tasks, crashes, answers, versions, countries] =
+  const [kpis, daily, retention, funnel, features, screens, lagScreens, lagDevices, tasks, crashes, answers, versions, countries, plans, free, spark] =
     await Promise.all([
       panel<Kpis>(async () => {
         const [r] = await hogql(`
@@ -101,7 +112,7 @@ export async function loadDashboard(range: Range, build: BuildFilter): Promise<D
             uniqIf(distinct_id, event = 'purchase_start'),
             uniqIf(distinct_id, event = 'purchase_done')
           from events where ${since} ${b}`);
-        const labels = ["Installed", "Finished onboarding", "Saw paywall", "Tapped buy", "Bought Pro"];
+        const labels = ["Installed", "Finished onboarding", "Saw paywall", "Tapped buy", "Bought a plan"];
         return labels.map((label, i) => ({ label, value: num(r?.[i]) }));
       }),
       panel<Item[]>(async () => {
@@ -160,6 +171,40 @@ export async function loadDashboard(range: Range, build: BuildFilter): Promise<D
       }),
       panel<Item[]>(async () => topBy("toString(properties.app_version)")),
       panel<Item[]>(async () => topBy("toString(properties.$geoip_country_name)")),
+      panel<Item[]>(async () => {
+        const rows = await hogql(`
+          select coalesce(toString(properties.detail), '') as plan, count() as c, uniq(distinct_id)
+          from events where event = 'purchase_done' and ${since} ${b}
+          group by plan order by c desc`);
+        return rows.map((r) => ({ label: PLANS[str(r[0])] ?? (str(r[0]) || "Unknown"), value: num(r[1]), sub: `${num(r[2])} people` }));
+      }),
+      panel<FreeStats>(async () => {
+        const [r] = await hogql(`
+          select
+            uniqIf(distinct_id, event = 'free_video'),
+            countIf(event = 'free_video'),
+            uniqIf(distinct_id, event = 'free_limit'),
+            uniqIf(distinct_id, event = 'paywall_view' and toString(properties.detail) = 'limit'),
+            uniqIf(distinct_id, event = 'purchase_done' and distinct_id in (
+              select distinct_id from events where event = 'free_limit' and ${since} ${b}))
+          from events where ${since} ${b}`);
+        const v = (r ?? []).map(num);
+        return { people: v[0], videos: v[1], hitLimit: v[2], limitPaywall: v[3], boughtAfterLimit: v[4] };
+      }),
+      panel<SparkStats>(async () => {
+        const [r] = await hogql(`
+          select
+            uniqIf(distinct_id, event = 'chat_send'),
+            countIf(event = 'chat_send'),
+            countIf(event = 'chat_edit' and toString(properties.detail) = 'edit'),
+            countIf(event = 'chat_edit' and toString(properties.detail) = 'talk'),
+            countIf(event = 'chat_failed'),
+            avgIf(toFloat(properties.ms), event = 'task_time' and toString(properties.task) = 'Chat edit'),
+            uniqIf(distinct_id, event = 'purchase_done' and toString(properties.detail) = 'ai')
+          from events where ${since} ${b}`);
+        const v = (r ?? []).map(num);
+        return { people: v[0], requests: v[1], edits: v[2], talk: v[3], failed: v[4], avgMs: v[5], trials: v[6] };
+      }),
     ]);
 
   async function lagBy(expr: string, minFrames: number): Promise<LagRow[]> {
@@ -178,5 +223,5 @@ export async function loadDashboard(range: Range, build: BuildFilter): Promise<D
     return rows.map((r) => ({ label: str(r[0]) || "Unknown", value: num(r[1]) }));
   }
 
-  return { sample: false, kpis, daily, retention, funnel, features, screens, lagScreens, lagDevices, tasks, crashes, answers, versions, countries };
+  return { sample: false, kpis, daily, retention, funnel, features, screens, lagScreens, lagDevices, tasks, crashes, answers, versions, countries, plans, free, spark };
 }

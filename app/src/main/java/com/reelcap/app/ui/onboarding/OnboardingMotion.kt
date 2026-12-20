@@ -540,3 +540,185 @@ fun RingProgress(progress: Float, modifier: Modifier = Modifier) {
         )
     }
 }
+
+// ─────────────────────────────── Manual editor ───────────────────────────────
+
+/**
+ * The editor in three moves on a mini timeline: the playhead stops and the clip splits, the second
+ * part is sped up to 2× and gets shorter, then a pop-up's edge is dragged to make it last longer.
+ */
+@Composable
+fun EditorMotion() {
+    val t by rememberLoopClock(6400)
+    val tf = t.toFloat()
+    val head = ease(tf / 1100f) * 0.52f                       // playhead runs to the split point
+    val split = backOut((tf - 1200f) / 420f)                   // gap opens
+    val select = ease((tf - 2100f) / 250f)                     // second part selected
+    val speed = ease((tf - 2500f) / 650f)                      // and sped up: half as long
+    val stretch = ease((tf - 3700f) / 900f)                    // pop-up edge dragged out
+    val fade = 1f - ease((tf - 5900f) / 400f)
+    val phase = when { tf < 2100f -> 0; tf < 3600f -> 1; else -> 2 }
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp).graphicsLayer { alpha = fade.coerceAtLeast(0.12f) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // What just happened, as a chip.
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            AnimatedContent(
+                targetState = phase,
+                transitionSpec = { (fadeIn(tween(220)) + scaleIn(tween(260), 0.85f)) togetherWith (fadeOut(tween(160)) + scaleOut(tween(160), 0.9f)) },
+                label = "editorChip",
+            ) { p ->
+                val (icon, label) = when (p) {
+                    0 -> Lucide.Split to "Split at the playhead"
+                    1 -> Lucide.Gauge to "Speed 2×"
+                    else -> Lucide.Type to "Pop-up lasts longer"
+                }
+                Row(
+                    Modifier.shadow(10.dp, RoundedCornerShape(50), ambientColor = Color.Black.copy(alpha = 0.1f), spotColor = Color.Black.copy(alpha = 0.15f))
+                        .clip(RoundedCornerShape(50)).background(Paper).padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LIcon(icon, null, tint = RC.Accent, size = 20.dp, strokeWidth = 2.2f)
+                    Box(Modifier.width(10.dp))
+                    Text(label, style = RCType.BodyRow.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = Ink)
+                }
+            }
+        }
+        // The timeline: a video lane and a pop-up lane.
+        val accent = RC.Accent
+        val ink = Ink
+        val laneBg = RC.Surface
+        Canvas(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(18.dp)).background(Paper).padding(14.dp)) {
+            val w = size.width
+            val laneH = 46.dp.toPx()
+            val r = CornerRadius(10.dp.toPx())
+            val gap = 8.dp.toPx() * c01(split)
+            val cut = w * 0.52f
+            val rightFull = w - cut - 2.dp.toPx()
+            val rightW = rightFull * (1f - 0.5f * speed)
+            // Video lane
+            val y0 = 6.dp.toPx()
+            fun drawClip(x: Float, cw: Float, sel: Float) {
+                if (cw <= 1f) return
+                drawRoundRect(ink.copy(alpha = 0.86f), Offset(x, y0), Size(cw, laneH), r)
+                // Frame strips, like thumbnails.
+                val n = (cw / 22.dp.toPx()).toInt()
+                for (i in 1..n) {
+                    val xx = x + i * cw / (n + 1)
+                    drawLine(Color.White.copy(alpha = 0.12f), Offset(xx, y0 + 6f), Offset(xx, y0 + laneH - 6f), 1.dp.toPx())
+                }
+                if (sel > 0f) {
+                    drawRoundRect(accent.copy(alpha = sel), Offset(x, y0), Size(cw, laneH), r, style = Stroke(3.dp.toPx()))
+                    val hw = 7.dp.toPx()
+                    drawRoundRect(accent.copy(alpha = sel), Offset(x - 1f, y0), Size(hw, laneH), r)
+                    drawRoundRect(accent.copy(alpha = sel), Offset(x + cw - hw + 1f, y0), Size(hw, laneH), r)
+                }
+            }
+            drawClip(0f, if (split > 0f) cut - gap / 2f else w, 0f)
+            if (split > 0f) drawClip(cut + gap / 2f, rightW - gap / 2f, select)
+            // Pop-up lane
+            val y1 = y0 + laneH + 12.dp.toPx()
+            val popX = w * 0.18f
+            val popW = w * (0.28f + 0.34f * stretch)
+            drawRoundRect(laneBg, Offset(0f, y1), Size(w, laneH * 0.7f), r)
+            drawRoundRect(accent.copy(alpha = 0.22f), Offset(popX, y1), Size(popW, laneH * 0.7f), r)
+            drawRoundRect(accent, Offset(popX, y1), Size(popW, laneH * 0.7f), r, style = Stroke(if (phase == 2) 2.5.dp.toPx() else 1.dp.toPx()))
+            if (phase == 2) drawRoundRect(accent, Offset(popX + popW - 6.dp.toPx(), y1), Size(6.dp.toPx(), laneH * 0.7f), r)
+            // Playhead
+            val px = w * head
+            drawLine(accent, Offset(px, 0f), Offset(px, size.height), 2.dp.toPx(), StrokeCap.Round)
+            drawCircle(accent, 5.dp.toPx(), Offset(px, 2.dp.toPx()))
+        }
+        Text(
+            "Trim · Split · Speed · Drag to resize",
+            style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+            color = RC.TextSecondary,
+            modifier = Modifier.padding(top = 10.dp),
+        )
+    }
+}
+
+// ─────────────────────────────── Edio Spark ───────────────────────────────
+
+private const val SparkAsk = "Make the captions bigger and add a hook"
+
+/** A short chat: the person asks, Spark thinks, then answers with the changes it made. */
+@Composable
+fun SparkMotion(name: String) {
+    val t by rememberLoopClock(7200)
+    val tf = t.toFloat()
+    val typed = (SparkAsk.length * c01((tf - 300f) / 1500f)).toInt()
+    val sent = ease((tf - 1950f) / 260f)
+    val thinking = tf in 2300f..3400f
+    val reply = ease((tf - 3400f) / 350f)
+    val check1 = ease((tf - 3900f) / 300f)
+    val check2 = ease((tf - 4200f) / 300f)
+    val fade = 1f - ease((tf - 6700f) / 400f)
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp).graphicsLayer { alpha = fade.coerceAtLeast(0.12f) },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                if (sent > 0f) Box(Modifier.fillMaxWidth().graphicsLayer { alpha = sent; translationY = (1f - sent) * 30f }, contentAlignment = Alignment.CenterEnd) {
+                    Text(
+                        SparkAsk, style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 21.sp), color = Ink,
+                        modifier = Modifier.width(230.dp)
+                            .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp))
+                            .background(RC.SurfaceRaised).padding(horizontal = 15.dp, vertical = 10.dp),
+                    )
+                }
+                if (tf >= 2300f) Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(22.dp).clip(CircleShape).background(Brush.linearGradient(listOf(RC.Accent, RC.AccentSoft))),
+                            contentAlignment = Alignment.Center,
+                        ) { LIcon(Lucide.Sparkles, null, tint = Color.White, size = 12.dp, strokeWidth = 2.2f) }
+                        Box(Modifier.width(8.dp))
+                        Text(name, style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold), color = Ink)
+                    }
+                    Column(Modifier.padding(start = 30.dp, top = 6.dp)) {
+                        if (thinking) Row(verticalAlignment = Alignment.CenterVertically) {
+                            repeat(3) { i ->
+                                val d = ((tf - 2300f) / 380f - i).let { ((it % 3f) + 3f) % 3f }
+                                Box(Modifier.padding(end = 4.dp).size(7.dp).graphicsLayer { alpha = if (d < 1f) 1f - d * 0.6f else 0.4f }.clip(CircleShape).background(RC.TextSecondary))
+                            }
+                        } else {
+                            Text(
+                                "Done. The captions are bigger and the video opens with a hook.",
+                                style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = Ink,
+                                modifier = Modifier.graphicsLayer { alpha = reply },
+                            )
+                            Box(Modifier.height(8.dp))
+                            listOf("Bigger captions" to check1, "Hook title added" to check2).forEach { (label, a) ->
+                                Row(Modifier.padding(vertical = 3.dp).graphicsLayer { alpha = a; translationX = (1f - a) * 24f }, verticalAlignment = Alignment.CenterVertically) {
+                                    LIcon(Lucide.Check, null, tint = RC.Accent, size = 15.dp, strokeWidth = 2.8f)
+                                    Box(Modifier.width(8.dp))
+                                    Text(label, style = RCType.Meta.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = Ink)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // The message bar, with the text being typed until it's sent.
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Paper).border(1.dp, RC.Border, RoundedCornerShape(24.dp))
+                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val draft = if (sent > 0f) "" else SparkAsk.take(typed)
+            Text(
+                draft.ifEmpty { "Message $name" }, maxLines = 1,
+                style = RCType.BodyRow.copy(fontSize = 15.sp), color = if (draft.isEmpty()) RC.TextTertiary else Ink,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                Modifier.size(34.dp).clip(CircleShape).background(if (draft.isNotEmpty()) RC.Accent else RC.SurfaceRaised),
+                contentAlignment = Alignment.Center,
+            ) { LIcon(Lucide.ArrowUp, null, tint = if (draft.isNotEmpty()) Color.White else RC.TextTertiary, size = 17.dp, strokeWidth = 2.6f) }
+        }
+    }
+}

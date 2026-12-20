@@ -22,13 +22,14 @@ export function sampleDashboard(range: Range): DashboardData {
       { label: "Finished onboarding", value: 1012 },
       { label: "Saw paywall", value: 987 },
       { label: "Tapped buy", value: 164 },
-      { label: "Bought Pro", value: 61 },
+      { label: "Bought a plan", value: 61 },
     ]),
     features: ok([
       { label: "Exported reel · 1080p", value: 2410, sub: "802 people" },
       { label: "Opened tool · Captions", value: 2205, sub: "910 people" },
       { label: "Captions made · ur · ROMAN", value: 1630, sub: "611 people" },
-      { label: "Smart edit · done", value: 1288, sub: "540 people" },
+      { label: "Spark request", value: 1288, sub: "140 people" },
+      { label: "Split a clip", value: 940, sub: "402 people" },
       { label: "Opened tool · Style", value: 1104, sub: "498 people" },
       { label: "Opened tool · B-roll", value: 702, sub: "301 people" },
       { label: "Camera follow · on", value: 655, sub: "288 people" },
@@ -60,7 +61,7 @@ export function sampleDashboard(range: Range): DashboardData {
     tasks: ok([
       { task: "Captioning a video", runs: 1630, avgMs: 41000, p90Ms: 96000 },
       { task: "Exporting a reel", runs: 2410, avgMs: 52000, p90Ms: 121000 },
-      { task: "Smart edit", runs: 1288, avgMs: 18000, p90Ms: 39000 },
+      { task: "Chat edit", runs: 1180, avgMs: 6200, p90Ms: 11800 },
       { task: "Music check", runs: 1700, avgMs: 2100, p90Ms: 4800 },
       { task: "Removing music", runs: 138, avgMs: 64000, p90Ms: 140000 },
     ]),
@@ -79,6 +80,13 @@ export function sampleDashboard(range: Range): DashboardData {
       script: [{ label: "Roman", value: 470 }, { label: "Native", value: 130 }],
     }),
     versions: ok([{ label: "1.0.0", value: 1810 }, { label: "0.9.4", value: 174 }]),
+    plans: ok([
+      { label: "Pro yearly", value: 27, sub: "27 people" },
+      { label: "Pro monthly", value: 22, sub: "22 people" },
+      { label: "Pro + AI", value: 12, sub: "12 people" },
+    ]),
+    free: ok({ people: 1120, videos: 2650, hitLimit: 410, limitPaywall: 398, boughtAfterLimit: 38 }),
+    spark: ok({ people: 140, requests: 1288, edits: 1010, talk: 170, failed: 38, avgMs: 6200, trials: 12 }),
     countries: ok([{ label: "Pakistan", value: 980 }, { label: "India", value: 520 }, { label: "United Arab Emirates", value: 160 }, { label: "United Kingdom", value: 120 }, { label: "United States", value: 96 }]),
   };
 }

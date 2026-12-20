@@ -72,9 +72,13 @@ button { font: inherit; cursor: pointer; }
 
 /* Stats */
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stats.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stat { padding: 14px 18px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .stat:nth-child(4n) { border-right: none; }
 .stat:nth-child(n + 5) { border-bottom: none; }
+.stats.two .stat:nth-child(n) { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.stats.two .stat:nth-child(2n) { border-right: none; }
+.stats.two .stat:nth-child(n + 3) { border-bottom: none; }
 .stat-label { color: var(--ink-2); font-size: 12.5px; font-weight: 600; }
 .stat-value { font-size: 30px; font-weight: 800; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .stat.hero .stat-value { font-size: 48px; line-height: 1.05; color: var(--s1); }

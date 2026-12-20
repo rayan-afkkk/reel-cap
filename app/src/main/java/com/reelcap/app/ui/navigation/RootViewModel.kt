@@ -97,6 +97,7 @@ class RootViewModel @Inject constructor(
             val t = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault())
             " Your next free one is ready " + java.time.format.DateTimeFormatter.ofPattern("EEEE, h:mm a").format(t) + "."
         }.orEmpty()
+        com.reelcap.app.analytics.Analytics.event("free_limit")
         return if (n == 0) "New videos need Edio Pro." else "You've made your $n free videos this week.$next"
     }
 
@@ -113,7 +114,7 @@ class RootViewModel @Inject constructor(
             val s = settings.current()
             var project = projects.createFromUri(uri, s)
             Templates.byId(templateId)?.let { t -> project = projects.save(project.copy(style = t.style)) }
-            if (!entitlements.isPro.value) freeQuota.take()
+            if (!entitlements.isPro.value) { freeQuota.take(); com.reelcap.app.analytics.Analytics.event("free_video") }
             ProcessingWorker.enqueue(context, project.id)
             com.reelcap.app.analytics.Analytics.event("project_created")
             onCreated(project.id)
