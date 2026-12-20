@@ -1,3 +1,4 @@
+<!-- Launcher background: the splash orange, a touch lighter at the top left so the sticker reads as lifted. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
@@ -6,17 +7,9 @@
     android:viewportHeight="108">
     <path android:pathData="M0,0H108V108H0Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="0" android:endY="108">
-                <item android:offset="0" android:color="#FF25252C" />
-                <item android:offset="1" android:color="#FF0A0A0C" />
-            </gradient>
-        </aapt:attr>
-    </path>
-    <path android:pathData="M0,0H108V108H0Z">
-        <aapt:attr name="android:fillColor">
-            <gradient android:type="radial" android:centerX="54" android:centerY="55" android:gradientRadius="44">
-                <item android:offset="0" android:color="#5AFF3B1F" />
-                <item android:offset="1" android:color="#00FF3B1F" />
+            <gradient android:type="radial" android:centerX="40" android:centerY="34" android:gradientRadius="92">
+                <item android:offset="0" android:color="#FFFF5A36" />
+                <item android:offset="1" android:color="#FFE5361A" />
             </gradient>
         </aapt:attr>
     </path>

@@ -42,20 +42,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         splash.setKeepOnScreenCondition { !settings.settings.value.loaded || !entitlements.resolved.value }
         splash.setOnExitAnimationListener { provider ->
-            // Hand the sticker "e" over to the in-app intro at exactly the spot the splash drew it,
-            // then fade the system splash away over the identical frame underneath.
-            val motionOff = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-            val rect = runCatching {
-                val icon: View = provider.iconView
-                val at = IntArray(2).also { icon.getLocationInWindow(it) }
-                android.graphics.RectF(at[0].toFloat(), at[1].toFloat(), (at[0] + icon.width).toFloat(), (at[1] + icon.height).toFloat())
-            }.getOrNull()?.takeIf { it.width() > 0f && !motionOff && savedInstanceState == null }
-            intro.value = rect
-            provider.view.animate().alpha(0f)
-                .setStartDelay(if (rect != null) 80 else 0)
-                .setDuration(if (rect != null) 140 else 280)
-                .withEndAction { provider.remove() }
-                .start()
+            // Let the sticker finish flipping in first: handing over mid-flip made it jump.
+            val flipLeft = runCatching {
+                provider.iconAnimationStartMillis + provider.iconAnimationDurationMillis - android.os.SystemClock.uptimeMillis()
+            }.getOrDefault(0L).coerceIn(0L, 900L)
+            window.decorView.postDelayed({ handOff(provider, savedInstanceState) }, flipLeft)
         }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
@@ -93,6 +84,25 @@ class MainActivity : ComponentActivity() {
                 if (introRect != null) com.reelcap.app.ui.splash.StickerIntro(introRect, hold = introHold.collectAsState().value) { intro.value = null }
             }
         }
+    }
+
+    /**
+     * Hands the sticker "e" over to the in-app intro at exactly the spot the splash drew it, then fades
+     * the system splash away over the identical frame underneath.
+     */
+    private fun handOff(provider: androidx.core.splashscreen.SplashScreenViewProvider, savedInstanceState: Bundle?) {
+        val motionOff = android.provider.Settings.Global.getFloat(contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        val rect = runCatching {
+            val icon: View = provider.iconView
+            val at = IntArray(2).also { icon.getLocationInWindow(it) }
+            android.graphics.RectF(at[0].toFloat(), at[1].toFloat(), (at[0] + icon.width).toFloat(), (at[1] + icon.height).toFloat())
+        }.getOrNull()?.takeIf { it.width() > 0f && !motionOff && savedInstanceState == null }
+        intro.value = rect
+        provider.view.animate().alpha(0f)
+            .setStartDelay(if (rect != null) 80 else 0)
+            .setDuration(if (rect != null) 140 else 280)
+            .withEndAction { provider.remove() }
+            .start()
     }
 
     override fun onResume() {

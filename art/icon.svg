@@ -1,10 +1,11 @@
 <svg viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg"><defs>
-<linearGradient id="ebg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#25252C"/><stop offset="1" stop-color="#0A0A0C"/></linearGradient>
-<radialGradient id="eglow" cx="512" cy="540" r="420" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF3B1F" stop-opacity=".35"/><stop offset="1" stop-color="#FF3B1F" stop-opacity="0"/></radialGradient>
-<linearGradient id="er" x1="300" y1="0" x2="740" y2="0" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF6A45"/><stop offset="1" stop-color="#E0301E"/></linearGradient>
-<filter id="esh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="24" flood-color="#000" flood-opacity=".5"/></filter></defs>
-<rect width="1024" height="1024" fill="url(#ebg)"/><rect width="1024" height="1024" fill="url(#eglow)"/>
-<g filter="url(#esh)">
+<radialGradient id="ebg" cx="380" cy="320" r="880" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF5A36"/><stop offset="1" stop-color="#E5361A"/></radialGradient></defs>
+<rect width="1024" height="1024" fill="url(#ebg)"/>
+<g transform="translate(48 50)" fill="#1C0D09">
+<path d="M718 512 A206 206 0 1 0 676 660" fill="none" stroke="#1C0D09" stroke-width="116" stroke-linecap="round"/>
+<path d="M358 454 H718 A58 58 0 0 1 718 570 H358 A58 58 0 0 1 358 454 Z"/>
+</g>
+<g transform="translate(8 6)" fill="#fff">
 <path d="M718 512 A206 206 0 1 0 676 660" fill="none" stroke="#fff" stroke-width="116" stroke-linecap="round"/>
-<rect x="300" y="454" width="476" height="116" rx="58" fill="url(#er)"/>
+<path d="M358 454 H718 A58 58 0 0 1 718 570 H358 A58 58 0 0 1 358 454 Z"/>
 </g></svg>

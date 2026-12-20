@@ -65,7 +65,7 @@ fun StickerIntro(icon: RectF, hold: Boolean = false, onDone: () -> Unit) {
         }
         delay(1050)
         if (hold) return@LaunchedEffect // Screenshot runs: keep the last frame.
-        alpha.animateTo(0f, tween(260))
+        alpha.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
         onDone()
     }
 
@@ -77,7 +77,12 @@ fun StickerIntro(icon: RectF, hold: Boolean = false, onDone: () -> Unit) {
 
     Box(
         Modifier.fillMaxSize()
-            .graphicsLayer { this.alpha = alpha.value }
+            .graphicsLayer {
+                // Leaves by easing forward and fading, so the app underneath comes up softly.
+                this.alpha = alpha.value
+                val grow = 1f + 0.08f * (1f - alpha.value)
+                scaleX = grow; scaleY = grow
+            }
             .background(SplashOrange)
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
             .clearAndSetSemantics { },
