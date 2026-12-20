@@ -130,7 +130,7 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
     LaunchedEffect(livePlan) { if (livePlan != null) vm.select(livePlan) }
 
     Box(Modifier.fillMaxSize().background(PW.bg)) {
-        TopGlow(Modifier.fillMaxWidth().height(420.dp))
+        TopGlow(Modifier.fillMaxWidth().height(560.dp))
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp),
@@ -301,11 +301,12 @@ private fun TopGlow(modifier: Modifier) {
     val accent = RC.Accent
     val strength = if (RC.dark) 0.30f else 0.22f
     Canvas(modifier) {
-        val c = Offset(size.width / 2f, size.height * 0.42f)
+        // Centred high and sized to fade out fully before the bottom edge, so there's no hard line.
+        val c = Offset(size.width / 2f, size.height * 0.34f)
         drawRect(
             Brush.radialGradient(
                 listOf(accent.copy(alpha = strength * pulse), accent.copy(alpha = strength * 0.35f * pulse), Color.Transparent),
-                center = c, radius = size.width * 0.85f,
+                center = c, radius = size.height * 0.62f,
             ),
         )
         // A few sparkles around the before/after cards.
