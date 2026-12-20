@@ -1,13 +1,20 @@
 package com.reelcap.app.smart
 
-import com.google.firebase.Firebase
-import com.google.firebase.FirebaseApp
-import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.GenerativeBackend
-import com.google.firebase.ai.type.content
-import com.google.firebase.ai.type.generationConfig
+import android.content.Context
 import com.reelcap.app.update.Live
-import kotlinx.coroutines.withTimeout
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -15,43 +22,56 @@ import javax.inject.Singleton
 class ChatException(message: String) : Exception(message)
 
 /**
- * Sends the chat to Gemini through Firebase AI Logic. The key never ships in the app: Firebase holds
- * it, and App Check lets only the real app from Play through.
+ * Sends the chat to Gemini through Edio's own endpoint on Vercel ([LiveConfig.Ai.endpoint]), which
+ * holds the key, so no key ships in the app. Only the chat's text goes: the request, the numbered
+ * transcript and a line describing the edit.
  */
 @Singleton
-class GeminiEngine @Inject constructor(
-    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
-) {
+class GeminiEngine @Inject constructor(@ApplicationContext context: Context) {
 
-    /** False until the app is connected to its Firebase project (google-services.json at build time). */
-    val ready: Boolean get() = FirebaseApp.getApps(context).isNotEmpty()
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** A random id for this install, so the endpoint can cap requests per phone. Nothing personal. */
+    private val install: String = context.getSharedPreferences("spark", Context.MODE_PRIVATE).let { p ->
+        p.getString("install", null) ?: UUID.randomUUID().toString().also { p.edit().putString("install", it).apply() }
+    }
+
+    /** False until the endpoint is set in live.json. */
+    val ready: Boolean get() = Live.current.ai.safeEndpoint != null
 
     /** Sends [messages] after the chat's instructions and returns the model's reply. */
-    suspend fun generate(messages: List<ChatPlanner.Message>, maxTokens: Int = 400): String {
-        if (!ready) throw ChatException("${Live.current.ai.safeName} isn't switched on in this build yet.")
-        val model = Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
-            modelName = Live.current.ai.safeModel,
-            generationConfig = generationConfig {
-                temperature = 0.3f
-                maxOutputTokens = maxTokens
-            },
-            systemInstruction = content { text(ChatPlanner.system) },
-        )
-        val prompt = messages.map { m -> content(role = if (m.fromUser) "user" else "model") { text(m.text) } }
-        val reply = try {
-            withTimeout(45_000) { model.generateContent(prompt) }
-        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            throw ChatException("That took too long. Check your internet and try again.")
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            android.util.Log.w("EdioChat", "Gemini call failed", e)
-            throw ChatException(
-                if (e is java.io.IOException || e.cause is java.io.IOException) "No internet. Connect and try again."
-                else "${Live.current.ai.safeName} couldn't answer right now. Try again in a minute.",
-            )
+    suspend fun generate(messages: List<ChatPlanner.Message>, maxTokens: Int = 400): String = withContext(Dispatchers.IO) {
+        val ai = Live.current.ai
+        val endpoint = ai.safeEndpoint ?: throw ChatException("${ai.safeName} isn't switched on yet.")
+        val body = buildJsonObject {
+            put("model", ai.safeModel)
+            put("system", ChatPlanner.system)
+            put("maxTokens", maxTokens)
+            put("install", install)
+            put("messages", buildJsonArray { messages.forEach { m -> addJsonObject { put("user", m.fromUser); put("text", m.text) } } })
+        }.toString()
+        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 45_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("x-edio-app", "com.reelcap.app")
         }
-        return reply.text?.trim()?.takeIf { it.isNotEmpty() }
-            ?: throw ChatException("${Live.current.ai.safeName} had no answer for that. Try saying it another way.")
+        try {
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val reply = runCatching { json.parseToJsonElement(text) as JsonObject }.getOrNull()
+            if (code !in 200..299) {
+                throw ChatException(reply?.get("error")?.jsonPrimitive?.content ?: "${ai.safeName} couldn't answer right now. Try again in a minute.")
+            }
+            reply?.get("text")?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+                ?: throw ChatException("${ai.safeName} had no answer for that. Try saying it another way.")
+        } catch (e: java.io.IOException) {
+            throw ChatException(if (e is java.net.SocketTimeoutException) "That took too long. Check your internet and try again." else "No internet. Connect and try again.")
+        } finally {
+            conn.disconnect()
+        }
     }
 }

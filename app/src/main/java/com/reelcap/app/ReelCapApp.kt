@@ -25,7 +25,6 @@ class ReelCapApp : Application(), Configuration.Provider {
         com.reelcap.app.analytics.Analytics.init(this)
         com.reelcap.app.update.Live.init(this)
         com.reelcap.app.update.AppUpdater.init(this)
-        startFirebase()
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
                 com.reelcap.app.analytics.Analytics.onForeground()
@@ -50,27 +49,6 @@ class ReelCapApp : Application(), Configuration.Provider {
             java.io.File(filesDir, "models").listFiles { f -> f.name.startsWith("smart-edit") }?.forEach { it.delete() }
             java.io.File(cacheDir, "smart").deleteRecursively()
         }.start()
-    }
-
-    /**
-     * Connects to the Firebase project that runs the AI chat, when this build has one. App Check
-     * makes sure only the real app from Play can use it; test builds use a debug token instead.
-     */
-    private fun startFirebase() {
-        if (BuildConfig.FIREBASE_APP_ID.isBlank()) return
-        runCatching {
-            val options = com.google.firebase.FirebaseOptions.Builder()
-                .setApplicationId(BuildConfig.FIREBASE_APP_ID)
-                .setApiKey(BuildConfig.FIREBASE_API_KEY)
-                .setProjectId(BuildConfig.FIREBASE_PROJECT_ID)
-                .build()
-            com.google.firebase.FirebaseApp.initializeApp(this, options)
-            val checks = com.google.firebase.appcheck.FirebaseAppCheck.getInstance()
-            checks.installAppCheckProviderFactory(
-                if (BuildConfig.TEST_TOOLS) com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory.getInstance()
-                else com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory.getInstance(),
-            )
-        }.onFailure { android.util.Log.w("EdioChat", "Firebase didn't start", it) }
     }
 
     @Suppress("DEPRECATION")

@@ -35,6 +35,20 @@ This site reads them with PostHog's query API. Without keys it shows **sample da
 
 Lovable can import the repo too, but Vercel runs this folder as-is for free (Hobby plan).
 
+## 3. Edio Spark (the app's AI chat)
+
+The app's AI chat calls `https://<your-site>.vercel.app/api/spark`. This site adds the Gemini key and
+asks Gemini, so the key never ships in the app. Open, no password (the app can't log in), so it caps use instead.
+
+1. aistudio.google.com → **Get API key** → create one. For paying users, turn on billing for that key's
+   Google Cloud project (paid requests aren't used to train Google's models) and set a budget alert.
+2. Vercel → this project → Settings → Environment variables: add **`GEMINI_API_KEY`**. Redeploy.
+3. Strongly suggested: Vercel → Storage → **Upstash** (Redis, free) → connect to this project. With it, the
+   endpoint counts requests and stops at `SPARK_DAILY_LIMIT` a day in total (default 3000, about $1 at most)
+   and `SPARK_PER_INSTALL_PER_DAY` per phone (default 40). Without it there is no cap.
+4. Put the address in `ota/live.json` → `"ai": { "endpoint": "https://<your-site>.vercel.app/api/spark" }`.
+   The chat appears in the app within a few hours (or on the next app start).
+
 ## Run locally
 
 ```bash

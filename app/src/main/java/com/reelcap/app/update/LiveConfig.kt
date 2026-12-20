@@ -42,8 +42,9 @@ data class LiveConfig(
     val ai: Ai = Ai(),
 ) {
     /**
-     * The chat that edits by request, on the AI plan. [model] is the Gemini model behind [name];
-     * [on] false hides it everywhere. Limits are per calendar month.
+     * The chat that edits by request, on the AI plan. [model] is the Gemini model behind [name],
+     * reached through [endpoint] (Edio's Vercel site, which holds the key); [on] false hides it
+     * everywhere. Limits are per calendar month.
      */
     @Serializable
     data class Ai(
@@ -53,7 +54,9 @@ data class LiveConfig(
         val videosPerMonth: Int = 30,
         val promptsPerVideo: Int = 3,
         val beta: Boolean = true,
+        val endpoint: String = "",
     ) {
+        val safeEndpoint: String? get() = endpoint.trim().takeIf { it.startsWith("https://") && it.length < 200 }
         val safeName: String get() = name.trim().take(24).ifEmpty { "Edio Spark" }
         val safeModel: String get() = model.trim().takeIf { MODEL.matches(it) } ?: "gemini-2.5-flash-lite"
         val videos: Int get() = videosPerMonth.coerceIn(0, 1000)

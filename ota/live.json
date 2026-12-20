@@ -15,7 +15,8 @@
     "model": "gemini-2.5-flash-lite",
     "videosPerMonth": 30,
     "promptsPerVideo": 3,
-    "beta": true
+    "beta": true,
+    "endpoint": ""
   },
   "tuning": {
     "musicThreshold": 0.3,

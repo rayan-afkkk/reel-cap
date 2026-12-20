@@ -388,7 +388,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 val simpleSet = liveUi.simpleTools.mapNotNull { n -> Panel.entries.firstOrNull { com.reelcap.app.ui.update.toolKey(it.name) == com.reelcap.app.ui.update.toolKey(n) } }
                                     .toSet().ifEmpty { SimplePanels }
                                 com.reelcap.app.ui.update.orderedByLive(Panel.entries, liveUi.toolOrder) { it.name }
-                                    .filter { (!simple || it in simpleSet) && (it != Panel.Chat || com.reelcap.app.update.Live.current.ai.on) }.forEach { p ->
+                                    .filter { (!simple || it in simpleSet) && (it != Panel.Chat || (com.reelcap.app.update.Live.current.ai.on && com.reelcap.app.update.Live.current.ai.safeEndpoint != null)) }.forEach { p ->
                                     ToolItem(p.icon, if (p == Panel.Chat) com.reelcap.app.update.Live.current.ai.safeName.substringAfterLast(' ') else p.label, active = panel == p, enabled = project != null, width = ToolWidth) {
                                         haptic.tick(); vm.pause()
                                         com.reelcap.app.analytics.Analytics.event("tool_open", p.name)

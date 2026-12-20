@@ -14,4 +14,4 @@ export async function proxy(req: NextRequest) {
   return NextResponse.redirect(url);
 }
 
-export const config = { matcher: ["/((?!login|api/login|_next|favicon.ico|icon.svg|logo.svg).*)"] };
+export const config = { matcher: ["/((?!login|api/login|api/spark|_next|favicon.ico|icon.svg|logo.svg).*)"] };
