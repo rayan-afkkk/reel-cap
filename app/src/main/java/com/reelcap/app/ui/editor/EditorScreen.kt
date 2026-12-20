@@ -352,7 +352,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
                             Panel.Color -> FiltersPanel(project.grade, vm) { panel = null }
-                            Panel.Text, Panel.Chat, Panel.Split, Panel.Speed, null -> Unit
+                            Panel.Text, Panel.Chat, Panel.AddClip, Panel.Split, Panel.Speed, null -> Unit
                         }
                     }
                 }
