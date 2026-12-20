@@ -12,6 +12,8 @@ object BillingConfig {
     const val BASE_PLAN_MONTHLY = "monthly"
     const val BASE_PLAN_YEARLY = "yearly"
     const val LIFETIME_ID = "reelcap_lifetime"
+    /** The AI plan: everything in Pro plus the chat that edits by request. One monthly base plan. */
+    const val AI_ID = "edio_ai"
     const val TERMS_URL = "https://play.google.com/about/play-terms/"
     const val SUPPORT_EMAIL = "support@reelcap.app"
 }

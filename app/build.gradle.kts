@@ -18,6 +18,23 @@ val keystoreProps = Properties().apply {
 fun signingValue(key: String, env: String): String? =
     keystoreProps.getProperty(key) ?: System.getenv(env)?.takeIf { it.isNotBlank() }
 
+// The Firebase project behind the AI chat, from app/google-services.json (Firebase console download).
+// Read here instead of with the Google Services plugin; without the file the chat stays switched off.
+@Suppress("UNCHECKED_CAST")
+fun readFirebase(f: File): Map<String, String> {
+    if (!f.exists()) return emptyMap()
+    val root = groovy.json.JsonSlurper().parse(f) as Map<String, Any?>
+    val projectId = (root["project_info"] as? Map<String, Any?>)?.get("project_id") as? String ?: return emptyMap()
+    val client = (root["client"] as? List<Map<String, Any?>>)?.firstOrNull { c ->
+        val info = (c["client_info"] as? Map<String, Any?>)?.get("android_client_info") as? Map<String, Any?>
+        info?.get("package_name") == "com.reelcap.app"
+    } ?: return emptyMap()
+    val appId = (client["client_info"] as? Map<String, Any?>)?.get("mobilesdk_app_id") as? String ?: return emptyMap()
+    val key = ((client["api_key"] as? List<Map<String, Any?>>)?.firstOrNull())?.get("current_key") as? String ?: return emptyMap()
+    return mapOf("appId" to appId, "apiKey" to key, "projectId" to projectId)
+}
+val firebase = readFirebase(rootProject.file("app/google-services.json"))
+
 android {
     namespace = "com.reelcap.app"
     compileSdk = 36
@@ -40,6 +57,10 @@ android {
         buildConfigField("String", "POSTHOG_HOST", "\"${posthogHost.trim()}\"")
         // CI screenshot builds must not send anything.
         buildConfigField("boolean", "CLOUD_ANALYTICS_OFF", (System.getenv("NO_CLOUD_ANALYTICS") == "1").toString())
+        // Firebase (AI chat). Its API key only names the project; App Check is what guards it.
+        buildConfigField("String", "FIREBASE_APP_ID", "\"${firebase["appId"].orEmpty()}\"")
+        buildConfigField("String", "FIREBASE_API_KEY", "\"${firebase["apiKey"].orEmpty()}\"")
+        buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${firebase["projectId"].orEmpty()}\"")
 
         ndk {
             // -Pabis=x86_64 overrides the ABIs (the CI screenshot job runs on an x86_64 emulator).
@@ -166,6 +187,10 @@ dependencies {
     implementation(libs.onnxruntime)
     implementation(libs.commons.compress)
     implementation(libs.play.app.update)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.ai)
+    implementation(libs.firebase.appcheck.playintegrity)
+    implementation(libs.firebase.appcheck.debug)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
 }

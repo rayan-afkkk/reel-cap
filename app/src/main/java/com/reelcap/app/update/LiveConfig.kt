@@ -39,7 +39,29 @@ data class LiveConfig(
     val ui: Ui = Ui(),
     val analytics: AnalyticsKey = AnalyticsKey(),
     val freeAccess: FreeAccess = FreeAccess(),
+    val ai: Ai = Ai(),
 ) {
+    /**
+     * The chat that edits by request, on the AI plan. [model] is the Gemini model behind [name];
+     * [on] false hides it everywhere. Limits are per calendar month.
+     */
+    @Serializable
+    data class Ai(
+        val on: Boolean = true,
+        val name: String = "Edio Spark",
+        val model: String = "gemini-2.5-flash-lite",
+        val videosPerMonth: Int = 30,
+        val promptsPerVideo: Int = 3,
+        val beta: Boolean = true,
+    ) {
+        val safeName: String get() = name.trim().take(24).ifEmpty { "Edio Spark" }
+        val safeModel: String get() = model.trim().takeIf { MODEL.matches(it) } ?: "gemini-2.5-flash-lite"
+        val videos: Int get() = videosPerMonth.coerceIn(0, 1000)
+        val prompts: Int get() = promptsPerVideo.coerceIn(1, 20)
+
+        private companion object { val MODEL = Regex("[a-z0-9][a-z0-9.\\-]{2,60}") }
+    }
+
     /**
      * Lets people past the paywall without paying, e.g. testers before Play billing is set up.
      * Only works when switched [on] AND this build is no newer than [maxVersionCode], so a later

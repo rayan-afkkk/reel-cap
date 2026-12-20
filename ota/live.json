@@ -9,6 +9,14 @@
     "keepOffFace": true,
     "updatePrompts": true
   },
+  "ai": {
+    "on": true,
+    "name": "Edio Spark",
+    "model": "gemini-2.5-flash-lite",
+    "videosPerMonth": 30,
+    "promptsPerVideo": 3,
+    "beta": true
+  },
   "tuning": {
     "musicThreshold": 0.3,
     "musicMinShare": 0.03,

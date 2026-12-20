@@ -98,6 +98,7 @@ private val ToolWidth = 60.dp
 
 private enum class Panel(val label: String, val icon: LucideIcon) {
     Brief("Brief", Lucide.ClipboardList),
+    Chat("AI", Lucide.MessageCircle),
     Looks("Looks", Lucide.WandSparkles),
     Captions("Captions", Lucide.Captions),
     Style("Style", Lucide.Palette),
@@ -112,7 +113,7 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
 }
 
 /** The tools the simple editor shows: what most people need. */
-private val SimplePanels = setOf(Panel.Brief, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll)
+private val SimplePanels = setOf(Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll)
 
 @Composable
 fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewModel = hiltViewModel()) {
@@ -188,6 +189,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     var renaming by remember { mutableStateOf(false) }
     var editingGroup by remember { mutableStateOf<String?>(null) }
     var addingText by remember { mutableStateOf(false) }
+    var chatOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(vm) {
         while (true) withFrameMillis {
@@ -196,6 +198,11 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.pause(); vm.flush() }
+    // While the editor is on screen, a finished chat answer shows here instead of as a notification.
+    androidx.lifecycle.compose.LifecycleStartEffect(vm) {
+        vm.setEditorVisible(true)
+        onStopOrDispose { vm.setEditorVisible(false) }
+    }
 
     val leave = { vm.pause(); vm.flush(); onBack() }
     BackHandler(onBack = leave)
@@ -298,7 +305,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
                             Panel.Color -> FiltersPanel(project.grade, vm) { panel = null }
-                            Panel.Text, null -> Unit
+                            Panel.Text, Panel.Chat, null -> Unit
                         }
                     }
                 }
@@ -381,12 +388,12 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 val simpleSet = liveUi.simpleTools.mapNotNull { n -> Panel.entries.firstOrNull { com.reelcap.app.ui.update.toolKey(it.name) == com.reelcap.app.ui.update.toolKey(n) } }
                                     .toSet().ifEmpty { SimplePanels }
                                 com.reelcap.app.ui.update.orderedByLive(Panel.entries, liveUi.toolOrder) { it.name }
-                                    .filter { !simple || it in simpleSet }.forEach { p ->
-                                    ToolItem(p.icon, p.label, active = panel == p, enabled = project != null, width = ToolWidth) {
+                                    .filter { (!simple || it in simpleSet) && (it != Panel.Chat || com.reelcap.app.update.Live.current.ai.on) }.forEach { p ->
+                                    ToolItem(p.icon, if (p == Panel.Chat) com.reelcap.app.update.Live.current.ai.safeName.substringAfterLast(' ') else p.label, active = panel == p, enabled = project != null, width = ToolWidth) {
                                         haptic.tick(); vm.pause()
                                         com.reelcap.app.analytics.Analytics.event("tool_open", p.name)
                                         if (p == Panel.Position) vm.setPlaceScope(PlaceScope.ALL)
-                                        if (p == Panel.Text) addingText = true else panel = p
+                                        when (p) { Panel.Text -> addingText = true; Panel.Chat -> chatOpen = true; else -> panel = p }
                                     }
                                 }
                                 // Simple editor: the other tools are one tap away.
@@ -453,6 +460,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
         }
     }
     if (project != null) {
+        if (chatOpen) ChatSheet(vm) { chatOpen = false }
         if (addingText) {
             TextInputDialog(
                 "Add text", "", singleLine = false,

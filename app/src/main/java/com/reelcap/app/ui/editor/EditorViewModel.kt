@@ -88,6 +88,10 @@ class EditorViewModel @Inject constructor(
     private val settings: SettingsRepository,
     val renderer: CaptionRenderer,
     @com.reelcap.app.di.AppScope private val appScope: kotlinx.coroutines.CoroutineScope,
+    private val chatStore: com.reelcap.app.smart.ChatStore,
+    private val chatRunner: com.reelcap.app.smart.ChatRunner,
+    private val aiQuota: com.reelcap.app.smart.AiQuota,
+    private val entitlements: com.reelcap.app.data.EntitlementRepository,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
 
@@ -195,6 +199,8 @@ class EditorViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            // Before loading, so a chat answer finishing in the background waits for this editor to apply it.
+            chatStore.attach(id)
             var p = repo.load(id) ?: return@launch
             val needsGraphics = p.autoGraphics && (!p.graphicsDetected || !p.topicsDetected)
             if (needsGraphics) {
@@ -204,6 +210,9 @@ class EditorViewModel @Inject constructor(
                 p = p.copy(graphics = (base + com.reelcap.app.caption.TopicDetector.detect(words, base)).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
             }
             apply(p.withDerived(), pushHistory = false, save = needsGraphics)
+            // Chat answers that finished while the editor was closed (or arrive while it's open) land here.
+            launch { chatStore.requests(id).collect { list -> list.filter { it.state == com.reelcap.app.smart.ChatState.DONE && !it.applied }.forEach { applyChat(it) } } }
+            chatRunner.kick(id) // anything left waiting when the app last closed
             launch(Dispatchers.IO) { AudioAnalysis.readFloats(repo.waveformFile(id))?.let { _waveform.value = it } }
             launch(Dispatchers.IO) { loadFilmstrip(p) }
         }
@@ -606,6 +615,72 @@ class EditorViewModel @Inject constructor(
 
     fun resetGraphicTransform(id: String) = updateGraphic(id) { it.copy(x = -1f, y = -1f, scale = 1f, rotation = 0f) }
 
+    // ---------------------------------------------------------------- Chat (AI plan)
+
+    val chat: StateFlow<List<com.reelcap.app.smart.ChatRequest>> = chatStore.requests(id)
+    val chatProgress: StateFlow<Map<String, Float>> = chatStore.progress
+    val chatMemory: StateFlow<com.reelcap.app.smart.ChatMemory> = chatStore.memory(id)
+    val hasAi: StateFlow<Boolean> = entitlements.hasAi
+    val aiOffer: StateFlow<com.reelcap.app.data.AiOffer?> = entitlements.aiOffer
+    val purchaseEvents: StateFlow<com.reelcap.app.data.PurchaseEvent?> = entitlements.events
+    /** What's left of the AI plan for this video and this month. */
+    val aiCheck: StateFlow<com.reelcap.app.smart.AiQuota.Check> = aiQuota.usage
+        .map { aiQuota.check(id) }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, aiQuota.check(id))
+
+    fun buyAi(activity: android.app.Activity) {
+        com.reelcap.app.analytics.Analytics.event("purchase_start", "ai")
+        entitlements.launchAiPurchase(activity)
+    }
+
+    /** The last chat answer applied and the edit it made, so Undo on it undoes just that. */
+    private val _chatUndo = MutableStateFlow<Pair<String, Project>?>(null)
+    val chatUndoable: StateFlow<String?> = _chatUndo.map { it?.first }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+    fun sendChat(text: String) {
+        if (text.isBlank() || !hasAi.value) return
+        if (!aiQuota.take(id)) { _message.value = aiQuota.check(id).why; return }
+        viewModelScope.launch {
+            chatStore.send(id, text, counted = true)
+            chatRunner.kick(id)
+        }
+        com.reelcap.app.analytics.Analytics.event("chat_send")
+    }
+
+    fun stopChat() { viewModelScope.launch { chatRunner.stop(id) } }
+
+    fun clearChat() {
+        viewModelScope.launch { chatRunner.stop(id); chatStore.clear(id) }
+        _chatUndo.value = null
+    }
+
+    /** The editor is on screen (a finished answer then needs no notification). */
+    fun setEditorVisible(on: Boolean) = chatStore.setVisible(id, on)
+
+    private suspend fun applyChat(r: com.reelcap.app.smart.ChatRequest) {
+        val p = _state.value.project ?: return
+        val out = try {
+            com.reelcap.app.smart.ChatPlanner.apply(r.answer, p)
+        } catch (e: Exception) {
+            android.util.Log.w("EdioChat", "Chat apply failed", e)
+            null
+        }
+        if (out != null && out.project != p) {
+            apply(out.project)
+            _chatUndo.value = r.id to out.project
+        }
+        chatStore.updateOne(id, r.id) { it.copy(applied = true, changes = out?.changes ?: emptyList()) }
+    }
+
+    /** Undoes a chat answer, if nothing was edited after it. */
+    fun undoChat(requestId: String) {
+        val (rid, after) = _chatUndo.value ?: return
+        if (rid != requestId) return
+        if (_state.value.project == after) undo() else _message.value = "You edited after that, so use Undo at the top."
+        _chatUndo.value = null
+        viewModelScope.launch { chatStore.updateOne(id, requestId) { it.copy(changes = emptyList(), reply = it.reply + " (undone)") } }
+    }
+
     fun setGraphicLook(look: com.reelcap.app.data.GraphicLook) = edit { it.copy(effects = it.effects.copy(graphicLook = look)) }
 
     fun setAutoGraphics(on: Boolean) = edit { p ->
@@ -965,7 +1040,11 @@ class EditorViewModel @Inject constructor(
 
     override fun onCleared() {
         val pending = _state.value.project?.takeIf { saveJob?.isActive == true }
-        if (pending != null) appScope.launch { repo.save(pending) }
+        // The last save first, then chat answers may go straight into the saved project again.
+        appScope.launch {
+            if (pending != null) repo.save(pending)
+            chatStore.detach(id)
+        }
         player.release()
         brollPlayer.release()
         super.onCleared()

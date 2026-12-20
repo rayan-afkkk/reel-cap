@@ -41,6 +41,9 @@ data class PlanOffer(
     val offerToken: String?,
 )
 
+/** The AI plan as Play sells it. */
+data class AiOffer(val price: String, val trialLabel: String?, val details: ProductDetails, val offerToken: String?)
+
 data class PaywallProducts(val loading: Boolean = true, val offers: List<PlanOffer> = emptyList(), val error: String? = null)
 
 sealed interface PurchaseEvent {
@@ -69,6 +72,16 @@ class EntitlementRepository @Inject constructor(
     val freeAccess: StateFlow<Boolean> = _freeAccess.asStateFlow()
 
     /** True once we have either a cached answer or a fresh one from Play. */
+    private val aiPrefs = context.getSharedPreferences("ai_plan", Context.MODE_PRIVATE)
+    private val aiPaid = MutableStateFlow(aiPrefs.getBoolean("active", false))
+    private val _hasAi = MutableStateFlow(false)
+    /** The AI plan is active (bought, or opened for testers by the free-access switch or a test build). */
+    val hasAi: StateFlow<Boolean> = _hasAi.asStateFlow()
+    private val _aiOffer = MutableStateFlow<AiOffer?>(null)
+    val aiOffer: StateFlow<AiOffer?> = _aiOffer.asStateFlow()
+    /** The active Pro subscription, so buying the AI plan replaces it instead of charging twice. */
+    private var proSubToken: String? = null
+
     private val _resolved = MutableStateFlow(false)
     val resolved: StateFlow<Boolean> = _resolved.asStateFlow()
 
@@ -104,7 +117,14 @@ class EntitlementRepository @Inject constructor(
     private fun publish() {
         val free = Live.current.freeAccess.activeNow(Live.versionCode)
         _freeAccess.value = free
-        _isPro.value = paid.value || free
+        _isPro.value = paid.value || free || aiPaid.value
+        _hasAi.value = aiPaid.value || free || debugUnlocked
+    }
+
+    private fun setAi(value: Boolean) {
+        aiPaid.value = value
+        aiPrefs.edit().putBoolean("active", value).apply()
+        publish()
     }
 
     private suspend fun connect(): Boolean {
@@ -168,10 +188,11 @@ class EntitlementRepository @Inject constructor(
         val inapp = queryPurchases(ProductType.INAPP) ?: return null
         val all = subs + inapp
         all.forEach { acknowledge(it) }
-        val pro = all.any { p ->
-            p.purchaseState == Purchase.PurchaseState.PURCHASED &&
-                p.products.any { it == BillingConfig.SUBSCRIPTION_ID || it == BillingConfig.LIFETIME_ID }
-        }
+        val bought = all.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
+        val ai = bought.any { p -> BillingConfig.AI_ID in p.products }
+        val pro = ai || bought.any { p -> p.products.any { it == BillingConfig.SUBSCRIPTION_ID || it == BillingConfig.LIFETIME_ID } }
+        proSubToken = subs.firstOrNull { p -> p.purchaseState == Purchase.PurchaseState.PURCHASED && BillingConfig.SUBSCRIPTION_ID in p.products }?.purchaseToken
+        setAi(ai)
         setPro(pro || debugUnlocked)
         return pro
     }
@@ -226,6 +247,13 @@ class EntitlementRepository @Inject constructor(
         lifetime?.oneTimePurchaseOfferDetails?.let { d ->
             offers += PlanOffer(Plan.LIFETIME, d.formattedPrice, "one-time", null, null, lifetime, null)
         }
+        queryDetails(BillingConfig.AI_ID, ProductType.SUBS).firstOrNull()?.let { ai ->
+            val all = ai.subscriptionOfferDetails.orEmpty()
+            val o = all.firstOrNull { o -> o.pricingPhases.pricingPhaseList.any { it.priceAmountMicros == 0L } }
+                ?: all.firstOrNull { it.offerId == null } ?: all.firstOrNull()
+            val phases = o?.pricingPhases?.pricingPhaseList.orEmpty()
+            phases.lastOrNull()?.let { _aiOffer.value = AiOffer(it.formattedPrice, trialLabel(phases), ai, o?.offerToken) }
+        }
         _products.value = PaywallProducts(
             loading = false,
             offers = offers.sortedBy { it.plan.ordinal },
@@ -260,12 +288,39 @@ class EntitlementRepository @Inject constructor(
         }
     }
 
+    /** Buys the AI plan; an active Pro subscription is swapped for it, with the unused time credited. */
+    fun launchAiPurchase(activity: Activity) {
+        val offer = _aiOffer.value ?: run {
+            _events.value = PurchaseEvent.Error("The AI plan couldn't be loaded. Check your connection and try again.")
+            scope.launch { connectAndRefresh() }
+            return
+        }
+        _events.value = null
+        lastPlan = "ai"
+        val pdp = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(offer.details)
+        offer.offerToken?.let { pdp.setOfferToken(it) }
+        val flow = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(pdp.build()))
+        proSubToken?.let { token ->
+            flow.setSubscriptionUpdateParams(
+                BillingFlowParams.SubscriptionUpdateParams.newBuilder()
+                    .setOldPurchaseToken(token)
+                    .setSubscriptionReplacementMode(BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.WITH_TIME_PRORATION)
+                    .build(),
+            )
+        }
+        val result = client.launchBillingFlow(activity, flow.build())
+        if (result.responseCode != BillingClient.BillingResponseCode.OK) {
+            _events.value = PurchaseEvent.Error("Couldn't start the purchase. Please try again.")
+        }
+    }
+
     override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> scope.launch {
                 purchases?.forEach { acknowledge(it) }
                 val active = purchases?.any { it.purchaseState == Purchase.PurchaseState.PURCHASED } == true
                 if (active) setPro(true)
+                if (purchases?.any { it.purchaseState == Purchase.PurchaseState.PURCHASED && BillingConfig.AI_ID in it.products } == true) setAi(true)
                 com.reelcap.app.analytics.Analytics.event(if (active) "purchase_done" else "purchase_pending", lastPlan)
                 _events.value = if (active) PurchaseEvent.Success else PurchaseEvent.Error("Your purchase is pending. Pro unlocks once it completes.")
             }

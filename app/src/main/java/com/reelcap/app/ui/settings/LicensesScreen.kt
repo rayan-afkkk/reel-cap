@@ -54,6 +54,7 @@ private val libraries = listOf(
     Library("Apache Commons Compress", "Apache License 2.0", "https://commons.apache.org/proper/commons-compress/"),
     Library("Google Play Billing Library", "Android SDK License", "https://developer.android.com/google/play/billing"),
     Library("Google Play In-App Updates", "Android SDK License", "https://developer.android.com/guide/playcore/in-app-updates"),
+    Library("Firebase Android SDK (AI Logic, App Check)", "Apache License 2.0", "https://github.com/firebase/firebase-android-sdk"),
     Library("Lucide icons", "ISC License", "https://lucide.dev"),
     Library("Geist", "SIL Open Font License 1.1", "https://vercel.com/font"),
     Library("Montserrat", "SIL Open Font License 1.1", "https://fonts.google.com/specimen/Montserrat"),
@@ -64,12 +65,13 @@ private val libraries = listOf(
     Library("Noto Nastaliq Urdu & Noto Sans Devanagari", "SIL Open Font License 1.1", "https://fonts.google.com/noto"),
 )
 
-private const val UPDATED = "17 December 2026"
+private const val UPDATED = "20 December 2026"
 
 private val privacy = listOf(
-    "The short version" to "Edio edits your videos on your phone. We have no accounts, no servers that receive your videos, and no ads. Your videos, captions and projects never leave your device unless you share or export them yourself.",
+    "The short version" to "Edio edits your videos on your phone. We have no accounts, no servers that receive your videos, and no ads. Your videos, captions and projects never leave your device unless you share or export them yourself. The one exception is the optional AI chat on the AI plan, explained below.",
     "What stays on your device" to "Videos and photos you pick, the audio we turn into captions, your transcripts, projects, B-roll and exported reels. All of it is stored in the app's private storage or in your gallery when you export. Uninstalling the app removes everything except videos you exported to your gallery.",
     "Captions are made on your phone" to "Speech-to-text runs entirely on your device. During setup the app downloads its caption engine files once from a public file host. That request contains no personal data, only the file being downloaded, plus the standard technical information any web request carries (such as your IP address), which the host may log under its own policy.",
+    "AI chat (AI plan, beta)" to "Only if you use the AI chat: each request you type, the numbered text transcript of that video and a short summary of its current edit are sent to Google's Gemini service (through Firebase) to work out the edit. Your video, sound and images are never sent. Google processes this under its Gemini API terms; Edio does not keep it on any server. To check that requests come from the real app, Firebase App Check uses Google Play Integrity. Not using the chat means nothing is sent.",
     "Purchases" to "Subscriptions and the lifetime unlock are handled by Google Play. We never see your card or payment details. The app only checks with Google Play whether you have an active purchase.",
     "Permissions" to "Photos and videos: only the items you pick, to edit them. Notifications: to show progress while a reel is processing or exporting. Nothing else.",
     "Sound and face checks" to "To keep Edio for voice videos, the app checks a video's sound for music before editing it. Camera follow finds where your face is in the frame so it can keep you framed. Both run on your phone; nothing is uploaded.",
@@ -89,6 +91,7 @@ private val terms = listOf(
     "Renewal and cancellation" to "Subscriptions renew automatically at the end of each period unless cancelled at least 24 hours before. You can cancel anytime in Google Play → Payments & subscriptions. If a free trial is offered, you are charged when it ends unless you cancel before. Refunds follow Google Play's refund policy.",
     "Your content" to "You own the videos you edit and the reels you export. Edio claims no rights over them. You are responsible for having the rights to the footage, photos and voices you use.",
     "Acceptable use" to "Don't use Edio to create content that is illegal, infringes others' rights, or harms people. Don't reverse-engineer or resell the app.",
+    "AI chat (beta)" to "The AI plan includes a set number of chat edits each month, shown in the app; unused edits don't carry over. The chat is in beta: its edits can be wrong, it needs an internet connection, and it may change or be removed. Undo reverses any chat edit.",
     "Automatic features" to "Captions, cuts, zooms, graphics and B-roll placement are generated automatically and can contain mistakes. Please review your reel before publishing it.",
     "No warranty" to "The app is provided as is. We work hard to keep it reliable but cannot guarantee it will be error-free or always available.",
     "Liability" to "To the extent the law allows, Edio is not liable for indirect or consequential losses, or for lost content. Keep copies of footage that matters to you.",

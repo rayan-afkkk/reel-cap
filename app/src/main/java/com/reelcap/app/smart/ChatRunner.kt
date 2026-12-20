@@ -1,0 +1,144 @@
+package com.reelcap.app.smart
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.reelcap.app.MainActivity
+import com.reelcap.app.ReelCapApp
+import com.reelcap.app.analytics.Analytics
+import com.reelcap.app.data.ProjectRepository
+import com.reelcap.app.di.AppScope
+import com.reelcap.app.notify.branded
+import com.reelcap.app.update.Live
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Answers the editor chat, one request at a time per project, in the app's own scope so it carries
+ * on when the person leaves the editor. Each video is read once (a short brief), then each message
+ * builds on it. With the editor closed, the edit goes straight into the saved project.
+ */
+@Singleton
+class ChatRunner @Inject constructor(
+    @ApplicationContext private val context: Context,
+    @AppScope private val scope: CoroutineScope,
+    private val projects: ProjectRepository,
+    private val store: ChatStore,
+    private val engine: GeminiEngine,
+    private val quota: AiQuota,
+) {
+    private val jobs = ConcurrentHashMap<String, Job>()
+
+    /** Starts answering whatever is waiting for [projectId], unless that's already happening. */
+    fun kick(projectId: String) {
+        if (jobs[projectId]?.isActive == true) return
+        jobs[projectId] = scope.launch {
+            while (true) {
+                val req = store.requests(projectId).value.firstOrNull { it.state == ChatState.WAITING || it.state == ChatState.RUNNING } ?: break
+                answer(projectId, req)
+            }
+        }
+    }
+
+    /** Stops the answer in progress and everything waiting; prompts that got no answer are given back. */
+    suspend fun stop(projectId: String) {
+        jobs.remove(projectId)?.cancel()
+        store.update(projectId) { list ->
+            list.map {
+                if (it.state == ChatState.WAITING || it.state == ChatState.RUNNING) {
+                    if (it.counted) quota.giveBack(projectId)
+                    it.copy(state = ChatState.STOPPED, reply = "Stopped.", counted = false)
+                } else it
+            }
+        }
+    }
+
+    /** The video's brief, read now if the captions changed since the last reading (or never read). */
+    private suspend fun brief(projectId: String, lines: List<SmartPlanner.Line>): String {
+        val transcript = ChatPlanner.transcript(lines)
+        val key = transcript.hashCode().toString(16) + ":" + transcript.length
+        val known = store.memory(projectId).value
+        if (known.key == key && known.brief.isNotEmpty()) return known.brief
+        store.setReading(projectId, 0.5f)
+        try {
+            val brief = ChatPlanner.brief(engine.generate(ChatPlanner.memory(lines), maxTokens = 160))
+            store.setMemory(projectId, key, brief)
+            return brief
+        } finally {
+            store.setReading(projectId, null)
+        }
+    }
+
+    private suspend fun answer(projectId: String, req: ChatRequest) {
+        val started = SystemClock.elapsedRealtime()
+        store.updateOne(projectId, req.id) { it.copy(state = ChatState.RUNNING) }
+        store.setProgress(req.id, 0f)
+        try {
+            val project = projects.load(projectId) ?: throw ChatException("This project is gone.")
+            val lines = SmartPlanner.lines(project.groups.flatMap { it.words })
+            val brief = brief(projectId, lines)
+            store.setProgress(req.id, 0.5f)
+            val history = store.requests(projectId).value
+                .takeWhile { it.id != req.id }
+                .filter { it.state == ChatState.DONE && it.reply.isNotEmpty() }
+                .map { ChatPlanner.Turn(it.text, it.reply) }
+            val answer = engine.generate(ChatPlanner.memory(lines) + ChatPlanner.turn(req.text, project, history, brief))
+            val took = SystemClock.elapsedRealtime() - started
+            val outcome = ChatPlanner.apply(answer, project, lines)
+            store.updateOne(projectId, req.id) { it.copy(state = ChatState.DONE, answer = answer, reply = outcome.say, changes = outcome.changes, tookMs = took) }
+            // With the editor closed, the edit goes straight into the saved project.
+            store.whileClosed(projectId) {
+                if (store.requests(projectId).value.firstOrNull { it.id == req.id }?.applied == false) {
+                    var changes = outcome.changes
+                    projects.update(projectId) { p -> ChatPlanner.apply(answer, p, SmartPlanner.lines(p.groups.flatMap { it.words })).also { changes = it.changes }.project }
+                    store.updateOne(projectId, req.id) { it.copy(applied = true, changes = changes) }
+                }
+            }
+            Analytics.event("chat_edit", if (outcome.changes.isEmpty()) "talk" else "edit")
+            Analytics.timing("Chat edit", took)
+            if (!store.isVisible(projectId)) notifyDone(projectId, outcome.say)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            if (e !is ChatException) {
+                android.util.Log.w("EdioChat", "Chat failed", e)
+                Analytics.error(e, "chat edit")
+            }
+            val why = (e as? ChatException)?.message ?: "${Live.current.ai.safeName} couldn't finish. Try again."
+            store.updateOne(projectId, req.id) {
+                if (it.counted) quota.giveBack(projectId)
+                it.copy(state = ChatState.FAILED, reply = why, counted = false)
+            }
+        } finally {
+            store.setProgress(req.id, null)
+        }
+    }
+
+    private fun openIntent(projectId: String): PendingIntent = PendingIntent.getActivity(
+        context, 7000 + (projectId.hashCode() and 0xFFF),
+        Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_PROJECT_ID, projectId),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private suspend fun notifyDone(projectId: String, say: String) {
+        val name = projects.load(projectId)?.name ?: "Your reel"
+        val n = NotificationCompat.Builder(context, ReelCapApp.CHANNEL_READY)
+            .branded(context)
+            .setContentTitle("Your edit is ready")
+            .setContentText("$name: $say")
+            .setStyle(NotificationCompat.BigTextStyle().bigText("$name: $say"))
+            .setContentIntent(openIntent(projectId))
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(7001 + (projectId.hashCode() and 0xFFF), n) }
+    }
+}
