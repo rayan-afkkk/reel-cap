@@ -39,7 +39,7 @@ class GeminiEngine @Inject constructor(
         )
         val prompt = messages.map { m -> content(role = if (m.fromUser) "user" else "model") { text(m.text) } }
         val reply = try {
-            withTimeout(45_000) { model.generateContent(*prompt.toTypedArray()) }
+            withTimeout(45_000) { model.generateContent(prompt) }
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
             throw ChatException("That took too long. Check your internet and try again.")
         } catch (e: kotlinx.coroutines.CancellationException) {
