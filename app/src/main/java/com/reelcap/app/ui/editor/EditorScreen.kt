@@ -111,13 +111,14 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
     Zoom("Zoom", Lucide.ZoomIn),
     Trim("Trim", Lucide.Scissors),
     Effects("Effects", Lucide.Sparkles),
-    /** Not panels: Split cuts at the playhead, Speed picks the clip there and shows its speeds. */
+    /** Not panels: Add clip picks another video, Split cuts at the playhead, Speed picks the clip there and shows its speeds. */
+    AddClip("Add clip", Lucide.Plus),
     Split("Split", Lucide.Split),
     Speed("Speed", Lucide.Gauge),
 }
 
 /** The tools the simple editor shows: what most people need. */
-private val SimplePanels = setOf(Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll, Panel.Split, Panel.Speed)
+private val SimplePanels = setOf(Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll, Panel.AddClip, Panel.Split, Panel.Speed)
 
 private val Speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
 /** How fast a pop-up animates in, counts up and goes out. */
@@ -163,6 +164,10 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     val pickBRoll = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
     ) { uri -> if (uri != null) vm.addBRoll(uri) }
+    val pickClip = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia(),
+    ) { uri -> if (uri != null) vm.addClip(uri) }
+    val adding by vm.adding.collectAsStateWithLifecycle()
     val addBRoll = {
         vm.pause()
         pickBRoll.launch(
@@ -472,6 +477,9 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                             Panel.Text -> addingText = true
                                             Panel.Chat -> chatOpen = true
                                             Panel.Split -> vm.splitAtPlayhead()
+                                            Panel.AddClip -> pickClip.launch(
+                                                androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly),
+                                            )
                                             Panel.Speed -> { vm.selectClipAt(position); speedOpen = true }
                                             else -> panel = p
                                         }
@@ -552,6 +560,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
         if (renaming) {
             TextInputDialog("Rename project", project.name, onDismiss = { renaming = false }, onConfirm = { vm.rename(it); renaming = false })
         }
+        adding?.let { (f, what) -> AddingClipDialog(f, what) { vm.cancelAddClip() } }
         editingCard?.let { which ->
             val c = if (which == INTRO) project.intro else project.outro
             if (c == null) editingCard = null else TextInputDialog(
@@ -1022,3 +1031,33 @@ private fun colorEffect(m: FloatArray): androidx.compose.ui.graphics.RenderEffec
     if (android.os.Build.VERSION.SDK_INT >= 31) {
         android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(m)).asComposeRenderEffect()
     } else null
+
+/** Shown while a clip is joined and captioned; the editor waits under it. */
+@Composable
+private fun AddingClipDialog(progress: Float, status: String, onCancel: () -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = {},
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().clip(RCShapes.Card).background(RC.Card).padding(20.dp),
+        ) {
+            Text("Adding clip", style = RCType.Button.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = RC.TextPrimary)
+            Box(Modifier.height(6.dp))
+            Text(status, style = RCType.Meta, color = RC.TextSecondary)
+            Box(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(RCShapes.Pill).background(RC.SwitchOff)) {
+                Box(Modifier.fillMaxWidth(progress.coerceIn(0.02f, 1f)).fillMaxHeight().clip(RCShapes.Pill).background(RC.Accent))
+            }
+            Box(Modifier.height(8.dp))
+            Text("${(progress * 100).toInt()}%  ·  Keep Edio open", style = RCType.Meta, color = RC.TextTertiary)
+            Box(Modifier.height(12.dp))
+            Text(
+                "Cancel",
+                style = RCType.Button,
+                color = RC.TextPrimary,
+                modifier = Modifier.align(Alignment.End).clip(RCShapes.Pill).background(RC.Surface).pressScale(onClick = onCancel).padding(horizontal = 18.dp, vertical = 10.dp),
+            )
+        }
+    }
+}

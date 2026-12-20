@@ -107,6 +107,7 @@ class EditorViewModel @Inject constructor(
     private val chatRunner: com.reelcap.app.smart.ChatRunner,
     private val aiQuota: com.reelcap.app.smart.AiQuota,
     private val entitlements: com.reelcap.app.data.EntitlementRepository,
+    private val clipAppender: com.reelcap.app.render.ClipAppender,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
 
@@ -604,6 +605,55 @@ class EditorViewModel @Inject constructor(
         moved?.let { m -> _state.value.timeMap.rangeOf(m.startMs, m.endMs)?.let { seekEdited(it.first) } }
         com.reelcap.app.analytics.Analytics.event("clip_move")
     }
+
+    /** Progress while a clip is being added (0..1 and what is happening), null otherwise. */
+    private val _adding = MutableStateFlow<Pair<Float, String>?>(null)
+    val adding: StateFlow<Pair<Float, String>?> = _adding.asStateFlow()
+    private var addJob: Job? = null
+
+    /** Adds another video to the end; it gets captions and becomes a clip of its own. */
+    fun addClip(uri: Uri) {
+        if (addJob?.isActive == true) return
+        pause()
+        flush()
+        _adding.value = 0f to "Adding your clip"
+        addJob = viewModelScope.launch {
+            try {
+                // Write any pending edit first, so the clip is added to the latest version.
+                _state.value.project?.let { withContext(Dispatchers.IO) { repo.save(it) } }
+                val before = _state.value.project?.durationMs
+                val next = clipAppender.append(id, uri) { f, what -> _adding.value = f to what }
+                // The video file changed under the old edits' history, so undo starts fresh from here.
+                undo.clear(); redo.clear()
+                playlistKey = null
+                player.stop()
+                player.clearMediaItems()
+                apply(next, pushHistory = false, save = false)
+                next.clips().firstOrNull { it.startMs == before }?.let { c ->
+                    _state.value = _state.value.copy(selectedClip = c, selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedCard = null)
+                    _state.value.timeMap.rangeOf(c.startMs, c.endMs)?.let { seekEdited(it.first) }
+                }
+                launch(Dispatchers.IO) { AudioAnalysis.readFloats(repo.waveformFile(id))?.let { _waveform.value = it } }
+                launch(Dispatchers.IO) { loadFilmstrip(next) }
+                _message.value = "Clip added at the end. Long press it on the timeline to move it."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Stopped part way: the video may already be the joined one, so take the saved project.
+                viewModelScope.launch { repo.load(id)?.let { saved -> playlistKey = null; apply(saved, pushHistory = false, save = false) } }
+                throw e
+            } catch (e: Exception) {
+                com.reelcap.app.analytics.Analytics.error(e, "add clip")
+                _message.value = com.reelcap.app.data.UserErrors.message(e, "Couldn't add that clip. Try a different video.")
+                // The joined file may already be in place: reload what was saved.
+                repo.load(id)?.let { saved ->
+                    if (saved != _state.value.project) { playlistKey = null; apply(saved, pushHistory = false, save = false) }
+                }
+            } finally {
+                _adding.value = null
+            }
+        }
+    }
+
+    fun cancelAddClip() { addJob?.cancel() }
 
     /** Brings back every clip the user deleted. */
     fun restoreClips() = edit { it.copy(removed = emptyList()).withDerived() }
