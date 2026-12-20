@@ -16,7 +16,7 @@
     "videosPerMonth": 30,
     "promptsPerVideo": 3,
     "beta": true,
-    "endpoint": ""
+    "endpoint": "https://reel-cap-dashboard.vercel.app/api/spark"
   },
   "tuning": {
     "musicThreshold": 0.3,

@@ -54,7 +54,7 @@ data class LiveConfig(
         val videosPerMonth: Int = 30,
         val promptsPerVideo: Int = 3,
         val beta: Boolean = true,
-        val endpoint: String = "",
+        val endpoint: String = "https://reel-cap-dashboard.vercel.app/api/spark",
     ) {
         val safeEndpoint: String? get() = endpoint.trim().takeIf { it.startsWith("https://") && it.length < 200 }
         val safeName: String get() = name.trim().take(24).ifEmpty { "Edio Spark" }
