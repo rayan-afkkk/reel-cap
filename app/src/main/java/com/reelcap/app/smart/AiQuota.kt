@@ -27,7 +27,7 @@ data class AiUsage(val month: String = "", val videos: Map<String, Int> = emptyM
         val used = promptsUsed(projectId)
         val videosLeft = (videoLimit - videosUsed()).coerceAtLeast(0)
         return when {
-            used >= promptLimit -> AiQuota.Check(false, videosLeft, 0, "You've used all $promptLimit prompts on this video this month.")
+            used >= promptLimit -> AiQuota.Check(false, videosLeft, 0, "You've used all $promptLimit requests on this video this month.")
             used == 0 && videosLeft == 0 -> AiQuota.Check(false, 0, 0, "You've edited $videoLimit videos this month. It resets on the 1st.")
             else -> AiQuota.Check(true, videosLeft, promptLimit - used, null)
         }

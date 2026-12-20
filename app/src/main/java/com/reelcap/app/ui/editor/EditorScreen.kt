@@ -503,7 +503,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
         }
     }
     if (project != null) {
-        if (chatOpen) ChatSheet(vm) { chatOpen = false }
+        if (chatOpen) ChatScreen(vm) { chatOpen = false }
         if (addingText) {
             TextInputDialog(
                 "Add text", "", singleLine = false,

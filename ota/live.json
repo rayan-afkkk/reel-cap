@@ -14,7 +14,7 @@
     "name": "Edio Spark",
     "model": "gemini-3.1-flash-lite",
     "videosPerMonth": 30,
-    "promptsPerVideo": 3,
+    "promptsPerVideo": 5,
     "beta": true,
     "endpoint": "https://reel-cap-dashboard.vercel.app/api/spark"
   },
