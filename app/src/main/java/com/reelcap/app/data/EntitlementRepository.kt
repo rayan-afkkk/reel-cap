@@ -29,7 +29,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 
-enum class Plan { YEARLY, MONTHLY, LIFETIME }
+/** What the paywall sells: Pro by the year or month, or the AI plan (Pro plus the chat, monthly). */
+enum class Plan { YEARLY, MONTHLY, AI }
 
 data class PlanOffer(
     val plan: Plan,
@@ -52,7 +53,7 @@ sealed interface PurchaseEvent {
     data class Error(val message: String) : PurchaseEvent
 }
 
-/** Google Play Billing: Pro entitlement (subscription or lifetime), product prices, restore. */
+/** Google Play Billing: Pro and AI plan subscriptions, product prices, restore. */
 @Singleton
 class EntitlementRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -185,12 +186,11 @@ class EntitlementRepository @Inject constructor(
     suspend fun refreshPurchases(): Boolean? {
         if (!connect()) return null
         val subs = queryPurchases(ProductType.SUBS) ?: return null
-        val inapp = queryPurchases(ProductType.INAPP) ?: return null
-        val all = subs + inapp
+        val all = subs
         all.forEach { acknowledge(it) }
         val bought = all.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
         val ai = bought.any { p -> BillingConfig.AI_ID in p.products }
-        val pro = ai || bought.any { p -> p.products.any { it == BillingConfig.SUBSCRIPTION_ID || it == BillingConfig.LIFETIME_ID } }
+        val pro = ai || bought.any { p -> BillingConfig.SUBSCRIPTION_ID in p.products }
         proSubToken = subs.firstOrNull { p -> p.purchaseState == Purchase.PurchaseState.PURCHASED && BillingConfig.SUBSCRIPTION_ID in p.products }?.purchaseToken
         setAi(ai)
         setPro(pro || debugUnlocked)
@@ -220,7 +220,6 @@ class EntitlementRepository @Inject constructor(
 
     private suspend fun loadProducts() {
         val subs = queryDetails(BillingConfig.SUBSCRIPTION_ID, ProductType.SUBS).firstOrNull()
-        val lifetime = queryDetails(BillingConfig.LIFETIME_ID, ProductType.INAPP).firstOrNull()
         val offers = mutableListOf<PlanOffer>()
         subs?.subscriptionOfferDetails?.let { all ->
             fun pick(basePlan: String): ProductDetails.SubscriptionOfferDetails? {
@@ -243,16 +242,15 @@ class EntitlementRepository @Inject constructor(
                 offers += PlanOffer(Plan.MONTHLY, price, "per month", trialLabel(phases), null, subs, o.offerToken)
             }
         }
-        @Suppress("DEPRECATION")
-        lifetime?.oneTimePurchaseOfferDetails?.let { d ->
-            offers += PlanOffer(Plan.LIFETIME, d.formattedPrice, "one-time", null, null, lifetime, null)
-        }
         queryDetails(BillingConfig.AI_ID, ProductType.SUBS).firstOrNull()?.let { ai ->
             val all = ai.subscriptionOfferDetails.orEmpty()
             val o = all.firstOrNull { o -> o.pricingPhases.pricingPhaseList.any { it.priceAmountMicros == 0L } }
                 ?: all.firstOrNull { it.offerId == null } ?: all.firstOrNull()
             val phases = o?.pricingPhases?.pricingPhaseList.orEmpty()
-            phases.lastOrNull()?.let { _aiOffer.value = AiOffer(it.formattedPrice, trialLabel(phases), ai, o?.offerToken) }
+            phases.lastOrNull()?.let {
+                _aiOffer.value = AiOffer(it.formattedPrice, trialLabel(phases), ai, o?.offerToken)
+                if (Live.current.ai.on) offers += PlanOffer(Plan.AI, it.formattedPrice, "per month", trialLabel(phases), null, ai, o?.offerToken)
+            }
         }
         _products.value = PaywallProducts(
             loading = false,
@@ -278,6 +276,7 @@ class EntitlementRepository @Inject constructor(
     private var lastPlan: String? = null
 
     fun launchPurchase(activity: Activity, offer: PlanOffer) {
+        if (offer.plan == Plan.AI) return launchAiPurchase(activity)
         _events.value = null
         lastPlan = offer.plan.name.lowercase()
         val pdp = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(offer.details)

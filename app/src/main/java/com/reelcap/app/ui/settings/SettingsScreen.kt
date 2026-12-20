@@ -101,7 +101,8 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenInsights: () -> Unit =
         )
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
             VSpacer(8.dp)
-            ProCard(isPro, freeAccess) { openSubscriptions(context) }
+            val openPaywall = com.reelcap.app.ui.navigation.LocalOpenPaywall.current
+            ProCard(isPro, freeAccess) { if (isPro && !freeAccess) openSubscriptions(context) else openPaywall() }
 
             GroupLabel("Appearance")
             Group {
@@ -367,7 +368,7 @@ private fun ProCard(isPro: Boolean, freeAccess: Boolean, onClick: () -> Unit) {
             val (title, sub) = when {
                 freeAccess -> "Free access is on" to "Everything is unlocked for testing"
                 isPro -> "Edio Pro is active" to "Manage your plan in Google Play"
-                else -> "Get Edio Pro" to "4K exports, every template"
+                else -> "Get Edio Pro" to "Unlimited videos. Free plan: ${com.reelcap.app.update.Live.current.free.perWeek} a week"
             }
             Text(title, style = RCType.CardTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = Color.White)
             Text(sub, style = RCType.Meta.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.85f))

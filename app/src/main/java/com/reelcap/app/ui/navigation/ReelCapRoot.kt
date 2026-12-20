@@ -46,6 +46,12 @@ import kotlinx.coroutines.flow.StateFlow
 /** Opens the system photo picker (video only). Optional template id is applied to the new project. */
 val LocalPickVideo = compositionLocalOf<(String?) -> Unit> { {} }
 
+/** Opens the plans (Settings, upgrade buttons). */
+val LocalOpenPaywall = compositionLocalOf<() -> Unit> { {} }
+
+/** Free videos left this week, or null with Pro. */
+val LocalFreeLeft = compositionLocalOf<Int?> { null }
+
 object Routes {
     const val TABS = "tabs"
     const val NEW = "new/{id}"
@@ -75,7 +81,7 @@ fun ReelCapRoot(launchRequests: StateFlow<LaunchRequest?>, onLaunchHandled: () -
                 when (g) {
                     Gate.Loading -> Box(Modifier.fillMaxSize().background(RC.Bg))
                     Gate.Onboarding -> { TrackScreen("Onboarding"); OnboardingScreen(onFinish = vm::finishOnboarding) }
-                    Gate.Paywall -> { TrackScreen("Paywall"); PaywallScreen(onClose = null) }
+                    Gate.Paywall -> { TrackScreen("Paywall"); PaywallScreen(onClose = vm::closeIntroPaywall) }
                     Gate.Main -> MainNav(vm, launchRequests, onLaunchHandled)
                 }
             }
@@ -92,16 +98,32 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
         if (uri != null) vm.createProject(uri, pendingTemplate) { id -> nav.navigate(Routes.new(id)) }
         pendingTemplate = null
     }
+    // The plans over everything; a reason says the week's free videos are used up.
+    var paywallOpen by rememberSaveable { mutableStateOf(false) }
+    var paywallReason by rememberSaveable { mutableStateOf<String?>(null) }
+    val openPaywall: (String?) -> Unit = { reason -> paywallReason = reason; paywallOpen = true }
     val pick: (String?) -> Unit = { template ->
-        pendingTemplate = template
-        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+        val blocked = vm.blockedReason()
+        if (blocked != null) openPaywall(blocked)
+        else {
+            pendingTemplate = template
+            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+        }
+    }
+    val freeLeft by vm.freeLeft.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) {
+        DebugNav.paywall.collect { mode ->
+            if (mode == null) return@collect
+            DebugNav.paywall.value = null
+            openPaywall(if (mode == "limit") "You've made your 3 free videos this week. Your next free one is ready Tuesday, 3:40 PM." else null)
+        }
     }
 
     val request by launchRequests.collectAsStateWithLifecycle()
     LaunchedEffect(request) {
         when (val r = request) {
             is LaunchRequest.OpenProject -> nav.navigate(if (vm.isReady(r.id)) Routes.editor(r.id) else Routes.new(r.id))
-            is LaunchRequest.ImportVideo -> vm.createProject(r.uri, null) { id -> nav.navigate(Routes.new(id)) }
+            is LaunchRequest.ImportVideo -> vm.blockedReason()?.let { openPaywall(it) } ?: vm.createProject(r.uri, null) { id -> nav.navigate(Routes.new(id)) }
             is LaunchRequest.OpenLatest -> if (r.target == "insights") nav.navigate(Routes.INSIGHTS) else vm.latestProjectId()?.let { id ->
                 nav.navigate(
                     when (r.target) {
@@ -116,8 +138,18 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
         onLaunchHandled()
     }
 
-    CompositionLocalProvider(LocalPickVideo provides pick) {
-        AppNavHost(nav)
+    CompositionLocalProvider(LocalPickVideo provides pick, LocalOpenPaywall provides { openPaywall(null) }, LocalFreeLeft provides freeLeft) {
+        Box(Modifier.fillMaxSize()) {
+            AppNavHost(nav)
+            androidx.compose.animation.AnimatedVisibility(
+                visible = paywallOpen,
+                enter = fadeIn(tween(250)) + androidx.compose.animation.slideInVertically(tween(300)) { it / 8 },
+                exit = fadeOut(tween(200)),
+            ) {
+                TrackScreen("Paywall")
+                PaywallScreen(onClose = { paywallOpen = false }, reason = paywallReason)
+            }
+        }
     }
 }
 

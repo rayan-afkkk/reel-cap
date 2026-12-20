@@ -93,6 +93,7 @@ fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, on
                         if (busy.isNotEmpty()) Box(Modifier.align(Alignment.TopEnd).padding(11.dp).size(8.dp).clip(CircleShape).background(RC.Accent))
                     }
                 }
+                FreePlanCard(Modifier.padding(top = 6.dp))
                 com.reelcap.app.ui.update.AnnouncementCard(Modifier.padding(top = 10.dp))
                 com.reelcap.app.ui.update.LiveBanners(Modifier.padding(top = 10.dp))
                 VSpacer(10.dp)
@@ -150,5 +151,33 @@ fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, on
             }
             VSpacer(12.dp)
         }
+    }
+}
+
+/** Free plan only: how many new videos are left this week, and the way to Pro. */
+@Composable
+private fun FreePlanCard(modifier: Modifier = Modifier) {
+    val left = com.reelcap.app.ui.navigation.LocalFreeLeft.current ?: return
+    val open = com.reelcap.app.ui.navigation.LocalOpenPaywall.current
+    val perWeek = com.reelcap.app.update.Live.current.free.perWeek
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(RC.Surface).pressScale(scaleTo = 0.98f, onClick = open)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (left == 0) "No free videos left this week" else "$left of $perWeek free videos left this week",
+                style = RCType.BodyRow.copy(fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                color = RC.TextPrimary,
+            )
+            Text("Go Pro for unlimited videos", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextSecondary)
+        }
+        Text(
+            "Go Pro",
+            style = RCType.Button.copy(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+            color = RC.OnInk,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(RC.Accent).padding(horizontal = 14.dp, vertical = 8.dp),
+        )
     }
 }

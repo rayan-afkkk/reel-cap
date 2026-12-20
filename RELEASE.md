@@ -42,7 +42,7 @@ when you run the workflow: everything is built and checked, but there is no file
 - **Package name** `com.reelcap.app` is permanent after the first upload.
 - **Products** (Monetize > Products):
   - Subscription `reelcap_pro` with base plans `monthly` and `yearly` (add a free-trial offer if you want one).
-  - One-time product `reelcap_lifetime`.
+  - Subscription `edio_ai` with one base plan `monthly` (Pro plus the AI chat), with a free-trial offer.
 - **App content**:
   - Privacy policy: a public web page with the same text as the in-app policy.
   - Ads: the app has no ads.
@@ -54,7 +54,9 @@ when you run the workflow: everything is built and checked, but there is no file
     - Approximate location: the country PostHog reads from the IP address (the dashboard's countries panel)
     - Financial info: purchase history (which plan was bought; payments themselves go through Google Play)
 
-    Videos and captions never leave the phone.
+    Videos never leave the phone. Captions stay on the phone too, except with the AI chat (AI plan):
+    then the caption text and the request go to Edio's server and Google's Gemini to work out the edit.
+    Declare that as App activity > Other user-generated content, collected, not shared for ads, encrypted in transit.
   - Foreground services: *data sync* (downloading the caption engine) and *media processing*
     (captioning and removing music). Play may ask for a short screen recording of each.
   - Content rating questionnaire and target audience.

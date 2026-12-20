@@ -18,6 +18,9 @@
     "beta": true,
     "endpoint": "https://reel-cap-dashboard.vercel.app/api/spark"
   },
+  "free": {
+    "videosPerWeek": 3
+  },
   "tuning": {
     "musicThreshold": 0.3,
     "musicMinShare": 0.03,

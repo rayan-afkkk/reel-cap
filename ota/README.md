@@ -9,6 +9,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | --- | --- |
 | `minVersionCode` | Builds below this show a full-screen "Time to update Edio" and must update. Use it for broken versions only. |
 | `ai.*` | The AI chat (AI plan): `on` shows or hides it, `name` is what people see, `model` is the Gemini model behind it (e.g. `gemini-3.1-flash-lite`), `videosPerMonth` and `promptsPerVideo` are the limits, `beta` shows the Beta tag, `endpoint` is the dashboard's `https://…/api/spark` address (empty keeps the chat off). |
+| `free.videosPerWeek` | How many new videos a week the free plan allows (default 3). Pro has no limit. `0` means every new video needs Pro. |
 | `flags.*` | Kill switches. Set one to `false` to hide that feature everywhere: `musicRemoval`, `cameraFollow`, `brollIdeas`, `keepOffFace`, `updatePrompts` (the "new version" popup). `smartEdit: false` hides Smart edit and Chat in builds 95 and older (newer builds don't have them). |
 | `tuning.musicThreshold` | Music check: how sure (0.15 to 0.8) a second must be to count as music. Higher blocks fewer videos. |
 | `tuning.musicMinShare` | Music check: share of the video (0.01 to 0.5) that must be music before it is blocked. |
@@ -21,7 +22,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ui.toolOrder` | Editor tools in this order, e.g. `["Captions", "B-roll", "Style"]`. Tools: Brief, Smart, Captions, Style, Position, Text, Graphics, B-roll, Color, Zoom, Trim, Effects. Ones you leave out follow in their usual order. |
 | `ui.simpleTools` | Which tools the simple editor shows. Empty keeps the built-in set. |
 | `ui.banners` | Up to 3 promo cards on Home: `{ "id", "title", "message", "imageUrl": "https://…", "link": "https://…", "button": "See how", "from", "until" }`. Only https links and images. |
-| `ui.paywall.highlight` | Plan picked when the paywall opens: `"monthly"`, `"yearly"` or `"lifetime"`. |
+| `ui.paywall.highlight` | Plan picked when the paywall opens: `"monthly"`, `"yearly"` or `"ai"`. |
 | `ui.paywall.badge` | Badge on that plan, e.g. `"Most loved"`. `""` hides it. |
 
 ## Free access (skip the paywall)
@@ -51,7 +52,7 @@ Example look change:
   "accent": "#1F6FEB",
   "text": { "home.title": "Your edits", "paywall.headline": "Go viral without the grind" },
   "banners": [{ "id": "music-removal", "title": "Music removal is here", "message": "Keep just your voice.", "link": "https://example.com", "button": "See how" }],
-  "paywall": { "highlight": "lifetime", "badge": "Most loved" }
+  "paywall": { "highlight": "monthly", "badge": "Most loved" }
 }
 ```
 

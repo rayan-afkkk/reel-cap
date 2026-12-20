@@ -136,6 +136,8 @@ class MainActivity : ComponentActivity() {
             if (model != null) settings.setModel(model)
         }
         if (intent.getBooleanExtra("debug_unlock", false)) entitlements.debugUnlock()
+        // "open" shows the plans, "limit" as when the week's free videos are used up.
+        intent.getStringExtra("debug_paywall")?.let { DebugNav.paywall.value = it }
         intent.getStringExtra("debug_tab")?.let { name -> Tab.entries.firstOrNull { it.name.equals(name, true) }?.let { DebugNav.tab.value = it } }
         intent.getStringExtra("debug_broll")?.let { DebugNav.broll.value = Uri.parse(it) }
         if (intent.hasExtra("debug_step")) DebugNav.onboardingStep.value = intent.getIntExtra("debug_step", 0)
@@ -175,7 +177,7 @@ class MainActivity : ComponentActivity() {
                         text = mapOf("home.title" to "Your edits", "paywall.headline" to "Go viral without the grind", "paywall.subline" to "Unlimited reels, no watermark, all on your phone."),
                         toolOrder = listOf("Captions", "B-roll", "Style"),
                         banners = listOf(com.reelcap.app.update.LiveConfig.Banner("debug", "Music removal is here", "Clean up any clip and keep just your voice.", link = "https://example.com", button = "See how")),
-                        paywall = com.reelcap.app.update.LiveConfig.PaywallUi(highlight = "lifetime", badge = "Most loved"),
+                        paywall = com.reelcap.app.update.LiveConfig.PaywallUi(highlight = "monthly", badge = "Most loved"),
                     ),
                 ),
             )

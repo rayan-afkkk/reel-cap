@@ -11,7 +11,7 @@ data class CaptionTemplate(
     val description: String,
 )
 
-/** Built-in caption templates. All unlocked with Pro (hard paywall). */
+/** Built-in caption templates, all of them on every plan. */
 object Templates {
     private fun c(hex: Long) = hex.toInt()
 

@@ -40,6 +40,7 @@ data class LiveConfig(
     val analytics: AnalyticsKey = AnalyticsKey(),
     val freeAccess: FreeAccess = FreeAccess(),
     val ai: Ai = Ai(),
+    val free: Free = Free(),
 ) {
     /**
      * The chat that edits by request, on the AI plan. [model] is the Gemini model behind [name],
@@ -63,6 +64,12 @@ data class LiveConfig(
         val prompts: Int get() = promptsPerVideo.coerceIn(1, 20)
 
         private companion object { val MODEL = Regex("[a-z0-9][a-z0-9.\\-]{2,60}") }
+    }
+
+    /** The free plan: how many new videos a week someone without Pro can make. */
+    @Serializable
+    data class Free(val videosPerWeek: Int = 3) {
+        val perWeek: Int get() = videosPerWeek.coerceIn(0, 100)
     }
 
     /**
@@ -130,7 +137,7 @@ data class LiveConfig(
 
     @Serializable
     data class PaywallUi(
-        /** Plan picked when the paywall opens: "monthly", "yearly" or "lifetime". */
+        /** Plan picked when the paywall opens: "monthly", "yearly" or "ai". */
         val highlight: String? = null,
         /** Badge on the highlighted plan. Empty string hides it. */
         val badge: String? = null,

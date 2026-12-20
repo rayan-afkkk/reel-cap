@@ -55,6 +55,8 @@ object DebugNav {
     val onboardingStep = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     /** Forces dark (true) or light (false) over the Appearance setting (screenshot runs). */
     val dark = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+    /** Opens the plans: "open", or "limit" for the free-videos-used-up message (screenshot runs). */
+    val paywall = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }
 
 @HiltViewModel
@@ -63,20 +65,47 @@ class RootViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val entitlements: EntitlementRepository,
     private val projects: ProjectRepository,
+    private val freeQuota: com.reelcap.app.data.FreeQuota,
 ) : ViewModel() {
 
-    val gate: StateFlow<Gate> = combine(settings.settings, entitlements.isPro, entitlements.resolved) { s, pro, resolved ->
+    /** The plans show once, right after onboarding; closing them goes on with the free plan. */
+    private val introPaywall = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    val gate: StateFlow<Gate> = combine(settings.settings, entitlements.isPro, entitlements.resolved, introPaywall) { s, pro, resolved, intro ->
         when {
             !s.loaded || !resolved -> Gate.Loading
             !s.onboardingDone -> Gate.Onboarding
-            !pro -> Gate.Paywall
+            intro && !pro -> Gate.Paywall
             else -> Gate.Main
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Gate.Loading)
 
+    val isPro: StateFlow<Boolean> = entitlements.isPro
+
+    /** Free videos left this week, or null with Pro (no limit). */
+    val freeLeft: StateFlow<Int?> = combine(freeQuota.uses, entitlements.isPro, com.reelcap.app.update.Live.config) { uses, pro, _ ->
+        if (pro) null else freeQuota.left(uses)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun closeIntroPaywall() { introPaywall.value = false }
+
+    /** Null when a new video can start; otherwise why not (shown on the plans). */
+    fun blockedReason(): String? {
+        if (entitlements.isPro.value || freeQuota.left() > 0) return null
+        val n = freeQuota.perWeek
+        val next = freeQuota.nextAt()?.let { at ->
+            val t = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault())
+            " Your next free one is ready " + java.time.format.DateTimeFormatter.ofPattern("EEEE, h:mm a").format(t) + "."
+        }.orEmpty()
+        return if (n == 0) "New videos need Edio Pro." else "You've made your $n free videos this week.$next"
+    }
+
     val haptics: StateFlow<Boolean> = settings.settings.map { it.haptics }.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
-    fun finishOnboarding() = viewModelScope.launch { settings.setOnboardingDone(true) }
+    fun finishOnboarding() {
+        introPaywall.value = !entitlements.isPro.value
+        viewModelScope.launch { settings.setOnboardingDone(true) }
+    }
 
     /** Creates a project from a picked video and starts processing. */
     fun createProject(uri: Uri, templateId: String?, onCreated: (String) -> Unit) = viewModelScope.launch {
@@ -84,6 +113,7 @@ class RootViewModel @Inject constructor(
             val s = settings.current()
             var project = projects.createFromUri(uri, s)
             Templates.byId(templateId)?.let { t -> project = projects.save(project.copy(style = t.style)) }
+            if (!entitlements.isPro.value) freeQuota.take()
             ProcessingWorker.enqueue(context, project.id)
             com.reelcap.app.analytics.Analytics.event("project_created")
             onCreated(project.id)

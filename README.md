@@ -31,12 +31,12 @@ Locally, put the same values in `keystore.properties` (`storeFile`, `storePasswo
 
 ## Play Console products
 
-The app is behind a hard paywall after onboarding. Create these products in Play Console. Prices come from Play and are never hardcoded.
+The app is freemium: without Pro, people can make 3 new videos a week (`free.videosPerWeek` in `ota/live.json`). The paywall shows once after onboarding (it can be closed) and again when the free videos run out. Create these products in Play Console. Prices come from Play and are never hardcoded.
 
 | Type | Product ID | Base plan / notes |
 |---|---|---|
 | Subscription | `reelcap_pro` | base plans `monthly` and `yearly` (an optional free-trial offer on either is shown automatically) |
-| One-time (in-app) | `reelcap_lifetime` | non-consumable |
+| Subscription | `edio_ai` | base plan `monthly`: Pro plus the AI chat. Add a free-trial offer and the app shows it |
 
 IDs live in `app/src/main/java/com/reelcap/app/data/BillingConfig.kt`. Purchases only work for builds installed from Play (internal testing track or later) with a licence-tester account.
 

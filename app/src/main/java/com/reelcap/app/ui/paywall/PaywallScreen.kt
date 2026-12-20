@@ -96,11 +96,12 @@ private fun Modifier.hardShadow(color: Color, dx: Dp, dy: Dp, radius: Dp) = draw
 }
 
 /**
- * Pro paywall. With [onClose] == null this is the hard paywall shown before the app unlocks:
- * no close button and back exits the app.
+ * The plans: Pro yearly or monthly, and the AI plan. Shown once after onboarding, when the free
+ * videos for the week run out ([reason] says so), and from Settings. Always closable: the free
+ * plan keeps working.
  */
 @Composable
-fun PaywallScreen(onClose: (() -> Unit)?) {
+fun PaywallScreen(onClose: () -> Unit, reason: String? = null) {
     val vm: PaywallViewModel = hiltViewModel()
     val products by vm.products.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
@@ -111,9 +112,9 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
     val context = LocalContext.current
     val activity = context as? Activity
 
-    if (onClose != null) BackHandler(onBack = onClose)
-    LaunchedEffect(isPro) { if (isPro) onClose?.invoke() }
-    LaunchedEffect(Unit) { com.reelcap.app.analytics.Analytics.event("paywall_view", if (onClose == null) "hard" else "upgrade") }
+    BackHandler(onBack = onClose)
+    LaunchedEffect(isPro) { if (isPro) onClose() }
+    LaunchedEffect(Unit) { com.reelcap.app.analytics.Analytics.event("paywall_view", if (reason != null) "limit" else "upgrade") }
 
     var legal by remember { mutableStateOf<LegalDoc?>(null) }
     // Over the air: which plan is picked first and carries the badge, and the badge's words.
@@ -129,7 +130,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                 .padding(horizontal = 22.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onClose != null) Box(
+                Box(
                     Modifier.size(40.dp).clip(CircleShape).background(PW.chip).pressScale(scaleTo = 0.9f, onClick = onClose),
                     contentAlignment = Alignment.Center,
                 ) { LIcon(Lucide.X, "Close", tint = RC.TextPrimary, size = 18.dp, strokeWidth = 2.4f) }
@@ -142,7 +143,18 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                 )
             }
             VSpacer(10.dp)
-            BeforeAfter(Modifier.fillMaxWidth().height(232.dp))
+            if (reason != null) {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PW.chip).padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LIcon(Lucide.Clock, null, tint = RC.Accent, size = 18.dp)
+                    Box(Modifier.width(10.dp))
+                    Text(reason, style = RCType.Body.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
+                }
+                VSpacer(10.dp)
+            }
+            BeforeAfter(Modifier.fillMaxWidth().height(if (reason != null) 190.dp else 232.dp))
             VSpacer(18.dp)
             Text(
                 liveText("paywall.headline", "Raw clip in.\nFinished reel out."),
@@ -153,7 +165,7 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
             )
             VSpacer(8.dp)
             Text(
-                liveText("paywall.subline", "Captions, cuts, zooms and B-roll, done on your phone with Edio Pro."),
+                liveText("paywall.subline", "Unlimited videos with Edio Pro. The free plan makes ${com.reelcap.app.update.Live.current.free.perWeek} a week."),
                 style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 21.sp),
                 color = PW.sub,
                 textAlign = TextAlign.Center,
@@ -198,7 +210,6 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
             Text(
                 when {
                     selectedOffer == null -> "Cancel anytime in Google Play."
-                    selectedOffer.plan == Plan.LIFETIME -> "One payment. No subscription."
                     // Play's subscription rules: say the price after the trial and that it renews by itself.
                     selectedOffer.trialLabel != null -> "Then ${selectedOffer.price} ${selectedOffer.periodLabel}, renews automatically. Cancel anytime in Google Play."
                     else -> "${selectedOffer.price} ${selectedOffer.periodLabel}, renews automatically. Cancel anytime in Google Play."
@@ -219,9 +230,9 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
                     )
                 }
             }
-            if (BuildConfig.TEST_TOOLS && onClose == null) {
+            if (BuildConfig.TEST_TOOLS) {
                 Text(
-                    "Skip paywall (debug build only)",
+                    "Unlock Pro (debug build only)",
                     style = RCType.Meta,
                     color = RC.TextTertiary,
                     textAlign = TextAlign.Center,
@@ -246,12 +257,12 @@ fun PaywallScreen(onClose: (() -> Unit)?) {
 private fun ctaLabel(offer: PlanOffer?): String = when {
     offer == null -> "Start Pro"
     offer.trialLabel != null -> "Start ${offer.trialLabel}"
-    offer.plan == Plan.LIFETIME -> "Get Lifetime"
+    offer.plan == Plan.AI -> "Get Pro + AI"
     offer.plan == Plan.YEARLY -> "Start Yearly"
     else -> "Start Monthly"
 }
 
-private fun priceSuffix(plan: Plan) = when (plan) { Plan.YEARLY -> " / yr"; Plan.MONTHLY -> " / mo"; Plan.LIFETIME -> " once" }
+private fun priceSuffix(plan: Plan) = when (plan) { Plan.YEARLY -> " / yr"; Plan.MONTHLY, Plan.AI -> " / mo" }
 
 @Composable
 private fun PlanRow(offer: PlanOffer, selected: Boolean, badged: Boolean, badgeText: String, modifier: Modifier, onClick: () -> Unit) {
@@ -271,7 +282,7 @@ private fun PlanRow(offer: PlanOffer, selected: Boolean, badged: Boolean, badgeT
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    when (offer.plan) { Plan.YEARLY -> "Yearly"; Plan.MONTHLY -> "Monthly"; Plan.LIFETIME -> "Lifetime" },
+                    when (offer.plan) { Plan.YEARLY -> "Pro yearly"; Plan.MONTHLY -> "Pro monthly"; Plan.AI -> "Pro + AI" },
                     style = RCType.CardTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.ExtraBold),
                     color = RC.TextPrimary,
                 )
@@ -286,7 +297,9 @@ private fun PlanRow(offer: PlanOffer, selected: Boolean, badged: Boolean, badgeT
                     )
                 }
             }
-            val note = offer.trialLabel ?: offer.monthlyEquivalent
+            val ai = com.reelcap.app.update.Live.current.ai
+            val note = if (offer.plan == Plan.AI) listOfNotNull(offer.trialLabel, "${ai.safeName}: edit ${ai.videos} videos a month by asking").joinToString(" · ")
+                else offer.trialLabel ?: offer.monthlyEquivalent
             if (note != null) Text(note, style = RCType.Meta.copy(fontSize = 11.5.sp), color = PW.sub, maxLines = 1)
         }
         Text(

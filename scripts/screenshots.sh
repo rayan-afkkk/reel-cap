@@ -56,10 +56,11 @@ launch --ei debug_step 11; shot 54_dark_onboarding_result 3
 launch --ez debug_dark false; sleep 1
 
 # ---------------------------------------------------------------- paywall
-launch --ez debug_onboarding_done true --es debug_model tiny; shot 05_paywall 6
-launch --ez debug_dark true; shot 55_dark_paywall 3
+launch --ez debug_onboarding_done true --es debug_model tiny --es debug_paywall open; shot 05_paywall 6
+launch --ez debug_dark true --es debug_paywall open; shot 55_dark_paywall 3
 launch --ez debug_dark false; sleep 1
-launch --es debug_live_ui demo; shot 05b_paywall_live_ui 3
+launch --es debug_live_ui demo --es debug_paywall open; shot 05b_paywall_live_ui 3
+launch --es debug_live_ui off --es debug_paywall limit; shot 05c_paywall_limit 3
 launch --es debug_live_ui off; sleep 1
 
 # ---------------------------------------------------------------- tabs
@@ -274,7 +275,7 @@ else
 fi
 
 # ---------------------------------------------------------------- optimised preview build smoke test
-# R8-shrunk build: make sure it starts and gets through onboarding to the paywall without crashing.
+# R8-shrunk build: make sure it starts and gets through onboarding to the plans without crashing.
 PREVIEW_APK=app/build/outputs/apk/preview/app-preview.apk
 if [ -f "$PREVIEW_APK" ]; then
   PPKG=com.reelcap.app.preview
@@ -283,7 +284,7 @@ if [ -f "$PREVIEW_APK" ]; then
   pstart() { adb shell am start -n "$PPKG/com.reelcap.app.MainActivity" "$@" >/dev/null; }
   pstart; shot 90_preview_launch 6
   pstart --ei debug_step 7; shot 91_preview_onboarding 3
-  pstart --ez debug_onboarding_done true --es debug_model tiny; shot 92_preview_paywall 5
+  pstart --ez debug_onboarding_done true --es debug_model tiny --es debug_paywall open; shot 92_preview_paywall 5
   if adb shell pidof "$PPKG" >/dev/null; then echo "preview build: running"; else echo "preview build: NOT RUNNING"; fi
   adb logcat -d -b crash > "$OUT/preview-crash-log.txt" || true
 fi
