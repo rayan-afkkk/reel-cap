@@ -264,12 +264,8 @@ if [ -f test.mp4 ]; then
     back; sleep 1
   fi
 
-  # ---------------------------------------------------------------- usage insights (filled by this whole run)
+  # ---------------------------------------------------------------- settings after a whole run
   launch --es debug_tab settings; shot 84_settings_usage 3
-  launch --es debug_open insights; shot 85_insights 3
-  adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 25 / 100)) 300; shot 86_insights_more 1.5
-  adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 25 / 100)) 300; shot 87_insights_end 1.5
-  back; sleep 1
 else
   echo "no test.mp4, skipping project screens"
 fi

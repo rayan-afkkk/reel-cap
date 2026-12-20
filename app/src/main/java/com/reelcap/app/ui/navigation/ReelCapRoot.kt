@@ -58,7 +58,6 @@ object Routes {
     const val EDITOR = "editor/{id}"
     const val EXPORT = "export/{id}"
     const val LEGAL = "legal/{doc}"
-    const val INSIGHTS = "insights"
     fun legal(doc: com.reelcap.app.ui.settings.LegalDoc) = "legal/${doc.name}"
     fun new(id: String) = "new/$id"
     fun editor(id: String) = "editor/$id"
@@ -124,7 +123,7 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
         when (val r = request) {
             is LaunchRequest.OpenProject -> nav.navigate(if (vm.isReady(r.id)) Routes.editor(r.id) else Routes.new(r.id))
             is LaunchRequest.ImportVideo -> vm.blockedReason()?.let { openPaywall(it) } ?: vm.createProject(r.uri, null) { id -> nav.navigate(Routes.new(id)) }
-            is LaunchRequest.OpenLatest -> if (r.target == "insights") nav.navigate(Routes.INSIGHTS) else vm.latestProjectId()?.let { id ->
+            is LaunchRequest.OpenLatest -> vm.latestProjectId()?.let { id ->
                 nav.navigate(
                     when (r.target) {
                         "export" -> Routes.export(id)
@@ -172,12 +171,7 @@ private fun AppNavHost(nav: NavHostController) {
             TabsScreen(
                 onOpenProject = { p -> nav.navigate(if (p.stage == com.reelcap.app.data.Stage.READY) Routes.editor(p.id) else Routes.new(p.id)) },
                 onOpenLegal = { doc -> nav.navigate(Routes.legal(doc)) },
-                onOpenInsights = { nav.navigate(Routes.INSIGHTS) },
             )
-        }
-        composable(Routes.INSIGHTS) {
-            TrackScreen("Insights")
-            com.reelcap.app.ui.settings.InsightsScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.NEW, arguments = idArg) {
             TrackScreen("Making a reel")

@@ -81,7 +81,7 @@ import com.reelcap.app.whisper.WhisperModel
 private enum class SheetKind { Language, Script, Model, Template, Quality, Fps }
 
 @Composable
-fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenInsights: () -> Unit = {}) {
+fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
     val vm: SettingsViewModel = hiltViewModel()
     val s by vm.settings.collectAsStateWithLifecycle()
     val modelStates by vm.modelStates.collectAsStateWithLifecycle()
@@ -168,9 +168,8 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenInsights: () -> Unit =
                 }
             }
 
-            GroupLabel("Your usage")
+            GroupLabel("Privacy")
             Group {
-                SRow(Lucide.Activity, "Usage insights", subtitle = "Time spent, tools used, smoothness", onClick = onOpenInsights)
                 val share by com.reelcap.app.analytics.CloudAnalytics.enabled.collectAsStateWithLifecycle()
                 SRow(
                     Lucide.ShieldCheck,
