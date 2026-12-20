@@ -310,7 +310,7 @@ private fun TopGlow(modifier: Modifier) {
             ),
         )
         // A few sparkles around the before/after cards.
-        val dots = listOf(0.12f to 0.20f, 0.88f to 0.16f, 0.08f to 0.62f, 0.93f to 0.55f, 0.24f to 0.08f, 0.78f to 0.74f)
+        val dots = listOf(0.12f to 0.20f, 0.92f to 0.30f, 0.08f to 0.62f, 0.93f to 0.55f, 0.24f to 0.08f, 0.78f to 0.74f)
         dots.forEachIndexed { i, (x, y) ->
             val a = (0.35f + 0.65f * ((pulse - 0.85f) / 0.15f).let { if (i % 2 == 0) it else 1f - it }).coerceIn(0f, 1f)
             val r = (if (i % 3 == 0) 3.5f else 2.2f) * density
