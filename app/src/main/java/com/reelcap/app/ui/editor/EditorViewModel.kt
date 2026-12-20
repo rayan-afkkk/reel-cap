@@ -88,9 +88,6 @@ class EditorViewModel @Inject constructor(
     private val settings: SettingsRepository,
     val renderer: CaptionRenderer,
     @com.reelcap.app.di.AppScope private val appScope: kotlinx.coroutines.CoroutineScope,
-    private val smartPack: com.reelcap.app.smart.SmartPackManager,
-    private val smartEngine: com.reelcap.app.smart.SmartEditEngine,
-    private val chatStore: com.reelcap.app.smart.ChatStore,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
 
@@ -198,8 +195,6 @@ class EditorViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            // Before loading, so a chat answer finishing in the background waits for this editor to apply it.
-            chatStore.attach(id)
             var p = repo.load(id) ?: return@launch
             val needsGraphics = p.autoGraphics && (!p.graphicsDetected || !p.topicsDetected)
             if (needsGraphics) {
@@ -209,8 +204,6 @@ class EditorViewModel @Inject constructor(
                 p = p.copy(graphics = (base + com.reelcap.app.caption.TopicDetector.detect(words, base)).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
             }
             apply(p.withDerived(), pushHistory = false, save = needsGraphics)
-            // Chat answers that finished while the editor was closed (or arrive while it's open) land here.
-            launch { chatStore.requests(id).collect { list -> list.filter { it.state == com.reelcap.app.smart.ChatState.DONE && !it.applied }.forEach { applyChat(it) } } }
             launch(Dispatchers.IO) { AudioAnalysis.readFloats(repo.waveformFile(id))?.let { _waveform.value = it } }
             launch(Dispatchers.IO) { loadFilmstrip(p) }
         }
@@ -613,114 +606,6 @@ class EditorViewModel @Inject constructor(
 
     fun resetGraphicTransform(id: String) = updateGraphic(id) { it.copy(x = -1f, y = -1f, scale = 1f, rotation = 0f) }
 
-    // ---------------------------------------------------------------- Smart edit
-
-    val smartPackState: StateFlow<com.reelcap.app.whisper.ModelState> = smartPack.state
-    private val _smart = MutableStateFlow<SmartRun>(SmartRun.Idle)
-    val smart: StateFlow<SmartRun> = _smart.asStateFlow()
-    private var smartJob: Job? = null
-
-    fun downloadSmartPack() = smartPack.download()
-    fun cancelSmartPack() = smartPack.cancel()
-
-    /**
-     * Reads the whole transcript and lets Smart edit place pop-ups, quotes, lists, calls to action
-     * and zooms. Number graphics and anything the user added stay; earlier auto pop-ups are replaced.
-     * One undo puts it all back.
-     */
-    fun runSmartEdit() {
-        if (smartJob?.isActive == true) return
-        val p0 = _state.value.project ?: return
-        val words = p0.groups.flatMap { it.words }
-        smartJob = viewModelScope.launch {
-            _smart.value = SmartRun.Running(0f)
-            val t0 = android.os.SystemClock.elapsedRealtime()
-            try {
-                val keep = p0.graphics.filterNot { it.auto && it.type in SMART_TYPES }
-                val code = if (p0.language != com.reelcap.app.data.Language.AUTO) p0.language.code else p0.detectedLanguage
-                val language = com.reelcap.app.smart.SmartPlanner.languageName(code, p0.script == com.reelcap.app.data.ScriptMode.ROMAN)
-                val plan = smartEngine.plan(words, keep, language) { _smart.value = SmartRun.Running(it) }
-                edit { p ->
-                    val kept = p.graphics.filterNot { it.auto && it.type in SMART_TYPES }
-                    p.copy(
-                        graphics = (kept + plan.graphics).sortedBy { it.atMs },
-                        zooms = if (plan.zooms.isEmpty()) p.zooms else (p.zooms.filterNot { it.auto } + plan.zooms).sortedBy { it.atMs },
-                        autoGraphics = true, graphicsDetected = true, topicsDetected = true,
-                    )
-                }
-                _smart.value = SmartRun.Done(plan.graphics.size, plan.zooms.size)
-                com.reelcap.app.analytics.Analytics.timing("Smart edit", android.os.SystemClock.elapsedRealtime() - t0)
-                com.reelcap.app.analytics.Analytics.event("smart_edit", "done")
-                android.util.Log.i("EdioSmart", "done: ${plan.graphics.size} graphics, ${plan.zooms.size} zooms in ${android.os.SystemClock.elapsedRealtime() - t0} ms")
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                _smart.value = SmartRun.Idle
-                throw e
-            } catch (e: com.reelcap.app.smart.SmartEditException) {
-                android.util.Log.w("EdioSmart", "failed: ${e.message}")
-                _smart.value = SmartRun.Failed(e.message ?: "Smart edit couldn't finish.")
-            } catch (e: Throwable) {
-                android.util.Log.w("EdioSmart", "Smart edit failed", e)
-                _smart.value = SmartRun.Failed("Smart edit couldn't finish. Try again.")
-            }
-        }
-    }
-
-    fun cancelSmartEdit() { smartJob?.cancel(); _smart.value = SmartRun.Idle }
-
-    fun dismissSmartResult() { if (_smart.value !is SmartRun.Running) _smart.value = SmartRun.Idle }
-
-    // ---------------------------------------------------------------- Chat
-
-    val chat: StateFlow<List<com.reelcap.app.smart.ChatRequest>> = chatStore.requests(id)
-    val chatProgress: StateFlow<Map<String, Float>> = chatStore.progress
-    val chatMemory: StateFlow<com.reelcap.app.smart.ChatMemory> = chatStore.memory(id)
-
-    /** The chat opened: read the video now (once), so it's ready by the first message. */
-    fun openChat() {
-        if (smartPack.isReady) chatStore.prepare(id)
-    }
-
-    /** The last chat answer applied and the edit it made, so Undo on it undoes just that. */
-    private val _chatUndo = MutableStateFlow<Pair<String, Project>?>(null)
-    val chatUndoable: StateFlow<String?> = _chatUndo.map { it?.first }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
-
-    fun sendChat(text: String) {
-        if (text.isBlank()) return
-        viewModelScope.launch { chatStore.send(id, text) }
-        com.reelcap.app.analytics.Analytics.event("chat_send")
-    }
-
-    fun stopChat() { viewModelScope.launch { chatStore.stop(id) } }
-
-    fun clearChat() { viewModelScope.launch { chatStore.clear(id) }; _chatUndo.value = null }
-
-    /** The editor is on screen (a finished answer then needs no notification). */
-    fun setEditorVisible(on: Boolean) = chatStore.setVisible(id, on)
-
-    private suspend fun applyChat(r: com.reelcap.app.smart.ChatRequest) {
-        val p = _state.value.project ?: return
-        val out = try {
-            com.reelcap.app.smart.ChatPlanner.apply(r.answer, p)
-        } catch (e: Exception) {
-            android.util.Log.w("EdioSmart", "Chat apply failed", e)
-            null
-        }
-        if (out != null && out.project != p) {
-            apply(out.project)
-            _chatUndo.value = r.id to out.project
-        }
-        chatStore.updateOne(id, r.id) { it.copy(applied = true, changes = out?.changes ?: emptyList()) }
-    }
-
-    /** Undoes a chat answer, if nothing was edited after it. */
-    fun undoChat(requestId: String) {
-        val (rid, after) = _chatUndo.value ?: return
-        if (rid != requestId) return
-        if (_state.value.project == after) undo() else _message.value = "You edited after that, so use Undo at the top."
-        _chatUndo.value = null
-        viewModelScope.launch { chatStore.updateOne(id, requestId) { it.copy(changes = emptyList(), reply = it.reply + " (undone)") } }
-    }
-
     fun setGraphicLook(look: com.reelcap.app.data.GraphicLook) = edit { it.copy(effects = it.effects.copy(graphicLook = look)) }
 
     fun setAutoGraphics(on: Boolean) = edit { p ->
@@ -1080,24 +965,9 @@ class EditorViewModel @Inject constructor(
 
     override fun onCleared() {
         val pending = _state.value.project?.takeIf { saveJob?.isActive == true }
-        // The last save first, then chat answers may go straight into the saved project again.
-        appScope.launch {
-            if (pending != null) repo.save(pending)
-            chatStore.detach(id)
-        }
+        if (pending != null) appScope.launch { repo.save(pending) }
         player.release()
         brollPlayer.release()
         super.onCleared()
     }
 }
-
-/** Where a Smart edit run is. */
-sealed interface SmartRun {
-    data object Idle : SmartRun
-    data class Running(val progress: Float) : SmartRun
-    data class Done(val graphics: Int, val zooms: Int) : SmartRun
-    data class Failed(val message: String) : SmartRun
-}
-
-/** Graphic types Smart edit plans (numbers stay with the rule-based detector). */
-private val SMART_TYPES = setOf(GraphicType.TOPIC, GraphicType.QUOTE, GraphicType.LIST, GraphicType.CTA, GraphicType.TEXT)

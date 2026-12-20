@@ -1,8 +1,6 @@
 # JNI bridge: native code looks these up by name.
 -keep class com.reelcap.app.whisper.WhisperLib { *; }
 -keep interface com.reelcap.app.whisper.WhisperLib$ProgressListener { *; }
--keep class com.reelcap.app.smart.LlamaLib { *; }
--keep interface com.reelcap.app.smart.LlamaLib$TokenListener { *; }
 -keepclasseswithmembernames class * { native <methods>; }
 
 # kotlinx.serialization

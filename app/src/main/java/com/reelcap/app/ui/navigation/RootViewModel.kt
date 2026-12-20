@@ -45,8 +45,6 @@ object DebugNav {
     val grade = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** "TYPE:design" graphic to add at the playhead (screenshot runs). */
     val addGraphic = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    /** Opens Smart edit and runs it on the open project (screenshot runs). */
-    val smartEdit = kotlinx.coroutines.flow.MutableStateFlow(false)
     val clearBroll = kotlinx.coroutines.flow.MutableStateFlow(false)
     val follow = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** "all:x,y,scale", "one:x,y,scale" or "reset": caption placement (screenshot runs). */

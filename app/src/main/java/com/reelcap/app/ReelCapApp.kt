@@ -44,6 +44,11 @@ class ReelCapApp : Application(), Configuration.Provider {
                 lightColor = getColor(R.color.rc_accent)
             },
         )
+        // Smart edit's download (about 1.1 GB) and its memory cache are gone from the app: free the space.
+        Thread {
+            java.io.File(filesDir, "models").listFiles { f -> f.name.startsWith("smart-edit") }?.forEach { it.delete() }
+            java.io.File(cacheDir, "smart").deleteRecursively()
+        }.start()
     }
 
     @Suppress("DEPRECATION")

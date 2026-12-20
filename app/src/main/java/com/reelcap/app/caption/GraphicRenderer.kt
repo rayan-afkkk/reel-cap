@@ -1763,8 +1763,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val drift = clamp01(lt / frameDur.coerceAtLeast(1).toFloat())
         // Half the frame width in this canvas's units (it is scaled by CARD_SCALE), so chips stay on screen.
         val half = 48f * u0 / CARD_SCALE
-        // Smart edit writes its own notifications into prefix; otherwise use the built-in set for the topic.
-        val chips = (if (g.prefix.isNotBlank()) com.reelcap.app.smart.SmartPlanner.decodeNotes(g.prefix) else TopicDetector.related(g.label)).take(4)
+        // Notifications saved in prefix come first; otherwise use the built-in set for the topic.
+        val chips = (if (g.prefix.isNotBlank()) TopicDetector.notes(g.prefix) else TopicDetector.related(g.label)).take(4)
         // Scattered above and below the main pill, alternating sides.
         val spots = floatArrayOf(-12f, -27f, 13f, -14f, -13f, 14f, 11f, 27f)
         chips.forEachIndexed { i, chip ->
@@ -1952,7 +1952,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val s = u0 * TOPIC_SCALE * WHITE_SCALE
         val cs = s * 0.86f
         val label = g.label.ifBlank { "Topic" }
-        val chips = (if (g.prefix.isNotBlank()) com.reelcap.app.smart.SmartPlanner.decodeNotes(g.prefix) else TopicDetector.related(g.label)).take(3)
+        val chips = (if (g.prefix.isNotBlank()) TopicDetector.notes(g.prefix) else TopicDetector.related(g.label)).take(3)
         val maxText = 70f * u0
         val hw = rowWidth(s, label, null, true, maxText)
         val widths = chips.map { rowWidth(cs, it.text, it.badge, false, maxText) }

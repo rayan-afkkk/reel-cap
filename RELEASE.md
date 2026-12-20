@@ -55,7 +55,7 @@ when you run the workflow: everything is built and checked, but there is no file
     - Financial info: purchase history (which plan was bought; payments themselves go through Google Play)
 
     Videos and captions never leave the phone.
-  - Foreground services: *data sync* (downloading the caption engine and Smart edit) and *media processing*
+  - Foreground services: *data sync* (downloading the caption engine) and *media processing*
     (captioning and removing music). Play may ask for a short screen recording of each.
   - Content rating questionnaire and target audience.
 - **Store listing**: 512×512 icon, 1024×500 feature graphic, and at least two phone screenshots no taller

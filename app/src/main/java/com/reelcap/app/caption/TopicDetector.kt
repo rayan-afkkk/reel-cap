@@ -143,7 +143,14 @@ object TopicDetector {
     /** Related notifications for a topic; empty when there are none, so Burst falls back to the single pill. */
     fun related(label: String): List<Chip> = byLabel[label]?.chips ?: emptyList()
 
-    /** Every label and icon, for pickers and for the Smart edit prompt. */
+    /** Notifications saved in a graphic's prefix, one per line as "text|icon|badge" (older projects have these). */
+    fun notes(prefix: String): List<Chip> = prefix.lines().mapNotNull { l ->
+        val p = l.split('|')
+        val text = p.getOrNull(0)?.trim().orEmpty()
+        if (text.isEmpty()) null else Chip(text, p.getOrNull(1)?.takeIf { it.isNotBlank() } ?: "lightbulb", p.getOrNull(2)?.takeIf { it.isNotBlank() })
+    }
+
+    /** Every label and icon, for pickers. */
     val labels: List<String> get() = NICHES.map { it.label }
 
     /** Two-word phrases win over single words ("business idea" beats "business"). Earlier niches win ties. */

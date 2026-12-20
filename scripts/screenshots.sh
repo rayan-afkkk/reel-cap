@@ -118,7 +118,7 @@ if [ -f test.mp4 ]; then
   launch --es debug_auto_broll "$INBOX/photo2.jpg,$INBOX/broll2.mp4"; shot 13e_auto_broll 6
   TOOL_Y=$((H - NAV - $(dp 42)))
   # Toolbar scrolls sideways: 60dp per tool at the app's 0.9 UI scale, 4dp padding, 12 tools.
-  # 0 brief, 1 smart, 2 captions, 3 style, 4 position, 5 text, 6 graphics, 7 b-roll, 8 color, 9 zoom, 10 trim, 11 effects.
+  # 0 brief, 1 looks, 2 captions, 3 style, 4 position, 5 text, 6 graphics, 7 b-roll, 8 color, 9 zoom, 10 trim, 11 effects.
   SW=$(( W * 1600 / (DPI * 9) ))   # screen width in the app's dp
   tool() {
     local cx=$(( 34 + 60 * $1 )) off=0
@@ -133,7 +133,7 @@ if [ -f test.mp4 ]; then
   launch --es debug_clear 1; sleep 1
   shot 12b_toolbar 1
   tool 0; shot 12c_brief_full 3; back; sleep 1
-  tool 1; shot 13c_smart_sheet 3; back; sleep 1
+  tool 1; shot 13c_looks_sheet 3; back; sleep 1
   tool 7; shot 13d_broll_sheet 3; back; sleep 1
   # Motion graphics detected from speech: jump to each and capture it.
   for gi in 0 1 2 3 4 5 6 7; do launch --ei debug_graphic $gi; shot 13g_graphic_$gi 3; done
@@ -216,31 +216,6 @@ if [ -f test.mp4 ]; then
   for t in Podcast Plants; do
     launch --es debug_add_graphic "TOPIC:4@900#$t"; shot "62_tag_$t" 2.5
   done
-
-  # ---------------------------------------------------------------- Smart edit, for real
-  # Puts the pack where the app keeps it, restarts so it's picked up, then runs the planner
-  # on the test video and captures the result.
-  if [ -f smart.gguf ]; then
-    back; sleep 1
-    adb shell am force-stop "$PKG"
-    adb push smart.gguf /data/local/tmp/smart.gguf >/dev/null && adb shell chmod 644 /data/local/tmp/smart.gguf
-    adb shell "run-as $PKG sh -c 'mkdir -p files/models && cp /data/local/tmp/smart.gguf files/models/smart-edit-v2.gguf'"
-    adb shell rm -f /data/local/tmp/smart.gguf
-    adb logcat -c || true
-    launch --ez debug_unlock true --es debug_open editor; sleep 6; launch --ez debug_close_ideas true; sleep 1
-    launch --ez debug_smart_edit true; shot 70_smart_running 4
-    for i in $(seq 1 60); do
-      adb logcat -d -s EdioSmart:* | grep -qE "done:|failed" && break
-      sleep 4
-    done
-    adb logcat -d -s EdioSmart:* -v raw | sed 's/^/SMART /'
-    shot 71_smart_done 1
-    back; sleep 1
-    for gi in 0 1 2 3 4 5; do launch --ei debug_graphic $gi; shot 72_smart_gfx_$gi 3; done
-    launch --es debug_clear 1; sleep 1
-  else
-    echo "SMART no pack, skipped"
-  fi
 
   # ---------------------------------------------------------------- dark mode
   back; sleep 1.5

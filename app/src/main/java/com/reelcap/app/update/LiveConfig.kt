@@ -113,7 +113,6 @@ data class LiveConfig(
 
     @Serializable
     data class Flags(
-        val smartEdit: Boolean = true,
         val musicRemoval: Boolean = true,
         val cameraFollow: Boolean = true,
         val brollIdeas: Boolean = true,

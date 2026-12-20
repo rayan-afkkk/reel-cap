@@ -22,8 +22,8 @@ class LiveConfigTest {
     }
 
     @Test fun unknownKeysAndMissingFieldsAreFine() {
-        val c = parse("""{"schema":1,"somethingNew":42,"flags":{"smartEdit":false}}""")
-        assertFalse(c.flags.smartEdit)
+        val c = parse("""{"schema":1,"somethingNew":42,"flags":{"cameraFollow":false,"smartEdit":true}}""")
+        assertFalse(c.flags.cameraFollow)
         assertTrue(c.flags.musicRemoval)
         assertNull(c.announcement)
     }

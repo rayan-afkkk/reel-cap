@@ -2,7 +2,7 @@
   "schema": 1,
   "minVersionCode": 0,
   "flags": {
-    "smartEdit": true,
+    "smartEdit": false,
     "musicRemoval": true,
     "cameraFollow": true,
     "brollIdeas": true,

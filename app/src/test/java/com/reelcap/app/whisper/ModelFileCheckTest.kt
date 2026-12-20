@@ -1,7 +1,5 @@
 package com.reelcap.app.whisper
 
-import com.reelcap.app.smart.SmartPack
-import com.reelcap.app.smart.SmartPackManager
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,12 +27,5 @@ class ModelFileCheckTest {
     @Test fun aCutOffDownloadIsRejected() {
         assertFalse(ModelManager.looksValid(file(ggml, 4_000_000), WhisperModel.TINY))
         assertFalse(ModelManager.looksValid(File("/no/such/file"), WhisperModel.TINY))
-    }
-
-    @Test fun smartEditFileNeedsTheGgufHeader() {
-        val gguf = "GGUF".toByteArray()
-        assertTrue(SmartPackManager.looksValid(file(gguf, SmartPack.APPROX_BYTES)))
-        assertFalse(SmartPackManager.looksValid(file(ggml, SmartPack.APPROX_BYTES)))
-        assertFalse(SmartPackManager.looksValid(file(gguf, 1_000_000)))
     }
 }
