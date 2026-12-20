@@ -128,6 +128,7 @@ class ExportPipeline @Inject constructor(
             }
         }
 
+        val withSound = p.audio.keepOriginal && hasAudio(repo.sourceFile(p.id))
         val items = segments.map { seg ->
             val mi = MediaItem.Builder()
                 .setUri(source)
@@ -135,9 +136,18 @@ class ExportPipeline @Inject constructor(
                     MediaItem.ClippingConfiguration.Builder().setStartPositionMs(seg.startMs).setEndPositionMs(seg.endMs).build(),
                 )
                 .build()
+            // A sped-up or slowed clip: picture and sound change speed together (the voice keeps its pitch).
+            val (audio, videoFx) = when {
+                seg.speed == 1f -> audioProcessors.toList() to emptyList<Effect>()
+                withSound -> {
+                    val linked = androidx.media3.transformer.Effects.createExperimentalSpeedChangingEffect(ConstantSpeed(seg.speed))
+                    (listOf(linked.first) + audioProcessors) to listOf(linked.second)
+                }
+                else -> audioProcessors.toList() to listOf<Effect>(androidx.media3.effect.SpeedChangeEffect(seg.speed))
+            }
             EditedMediaItem.Builder(mi)
-                .setRemoveAudio(!p.audio.keepOriginal)
-                .setEffects(androidx.media3.transformer.Effects(audioProcessors.toList(), emptyList()))
+                .setRemoveAudio(!withSound)
+                .setEffects(androidx.media3.transformer.Effects(audio, videoFx))
                 .build()
         }
 
@@ -234,6 +244,23 @@ class ExportPipeline @Inject constructor(
             } finally {
                 poller.cancel()
             }
+        }
+    }
+
+    private class ConstantSpeed(private val speed: Float) : androidx.media3.common.audio.SpeedProvider {
+        override fun getSpeed(timeUs: Long): Float = speed
+        override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = androidx.media3.common.C.TIME_UNSET
+    }
+
+    private fun hasAudio(file: File): Boolean {
+        val ex = android.media.MediaExtractor()
+        return try {
+            ex.setDataSource(file.absolutePath)
+            (0 until ex.trackCount).any { ex.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+        } catch (_: Exception) {
+            true
+        } finally {
+            ex.release()
         }
     }
 

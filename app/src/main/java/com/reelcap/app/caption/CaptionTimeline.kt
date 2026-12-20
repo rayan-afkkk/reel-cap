@@ -115,7 +115,7 @@ class CaptionTimeline(
             }.filter { it.endMs - it.startMs > 300 }.sortedBy { it.startMs }
             // The viral camera already changes framing at cuts, so the simpler punch-ins step aside.
             val punches = if (viral || !punchCuts || map.segments.size < 2) emptyList() else map.segments.mapIndexedNotNull { i, seg ->
-                if (i % 2 == 0) null else { val s = map.toEdited(seg.startMs); s until s + seg.durationMs }
+                if (i % 2 == 0) null else { val s = map.toEdited(seg.startMs); s until s + seg.editedMs }
             }
             val motion = if (viral && render.isNotEmpty()) ViralMotion.plan(render, map, map.editedDurationMs) else null
             return CaptionTimeline(render, rz, map.editedDurationMs, rg, punches, motion)

@@ -170,7 +170,8 @@ object ViralMotion {
         val end = durationMs - 500
 
         // Cuts (edited time) and how long the pause was that each one removed.
-        val cuts = (1 until map.segments.size).map { i -> map.offsetOf(i) to (map.segments[i].startMs - map.segments[i - 1].endMs) }
+        // A change of speed with nothing cut out between is not a cut.
+        val cuts = (1 until map.segments.size).map { i -> map.offsetOf(i) to (map.segments[i].startMs - map.segments[i - 1].endMs) }.filter { it.second > 0 }
 
         // Shots: change at cuts (unless the last change was very recent) and on a beat at a caption start.
         val shots = mutableListOf(Shot(0, WIDE.first, WIDE.second))

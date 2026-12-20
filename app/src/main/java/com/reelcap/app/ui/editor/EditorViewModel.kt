@@ -75,6 +75,8 @@ data class EditorState(
     val selectedBRollId: String? = null,
     val importingBRoll: Boolean = false,
     val selectedGraphicId: String? = null,
+    /** The video clip picked on the timeline (SOURCE range between the user's splits). */
+    val selectedClip: Segment? = null,
 )
 
 /** How far (fraction of frame height) a caption keeps from the face centre. */
@@ -124,6 +126,7 @@ class EditorViewModel @Inject constructor(
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) { pause(); seekTo(0, 0) }
             }
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = syncSpeed()
         })
     }
 
@@ -223,7 +226,14 @@ class EditorViewModel @Inject constructor(
     fun editedPosition(): Long {
         val s = _state.value
         if (player.mediaItemCount == 0) return 0
-        return (s.timeMap.offsetOf(player.currentMediaItemIndex) + player.currentPosition).coerceIn(0, s.timeMap.editedDurationMs)
+        val i = player.currentMediaItemIndex
+        return (s.timeMap.offsetOf(i) + (player.currentPosition / s.timeMap.speedOf(i)).toLong()).coerceIn(0, s.timeMap.editedDurationMs)
+    }
+
+    /** Each clip plays at the speed the user gave it. */
+    private fun syncSpeed() {
+        val speed = _state.value.timeMap.speedOf(player.currentMediaItemIndex)
+        if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
     }
 
     fun seekEdited(ms: Long) {
@@ -258,6 +268,7 @@ class EditorViewModel @Inject constructor(
         val (idx, off) = map.locate(keepPositionEdited ?: 0)
         player.setMediaItems(items, idx.coerceIn(0, (items.size - 1).coerceAtLeast(0)), off)
         player.prepare()
+        syncSpeed()
     }
 
     private fun applyAudio(a: AudioSettings) {
@@ -282,6 +293,7 @@ class EditorViewModel @Inject constructor(
             canUndo = undo.isNotEmpty(), canRedo = redo.isNotEmpty(),
             brolls = brolls,
             selectedBRollId = _state.value.selectedBRollId?.takeIf { sel -> p.broll.any { it.id == sel } },
+            selectedClip = _state.value.selectedClip?.let { sel -> p.clips().firstOrNull { it.startMs == sel.startMs && it.endMs == sel.endMs } },
         )
         loadBRollThumbs(p)
         updatePlaylist(p, position?.let { map.toEdited(it) })
@@ -328,11 +340,11 @@ class EditorViewModel @Inject constructor(
 
     /** Only one thing is selected at a time; the bottom toolbar switches to its actions. */
     fun select(groupId: String?) {
-        _state.value = _state.value.copy(selectedGroupId = groupId, selectedBRollId = null, selectedGraphicId = null)
+        _state.value = _state.value.copy(selectedGroupId = groupId, selectedBRollId = null, selectedGraphicId = null, selectedClip = null)
     }
 
     fun clearSelection() {
-        _state.value = _state.value.copy(selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null)
+        _state.value = _state.value.copy(selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedClip = null)
     }
 
     // ------------------------------------------------------------ captions
@@ -399,6 +411,107 @@ class EditorViewModel @Inject constructor(
         p.copy(trim = if (t.startMs <= 0 && t.endMs >= p.durationMs) null else t).withDerived()
     }
 
+    // ------------------------------------------------------------ clips: split, delete, speed, edges
+
+    /** The clip under an edited time. */
+    private fun clipAt(p: Project, editedMs: Long): Segment? {
+        val src = _state.value.timeMap.toSource(editedMs)
+        val clips = p.clips()
+        return clips.firstOrNull { src >= it.startMs && src < it.endMs } ?: clips.minByOrNull { minOf(kotlin.math.abs(it.startMs - src), kotlin.math.abs(it.endMs - src)) }
+    }
+
+    /** Picks the video clip under a time on the timeline (its actions show in the toolbar). */
+    fun selectClipAt(editedMs: Long) {
+        val p = _state.value.project ?: return
+        player.pause()
+        _state.value = _state.value.copy(selectedClip = clipAt(p, editedMs), selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null)
+    }
+
+    /** Cuts the video in two at the playhead, like a razor; the left part stays picked. */
+    fun splitAtPlayhead() {
+        val p = _state.value.project ?: return
+        player.pause()
+        val src = _state.value.timeMap.toSource(editedPosition())
+        val clip = p.clips().firstOrNull { src >= it.startMs && src < it.endMs } ?: return
+        if (src - clip.startMs < 200 || clip.endMs - src < 200) {
+            _message.value = "Move the playhead a little away from the clip's edge to split."
+            return
+        }
+        edit { it.copy(splits = (it.splits + src).distinct().sorted()).withDerived() }
+        _state.value = _state.value.copy(selectedClip = Segment(clip.startMs, src, clip.speed), selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null)
+        com.reelcap.app.analytics.Analytics.event("clip_split")
+    }
+
+    /** Removes a clip from the video. Captions, pop-ups and B-roll on it go with it; undo brings it all back. */
+    fun deleteClip(clip: Segment) {
+        val p = _state.value.project ?: return
+        if (p.clips().size <= 1) {
+            _message.value = "Split the video first, then delete the part you don't want."
+            return
+        }
+        edit { it.copy(removed = it.removed + Segment(clip.startMs, clip.endMs)).withDerived() }
+        _state.value = _state.value.copy(selectedClip = null)
+        com.reelcap.app.analytics.Analytics.event("clip_delete")
+    }
+
+    /** Plays a clip faster or slower (0.25x to 4x). The sound keeps its pitch. */
+    fun setClipSpeed(clip: Segment, speed: Float) {
+        val sp = speed.coerceIn(0.25f, 4f)
+        edit { p ->
+            // Only this clip changes: a speed shared with a neighbour (split later) keeps its other part.
+            val others = p.speeds.flatMap { r ->
+                if (r.endMs <= clip.startMs || r.startMs >= clip.endMs) listOf(r)
+                else listOfNotNull(
+                    Segment(r.startMs, clip.startMs, r.speed).takeIf { it.durationMs > 0 },
+                    Segment(clip.endMs, r.endMs, r.speed).takeIf { it.durationMs > 0 },
+                )
+            }
+            val next = if (sp == 1f) others else others + Segment(clip.startMs, clip.endMs, sp)
+            p.copy(speeds = next.sortedBy { it.startMs }).withDerived()
+        }
+        _state.value = _state.value.copy(selectedClip = clip.copy(speed = sp))
+        com.reelcap.app.analytics.Analytics.event("clip_speed", sp.toString())
+    }
+
+    /**
+     * Drags a clip's edge to a new SOURCE time. The first clip's start and the last clip's end
+     * trim (or extend) the video; an edge between two clips moves where they meet.
+     */
+    fun moveClipEdge(clip: Segment, startEdge: Boolean, sourceMs: Long) {
+        val p = _state.value.project ?: return
+        val old = if (startEdge) clip.startMs else clip.endMs
+        val b = p.trim ?: Segment(0, p.durationMs)
+        val points = (listOf(b.startMs) + p.splits.filter { it > b.startMs + 100 && it < b.endMs - 100 }.sorted() + b.endMs).distinct()
+        val i = points.indexOf(old)
+        if (i < 0) return
+        val lo = if (i == 0) 0L else points[i - 1] + 200
+        val hi = if (i == points.lastIndex) p.durationMs else points[i + 1] - 200
+        if (lo > hi) return
+        val new = sourceMs.coerceIn(lo, hi)
+        if (new == old) return
+        fun Segment.moved() = copy(startMs = if (startMs == old) new else startMs, endMs = if (endMs == old) new else endMs)
+        edit { q ->
+            var trim = q.trim ?: Segment(0, q.durationMs)
+            var splits = q.splits
+            when (i) {
+                0 -> trim = trim.copy(startMs = new)
+                points.lastIndex -> trim = trim.copy(endMs = new)
+                else -> splits = splits.map { if (it == old) new else it }
+            }
+            q.copy(
+                trim = trim.takeUnless { it.startMs <= 0 && it.endMs >= q.durationMs },
+                splits = splits.sorted(),
+                removed = q.removed.map { it.moved() }.filter { it.durationMs > 0 },
+                speeds = q.speeds.map { it.moved() }.filter { it.durationMs > 0 },
+            ).withDerived()
+        }
+        val moved = if (startEdge) clip.copy(startMs = new) else clip.copy(endMs = new)
+        _state.value = _state.value.copy(selectedClip = _state.value.project?.clips()?.firstOrNull { it.startMs == moved.startMs && it.endMs == moved.endMs } ?: moved)
+    }
+
+    /** Brings back every clip the user deleted. */
+    fun restoreClips() = edit { it.copy(removed = emptyList()).withDerived() }
+
     fun setCutSilences(on: Boolean) = edit { it.copy(cutSilences = on).withDerived() }
     fun setCutFillers(on: Boolean) = edit { it.copy(cutFillers = on).withDerived() }
 
@@ -435,7 +548,7 @@ class EditorViewModel @Inject constructor(
     // ------------------------------------------------------------ motion graphics
 
     fun selectGraphic(id: String?) {
-        _state.value = _state.value.copy(selectedGraphicId = id, selectedGroupId = null, selectedBRollId = null)
+        _state.value = _state.value.copy(selectedGraphicId = id, selectedGroupId = null, selectedBRollId = null, selectedClip = null)
         if (id != null) player.pause()
         // Make sure the graphic is on screen so it can be moved and resized on the preview.
         val rg = _state.value.timeline.graphics.firstOrNull { it.g.id == id } ?: return
@@ -749,6 +862,13 @@ class EditorViewModel @Inject constructor(
         p.copy(graphics = p.graphics.map { if (it.id == id) transform(it).copy(auto = false) else it })
     }
 
+    /** Timeline drag: new EDITED start/end of a pop-up or text, so it can show longer or shorter. */
+    fun retimeGraphic(id: String, editedStart: Long, editedEnd: Long) = edit { p ->
+        val map = _state.value.timeMap
+        val dur = (editedEnd - editedStart).coerceIn(600, 30_000)
+        p.copy(graphics = p.graphics.map { if (it.id == id) it.copy(atMs = map.toSource(editedStart.coerceAtLeast(0)), durationMs = dur, auto = false) else it }.sortedBy { it.atMs })
+    }
+
     fun moveGraphicToPlayhead(id: String) {
         val src = _state.value.timeMap.toSource(editedPosition())
         edit { p -> p.copy(graphics = p.graphics.map { if (it.id == id) it.copy(atMs = src, auto = false) else it }.sortedBy { it.atMs }) }
@@ -768,7 +888,7 @@ class EditorViewModel @Inject constructor(
     // ------------------------------------------------------------ B-roll
 
     fun selectBRoll(id: String?) {
-        _state.value = _state.value.copy(selectedBRollId = id, selectedGroupId = null, selectedGraphicId = null)
+        _state.value = _state.value.copy(selectedBRollId = id, selectedGroupId = null, selectedGraphicId = null, selectedClip = null)
     }
 
     /** Imports a photo or clip and drops it in at the playhead (3 s, or the clip's length). */

@@ -27,8 +27,10 @@ data class CaptionGroup(
 }
 
 @Serializable
-data class Segment(val startMs: Long, val endMs: Long) {
+data class Segment(val startMs: Long, val endMs: Long, val speed: Float = 1f) {
     val durationMs: Long get() = (endMs - startMs).coerceAtLeast(0)
+    /** How long this part lasts once played at [speed]. */
+    val editedMs: Long get() = if (speed == 1f) durationMs else (durationMs / speed).toLong()
     operator fun contains(t: Long) = t in startMs until endMs
 }
 
@@ -307,6 +309,12 @@ data class Project(
     val tightPacing: Boolean = true,
     val autoZoom: Boolean = true,
     val trim: Segment? = null,
+    /** Where the user split the video into clips (SOURCE ms). */
+    val splits: List<Long> = emptyList(),
+    /** Clips the user deleted (SOURCE ranges). */
+    val removed: List<Segment> = emptyList(),
+    /** Clips the user sped up or slowed down (SOURCE ranges with their speed). */
+    val speeds: List<Segment> = emptyList(),
     val language: Language = Language.AUTO,
     val script: ScriptMode = ScriptMode.ROMAN,
     val detectedLanguage: String? = null,
@@ -332,7 +340,7 @@ data class Project(
     fun computeKeepSegments(): List<Segment> {
         val bounds = trim ?: Segment(0, durationMs)
         val fillerCuts = if (cutFillers) com.reelcap.app.caption.FillerWords.spans(groups.flatMap { it.words }.ifEmpty { words }) else emptyList()
-        val cuts = (if (cutSilences) silences else emptyList()) + fillerCuts
+        val cuts = (if (cutSilences) silences else emptyList()) + fillerCuts + removed
         val result = mutableListOf<Segment>()
         var cursor = bounds.startMs
         for (cut in cuts.sortedBy { it.startMs }) {
@@ -342,7 +350,25 @@ data class Project(
             cursor = maxOf(cursor, cut.endMs)
         }
         if (cursor < bounds.endMs) result += Segment(cursor, bounds.endMs)
-        return result.filter { it.durationMs >= 40 }.ifEmpty { listOf(bounds) }
+        val kept = result.filter { it.durationMs >= 40 }.ifEmpty { listOf(bounds) }
+        if (speeds.isEmpty()) return kept
+        // Clips played faster or slower: break the kept parts where a speed starts or ends.
+        val edges = speeds.flatMap { listOf(it.startMs, it.endMs) }.distinct().sorted()
+        return kept.flatMap { seg ->
+            val inner = edges.filter { it > seg.startMs && it < seg.endMs }
+            (listOf(seg.startMs) + inner + seg.endMs).zipWithNext { a, b -> Segment(a, b, speedAt((a + b) / 2)) }
+        }.filter { it.durationMs >= 40 }.ifEmpty { kept }
+    }
+
+    /** The speed the user set for the clip around a source time. */
+    fun speedAt(sourceMs: Long): Float = speeds.lastOrNull { sourceMs in it }?.speed ?: 1f
+
+    /** The user's clips: the trimmed video cut at each split, in SOURCE time with their speed. Deleted clips are left out. */
+    fun clips(): List<Segment> {
+        val b = trim ?: Segment(0, durationMs)
+        val points = (listOf(b.startMs) + splits.filter { it > b.startMs + 100 && it < b.endMs - 100 }.sorted() + b.endMs).distinct()
+        return points.zipWithNext { a, c -> Segment(a, c, speedAt((a + c) / 2)) }
+            .filterNot { c -> removed.any { (c.startMs + c.endMs) / 2 in it } }
     }
 
     val displayWidth: Int get() = if (rotation % 180 == 0) width else height
@@ -354,5 +380,5 @@ data class Project(
         FrameMode.ORIGINAL -> false
         FrameMode.AUTO -> !isLandscape
     }
-    val editedDurationMs: Long get() = keepSegments.sumOf { it.durationMs }.takeIf { it > 0 } ?: durationMs
+    val editedDurationMs: Long get() = keepSegments.sumOf { it.editedMs }.takeIf { it > 0 } ?: durationMs
 }

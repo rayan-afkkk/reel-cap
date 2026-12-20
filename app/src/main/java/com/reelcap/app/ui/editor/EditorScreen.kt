@@ -110,10 +110,15 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
     Zoom("Zoom", Lucide.ZoomIn),
     Trim("Trim", Lucide.Scissors),
     Effects("Effects", Lucide.Sparkles),
+    /** Not panels: Split cuts at the playhead, Speed picks the clip there and shows its speeds. */
+    Split("Split", Lucide.Split),
+    Speed("Speed", Lucide.Gauge),
 }
 
 /** The tools the simple editor shows: what most people need. */
-private val SimplePanels = setOf(Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll)
+private val SimplePanels = setOf(Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll, Panel.Split, Panel.Speed)
+
+private val Speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
 
 @Composable
 fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewModel = hiltViewModel()) {
@@ -190,6 +195,8 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     var editingGroup by remember { mutableStateOf<String?>(null) }
     var addingText by remember { mutableStateOf(false) }
     var chatOpen by rememberSaveable { mutableStateOf(false) }
+    var speedOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.selectedClip == null) { if (state.selectedClip == null) speedOpen = false }
 
     LaunchedEffect(vm) {
         while (true) withFrameMillis {
@@ -305,7 +312,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
                             Panel.Color -> FiltersPanel(project.grade, vm) { panel = null }
-                            Panel.Text, Panel.Chat, null -> Unit
+                            Panel.Text, Panel.Chat, Panel.Split, Panel.Speed, null -> Unit
                         }
                     }
                 }
@@ -344,6 +351,9 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                         onSelectBRoll = { id -> haptic.tick(); vm.selectBRoll(id) },
                         onRetimeBRoll = vm::retimeBRoll,
                         onSelectGraphic = { id -> haptic.tick(); vm.selectGraphic(id) },
+                        onSelectClip = { t -> haptic.tick(); vm.selectClipAt(t) },
+                        onClipEdge = { clip, start, src -> vm.moveClipEdge(clip, start, src) },
+                        onRetimeGraphic = vm::retimeGraphic,
                         onEmptyLane = { lane ->
                             vm.pause()
                             panel = when (lane) {
@@ -358,8 +368,35 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                     val selGroup = state.timeline.groups.firstOrNull { it.id == state.selectedGroupId }
                     val selB = state.brolls.firstOrNull { it.id == state.selectedBRollId }
                     val selG = project?.graphics?.firstOrNull { it.id == state.selectedGraphicId }
+                    val selClip = state.selectedClip
                     Box(Modifier.fillMaxWidth().height(72.dp).topLine(RC.Border)) {
                         when {
+                            selClip != null && speedOpen -> ContextBar("Speed", { speedOpen = false }) {
+                                Row(
+                                    Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Speeds.forEach { sp ->
+                                        val on = kotlin.math.abs(selClip.speed - sp) < 0.01f
+                                        Text(
+                                            formatSpeed(sp),
+                                            style = RCType.Button.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                                            color = if (on) RC.OnInk else RC.TextPrimary,
+                                            modifier = Modifier.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.Surface)
+                                                .pressScale(scaleTo = 0.92f) { haptic.tick(); vm.setClipSpeed(selClip, sp) }
+                                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            selClip != null -> ContextBar("Clip", { vm.clearSelection() }) {
+                                ToolItem(Lucide.Split, "Split") { haptic.tick(); vm.splitAtPlayhead() }
+                                ToolItem(Lucide.Gauge, if (selClip.speed == 1f) "Speed" else formatSpeed(selClip.speed), active = selClip.speed != 1f) { haptic.tick(); speedOpen = true }
+                                ToolItem(Lucide.Eye, "Preview") { vm.seekEdited(state.timeMap.toEdited(selClip.startMs)); vm.togglePlay() }
+                                if (project?.removed?.isNotEmpty() == true) ToolItem(Lucide.RotateCcw, "Restore") { haptic.tick(); vm.restoreClips() }
+                                ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.deleteClip(selClip) }
+                            }
                             selB != null -> ContextBar("B-roll", { vm.clearSelection() }) {
                                 ToolItem(Lucide.SlidersHorizontal, "Adjust") { vm.pause(); panel = Panel.BRoll }
                                 ToolItem(Lucide.LocateFixed, "Move here") { haptic.tick(); vm.moveBRollToPlayhead(selB.id) }
@@ -393,7 +430,13 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                         haptic.tick(); vm.pause()
                                         com.reelcap.app.analytics.Analytics.event("tool_open", p.name)
                                         if (p == Panel.Position) vm.setPlaceScope(PlaceScope.ALL)
-                                        when (p) { Panel.Text -> addingText = true; Panel.Chat -> chatOpen = true; else -> panel = p }
+                                        when (p) {
+                                            Panel.Text -> addingText = true
+                                            Panel.Chat -> chatOpen = true
+                                            Panel.Split -> vm.splitAtPlayhead()
+                                            Panel.Speed -> { vm.selectClipAt(position); speedOpen = true }
+                                            else -> panel = p
+                                        }
                                     }
                                 }
                                 // Simple editor: the other tools are one tap away.

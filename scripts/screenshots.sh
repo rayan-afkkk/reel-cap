@@ -117,8 +117,8 @@ if [ -f test.mp4 ]; then
   adb shell "run-as $PKG sh -c 'cp files/inbox/photo.jpg files/inbox/photo2.jpg; cp files/inbox/broll.mp4 files/inbox/broll2.mp4'"
   launch --es debug_auto_broll "$INBOX/photo2.jpg,$INBOX/broll2.mp4"; shot 13e_auto_broll 6
   TOOL_Y=$((H - NAV - $(dp 42)))
-  # Toolbar scrolls sideways: 60dp per tool at the app's 0.9 UI scale, 4dp padding, 13 tools.
-  # 0 brief, 1 AI chat, 2 looks, 3 captions, 4 style, 5 position, 6 text, 7 graphics, 8 b-roll, 9 color, 10 zoom, 11 trim, 12 effects.
+  # Toolbar scrolls sideways: 60dp per tool at the app's 0.9 UI scale, 4dp padding, 15 tools.
+  # 0 brief, 1 AI chat, 2 looks, 3 captions, 4 style, 5 position, 6 text, 7 graphics, 8 b-roll, 9 color, 10 zoom, 11 trim, 12 effects, 13 split, 14 speed.
   SW=$(( W * 1600 / (DPI * 9) ))   # screen width in the app's dp
   tool() {
     local cx=$(( 34 + 60 * $1 )) off=0
@@ -126,7 +126,7 @@ if [ -f test.mp4 ]; then
       # Two slow swipes so the toolbar always ends fully scrolled to the end.
       adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 400; sleep 0.6
       adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 400; sleep 1
-      off=$(( 788 - SW ))
+      off=$(( 908 - SW ))
     fi
     tap $(( (cx - off) * 9 * DPI / 1600 )) "$TOOL_Y"
   }
@@ -144,6 +144,9 @@ if [ -f test.mp4 ]; then
   tool 3; shot 15_captions_sheet 3; back; sleep 1
   tool 11; shot 16_trim_sheet 3; back; sleep 1
   tool 12; shot 17_effects_sheet 3; back; sleep 1
+  # Manual editing: split at the playhead, then a clip's speeds.
+  tool 13; shot 17m_clip_split 2; launch --es debug_clear 1; sleep 1
+  tool 14; shot 17n_clip_speed 2; launch --es debug_clear 1; sleep 1
   # Caption placement: all captions at once, then just one, then back to normal.
   tool 5; shot 17p_position 3
   launch --es debug_place all:0.5,0.3,1.15; shot 17q_position_all 2
