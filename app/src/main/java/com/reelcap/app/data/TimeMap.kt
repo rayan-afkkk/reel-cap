@@ -6,7 +6,8 @@ package com.reelcap.app.data
  * each played at its own speed, then an optional end card ([tailMs]).
  */
 class TimeMap(keep: List<Segment>, val leadMs: Long = 0, val tailMs: Long = 0) {
-    val segments: List<Segment> = keep.sortedBy { it.startMs }
+    /** The kept parts in the order they play (as filmed, unless the user reordered clips). */
+    val segments: List<Segment> = keep
     private val offsets: LongArray = LongArray(segments.size).also { arr ->
         var acc = leadMs
         segments.forEachIndexed { i, s -> arr[i] = acc; acc += s.editedMs }
@@ -19,14 +20,34 @@ class TimeMap(keep: List<Segment>, val leadMs: Long = 0, val tailMs: Long = 0) {
     /** Whether an edited time falls on the opening card or the end card rather than the video. */
     fun onCard(editedMs: Long): Boolean = editedMs < leadMs || (tailMs > 0 && editedMs >= videoEndMs)
 
-    /** Source → edited. Times inside a cut snap to the start of the next kept segment. */
+    /** Source → edited. Times inside a cut snap to the start of the next kept part (by source time). */
     fun toEdited(sourceMs: Long): Long {
+        var next = -1
         for (i in segments.indices) {
             val s = segments[i]
-            if (sourceMs < s.startMs) return offsets[i]
-            if (sourceMs < s.endMs) return offsets[i] + ((sourceMs - s.startMs) / s.speed).toLong()
+            if (sourceMs >= s.startMs && sourceMs < s.endMs) return offsets[i] + ((sourceMs - s.startMs) / s.speed).toLong()
+            if (s.startMs > sourceMs && (next < 0 || s.startMs < segments[next].startMs)) next = i
         }
-        return videoEndMs
+        return if (next >= 0) offsets[next] else videoEndMs
+    }
+
+    /** Index of the kept part holding a source time, or -1 inside a cut. */
+    fun indexAt(sourceMs: Long): Int = segments.indexOfFirst { sourceMs >= it.startMs && sourceMs < it.endMs }
+
+    /**
+     * Where a SOURCE range plays on the edited timeline: from its first kept moment to its last.
+     * Null when all of it was cut. Right for clips even after they were put in another order.
+     */
+    fun rangeOf(startMs: Long, endMs: Long): Pair<Long, Long>? {
+        var lo = Long.MAX_VALUE
+        var hi = Long.MIN_VALUE
+        for (i in segments.indices) {
+            val s = segments[i]
+            if (s.endMs <= startMs || s.startMs >= endMs) continue
+            lo = minOf(lo, offsets[i] + ((maxOf(startMs, s.startMs) - s.startMs) / s.speed).toLong())
+            hi = maxOf(hi, offsets[i] + ((minOf(endMs, s.endMs) - s.startMs) / s.speed).toLong())
+        }
+        return if (lo <= hi) lo to hi else null
     }
 
     /** Edited → source. Card time maps to the first or last frame of the video. */

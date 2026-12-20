@@ -581,10 +581,28 @@ class EditorViewModel @Inject constructor(
                 splits = splits.sorted(),
                 removed = q.removed.map { it.moved() }.filter { it.durationMs > 0 },
                 speeds = q.speeds.map { it.moved() }.filter { it.durationMs > 0 },
+                order = q.order.map { if (it == old) new else it },
             ).withDerived()
         }
         val moved = if (startEdge) clip.copy(startMs = new) else clip.copy(endMs = new)
         _state.value = _state.value.copy(selectedClip = _state.value.project?.clips()?.firstOrNull { it.startMs == moved.startMs && it.endMs == moved.endMs } ?: moved)
+    }
+
+    /** Carries a clip to another place in the video (long press on the timeline). */
+    fun moveClip(clip: Segment, toIndex: Int) {
+        val p = _state.value.project ?: return
+        val cs = p.orderedClips()
+        val from = cs.indexOfFirst { it.startMs == clip.startMs }
+        if (from < 0 || from == toIndex.coerceIn(0, cs.lastIndex)) return
+        val list = cs.toMutableList()
+        val c = list.removeAt(from)
+        list.add(toIndex.coerceIn(0, list.size), c)
+        val order = list.map { it.startMs }
+        edit { it.copy(order = if (order == it.clips().map { x -> x.startMs }) emptyList() else order).withDerived() }
+        val moved = _state.value.project?.clips()?.firstOrNull { it.startMs == clip.startMs }
+        _state.value = _state.value.copy(selectedClip = moved)
+        moved?.let { m -> _state.value.timeMap.rangeOf(m.startMs, m.endMs)?.let { seekEdited(it.first) } }
+        com.reelcap.app.analytics.Analytics.event("clip_move")
     }
 
     /** Brings back every clip the user deleted. */

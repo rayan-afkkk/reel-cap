@@ -335,6 +335,8 @@ data class Project(
     val removed: List<Segment> = emptyList(),
     /** Clips the user sped up or slowed down (SOURCE ranges with their speed). */
     val speeds: List<Segment> = emptyList(),
+    /** The order the user dragged the clips into, by each clip's SOURCE start. Empty means as filmed. */
+    val order: List<Long> = emptyList(),
     val language: Language = Language.AUTO,
     val script: ScriptMode = ScriptMode.ROMAN,
     val detectedLanguage: String? = null,
@@ -380,13 +382,33 @@ data class Project(
         }
         if (cursor < bounds.endMs) result += Segment(cursor, bounds.endMs)
         val kept = result.filter { it.durationMs >= 40 }.ifEmpty { listOf(bounds) }
-        if (speeds.isEmpty()) return kept
-        // Clips played faster or slower: break the kept parts where a speed starts or ends.
-        val edges = speeds.flatMap { listOf(it.startMs, it.endMs) }.distinct().sorted()
-        return kept.flatMap { seg ->
+        // Break the kept parts where a speed starts or ends, and where the user split, so each part
+        // belongs to one clip (clips can be played faster or in another order).
+        val edges = (speeds.flatMap { listOf(it.startMs, it.endMs) } + if (order.isEmpty()) emptyList() else splits).distinct().sorted()
+        val parts = if (edges.isEmpty()) kept else kept.flatMap { seg ->
             val inner = edges.filter { it > seg.startMs && it < seg.endMs }
             (listOf(seg.startMs) + inner + seg.endMs).zipWithNext { a, b -> Segment(a, b, speedAt((a + b) / 2)) }
         }.filter { it.durationMs >= 40 }.ifEmpty { kept }
+        if (order.isEmpty()) return parts
+        val ordered = orderedClips()
+        return parts.sortedBy { seg -> ordered.indexOfFirst { (seg.startMs + seg.endMs) / 2 in it }.let { if (it < 0) Int.MAX_VALUE else it } }
+    }
+
+    /**
+     * The clips in the order they play. A clip the saved order doesn't name (one made by a later split)
+     * plays right after the clip it was split from.
+     */
+    fun orderedClips(): List<Segment> {
+        val cs = clips()
+        if (order.isEmpty()) return cs
+        val result = order.mapNotNull { st -> cs.firstOrNull { it.startMs == st } }.distinct().toMutableList()
+        cs.forEachIndexed { i, c ->
+            if (result.none { it.startMs == c.startMs }) {
+                val prev = (i - 1 downTo 0).map { cs[it] }.firstOrNull { p -> result.any { it.startMs == p.startMs } }
+                result.add(if (prev == null) 0 else result.indexOfFirst { it.startMs == prev.startMs } + 1, c)
+            }
+        }
+        return result
     }
 
     /** The speed the user set for the clip around a source time. */

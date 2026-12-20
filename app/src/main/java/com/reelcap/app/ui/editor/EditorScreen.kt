@@ -390,6 +390,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                         onClipEdge = { clip, start, src -> vm.moveClipEdge(clip, start, src) },
                         onRetimeGraphic = vm::retimeGraphic,
                         onSelectCard = { which -> haptic.tick(); vm.selectCard(which) },
+                        onMoveClip = vm::moveClip,
                         onEmptyLane = { lane ->
                             vm.pause()
                             panel = when (lane) {
@@ -426,7 +427,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             selClip != null -> ContextBar("Clip", { vm.clearSelection() }) {
                                 ToolItem(Lucide.Split, "Split") { haptic.tick(); vm.splitAtPlayhead() }
                                 ToolItem(Lucide.Gauge, if (selClip.speed == 1f) "Speed" else formatSpeed(selClip.speed), active = selClip.speed != 1f) { haptic.tick(); speedOpen = true }
-                                ToolItem(Lucide.Eye, "Preview") { vm.seekEdited(state.timeMap.toEdited(selClip.startMs)); vm.togglePlay() }
+                                ToolItem(Lucide.Eye, "Preview") { vm.seekEdited(state.timeMap.rangeOf(selClip.startMs, selClip.endMs)?.first ?: state.timeMap.toEdited(selClip.startMs)); vm.togglePlay() }
                                 if (project?.removed?.isNotEmpty() == true) ToolItem(Lucide.RotateCcw, "Restore") { haptic.tick(); vm.restoreClips() }
                                 ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.deleteClip(selClip) }
                             }

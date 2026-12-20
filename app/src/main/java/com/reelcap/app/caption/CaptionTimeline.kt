@@ -111,13 +111,29 @@ class CaptionTimeline(
             intro: com.reelcap.app.data.TitleCard? = null,
             outro: com.reelcap.app.data.TitleCard? = null,
         ): CaptionTimeline {
-            val render = groups.mapNotNull { g ->
-                val words = g.words.filter { map.isKept(it.startMs, it.endMs) }.map { w ->
+            val reordered = map.segments.zipWithNext().any { (x, y) -> y.startMs < x.startMs }
+            val render = groups.flatMap { g ->
+                val kept = g.words.filter { map.isKept(it.startMs, it.endMs) }
+                val words = kept.map { w ->
                     var text = if (romanize) Transliterator.romanize(w.text) else w.text
                     if (uppercase) text = text.uppercase()
-                    RenderWord(text, map.toEdited(w.startMs), map.toEdited(w.endMs).coerceAtLeast(map.toEdited(w.startMs) + 40), w.isKey)
-                }.filter { it.text.isNotBlank() }
-                if (words.isEmpty()) null else RenderGroup(g.id, words.first().startMs, words.last().endMs, words, g.place)
+                    val (s, e) = map.rangeOf(w.startMs, w.endMs) ?: (map.toEdited(w.startMs) to map.toEdited(w.endMs))
+                    RenderWord(text, s, e.coerceAtLeast(s + 40), w.isKey)
+                }
+                // When clips were put in another order, a caption that spans two of them shows in two parts.
+                val runs = if (!reordered) listOf(words) else buildList {
+                    var run = mutableListOf<RenderWord>()
+                    var lastSeg = -1
+                    kept.forEachIndexed { i, w ->
+                        val seg = map.indexAt(w.startMs).takeIf { it >= 0 } ?: lastSeg
+                        if (run.isNotEmpty() && seg != lastSeg && seg != lastSeg + 1) { add(run); run = mutableListOf() }
+                        run += words[i]
+                        lastSeg = seg
+                    }
+                    if (run.isNotEmpty()) add(run)
+                }
+                runs.map { r -> r.filter { it.text.isNotBlank() } }.filter { it.isNotEmpty() }
+                    .map { r -> RenderGroup(g.id, r.first().startMs, r.last().endMs, r, g.place) }
             }.sortedBy { it.startMs }
             val rz = zooms.filter { map.isKept(it.atMs, it.atMs + 1) }.map {
                 val s = map.toEdited(it.atMs)

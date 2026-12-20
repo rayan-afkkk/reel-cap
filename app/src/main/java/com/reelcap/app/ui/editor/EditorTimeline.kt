@@ -94,6 +94,7 @@ fun EditorTimeline(
     onClipEdge: (com.reelcap.app.data.Segment, Boolean, Long) -> Unit = { _, _, _ -> },
     onRetimeGraphic: (String, Long, Long) -> Unit = { _, _, _ -> },
     onSelectCard: (String) -> Unit = {},
+    onMoveClip: (com.reelcap.app.data.Segment, Int) -> Unit = { _, _ -> },
 ) {
     val density = LocalDensity.current
     val haptic = rememberHaptic()
@@ -105,6 +106,11 @@ fun EditorTimeline(
     var bdrag by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
     var gdrag by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
     var cdrag by remember { mutableStateOf<EdgeDrag?>(null) }
+    // A clip picked up with a long press, and where the finger is (x) while it is carried.
+    var rdrag by remember { mutableStateOf<Pair<com.reelcap.app.data.Segment, Float>?>(null) }
+    val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val hapticsOn = com.reelcap.app.ui.components.LocalHapticsEnabled.current
+    fun lift() { if (hapticsOn) feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
     var scrubbing by remember { mutableStateOf(false) }
     val textMeasurer = rememberTextMeasurer()
     val labelStyle = remember(RC.dark) { TextStyle(fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = RC.TextPrimary) }
@@ -141,10 +147,11 @@ fun EditorTimeline(
                     fun xOf(t: Long) = center + (t - posFn()) * ppm.floatValue
                     fun tOf(x: Float) = posFn() + ((x - center) / ppm.floatValue).toLong()
 
-                    // 0 scrub, 1/2 caption edges, 3/4 B-roll edges, 5 move B-roll, 6/7 clip edges, 8/9 graphic edges, 10 move graphic
+                    // 0 scrub, 1/2 caption edges, 3/4 B-roll edges, 5 move B-roll, 6/7 clip edges, 8/9 graphic edges,
+                    // 10 move graphic, 11 carry a clip to a new place
                     var mode = 0
                     val selId = s.selectedGroupId
-                    val selB = s.selectedBRollId
+                    var selB = s.selectedBRollId
                     var dStart = 0L
                     var dEnd = 0L
                     var bMax = Long.MAX_VALUE
@@ -161,15 +168,14 @@ fun EditorTimeline(
                     }
                     val selC = s.selectedClip
                     if (mode == 0 && selC != null && down.position.y in vTop..vBottom) {
-                        val cs = s.timeMap.toEdited(selC.startMs)
-                        val ce = s.timeMap.toEdited(selC.endMs)
+                        val (cs, ce) = s.timeMap.rangeOf(selC.startMs, selC.endMs) ?: (s.timeMap.toEdited(selC.startMs) to s.timeMap.toEdited(selC.endMs))
                         mode = when {
                             abs(down.position.x - xOf(cs)) < edgePx * 1.4f -> 6
                             abs(down.position.x - xOf(ce)) < edgePx * 1.4f -> 7
                             else -> 0
                         }
                     }
-                    val selG = s.selectedGraphicId
+                    var selG = s.selectedGraphicId
                     if (mode == 0 && selG != null && down.position.y in gTop..gBottom) {
                         s.timeline.graphics.firstOrNull { it.g.id == selG }?.let { g ->
                             dStart = g.startMs; dEnd = g.endMs
@@ -195,7 +201,57 @@ fun EditorTimeline(
                     var moved = false
                     var totalDx = 0f
                     var pos = posFn().toFloat()
-                    while (true) {
+                    var carried: com.reelcap.app.data.Segment? = null
+
+                    // Long press picks up what is under the finger, CapCut style: pop-ups, text and B-roll
+                    // then slide in time, and a clip can be carried to another place in the video.
+                    var lifted = false
+                    if (mode == 0) {
+                        val t0 = tOf(down.position.x)
+                        val y0 = down.position.y
+                        val m = s.timeMap
+                        val pickG = if (y0 in gTop..gBottom) s.timeline.graphics.lastOrNull { t0 in it.startMs..it.endMs } else null
+                        val pickB = if (y0 in brTop..brBottom) s.brolls.lastOrNull { t0 in it.startMs..it.endMs } else null
+                        val pickC = if (y0 in vTop..vBottom && t0 >= m.leadMs && t0 < m.videoEndMs && (s.project?.clips()?.size ?: 0) > 1) {
+                            val src = m.toSource(t0)
+                            s.project?.clips()?.firstOrNull { src >= it.startMs && src < it.endMs }
+                        } else null
+                        if (pickG != null || pickB != null || pickC != null) {
+                            val res = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                var r = 0
+                                while (r == 0) {
+                                    val e = awaitPointerEvent()
+                                    val c = e.changes.firstOrNull { it.id == down.id } ?: e.changes.first()
+                                    when {
+                                        e.changes.none { it.pressed } -> r = 1
+                                        e.changes.count { it.pressed } > 1 -> r = 2
+                                        (c.position - down.position).getDistance() > touchSlop -> { totalDx = c.position.x - down.position.x; r = 2 }
+                                    }
+                                }
+                                r
+                            }
+                            when {
+                                res == 1 -> lifted = true
+                                res != null -> Unit
+                                pickG != null -> {
+                                    lift(); onSelectGraphic(pickG.g.id)
+                                    selG = pickG.g.id; dStart = pickG.startMs; dEnd = pickG.endMs; mode = 10
+                                    gdrag = Triple(pickG.g.id, dStart, dEnd)
+                                }
+                                pickB != null -> {
+                                    lift(); onSelectBRoll(pickB.id)
+                                    selB = pickB.id; dStart = pickB.startMs; dEnd = pickB.endMs; mode = 5
+                                    bdrag = Triple(pickB.id, dStart, dEnd)
+                                }
+                                pickC != null -> {
+                                    lift(); onSelectClip(t0)
+                                    carried = pickC; mode = 11
+                                    rdrag = pickC to down.position.x
+                                }
+                            }
+                        }
+                    }
+                    if (!lifted) while (true) {
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
                         if (pressed.isEmpty()) break
@@ -237,6 +293,7 @@ fun EditorTimeline(
                                     dEnd = dStart + len
                                     gdrag = Triple(selG!!, dStart, dEnd)
                                 }
+                                11 -> rdrag = carried!! to pressed.first().position.x
                             }
                         }
                         event.changes.forEach { it.consume() }
@@ -261,6 +318,12 @@ fun EditorTimeline(
                                 else -> onSelectClip(t.coerceIn(m.leadMs, (m.videoEndMs - 1).coerceAtLeast(m.leadMs)))
                             }
                         } else onSelect(null)
+                    } else if (mode == 11) {
+                        val c = carried!!
+                        val n = s.project?.orderedClips()?.size ?: 1
+                        val to = reorderSlot(size.width.toFloat(), n, rdrag?.second ?: down.position.x, reorderTileW(size.width.toFloat(), n, density.density))
+                        onMoveClip(c, to)
+                        lift()
                     } else if (mode == 6 || mode == 7) {
                         cdrag?.let { d ->
                             val src = (if (d.start) d.clip.startMs else d.clip.endMs) + (d.deltaMs * d.clip.speed).toLong()
@@ -281,6 +344,7 @@ fun EditorTimeline(
                     bdrag = null
                     gdrag = null
                     cdrag = null
+                    rdrag = null
                     scrubbing = false
                 }
             },
@@ -375,12 +439,11 @@ fun EditorTimeline(
         // --- The user's clips: a thin gap where the video was split, the speed on sped-up clips,
         // and a frame with handles around the picked clip.
         state.project?.let { proj ->
-            val clips = proj.clips()
-            clips.forEachIndexed { i, c ->
-                val cs = map.toEdited(c.startMs)
-                val ce = map.toEdited(c.endMs)
+            val clips = proj.orderedClips()
+            clips.forEachIndexed { _, c ->
+                val (cs, ce) = map.rangeOf(c.startMs, c.endMs) ?: return@forEachIndexed
                 if (ce < visStart || cs > visEnd) return@forEachIndexed
-                if (i > 0) drawLine(RC.Bg, Offset(xOf(cs), vidTop), Offset(xOf(cs), vidTop + vidH), 2.5.dp.toPx())
+                if (cs > map.leadMs) drawLine(RC.Bg, Offset(xOf(cs), vidTop), Offset(xOf(cs), vidTop + vidH), 2.5.dp.toPx())
                 if (c.speed != 1f && xOf(ce) - xOf(cs) > 30.dp.toPx()) {
                     val txt = textMeasurer.measure(formatSpeed(c.speed), labelStyle.copy(color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold))
                     val bx = maxOf(xOf(cs), 0f) + 4.dp.toPx()
@@ -540,8 +603,9 @@ fun EditorTimeline(
         // --- The picked clip, on top of everything in its lane.
         state.selectedClip?.let { c ->
             val d = cdrag
-            var cs = xOf(map.toEdited(c.startMs))
-            var ce = xOf(map.toEdited(c.endMs))
+            val range = map.rangeOf(c.startMs, c.endMs) ?: (map.toEdited(c.startMs) to map.toEdited(c.endMs))
+            var cs = xOf(range.first)
+            var ce = xOf(range.second)
             if (d != null) { if (d.start) cs += d.deltaMs * p else ce += d.deltaMs * p }
             if (ce > cs) {
                 val stroke = 2.5.dp.toPx()
@@ -558,7 +622,67 @@ fun EditorTimeline(
         // --- Playhead.
         drawLine(RC.TextPrimary, Offset(center, (RULER_H.toPx() * k) - 2.dp.toPx()), Offset(center, size.height), 2.dp.toPx())
         drawCircle(RC.TextPrimary, 4.5.dp.toPx(), Offset(center, (RULER_H.toPx() * k) - 2.dp.toPx()))
+
+        // --- A clip being carried: every clip shrinks to a tile in play order, the others make room
+        // where it would land, and the carried one follows the finger.
+        val carry = rdrag
+        val ordered = state.project?.orderedClips().orEmpty()
+        if (carry != null && ordered.size > 1) {
+            val (clip, fx) = carry
+            val n = ordered.size
+            val tw = reorderTileW(w, n, this.density)
+            val x0 = (w - tw * n) / 2f
+            val from = ordered.indexOfFirst { it.startMs == clip.startMs }
+            val to = reorderSlot(w, n, fx, tw)
+            val top = vidTop - 4.dp.toPx()
+            val th = vidH + 8.dp.toPx()
+            drawRect(RC.Bg.copy(alpha = 0.94f), Offset(0f, top - 4.dp.toPx()), Size(w, th + 8.dp.toPx()))
+            fun tile(c: com.reelcap.app.data.Segment, x: Float, lifted: Boolean) {
+                val inset = if (lifted) 0f else 3.dp.toPx()
+                val l = x + 2.dp.toPx()
+                val tileW = tw - 4.dp.toPx()
+                val box = RoundRect(l, top + inset, l + tileW, top + th - inset, CornerRadius(r))
+                clipPath(Path().apply { addRoundRect(box) }) {
+                    drawRect(RC.SurfaceRaised, Offset(box.left, box.top), Size(box.width, box.height))
+                    if (filmstrip.isNotEmpty()) {
+                        val img = nearestFrame(filmstrip, (c.startMs + c.endMs) / 2).second
+                        val srcW = (img.height * box.width / box.height).roundToInt().coerceIn(1, img.width)
+                        drawImage(
+                            img,
+                            srcOffset = IntOffset((img.width - srcW) / 2, 0),
+                            srcSize = IntSize(srcW, img.height),
+                            dstOffset = IntOffset(box.left.roundToInt(), box.top.roundToInt()),
+                            dstSize = IntSize(box.width.roundToInt(), box.height.roundToInt()),
+                        )
+                    }
+                    val len = map.rangeOf(c.startMs, c.endMs)?.let { it.second - it.first } ?: c.durationMs
+                    val txt = textMeasurer.measure(String.format(java.util.Locale.US, "%.1fs", len / 1000f), labelStyle.copy(color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold))
+                    drawRect(Color.Black.copy(alpha = 0.5f), Offset(box.left, box.bottom - txt.size.height - 2.dp.toPx()), Size(box.width, txt.size.height + 2.dp.toPx()))
+                    drawText(txt, topLeft = Offset(box.left + (box.width - txt.size.width) / 2, box.bottom - txt.size.height - 1.dp.toPx()))
+                }
+                drawRoundRect(if (lifted) RC.Accent else RC.Border, Offset(box.left, box.top), Size(box.width, box.height), CornerRadius(r), style = Stroke(if (lifted) 2.5.dp.toPx() else 1.dp.toPx()))
+            }
+            var slot = 0
+            ordered.forEachIndexed { i, c ->
+                if (i == from) return@forEachIndexed
+                if (slot == to) slot++
+                tile(c, x0 + slot * tw, lifted = false)
+                slot++
+            }
+            drawRoundRect(RC.Accent.copy(alpha = 0.18f), Offset(x0 + to * tw + 2.dp.toPx(), top), Size(tw - 4.dp.toPx(), th), CornerRadius(r))
+            if (from >= 0) tile(clip, (fx - tw / 2).coerceIn(0f, w - tw), lifted = true)
+        }
     }
+}
+
+/** Width of one clip tile while a clip is carried: up to 64dp, smaller when there are many clips. */
+private fun reorderTileW(width: Float, n: Int, density: Float): Float =
+    minOf(64f * density, (width - 24f * density) / n.coerceAtLeast(1))
+
+/** Which place (0 until [n]) a clip carried at finger [x] would land in. */
+private fun reorderSlot(width: Float, n: Int, x: Float, tileW: Float): Int {
+    val x0 = (width - tileW * n) / 2f
+    return ((x - x0) / tileW).toInt().coerceIn(0, n - 1)
 }
 
 private fun nearestFrame(frames: List<Pair<Long, ImageBitmap>>, src: Long): Pair<Long, ImageBitmap> {

@@ -125,7 +125,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val outK = clamp01((at - (len - 320)) / 320f)
         val alpha = inK * (1f - outK)
         if (alpha <= 0.01f) return
-        val base = minOf(w, h * 9 / 16f) * 0.105f
+        val base = minOf(w.toFloat(), h * 9 / 16f) * 0.105f
         fill.typeface = fonts.hook
         fill.clearShadowLayer()
         fill.textAlign = Paint.Align.CENTER

@@ -10,6 +10,27 @@ class ClipEditTest {
         return p.withDerived()
     }
 
+    @Test fun carriedClipPlaysInItsNewPlace() {
+        // Three clips; the last one is carried to the front.
+        val p = project({ it.copy(splits = listOf(3000, 6000), order = listOf(6000, 0, 3000)) })
+        assertEquals(listOf(Segment(6000, 10_000), Segment(0, 3000), Segment(3000, 6000)), p.orderedClips())
+        assertEquals(listOf(Segment(6000, 10_000), Segment(0, 3000), Segment(3000, 6000)), p.keepSegments)
+        val map = p.timeMap()
+        assertEquals(10_000, map.editedDurationMs)
+        assertEquals(0, map.toEdited(6000))
+        assertEquals(4000, map.toEdited(0))
+        assertEquals(7000, map.toEdited(3000))
+        assertEquals(6000L, map.toSource(0))
+        assertEquals(4000L to 7000L, map.rangeOf(0, 3000))
+        assertEquals(0L to 4000L, map.rangeOf(6000, 10_000))
+    }
+
+    @Test fun aSplitAfterReorderingStaysWithItsClip() {
+        val p = project({ it.copy(splits = listOf(3000, 6000, 8000), order = listOf(6000, 0, 3000)) })
+        // 8000 is new: it plays right after the clip it was cut from.
+        assertEquals(listOf(6000L, 8000L, 0L, 3000L), p.orderedClips().map { it.startMs })
+    }
+
     @Test fun splitsMakeClipsWithoutCuttingAnything() {
         val p = project({ it.copy(splits = listOf(4000)) })
         assertEquals(listOf(Segment(0, 4000), Segment(4000, 10_000)), p.clips())
