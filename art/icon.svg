@@ -1,11 +1,14 @@
 <svg viewBox="0 0 1024 1024" width="1024" height="1024" xmlns="http://www.w3.org/2000/svg"><defs>
 <radialGradient id="ebg" cx="380" cy="320" r="880" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FF5A36"/><stop offset="1" stop-color="#E5361A"/></radialGradient></defs>
 <rect width="1024" height="1024" fill="url(#ebg)"/>
-<g transform="translate(48 50)" fill="#1C0D09">
+<!-- The sticker "e" and its hard shadow, centred together so the mark sits in the middle of the tile. -->
+<g transform="translate(512 512) scale(0.92) translate(-512 -512)">
+<g transform="translate(20 22)">
 <path d="M718 512 A206 206 0 1 0 676 660" fill="none" stroke="#1C0D09" stroke-width="116" stroke-linecap="round"/>
-<path d="M358 454 H718 A58 58 0 0 1 718 570 H358 A58 58 0 0 1 358 454 Z"/>
+<path d="M358 454 H718 A58 58 0 0 1 718 570 H358 A58 58 0 0 1 358 454 Z" fill="#1C0D09"/>
 </g>
-<g transform="translate(8 6)" fill="#fff">
+<g transform="translate(-20 -22)">
 <path d="M718 512 A206 206 0 1 0 676 660" fill="none" stroke="#fff" stroke-width="116" stroke-linecap="round"/>
-<path d="M358 454 H718 A58 58 0 0 1 718 570 H358 A58 58 0 0 1 358 454 Z"/>
+<path d="M358 454 H718 A58 58 0 0 1 718 570 H358 A58 58 0 0 1 358 454 Z" fill="#fff"/>
+</g>
 </g></svg>
