@@ -70,6 +70,12 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     ) {
         if (width <= 0 || height <= 0) return
         lastCaptionBox = null
+        // A title card before or after the video takes the whole frame.
+        timeline.cardAt(timeMs)?.let { (card, at, len) ->
+            graphicRenderer.clear()
+            drawCard(canvas, width, height, card, at, len, style)
+            return
+        }
         if (effects.vignette) drawVignette(canvas, width, height)
         if (effects.cinemaBars) {
             // Bars slide in over the first 400 ms.
@@ -94,6 +100,78 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     }
 
     private val barPaint = Paint().apply { color = android.graphics.Color.BLACK }
+    private val cardGlow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var cardGlowKey = 0L
+
+    /**
+     * A title card: big words on a dark frame with a soft glow in the caption colour. Fully opaque,
+     * because in the export there's only black under it. The words rise in and fade before it ends.
+     */
+    private fun drawCard(canvas: Canvas, w: Int, h: Int, card: com.reelcap.app.data.TitleCard, at: Long, len: Long, style: CaptionStyle) {
+        canvas.drawColor(0xFF111114.toInt())
+        val accent = style.highlightColor
+        val key = (w.toLong() shl 40) or (h.toLong() shl 20) or (accent.toLong() and 0xFFFFF)
+        if (key != cardGlowKey) {
+            cardGlowKey = key
+            cardGlow.shader = android.graphics.RadialGradient(
+                w / 2f, h * 0.46f, maxOf(w, h) * 0.55f,
+                intArrayOf(withAlpha(accent, 0.30f), withAlpha(accent, 0.08f), withAlpha(accent, 0f)), floatArrayOf(0f, 0.55f, 1f),
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), cardGlow)
+
+        val inK = 1f - (1f - clamp01(at / 460f)).let { it * it * it }
+        val outK = clamp01((at - (len - 320)) / 320f)
+        val alpha = inK * (1f - outK)
+        if (alpha <= 0.01f) return
+        val base = minOf(w, h * 9 / 16f) * 0.105f
+        fill.typeface = fonts.hook
+        fill.clearShadowLayer()
+        fill.textAlign = Paint.Align.CENTER
+        // Wrap the title to the frame; long titles get smaller.
+        var size = base
+        var lines: List<String>
+        while (true) {
+            fill.textSize = size
+            lines = wrap(card.title.trim(), w * 0.82f)
+            if (lines.size <= 3 || size < base * 0.55f) break
+            size *= 0.88f
+        }
+        val lineH = size * 1.08f
+        val subSize = size * 0.36f
+        val gap = size * 0.42f
+        val block = lineH * lines.size + if (card.sub.isNotBlank()) gap + subSize * 1.3f else 0f
+        val rise = (1f - inK) * size * 0.5f
+        var y = h * 0.46f - block / 2 + size * 0.86f + rise
+        fill.color = withAlpha(Color.WHITE, alpha)
+        lines.forEach { l -> canvas.drawText(l, w / 2f, y, fill); y += lineH }
+        // A short accent bar grows under the title.
+        val barW = size * 1.6f * inK
+        val barTop = y - lineH + size * 0.34f
+        boxPaint.color = withAlpha(accent, alpha)
+        rect.set(w / 2f - barW / 2, barTop, w / 2f + barW / 2, barTop + size * 0.1f)
+        canvas.drawRoundRect(rect, size * 0.05f, size * 0.05f, boxPaint)
+        if (card.sub.isNotBlank()) {
+            fill.typeface = fonts.watermark
+            fill.textSize = subSize
+            fill.color = withAlpha(Color.WHITE, alpha * 0.72f)
+            canvas.drawText(card.sub.trim(), w / 2f, barTop + gap + subSize, fill)
+        }
+        fill.textAlign = Paint.Align.LEFT
+    }
+
+    /** Splits [text] into lines no wider than [max] with the current [fill] size. */
+    private fun wrap(text: String, max: Float): List<String> {
+        val out = mutableListOf<String>()
+        var line = ""
+        text.split(Regex("\\s+")).filter { it.isNotEmpty() }.forEach { token ->
+            val candidate = if (line.isEmpty()) token else "$line $token"
+            if (line.isNotEmpty() && fill.measureText(candidate) > max) { out += line; line = token } else line = candidate
+        }
+        if (line.isNotEmpty()) out += line
+        return out.ifEmpty { listOf("") }
+    }
     private val vignettePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var vignetteSize = 0L
 

@@ -10,6 +10,7 @@ import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicLook
 import com.reelcap.app.data.GraphicType
 import com.reelcap.app.data.Project
+import com.reelcap.app.data.TitleCard
 import com.reelcap.app.data.Templates
 import com.reelcap.app.data.withCaptionStyle
 import java.util.UUID
@@ -47,7 +48,7 @@ object ChatPlanner {
 
     private val FILTERS = ColorFilterKind.entries.map { it.name.lowercase() }
     private val EFFECTS = listOf("viral", "punch", "emoji", "bars", "vignette", "progress", "fade")
-    private val REMOVABLE = listOf("popups", "text", "zooms", "broll", "hook", "color", "emoji")
+    private val REMOVABLE = listOf("popups", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro")
 
     private val SYSTEM = """
 You are Edio, a friendly video editor inside a phone app. First the user sends the numbered transcript of their short vertical video. Read all of it carefully and answer with:
@@ -73,7 +74,9 @@ quote|LINE|Quote           the punchline on screen, in the speaker's words
 cta|LINE|Text              a follow or save prompt
 text|LINE|Text             any short text on screen at that line
 heading|LINE|Text          a big section heading, for a new part of the video
-card|LINE|Text             a full-screen card with a few big words, to make one idea land
+card|LINE|Text             a full-screen card OVER the video at that line (it covers the speaker), to make one idea land
+intro|Title|Subtitle       an opening title screen that plays BEFORE the video starts (adds 2 seconds; subtitle optional)
+outro|Title|Subtitle       an ending screen that plays AFTER the video ends (adds 2 seconds; subtitle optional)
 prompt|LINE|Text           a chat window that types out what the speaker says to type into an app
 checklist|LINE|A;B;C       a checklist that ticks itself off
 step|LINE|N|TOTAL|Label    a "STEP 2 / 6" label where the speaker starts step N of TOTAL
@@ -85,6 +88,7 @@ Write only these lines: no markdown, no bullets, no other text.
 Rules:
 - Do what the user asked and nothing else. For a general wish ("make it better", "make it viral") pick a few edits that fit this video.
 - If they ask for something Edio can't do, say so kindly and make no edit. Edio never adds music or sound effects, and can't change what the speaker said.
+- For an opening screen, intro or title screen before the video, use intro, never card or hook. For an ending or closing screen, use outro. Only add them when the user asks.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
 - Labels, lists and quotes use the language and script of the transcript. Never invent facts the speaker did not say.
 - icon is one of: ${SmartPlanner.ICONS.joinToString(", ")}
@@ -310,6 +314,8 @@ Rules:
                         }
                         "color" -> p.copy(grade = ColorGrade())
                         "emoji" -> p.copy(effects = p.effects.copy(emojiPops = false))
+                        "intro" -> p.copy(intro = null)
+                        "outro" -> p.copy(outro = null)
                         else -> p
                     }
                     REMOVE_NAMES[arg]?.let { note("Removed $it") }
@@ -335,6 +341,14 @@ Rules:
                     // One title: a new one replaces the old.
                     p = p.copy(graphics = (p.graphics.filterNot { it.type == GraphicType.TEXT && it.atMs <= start + 1500 } + g).sortedBy { it.atMs })
                     note("Hook title")
+                }
+                "intro", "outro" -> {
+                    val title = arg.takeIf { it.length >= 2 } ?: continue
+                    val sub = parts.getOrNull(2).orEmpty()
+                    // Longer titles stay up a little longer.
+                    val card = TitleCard(title, sub, (1600L + (title.split(' ').size + sub.split(' ').size) * 160L).coerceIn(1800, 3200)).clamped()
+                    p = if (parts[0] == "intro") p.copy(intro = card) else p.copy(outro = card)
+                    note(if (parts[0] == "intro") "Opening screen" else "Ending screen")
                 }
                 "heading", "card", "prompt" -> {
                     val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
@@ -402,6 +416,6 @@ Rules:
     )
     private val REMOVE_NAMES = mapOf(
         "popups" to "pop-ups", "text" to "text", "zooms" to "zooms", "broll" to "B-roll", "hook" to "hook title",
-        "color" to "colour", "emoji" to "emoji",
+        "color" to "colour", "emoji" to "emoji", "intro" to "opening screen", "outro" to "ending screen",
     )
 }

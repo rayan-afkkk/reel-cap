@@ -123,9 +123,14 @@ private val Speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
 /** How fast a pop-up animates in, counts up and goes out. */
 private val PopSpeeds = listOf(0.5f, 0.75f, 1f, 1.5f, 2f, 3f)
 
+/** Lengths offered for the opening and ending screens, in seconds. */
+private val CardLengths = listOf(1f, 1.5f, 2f, 2.5f, 3f, 4f, 5f)
+
+private fun secs(s: Float): String = String.format(java.util.Locale.US, "%.1fs", s).replace(".0s", "s")
+
 /** A scrolling row of speed chips with the current one lit. */
 @Composable
-private fun SpeedChips(speeds: List<Float>, current: Float, onPick: (Float) -> Unit) {
+private fun SpeedChips(speeds: List<Float>, current: Float, label: (Float) -> String = ::formatSpeed, onPick: (Float) -> Unit) {
     Row(
         Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -134,7 +139,7 @@ private fun SpeedChips(speeds: List<Float>, current: Float, onPick: (Float) -> U
         speeds.forEach { sp ->
             val on = kotlin.math.abs(current - sp) < 0.01f
             Text(
-                formatSpeed(sp),
+                label(sp),
                 style = RCType.Button.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
                 color = if (on) RC.OnInk else RC.TextPrimary,
                 modifier = Modifier.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.Surface)
@@ -224,6 +229,9 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     LaunchedEffect(state.selectedClip == null) { if (state.selectedClip == null) speedOpen = false }
     var popSpeedOpen by remember { mutableStateOf(false) }
     LaunchedEffect(state.selectedGraphicId) { popSpeedOpen = false }
+    var cardLengthOpen by remember { mutableStateOf(false) }
+    var editingCard by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.selectedCard) { cardLengthOpen = false }
 
     LaunchedEffect(vm) {
         while (true) withFrameMillis {
@@ -381,6 +389,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                         onSelectClip = { t -> haptic.tick(); vm.selectClipAt(t) },
                         onClipEdge = { clip, start, src -> vm.moveClipEdge(clip, start, src) },
                         onRetimeGraphic = vm::retimeGraphic,
+                        onSelectCard = { which -> haptic.tick(); vm.selectCard(which) },
                         onEmptyLane = { lane ->
                             vm.pause()
                             panel = when (lane) {
@@ -396,8 +405,21 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                     val selB = state.brolls.firstOrNull { it.id == state.selectedBRollId }
                     val selG = project?.graphics?.firstOrNull { it.id == state.selectedGraphicId }
                     val selClip = state.selectedClip
+                    val selCard = state.selectedCard
+                    val card = selCard?.let { if (it == INTRO) project?.intro else project?.outro }
                     Box(Modifier.fillMaxWidth().height(72.dp).topLine(RC.Border)) {
                         when {
+                            selCard != null && card != null && cardLengthOpen -> ContextBar("Length", { cardLengthOpen = false }) {
+                                SpeedChips(CardLengths, card.durationMs / 1000f, label = ::secs) { sec ->
+                                    haptic.tick(); vm.setCardLength(selCard, (sec * 1000).toLong())
+                                }
+                            }
+                            selCard != null && card != null -> ContextBar(if (selCard == INTRO) "Intro" else "End", { vm.clearSelection() }) {
+                                ToolItem(Lucide.Pencil, "Edit text") { vm.pause(); editingCard = selCard }
+                                ToolItem(Lucide.Timer, secs(card.durationMs / 1000f)) { haptic.tick(); cardLengthOpen = true }
+                                ToolItem(Lucide.Eye, "Preview") { vm.showCard(selCard) }
+                                ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeCard(selCard) }
+                            }
                             selClip != null && speedOpen -> ContextBar("Speed", { speedOpen = false }) {
                                 SpeedChips(Speeds, selClip.speed) { sp -> haptic.tick(); vm.setClipSpeed(selClip, sp) }
                             }
@@ -528,6 +550,15 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
         }
         if (renaming) {
             TextInputDialog("Rename project", project.name, onDismiss = { renaming = false }, onConfirm = { vm.rename(it); renaming = false })
+        }
+        editingCard?.let { which ->
+            val c = if (which == INTRO) project.intro else project.outro
+            if (c == null) editingCard = null else TextInputDialog(
+                if (which == INTRO) "Opening screen" else "Ending screen",
+                listOf(c.title, c.sub).filter { it.isNotBlank() }.joinToString("\n"), singleLine = false,
+                onDismiss = { editingCard = null },
+                onConfirm = { vm.setCardText(which, it); editingCard = null },
+            )
         }
         editingGroup?.let { gid ->
             val g = project.groups.firstOrNull { it.id == gid }
@@ -920,7 +951,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewG
             val now = System.currentTimeMillis()
             when {
                 onGraphic -> vm.selectGraphic(box!!.id)
-                st.selectedGraphicId != null || st.selectedGroupId != null || st.selectedBRollId != null -> vm.clearSelection()
+                st.selectedGraphicId != null || st.selectedGroupId != null || st.selectedBRollId != null || st.selectedCard != null -> vm.clearSelection()
                 now - lastTap < 300 -> { lastTap = 0; onDoubleTap() }
                 else -> { lastTap = now; onTap() }
             }

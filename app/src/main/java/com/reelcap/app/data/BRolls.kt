@@ -71,7 +71,7 @@ const val BROLL_MOVE_MS = 320L
 fun buildBRolls(broll: List<BRoll>, map: TimeMap): List<RenderBRoll> =
     broll.mapNotNull { b ->
         val start = map.toEdited(b.atMs)
-        val end = (start + b.durationMs).coerceAtMost(map.editedDurationMs)
+        val end = (start + b.durationMs).coerceAtMost(map.videoEndMs)
         if (end - start < 150) null else RenderBRoll(b, start, end)
     }.sortedBy { it.startMs }
 

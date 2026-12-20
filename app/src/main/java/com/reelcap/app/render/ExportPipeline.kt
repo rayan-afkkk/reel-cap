@@ -117,8 +117,8 @@ class ExportPipeline @Inject constructor(
     private suspend fun render(p: Project, resolution: Resolution, out: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.Main) {
         val source = Uri.fromFile(repo.sourceFile(p.id))
         val segments = p.keepSegments.ifEmpty { listOf(com.reelcap.app.data.Segment(0, p.durationMs)) }
-        val map = TimeMap(segments)
-        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics, punchCuts = p.effects.punchCuts, viral = p.effects.viral)
+        val map = TimeMap(segments, p.leadMs, p.tailMs)
+        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics, punchCuts = p.effects.punchCuts, viral = p.effects.viral, intro = p.intro, outro = p.outro)
 
         val audioProcessors = mutableListOf<AudioProcessor>()
         val volume = p.audio.volume
@@ -203,8 +203,24 @@ class ExportPipeline @Inject constructor(
         val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, p.effects, brolls) { b -> repo.brollFile(p.id, b) }
         video += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(overlay))
 
-        val composition = Composition.Builder(EditedMediaItemSequence(items))
+        // Title cards add time before and after the video: a still black frame for their length (silent),
+        // with the card itself drawn on top by the overlay, exactly as in the preview.
+        val cards = p.leadMs > 0 || p.tailMs > 0
+        val sequence = if (!cards) items else {
+            val frame = blackFrame(w, h)
+            val rate = maxOf(p.export.fps, sourceFps.roundToInt())
+            fun card(ms: Long) = EditedMediaItem.Builder(
+                MediaItem.Builder().setUri(Uri.fromFile(frame)).setMimeType(MimeTypes.IMAGE_PNG).setImageDurationMs(ms).build(),
+            ).setFrameRate(rate).build()
+            buildList {
+                if (p.leadMs > 0) add(card(p.leadMs))
+                addAll(items)
+                if (p.tailMs > 0) add(card(p.tailMs))
+            }
+        }
+        val composition = Composition.Builder(EditedMediaItemSequence(sequence))
             .setEffects(androidx.media3.transformer.Effects(emptyList(), video))
+            .apply { if (cards && withSound) experimentalSetForceAudioTrack(true) }
             .build()
 
         val encoderFactory = DefaultEncoderFactory.Builder(context)
@@ -245,6 +261,18 @@ class ExportPipeline @Inject constructor(
                 poller.cancel()
             }
         }
+    }
+
+    /** A black still the size of the frame, for the time a title card is on screen. */
+    private fun blackFrame(w: Int, h: Int): File {
+        val f = File(context.cacheDir, "export/card_${w}x$h.png")
+        if (f.length() > 0) return f
+        f.parentFile?.mkdirs()
+        val bmp = android.graphics.Bitmap.createBitmap((w / 2).coerceAtLeast(2), (h / 2).coerceAtLeast(2), android.graphics.Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(android.graphics.Color.BLACK)
+        f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bmp.recycle()
+        return f
     }
 
     private class ConstantSpeed(private val speed: Float) : androidx.media3.common.audio.SpeedProvider {

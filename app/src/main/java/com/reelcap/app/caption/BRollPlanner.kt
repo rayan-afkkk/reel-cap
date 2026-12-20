@@ -21,8 +21,8 @@ object BRollPlanner {
 
     fun plan(media: List<BRoll>, groups: List<CaptionGroup>, map: TimeMap, existing: List<RenderBRoll>): List<BRoll> {
         if (media.isEmpty()) return emptyList()
-        val end = map.editedDurationMs
-        val from = HOOK_MS
+        val end = map.videoEndMs
+        val from = map.leadMs + HOOK_MS
         val to = end - TAIL_MS
         if (to - from < 1000) return emptyList()
 

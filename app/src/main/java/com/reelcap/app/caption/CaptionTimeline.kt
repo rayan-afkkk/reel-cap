@@ -33,7 +33,19 @@ class CaptionTimeline(
     val punches: List<LongRange> = emptyList(),
     /** The viral pass: framing changes, push-ins, shakes, slams and flashes. Null when it's off. */
     val motion: MotionPlan? = null,
+    /** Title card before the video ([0, introEndMs)) and end card after it ([outroStartMs, durationMs)). */
+    val intro: com.reelcap.app.data.TitleCard? = null,
+    val outro: com.reelcap.app.data.TitleCard? = null,
+    val introEndMs: Long = 0,
+    val outroStartMs: Long = durationMs,
 ) {
+    /** The title card on screen at [t], with how far into it that is and how long it lasts. */
+    fun cardAt(t: Long): Triple<com.reelcap.app.data.TitleCard, Long, Long>? = when {
+        intro != null && t < introEndMs -> Triple(intro, t.coerceAtLeast(0), introEndMs)
+        outro != null && t >= outroStartMs -> Triple(outro, t - outroStartMs, durationMs - outroStartMs)
+        else -> null
+    }
+
     /** Whether the speaker video moves at all (zooms, punch-ins or the viral camera). */
     val hasCamera: Boolean get() = zooms.isNotEmpty() || punches.isNotEmpty() || motion != null
 
@@ -96,6 +108,8 @@ class CaptionTimeline(
             graphics: List<com.reelcap.app.data.Graphic> = emptyList(),
             punchCuts: Boolean = false,
             viral: Boolean = false,
+            intro: com.reelcap.app.data.TitleCard? = null,
+            outro: com.reelcap.app.data.TitleCard? = null,
         ): CaptionTimeline {
             val render = groups.mapNotNull { g ->
                 val words = g.words.filter { map.isKept(it.startMs, it.endMs) }.map { w ->
@@ -111,14 +125,18 @@ class CaptionTimeline(
             }
             val rg = graphics.filter { map.isKept(it.atMs, it.atMs + 1) }.map {
                 val s = map.toEdited(it.atMs)
-                RenderGraphic(it, s, (s + it.durationMs).coerceAtMost(map.editedDurationMs))
+                RenderGraphic(it, s, (s + it.durationMs).coerceAtMost(map.videoEndMs))
             }.filter { it.endMs - it.startMs > 300 }.sortedBy { it.startMs }
             // The viral camera already changes framing at cuts, so the simpler punch-ins step aside.
             val punches = if (viral || !punchCuts || map.segments.size < 2) emptyList() else map.segments.mapIndexedNotNull { i, seg ->
                 if (i % 2 == 0) null else { val s = map.toEdited(seg.startMs); s until s + seg.editedMs }
             }
-            val motion = if (viral && render.isNotEmpty()) ViralMotion.plan(render, map, map.editedDurationMs) else null
-            return CaptionTimeline(render, rz, map.editedDurationMs, rg, punches, motion)
+            val motion = if (viral && render.isNotEmpty()) ViralMotion.plan(render, map, map.videoEndMs) else null
+            return CaptionTimeline(
+                render, rz, map.editedDurationMs, rg, punches, motion,
+                intro = intro.takeIf { map.leadMs > 0 }, outro = outro.takeIf { map.tailMs > 0 },
+                introEndMs = map.leadMs, outroStartMs = map.videoEndMs,
+            )
         }
 
         /** A looping sample for template previews and onboarding. */

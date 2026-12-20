@@ -125,7 +125,7 @@ fun BriefSheet(
 @Composable
 private fun StatStrip(project: Project, state: EditorState) {
     val cuts = project.keepSegments.zipWithNext().count { (a, b) -> b.startMs > a.endMs }
-    val saved = (project.durationMs - project.editedDurationMs).coerceAtLeast(0)
+    val saved = (project.durationMs - project.videoEditedMs).coerceAtLeast(0)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Stat(Format.duration(project.editedDurationMs), if (saved >= 500) "was ${Format.duration(project.durationMs)}" else "long", strike = saved >= 500, Modifier.weight(1f))
         Stat("${project.groups.size}", "captions", false, Modifier.weight(1f))

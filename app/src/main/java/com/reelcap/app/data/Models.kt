@@ -275,6 +275,24 @@ data class BRoll(
     val maxDurationMs: Long get() = if (kind == BRollKind.VIDEO) (mediaDurationMs - clipStartMs).coerceAtLeast(300) else 15_000
 }
 
+/**
+ * A full-screen title card that plays before the video starts ([Project.intro]) or after it ends
+ * ([Project.outro]). It adds time to the reel; it never covers the speaker. Only added when asked for.
+ */
+@Serializable
+data class TitleCard(
+    val title: String,
+    val sub: String = "",
+    val durationMs: Long = 2000,
+) {
+    fun clamped() = copy(title = title.take(80), sub = sub.take(80), durationMs = durationMs.coerceIn(MIN_MS, MAX_MS))
+
+    companion object {
+        const val MIN_MS = 800L
+        const val MAX_MS = 6000L
+    }
+}
+
 @Serializable
 data class Project(
     val id: String,
@@ -335,7 +353,16 @@ data class Project(
     val musicBlocked: Boolean = false,
     /** The music was removed in Edio (only the voice was kept). */
     val musicRemoved: Boolean = false,
+    /** Title card before the video, and end card after it (each adds time). */
+    val intro: TitleCard? = null,
+    val outro: TitleCard? = null,
 ) {
+    val leadMs: Long get() = intro?.durationMs ?: 0
+    val tailMs: Long get() = outro?.durationMs ?: 0
+
+    /** The edited timeline: cards, cuts and speeds. */
+    fun timeMap(): TimeMap = TimeMap(keepSegments, leadMs, tailMs)
+
     /** Recomputes [keepSegments] from trim and silences. */
     fun withDerived(): Project = copy(keepSegments = computeKeepSegments())
 
@@ -382,5 +409,8 @@ data class Project(
         FrameMode.ORIGINAL -> false
         FrameMode.AUTO -> !isLandscape
     }
-    val editedDurationMs: Long get() = keepSegments.sumOf { it.editedMs }.takeIf { it > 0 } ?: durationMs
+    /** Length of the video part of the reel, after cuts and speed changes. */
+    val videoEditedMs: Long get() = keepSegments.sumOf { it.editedMs }.takeIf { it > 0 } ?: durationMs
+    /** The whole reel, title cards included. */
+    val editedDurationMs: Long get() = videoEditedMs + leadMs + tailMs
 }

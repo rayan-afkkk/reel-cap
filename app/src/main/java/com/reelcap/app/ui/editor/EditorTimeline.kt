@@ -93,6 +93,7 @@ fun EditorTimeline(
     onSelectClip: (Long) -> Unit = {},
     onClipEdge: (com.reelcap.app.data.Segment, Boolean, Long) -> Unit = { _, _, _ -> },
     onRetimeGraphic: (String, Long, Long) -> Unit = { _, _, _ -> },
+    onSelectCard: (String) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val haptic = rememberHaptic()
@@ -253,7 +254,12 @@ fun EditorTimeline(
                             if (s.brolls.isEmpty()) onEmptyLane(Lane.BROLL)
                             else onSelectBRoll(s.brolls.lastOrNull { t in it.startMs..it.endMs }?.id)
                         } else if (y in vTop..vBottom) {
-                            onSelectClip(t.coerceIn(0, duration))
+                            val m = s.timeMap
+                            when {
+                                s.project?.intro != null && t < m.leadMs -> onSelectCard(INTRO)
+                                s.project?.outro != null && t >= m.videoEndMs -> onSelectCard(OUTRO)
+                                else -> onSelectClip(t.coerceIn(m.leadMs, (m.videoEndMs - 1).coerceAtLeast(m.leadMs)))
+                            }
                         } else onSelect(null)
                     } else if (mode == 6 || mode == 7) {
                         cdrag?.let { d ->
@@ -494,8 +500,8 @@ fun EditorTimeline(
             val base = vidTop + vidH - 2.dp.toPx()
             val step = 3.dp.toPx()
             val barW = 1.6.dp.toPx()
-            var x = maxOf(xOf(0), 0f)
-            val end = minOf(xOf(duration), w)
+            var x = maxOf(xOf(map.leadMs), 0f)
+            val end = minOf(xOf(map.videoEndMs), w)
             drawRect(Color.Black.copy(alpha = 0.45f), Offset(x, vidTop + vidH - waveH - 4.dp.toPx()), Size((end - x).coerceAtLeast(0f), waveH + 4.dp.toPx()))
             while (x < end) {
                 val t = positionMs + ((x - center) / p).toLong()
@@ -506,6 +512,24 @@ fun EditorTimeline(
                 x += step
             }
         }
+
+        // --- Opening and ending screens: solid blocks before and after the video.
+        fun cardBlock(from: Long, to: Long, name: String, selected: Boolean) {
+            if (to <= from || to < visStart || from > visEnd) return
+            val left = xOf(from) + 1.dp.toPx()
+            val right = xOf(to) - 1.dp.toPx()
+            if (right - left < 2f) return
+            drawRoundRect(Color(0xFF111114), Offset(left, vidTop), Size(right - left, vidH), CornerRadius(r))
+            drawRoundRect(RC.Accent.copy(alpha = 0.22f), Offset(left, vidTop), Size(right - left, vidH), CornerRadius(r))
+            drawRoundRect(if (selected) RC.TextPrimary else RC.Accent, Offset(left, vidTop), Size(right - left, vidH), CornerRadius(r), style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
+            if (right - left > 24.dp.toPx()) {
+                val txt = textMeasurer.measure(name, labelStyle.copy(color = Color.White, fontWeight = FontWeight.Bold), overflow = TextOverflow.Ellipsis, maxLines = 1,
+                    constraints = Constraints(maxWidth = (right - left - 8.dp.toPx()).roundToInt().coerceAtLeast(1)))
+                drawText(txt, topLeft = Offset(left + 4.dp.toPx(), vidTop + (vidH - txt.size.height) / 2))
+            }
+        }
+        state.project?.intro?.let { cardBlock(0, map.leadMs, it.title.ifBlank { "Intro" }, state.selectedCard == INTRO) }
+        state.project?.outro?.let { cardBlock(map.videoEndMs, map.editedDurationMs, it.title.ifBlank { "End" }, state.selectedCard == OUTRO) }
 
         // --- Start/end shading outside the timeline.
         val startX = xOf(0)

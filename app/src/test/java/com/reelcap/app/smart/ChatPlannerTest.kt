@@ -127,6 +127,28 @@ class ChatPlannerTest {
     }
 
     @Test
+    fun openingAndEndingScreensAddTimeInsteadOfCoveringTheVideo() {
+        val p = project()
+        val out = ChatPlanner.apply("say|Added an opening and an ending screen.\nintro|My Morning Routine|Part 1\noutro|Follow for part two\nend", p).project
+        assertEquals("My Morning Routine", out.intro?.title)
+        assertEquals("Part 1", out.intro?.sub)
+        assertEquals("Follow for part two", out.outro?.title)
+        assertTrue(out.leadMs > 0 && out.tailMs > 0)
+        assertEquals(p.editedDurationMs + out.leadMs + out.tailMs, out.editedDurationMs)
+        // Nothing is drawn over the speaker for it.
+        assertEquals(p.graphics, out.graphics)
+        val cleared = ChatPlanner.apply("say|Removed.\nremove|intro\nremove|outro\nend", out).project
+        assertEquals(null, cleared.intro)
+        assertEquals(null, cleared.outro)
+        assertEquals(p.editedDurationMs, cleared.editedDurationMs)
+    }
+
+    @Test
+    fun systemPromptFitsTheServerLimit() {
+        assertTrue(ChatPlanner.system.length < 9000)
+    }
+
+    @Test
     fun talkOnlyLeavesTheProjectAlone() {
         val p = project()
         val out = ChatPlanner.apply("say|Edio doesn't add music, but I can make your words pop.\nend", p)

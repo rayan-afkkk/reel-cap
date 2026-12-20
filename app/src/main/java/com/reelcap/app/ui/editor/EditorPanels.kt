@@ -157,7 +157,7 @@ fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss
             Text("Final length ${Format.duration(project.editedDurationMs)} of ${Format.duration(project.durationMs)}", style = RCType.Meta, color = RC.TextTertiary)
         }
         VSpacer(10.dp)
-        val removed = project.durationMs - project.editedDurationMs - ((project.trim?.let { project.durationMs - it.durationMs }) ?: 0)
+        val removed = project.durationMs - project.videoEditedMs - ((project.trim?.let { project.durationMs - it.durationMs }) ?: 0)
         ListRow(
             Lucide.Scissors, "Cut silences",
             subtitle = "${project.silences.size} pauses found · ${Format.clock(removed.coerceAtLeast(0))} removed",

@@ -38,11 +38,11 @@ object BRollSuggester {
 
     fun suggest(groups: List<CaptionGroup>, map: TimeMap, max: Int = 5): List<BRollIdea> {
         data class Cand(val g: CaptionGroup, val edited: Long, val idea: String, val keyword: String, val key: Boolean)
-        val end = map.editedDurationMs
+        val end = map.videoEndMs
         val cands = groups.mapNotNull { g ->
             if (!map.isKept(g.startMs, g.endMs)) return@mapNotNull null
             val edited = map.toEdited(g.startMs)
-            if (edited < HOOK_MS || edited > end - 1200) return@mapNotNull null
+            if (edited < map.leadMs + HOOK_MS || edited > end - 1200) return@mapNotNull null
             val hit = g.words.firstNotNullOfOrNull { w -> index[clean(w.text)]?.let { it to clean(w.text) } }
             if (hit != null) Cand(g, edited, hit.first, hit.second, g.words.any { it.isKey }) else null
         }
