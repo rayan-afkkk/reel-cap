@@ -171,3 +171,13 @@ line.axis { stroke: var(--axis); stroke-width: 1; }
   .tbl { font-size: 12px; }
   .card { overflow-x: auto; }
 }
+
+/* Public legal pages (/privacy, /terms). */
+.legal { max-width: 680px; margin: 0 auto; padding: 40px 22px 64px; font-size: 16px; line-height: 1.6; }
+.legal-brand { display: inline-block; font-weight: 800; font-size: 18px; letter-spacing: -0.02em; color: var(--s1); margin-bottom: 18px; }
+.legal h1 { font-size: 32px; line-height: 1.15; letter-spacing: -0.03em; margin: 0 0 6px; }
+.legal-date { color: var(--ink-3); margin: 0 0 28px; font-size: 14px; }
+.legal h2 { font-size: 17px; margin: 26px 0 6px; }
+.legal p { margin: 0; color: var(--ink-2); }
+.legal-nav { display: flex; gap: 10px; margin-top: 40px; color: var(--ink-3); font-size: 14px; }
+.legal-nav a { color: var(--ink-2); font-weight: 600; }

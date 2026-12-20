@@ -64,9 +64,9 @@ private val libraries = listOf(
     Library("Noto Nastaliq Urdu & Noto Sans Devanagari", "SIL Open Font License 1.1", "https://fonts.google.com/noto"),
 )
 
-private const val UPDATED = "20 December 2026"
+internal const val UPDATED = "20 December 2026"
 
-private val privacy = listOf(
+internal val privacy = listOf(
     "The short version" to "Edio edits your videos on your phone. We have no accounts, no servers that receive your videos, and no ads. Your videos, captions and projects never leave your device unless you share or export them yourself. The one exception is the optional AI chat on the AI plan, explained below.",
     "What stays on your device" to "Videos and photos you pick, the audio we turn into captions, your transcripts, projects, B-roll and exported reels. All of it is stored in the app's private storage or in your gallery when you export. Uninstalling the app removes everything except videos you exported to your gallery.",
     "Captions are made on your phone" to "Speech-to-text runs entirely on your device. During setup the app downloads its caption engine files once from a public file host. That request contains no personal data, only the file being downloaded, plus the standard technical information any web request carries (such as your IP address), which the host may log under its own policy.",
@@ -84,7 +84,7 @@ private val privacy = listOf(
     "Contact" to "Questions about privacy: ${BillingConfig.SUPPORT_EMAIL}",
 )
 
-private val terms = listOf(
+internal val terms = listOf(
     "Agreement" to "By using Edio you agree to these terms. If you do not agree, please do not use the app.",
     "Plans" to "Edio is free to use for a set number of new videos each week, shown in the app. Edio Pro (a monthly or yearly subscription) removes that limit. The AI plan (monthly) includes Pro and the AI chat. Prices are shown in the app before you buy and are charged by Google Play.",
     "Renewal and cancellation" to "Subscriptions renew automatically at the end of each period unless cancelled at least 24 hours before. You can cancel anytime in Google Play → Payments & subscriptions. If a free trial is offered, you are charged when it ends unless you cancel before. Refunds follow Google Play's refund policy.",

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { COOKIE, tokenFor } from "./lib/auth";
 
-/** Everything needs the password, except the login page itself. */
+/** Everything needs the password, except the login page, the app's Spark endpoint and the public legal pages. */
 export async function proxy(req: NextRequest) {
   const password = process.env.DASHBOARD_PASSWORD;
   const connected = Boolean(process.env.POSTHOG_PROJECT_ID && process.env.POSTHOG_PERSONAL_API_KEY);
@@ -14,4 +14,4 @@ export async function proxy(req: NextRequest) {
   return NextResponse.redirect(url);
 }
 
-export const config = { matcher: ["/((?!login|api/login|api/spark|_next|favicon.ico|icon.svg|logo.svg).*)"] };
+export const config = { matcher: ["/((?!login|api/login|api/spark|privacy|terms|_next|favicon.ico|icon.svg|logo.svg).*)"] };

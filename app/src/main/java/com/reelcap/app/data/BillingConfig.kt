@@ -13,6 +13,8 @@ object BillingConfig {
     const val BASE_PLAN_YEARLY = "yearly"
     /** The AI plan: everything in Pro plus the chat that edits by request. One monthly base plan. */
     const val AI_ID = "edio_ai"
-    const val TERMS_URL = "https://play.google.com/about/play-terms/"
+    /** Public copies of the in-app policy and terms (dashboard/app/legal), for the Play listing. */
+    const val PRIVACY_URL = "https://reel-cap-dashboard.vercel.app/privacy"
+    const val TERMS_URL = "https://reel-cap-dashboard.vercel.app/terms"
     const val SUPPORT_EMAIL = "support@reelcap.app"
 }

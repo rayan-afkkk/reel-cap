@@ -1,0 +1,111 @@
+{
+  "updated": "20 December 2026",
+  "privacy": [
+    [
+      "The short version",
+      "Edio edits your videos on your phone. We have no accounts, no servers that receive your videos, and no ads. Your videos, captions and projects never leave your device unless you share or export them yourself. The one exception is the optional AI chat on the AI plan, explained below."
+    ],
+    [
+      "What stays on your device",
+      "Videos and photos you pick, the audio we turn into captions, your transcripts, projects, B-roll and exported reels. All of it is stored in the app's private storage or in your gallery when you export. Uninstalling the app removes everything except videos you exported to your gallery."
+    ],
+    [
+      "Captions are made on your phone",
+      "Speech-to-text runs entirely on your device. During setup the app downloads its caption engine files once from a public file host. That request contains no personal data, only the file being downloaded, plus the standard technical information any web request carries (such as your IP address), which the host may log under its own policy."
+    ],
+    [
+      "AI chat (AI plan, beta)",
+      "Only if you use the AI chat: each request you type, the numbered text transcript of that video and a short summary of its current edit are sent through Edio's server (hosted on Vercel), which passes them to Google's Gemini service to work out the edit and keeps nothing. A random ID made by the app (not linked to you) goes with them so requests per phone can be limited. Your video, sound and images are never sent. Google processes this under its Gemini API terms. Not using the chat means nothing is sent."
+    ],
+    [
+      "Purchases",
+      "Subscriptions are handled by Google Play. We never see your card or payment details. The app only checks with Google Play whether you have an active purchase."
+    ],
+    [
+      "Permissions",
+      "Photos and videos: only the items you pick, to edit them. Notifications: to show progress while a reel is processing or exporting. Nothing else."
+    ],
+    [
+      "Sound and face checks",
+      "To keep Edio for voice videos, the app checks a video's sound for music before editing it. Camera follow finds where your face is in the frame so it can keep you framed. Both run on your phone; nothing is uploaded."
+    ],
+    [
+      "Updates",
+      "Edio checks for a newer version and reads a small public settings file from GitHub so features and caption styles can be updated without a new install. These checks send nothing about you or your videos. Store installs are updated through Google Play."
+    ],
+    [
+      "Music removal",
+      "If you choose Remove music, Edio separates your voice from the music on your phone and keeps just the voice. The first time, it downloads the separation files once (about 35 MB) from GitHub; no video or sound is sent anywhere."
+    ],
+    [
+      "Usage insights",
+      "The app keeps simple usage stats on your phone: time on each screen, which tools you use, how smoothly screens run, how long captioning and exports take, and crash notes. You can see them in Settings → Usage insights and clear them anytime."
+    ],
+    [
+      "Anonymous usage sharing",
+      "To find what to improve, Edio sends anonymous usage events to our analytics provider, PostHog: which screens and tools are used and for how long, how smoothly the app runs, how long captioning and exports take, crash notes, onboarding answers, and paywall and purchase steps (never card details). Each event carries a random install ID, the app version, phone model, Android version and language. It never includes your videos, sound, captions, name, email or contacts, and there is no account. PostHog may see your IP address to estimate your country. You can turn this off anytime in Settings → Share anonymous usage; nothing more is sent after that."
+    ],
+    [
+      "Advertising and tracking",
+      "None. Edio has no ads, does not track you across other apps or websites, and does not build a profile about you."
+    ],
+    [
+      "Children",
+      "Edio is not directed at children under 13 and does not knowingly collect information from anyone."
+    ],
+    [
+      "Changes",
+      "If this policy changes, the new version will appear in the app with a new date at the top."
+    ],
+    [
+      "Contact",
+      "Questions about privacy: support@reelcap.app"
+    ]
+  ],
+  "terms": [
+    [
+      "Agreement",
+      "By using Edio you agree to these terms. If you do not agree, please do not use the app."
+    ],
+    [
+      "Plans",
+      "Edio is free to use for a set number of new videos each week, shown in the app. Edio Pro (a monthly or yearly subscription) removes that limit. The AI plan (monthly) includes Pro and the AI chat. Prices are shown in the app before you buy and are charged by Google Play."
+    ],
+    [
+      "Renewal and cancellation",
+      "Subscriptions renew automatically at the end of each period unless cancelled at least 24 hours before. You can cancel anytime in Google Play → Payments & subscriptions. If a free trial is offered, you are charged when it ends unless you cancel before. Refunds follow Google Play's refund policy."
+    ],
+    [
+      "Your content",
+      "You own the videos you edit and the reels you export. Edio claims no rights over them. You are responsible for having the rights to the footage, photos and voices you use."
+    ],
+    [
+      "Acceptable use",
+      "Don't use Edio to create content that is illegal, infringes others' rights, or harms people. Don't reverse-engineer or resell the app."
+    ],
+    [
+      "AI chat (beta)",
+      "The AI plan includes a set number of chat edits each month, shown in the app; unused edits don't carry over. The chat is in beta: its edits can be wrong, it needs an internet connection, and it may change or be removed. Undo reverses any chat edit."
+    ],
+    [
+      "Automatic features",
+      "Captions, cuts, zooms, graphics and B-roll placement are generated automatically and can contain mistakes. Please review your reel before publishing it."
+    ],
+    [
+      "No warranty",
+      "The app is provided as is. We work hard to keep it reliable but cannot guarantee it will be error-free or always available."
+    ],
+    [
+      "Liability",
+      "To the extent the law allows, Edio is not liable for indirect or consequential losses, or for lost content. Keep copies of footage that matters to you."
+    ],
+    [
+      "Changes",
+      "We may update these terms. Continuing to use the app after an update means you accept the new terms."
+    ],
+    [
+      "Contact",
+      "support@reelcap.app"
+    ]
+  ]
+}
