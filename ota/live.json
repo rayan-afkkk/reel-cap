@@ -37,7 +37,20 @@
     "banners": [],
     "paywall": {
       "highlight": null,
-      "badge": null
+      "badge": null,
+      "pro": [
+        "Unlimited new videos (free makes {free} a week)",
+        "Every caption style, look and effect",
+        "Full editor: split, speed, add clips, B-roll",
+        "Export up to 4K, never a watermark",
+        "New tools as soon as they land"
+      ],
+      "ai": [
+        "Everything in Edio Pro",
+        "{name}: edit your video by chatting",
+        "{videos} AI videos a month, {prompts} requests each",
+        "Ask for titles, pop-ups, cuts, colours and intro screens"
+      ]
     }
   },
   "analytics": {

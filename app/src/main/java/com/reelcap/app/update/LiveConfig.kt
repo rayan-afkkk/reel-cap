@@ -141,6 +141,12 @@ data class LiveConfig(
         val highlight: String? = null,
         /** Badge on the highlighted plan. Empty string hides it. */
         val badge: String? = null,
+        /**
+         * "What you get" lines for the Pro plans and for the AI plan (up to 6 each, 60 characters).
+         * {free}, {videos}, {prompts} and {name} are filled in. Null keeps the built-in lines.
+         */
+        val pro: List<String>? = null,
+        val ai: List<String>? = null,
     )
 
     @Serializable

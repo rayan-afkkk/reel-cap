@@ -3,6 +3,7 @@ package com.reelcap.app.ui.paywall
 import android.app.Activity
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -171,7 +172,9 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             )
-            VSpacer(20.dp)
+            VSpacer(16.dp)
+            WhatYouGet(if (selected == Plan.AI) liveUi.ui.paywall.ai else liveUi.ui.paywall.pro, ai = selected == Plan.AI)
+            VSpacer(16.dp)
             when {
                 products.loading -> repeat(3) { Shimmer(Modifier.fillMaxWidth().padding(vertical = 5.dp).height(56.dp), RoundedCornerShape(16.dp)) }
                 products.offers.isEmpty() -> Column(
@@ -252,6 +255,58 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null) {
         PurchaseEvent.Success, PurchaseEvent.Cancelled, null -> Unit
     }
     restoreMessage?.let { ErrorSheet("Nothing to restore", it, onDismiss = vm::clearRestoreMessage, icon = Lucide.RotateCcw) }
+}
+
+/** Built-in "what you get" lines; ota/live.json ui.paywall.pro / .ai replace them. */
+private val ProLines = listOf(
+    "Unlimited new videos (free makes {free} a week)",
+    "Every caption style, look and effect",
+    "Full editor: split, speed, add clips, B-roll",
+    "Export up to 4K, never a watermark",
+    "New tools as soon as they land",
+)
+private val AiLines = listOf(
+    "Everything in Edio Pro",
+    "{name}: edit your video by chatting",
+    "{videos} AI videos a month, {prompts} requests each",
+    "Ask for titles, pop-ups, cuts, colours and intro screens",
+)
+
+/** The selected plan's benefits, one tick per line. Changes with the plan. */
+@Composable
+private fun WhatYouGet(live: List<String>?, ai: Boolean) {
+    val cfg = com.reelcap.app.update.Live.current
+    val lines = (live?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() } ?: if (ai) AiLines else ProLines)
+        .take(6)
+        .map { l ->
+            l.replace("{free}", cfg.free.perWeek.toString()).replace("{videos}", cfg.ai.videos.toString())
+                .replace("{prompts}", cfg.ai.prompts.toString()).replace("{name}", cfg.ai.safeName).take(60)
+        }
+    androidx.compose.animation.AnimatedContent(
+        targetState = lines,
+        transitionSpec = { androidx.compose.animation.fadeIn(tween(220)) togetherWith androidx.compose.animation.fadeOut(tween(160)) },
+        label = "benefits",
+    ) { shown ->
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(PW.chip).padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            Text(
+                if (ai) "WITH PRO + AI" else "WITH EDIO PRO",
+                style = RCType.Meta.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Black, letterSpacing = 0.08.em),
+                color = PW.sub,
+            )
+            VSpacer(6.dp)
+            shown.forEach { line ->
+                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(20.dp).clip(CircleShape).background(RC.Accent), contentAlignment = Alignment.Center) {
+                        LIcon(Lucide.Check, null, tint = Color.White, size = 12.dp, strokeWidth = 3.2f)
+                    }
+                    Box(Modifier.width(10.dp))
+                    Text(line, style = RCType.Body.copy(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
+                }
+            }
+        }
+    }
 }
 
 private fun ctaLabel(offer: PlanOffer?): String = when {

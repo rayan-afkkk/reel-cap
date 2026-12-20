@@ -24,6 +24,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ui.banners` | Up to 3 promo cards on Home: `{ "id", "title", "message", "imageUrl": "https://…", "link": "https://…", "button": "See how", "from", "until" }`. Only https links and images. |
 | `ui.paywall.highlight` | Plan picked when the paywall opens: `"monthly"`, `"yearly"` or `"ai"`. |
 | `ui.paywall.badge` | Badge on that plan, e.g. `"Most loved"`. `""` hides it. |
+| `ui.paywall.pro` / `ui.paywall.ai` | The "What you get" list on the paywall for the Pro plans / the AI plan: up to 6 lines, 60 characters each. `{free}`, `{videos}`, `{prompts}` and `{name}` are filled in. `null` keeps the built-in lines. Builds 121 and newer. |
 
 ## Free access (skip the paywall)
 
