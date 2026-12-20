@@ -8,7 +8,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | Key | What it does |
 | --- | --- |
 | `minVersionCode` | Builds below this show a full-screen "Time to update Edio" and must update. Use it for broken versions only. |
-| `ai.*` | The AI chat (AI plan): `on` shows or hides it, `name` is what people see, `model` is the Gemini model behind it (e.g. `gemini-2.5-flash-lite`), `videosPerMonth` and `promptsPerVideo` are the limits, `beta` shows the Beta tag, `endpoint` is the dashboard's `https://…/api/spark` address (empty keeps the chat off). |
+| `ai.*` | The AI chat (AI plan): `on` shows or hides it, `name` is what people see, `model` is the Gemini model behind it (e.g. `gemini-3.1-flash-lite`), `videosPerMonth` and `promptsPerVideo` are the limits, `beta` shows the Beta tag, `endpoint` is the dashboard's `https://…/api/spark` address (empty keeps the chat off). |
 | `flags.*` | Kill switches. Set one to `false` to hide that feature everywhere: `musicRemoval`, `cameraFollow`, `brollIdeas`, `keepOffFace`, `updatePrompts` (the "new version" popup). `smartEdit: false` hides Smart edit and Chat in builds 95 and older (newer builds don't have them). |
 | `tuning.musicThreshold` | Music check: how sure (0.15 to 0.8) a second must be to count as music. Higher blocks fewer videos. |
 | `tuning.musicMinShare` | Music check: share of the video (0.01 to 0.5) that must be music before it is blocked. |

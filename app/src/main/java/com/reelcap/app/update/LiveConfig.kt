@@ -50,7 +50,7 @@ data class LiveConfig(
     data class Ai(
         val on: Boolean = true,
         val name: String = "Edio Spark",
-        val model: String = "gemini-2.5-flash-lite",
+        val model: String = "gemini-3.1-flash-lite",
         val videosPerMonth: Int = 30,
         val promptsPerVideo: Int = 3,
         val beta: Boolean = true,
@@ -58,7 +58,7 @@ data class LiveConfig(
     ) {
         val safeEndpoint: String? get() = endpoint.trim().takeIf { it.startsWith("https://") && it.length < 200 }
         val safeName: String get() = name.trim().take(24).ifEmpty { "Edio Spark" }
-        val safeModel: String get() = model.trim().takeIf { MODEL.matches(it) } ?: "gemini-2.5-flash-lite"
+        val safeModel: String get() = model.trim().takeIf { MODEL.matches(it) } ?: "gemini-3.1-flash-lite"
         val videos: Int get() = videosPerMonth.coerceIn(0, 1000)
         val prompts: Int get() = promptsPerVideo.coerceIn(1, 20)
 

@@ -11,7 +11,7 @@ export const maxDuration = 60;
 type Msg = { user: boolean; text: string };
 type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string };
 
-const MODELS = (process.env.GEMINI_MODELS || "gemini-2.5-flash-lite,gemini-3.5-flash-lite,gemini-3.1-flash-lite")
+const MODELS = (process.env.GEMINI_MODELS || "gemini-3.1-flash-lite,gemini-3.5-flash-lite")
   .split(",").map((m) => m.trim()).filter(Boolean);
 const PER_INSTALL_PER_DAY = Number(process.env.SPARK_PER_INSTALL_PER_DAY || 40);
 const ALL_PER_DAY = Number(process.env.SPARK_DAILY_LIMIT || 3000);
