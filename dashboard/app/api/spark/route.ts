@@ -74,7 +74,16 @@ export async function POST(req: Request) {
     cache: "no-store",
   });
   if (res.status === 429) return fail(429, "Spark is busy right now. Try again in a minute.");
-  if (!res.ok) return fail(502, "Spark couldn't answer right now. Try again in a minute.");
+  if (!res.ok) {
+    // Google's error code only (e.g. NOT_FOUND, PERMISSION_DENIED), never the key: helps tell a bad key from a retired model.
+    let detail = `gemini ${res.status}`;
+    try {
+      const e = (await res.json()) as { error?: { status?: string; message?: string } };
+      detail += ` ${e.error?.status ?? ""}: ${(e.error?.message ?? "").replace(/key=[^&\s]+/g, "key=…").slice(0, 160)}`;
+    } catch {}
+    console.error("spark:", detail);
+    return NextResponse.json({ error: "Spark couldn't answer right now. Try again in a minute.", detail }, { status: 502 });
+  }
   const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
   if (!text) return fail(502, "Spark had no answer for that. Try saying it another way.");
