@@ -53,7 +53,7 @@ data class LiveConfig(
         val name: String = "Edio Spark",
         val model: String = "gemini-3.1-flash-lite",
         val videosPerMonth: Int = 30,
-        val promptsPerVideo: Int = 5,
+        val promptsPerVideo: Int = 10,
         val beta: Boolean = true,
         val endpoint: String = "https://reel-cap-dashboard.vercel.app/api/spark",
     ) {

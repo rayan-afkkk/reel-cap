@@ -80,7 +80,7 @@ fun ReelCapRoot(launchRequests: StateFlow<LaunchRequest?>, onLaunchHandled: () -
                 when (g) {
                     Gate.Loading -> Box(Modifier.fillMaxSize().background(RC.Bg))
                     Gate.Onboarding -> { TrackScreen("Onboarding"); OnboardingScreen(onFinish = vm::finishOnboarding) }
-                    Gate.Paywall -> { TrackScreen("Paywall"); PaywallScreen(onClose = vm::closeIntroPaywall) }
+                    Gate.Paywall -> { TrackScreen("Paywall"); PaywallScreen(onClose = vm::closeIntroPaywall, closeAfterMs = 5000) }
                     Gate.Main -> MainNav(vm, launchRequests, onLaunchHandled)
                 }
             }

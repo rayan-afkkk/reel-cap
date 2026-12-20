@@ -102,7 +102,7 @@ private fun Modifier.hardShadow(color: Color, dx: Dp, dy: Dp, radius: Dp) = draw
  * plan keeps working.
  */
 @Composable
-fun PaywallScreen(onClose: () -> Unit, reason: String? = null) {
+fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Long = 0) {
     val vm: PaywallViewModel = hiltViewModel()
     val products by vm.products.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
@@ -113,7 +113,11 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null) {
     val context = LocalContext.current
     val activity = context as? Activity
 
-    BackHandler(onBack = onClose)
+    // After onboarding the paywall gets a short look first: the close button fills in, then appears.
+    val closeWait = remember { androidx.compose.animation.core.Animatable(if (closeAfterMs > 0) 0f else 1f) }
+    LaunchedEffect(Unit) { if (closeAfterMs > 0) closeWait.animateTo(1f, tween(closeAfterMs.toInt(), easing = LinearEasing)) }
+    val canClose = closeWait.value >= 1f
+    BackHandler { if (canClose) onClose() }
     LaunchedEffect(isPro) { if (isPro) onClose() }
     LaunchedEffect(Unit) { com.reelcap.app.analytics.Analytics.event("paywall_view", if (reason != null) "limit" else "upgrade") }
 
@@ -126,15 +130,34 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null) {
     LaunchedEffect(livePlan) { if (livePlan != null) vm.select(livePlan) }
 
     Box(Modifier.fillMaxSize().background(PW.bg)) {
+        TopGlow(Modifier.fillMaxWidth().height(420.dp))
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(PW.chip).pressScale(scaleTo = 0.9f, onClick = onClose),
+                    Modifier.size(40.dp).clip(CircleShape).background(PW.chip.copy(alpha = if (canClose) 1f else 0.6f))
+                        .pressScale(scaleTo = 0.9f, enabled = canClose, onClick = onClose),
                     contentAlignment = Alignment.Center,
-                ) { LIcon(Lucide.X, "Close", tint = RC.TextPrimary, size = 18.dp, strokeWidth = 2.4f) }
+                ) {
+                    if (canClose) {
+                        val shown = remember { androidx.compose.animation.core.Animatable(if (closeAfterMs > 0) 0f else 1f) }
+                        LaunchedEffect(Unit) { shown.animateTo(1f, tween(280)) }
+                        Box(Modifier.graphicsLayer { alpha = shown.value; scaleX = 0.7f + 0.3f * shown.value; scaleY = scaleX }) {
+                            LIcon(Lucide.X, "Close", tint = RC.TextPrimary, size = 18.dp, strokeWidth = 2.4f)
+                        }
+                    } else {
+                        // A thin ring fills while the close button is on its way.
+                        val track = PW.ring.copy(alpha = 0.35f)
+                        val fill = RC.Accent
+                        Canvas(Modifier.size(22.dp)) {
+                            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawArc(track, 0f, 360f, false, style = stroke)
+                            drawArc(fill, -90f, 360f * closeWait.value, false, style = stroke)
+                        }
+                    }
+                }
                 Box(Modifier.weight(1f))
                 Text(
                     if (restoring) "Restoring…" else "Restore",
@@ -156,10 +179,23 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null) {
                 VSpacer(10.dp)
             }
             BeforeAfter(Modifier.fillMaxWidth().height(if (reason != null) 190.dp else 232.dp))
-            VSpacer(18.dp)
+            VSpacer(14.dp)
+            ProPill(Modifier.align(Alignment.CenterHorizontally))
+            VSpacer(10.dp)
+            // The last line of the headline in the brand colour, so the promise pops.
+            val headline = liveText("paywall.headline", "Raw clip in.\nFinished reel out.")
+            val accent = RC.Accent
             Text(
-                liveText("paywall.headline", "Raw clip in.\nFinished reel out."),
-                style = RCType.ScreenTitle.copy(fontSize = 29.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.035).em, lineHeight = 31.sp),
+                androidx.compose.ui.text.buildAnnotatedString {
+                    val cut = headline.lastIndexOf('\n')
+                    if (cut < 0) append(headline) else {
+                        append(headline.substring(0, cut + 1))
+                        pushStyle(androidx.compose.ui.text.SpanStyle(color = accent))
+                        append(headline.substring(cut + 1))
+                        pop()
+                    }
+                },
+                style = RCType.ScreenTitle.copy(fontSize = 31.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.035).em, lineHeight = 33.sp),
                 color = RC.TextPrimary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -255,6 +291,47 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null) {
         PurchaseEvent.Success, PurchaseEvent.Cancelled, null -> Unit
     }
     restoreMessage?.let { ErrorSheet("Nothing to restore", it, onDismiss = vm::clearRestoreMessage, icon = Lucide.RotateCcw) }
+}
+
+/** A soft brand-coloured glow behind the top of the paywall, slowly breathing. */
+@Composable
+private fun TopGlow(modifier: Modifier) {
+    val loop = rememberInfiniteTransition(label = "glow")
+    val pulse by loop.animateFloat(0.85f, 1f, infiniteRepeatable(tween(2800), RepeatMode.Reverse), label = "pulse")
+    val accent = RC.Accent
+    val strength = if (RC.dark) 0.30f else 0.22f
+    Canvas(modifier) {
+        val c = Offset(size.width / 2f, size.height * 0.42f)
+        drawRect(
+            Brush.radialGradient(
+                listOf(accent.copy(alpha = strength * pulse), accent.copy(alpha = strength * 0.35f * pulse), Color.Transparent),
+                center = c, radius = size.width * 0.85f,
+            ),
+        )
+        // A few sparkles around the before/after cards.
+        val dots = listOf(0.12f to 0.20f, 0.88f to 0.16f, 0.08f to 0.62f, 0.93f to 0.55f, 0.24f to 0.08f, 0.78f to 0.74f)
+        dots.forEachIndexed { i, (x, y) ->
+            val a = (0.35f + 0.65f * ((pulse - 0.85f) / 0.15f).let { if (i % 2 == 0) it else 1f - it }).coerceIn(0f, 1f)
+            val r = (if (i % 3 == 0) 3.5f else 2.2f) * density
+            drawCircle(accent.copy(alpha = 0.55f * a), r, Offset(size.width * x, size.height * y))
+        }
+    }
+}
+
+/** "EDIO PRO" tag over the headline. */
+@Composable
+private fun ProPill(modifier: Modifier) {
+    Row(
+        modifier.padding(end = 3.dp, bottom = 3.dp)
+            .hardShadow(PW.hard, 2.dp, 3.dp, 14.dp)
+            .clip(RoundedCornerShape(14.dp)).background(RC.Accent).border(2.dp, Ink, RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LIcon(Lucide.Sparkles, null, tint = Color.White, size = 14.dp, strokeWidth = 2.4f)
+        Box(Modifier.width(6.dp))
+        Text("EDIO PRO", style = RCType.Meta.copy(fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.1.em), color = Color.White)
+    }
 }
 
 /** Built-in "what you get" lines; ota/live.json ui.paywall.pro / .ai replace them. */
