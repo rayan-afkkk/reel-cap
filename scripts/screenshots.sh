@@ -77,6 +77,10 @@ launch --es debug_update available; shot 08b_update_available 2.5
 back; sleep 1
 launch --es debug_tab settings; sleep 1.5
 adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300; shot 08c_settings_updates 1.5
+launch --es debug_legal terms; sleep 1.5; for _ in 1 2 3 4 5 6; do adb shell input swipe $((W / 2)) $((H * 85 / 100)) $((W / 2)) $((H * 15 / 100)) 200; sleep 0.4; done; shot 08f_terms_end 1
+back; sleep 1
+launch --es debug_legal open; sleep 1.5; for _ in 1 2 3 4 5 6; do adb shell input swipe $((W / 2)) $((H * 85 / 100)) $((W / 2)) $((H * 15 / 100)) 200; sleep 0.4; done; shot 08g_terms_licenses 1
+back; sleep 1
 launch --es debug_tab home --es debug_live_ui demo; shot 08e_home_live_ui 3
 launch --es debug_live_ui off; sleep 1
 launch --es debug_intro hold; shot 00_splash_intro 2.5

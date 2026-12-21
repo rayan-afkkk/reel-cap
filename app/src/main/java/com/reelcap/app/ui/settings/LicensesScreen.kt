@@ -120,7 +120,7 @@ fun LegalScreen(doc: LegalDoc, onBack: () -> Unit) {
             }
             // Licenses sit folded away at the end of the Terms, opened with a small link.
             if (doc == LegalDoc.Terms) {
-                var open by remember { mutableStateOf(false) }
+                var open by remember { mutableStateOf(com.reelcap.app.ui.navigation.DebugNav.licensesOpen) }
                 Row(
                     Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,

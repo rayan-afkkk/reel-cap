@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
         if (intent.hasExtra("debug_dark")) DebugNav.dark.value = intent.getBooleanExtra("debug_dark", false)
         if (intent.hasExtra("debug_close_ideas")) DebugNav.closeIdeas.value = true
         intent.getStringExtra("debug_text")?.let { DebugNav.text.value = it }
+        intent.getStringExtra("debug_legal")?.let { DebugNav.legal.value = it }
         intent.getStringExtra("debug_chat")?.let { DebugNav.chat.value = it }
         if (intent.hasExtra("debug_chat_models")) DebugNav.chatModels.value = true
         intent.getStringExtra("debug_grade")?.let { DebugNav.grade.value = it }

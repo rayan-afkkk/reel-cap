@@ -118,6 +118,15 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
         }
     }
 
+    LaunchedEffect(Unit) {
+        DebugNav.legal.collect { mode ->
+            if (mode == null) return@collect
+            DebugNav.legal.value = null
+            DebugNav.licensesOpen = mode == "open"
+            nav.navigate(Routes.legal(com.reelcap.app.ui.settings.LegalDoc.Terms))
+        }
+    }
+
     val request by launchRequests.collectAsStateWithLifecycle()
     LaunchedEffect(request) {
         when (val r = request) {
