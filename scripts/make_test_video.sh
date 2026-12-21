@@ -9,12 +9,12 @@ espeak-ng -s 150 -w "$TMP/c.wav" "Last year our revenue grew from ten thousand t
 ffmpeg -y -loglevel error -i "$TMP/a.wav" -f lavfi -t 1.6 -i anullsrc=r=22050:cl=mono -i "$TMP/b.wav" -i "$TMP/c.wav" \
   -filter_complex "[0:a][1:a][2:a][3:a]concat=n=4:v=0:a=1[a]" -map "[a]" "$TMP/speech.wav"
 DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$TMP/speech.wav")
-# A drawn stand-in speaker (with a little grain) so camera moves are visible in the export.
+# A stock-photo speaker, framed waist-up (with a little grain) so camera moves are visible in the export.
 # The speaker drifts left and right, so camera follow has someone to follow.
 ffmpeg -y -loglevel error \
   -loop 1 -framerate 30 -i "$(dirname "$0")/speaker.jpg" \
   -i "$TMP/speech.wav" -t "$DUR" \
-  -vf "scale=900:1600,crop=720:1280:'90+90*sin(2*PI*t/9)':160,noise=alls=4:allf=t+u,format=yuv420p" \
+  -vf "scale=768:1365,crop=720:1280:'24+24*sin(2*PI*t/9)':40,noise=alls=4:allf=t+u,format=yuv420p" \
   -c:v libx264 -preset veryfast -c:a aac -b:a 128k -shortest "$OUT"
 echo "made $OUT ($DUR s)"
 
