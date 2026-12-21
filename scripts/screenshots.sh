@@ -237,6 +237,8 @@ if [ -f test.mp4 ]; then
   tool 4; shot 46_dark_style 3; back; sleep 1
   tool 9; shot 47_dark_color 3; back; sleep 1
   tool 12; shot 48_dark_effects 3; back; sleep 1
+  tool 0; shot 48b_dark_brief 3; back; sleep 1
+  tool 1; shot 48c_dark_chat 3; back; sleep 1
   launch --es debug_open export; shot 49_dark_export 5
   launch --ez debug_dark false; sleep 1
 
