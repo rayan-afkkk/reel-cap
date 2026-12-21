@@ -42,8 +42,11 @@ jobs:
 
       - name: Make test video
         run: |
+          # A third-party apt source on the runner sometimes refuses (403); Ubuntu's own mirrors are enough.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft*.sources || true
           for i in 1 2 3; do
-            sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null && break
+            sudo apt-get update -qq || true
+            sudo apt-get install -y -qq espeak-ng ffmpeg >/dev/null && break
             echo "apt failed, retrying"; sleep 15
           done
           scripts/make_test_video.sh "$PWD/test.mp4"
