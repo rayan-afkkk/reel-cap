@@ -589,6 +589,19 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     }
     if (project != null) {
         if (chatOpen) ChatScreen(vm) { chatOpen = false }
+        // An added clip had music: say it was taken out, as a proper pop-up.
+        val musicNotice by vm.musicRemovedNotice.collectAsStateWithLifecycle()
+        com.reelcap.app.ui.components.AppAlert(
+            visible = musicNotice,
+            title = com.reelcap.app.ui.update.liveText("clip.music.title", "Music removed"),
+            message = com.reelcap.app.ui.update.liveText(
+                "clip.music.body",
+                "The clip you added had music, so Edio took it out and kept the voice. Edio is for voice videos, without music.",
+            ),
+            actions = listOf(com.reelcap.app.ui.components.AlertAction("OK", vm::dismissMusicRemovedNotice, preferred = true)),
+            onDismiss = vm::dismissMusicRemovedNotice,
+            icon = com.reelcap.app.ui.icons.Lucide.AudioLines,
+        )
         if (addingText) {
             TextInputDialog(
                 "Add text", "", singleLine = false,

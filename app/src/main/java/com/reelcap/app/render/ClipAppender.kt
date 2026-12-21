@@ -41,8 +41,12 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** A clip that was added, and whether its music had to be taken out first. */
+data class AppendResult(val project: Project, val musicRemoved: Boolean)
+
 /**
- * Adds another video to the end of a project. The two are joined into one source file (the new clip
+ * Adds another video to the end of a project. A clip with music has the music taken out first (the
+ * voice stays), since Edio is for voice videos only. The two are joined into one source file (the new clip
  * fitted to the first one's frame), then only the new part is captioned, so every edit already made
  * stays where it is. The new part becomes its own clip, ready to be moved or trimmed.
  */
@@ -55,11 +59,12 @@ class ClipAppender @Inject constructor(
     private val whisper: WhisperEngine,
 ) {
     /** [onProgress] gets 0..1 and what is happening, in words. Returns the updated, saved project. */
-    suspend fun append(id: String, uri: Uri, onProgress: (Float, String) -> Unit): Project = withContext(Dispatchers.Default) {
+    suspend fun append(id: String, uri: Uri, onProgress: (Float, String) -> Unit): AppendResult = withContext(Dispatchers.Default) {
         val p0 = repo.load(id) ?: throw UserFacingException("This project was deleted.")
         val dir = repo.dir(id)
         val added = File(dir, "added.mp4")
         val joined = File(dir, "source.joined.mp4")
+        val cleaned = File(dir, "added.voice.mp4")
         try {
             // 1. Copy the clip in.
             onProgress(0f, "Adding your clip")
@@ -70,15 +75,31 @@ class ClipAppender @Inject constructor(
             val addedMs = durationOf(added)
             if (addedMs < 500) throw UserFacingException("This clip is too short to add.")
 
-            // 2. Its sound: Edio only edits voice, so a clip with music isn't added.
+            // 2. Its sound: Edio only edits voice, so music in the clip is taken out (the voice stays).
             onProgress(0.05f, "Checking the sound")
-            val newPcm = if (hasAudio(added)) AudioDecoder.decode(added) { f -> onProgress(0.05f + f * 0.1f, "Checking the sound") } else FloatArray(0)
+            var newPcm = if (hasAudio(added)) AudioDecoder.decode(added) { f -> onProgress(0.05f + f * 0.1f, "Checking the sound") } else FloatArray(0)
             val music = MusicDetector.analyze(context, newPcm)
-            if (music?.hasMusic == true) throw UserFacingException("This clip has music. Edio only edits voice videos.")
+            var clip = added
+            var musicRemoved = false
+            if (music?.hasMusic == true) {
+                if (!com.reelcap.app.update.Live.current.flags.musicRemoval) throw UserFacingException("This clip has music. Edio only edits voice videos.")
+                onProgress(0.15f, "Removing the music")
+                com.reelcap.app.audio.VoiceModels.ensure(context) { f -> onProgress(0.15f + f * 0.04f, "One-time setup") }
+                val hi = AudioDecoder.decode(added, com.reelcap.app.audio.VoiceIsolator.SAMPLE_RATE) { f -> onProgress(0.19f + f * 0.02f, "Removing the music") }
+                val voice = com.reelcap.app.audio.VoiceIsolator(com.reelcap.app.audio.VoiceModels.vocals(context), com.reelcap.app.audio.VoiceModels.accompaniment(context)).use { iso ->
+                    iso.isolate(hi) { f -> onProgress(0.21f + f * 0.1f, "Removing the music") }
+                }
+                AudioReplacer.replace(added, voice, com.reelcap.app.audio.VoiceIsolator.SAMPLE_RATE, cleaned) { f -> onProgress(0.31f + f * 0.04f, "Removing the music") }
+                clip = cleaned
+                musicRemoved = true
+                newPcm = AudioDecoder.decode(cleaned)
+                com.reelcap.app.analytics.Analytics.event("clip_music_removed")
+            }
 
             // 3. Join the two videos into one.
-            onProgress(0.15f, "Joining the videos")
-            join(repo.sourceFile(id), added, joined, p0) { f -> onProgress(0.15f + f * 0.45f, "Joining the videos") }
+            val joinFrom = if (musicRemoved) 0.35f else 0.15f
+            onProgress(joinFrom, "Joining the videos")
+            join(repo.sourceFile(id), clip, joined, p0) { f -> onProgress(joinFrom + f * (0.6f - joinFrom), "Joining the videos") }
             val source = repo.sourceFile(id)
             withContext(Dispatchers.IO) {
                 if (!joined.renameTo(source)) {
@@ -138,12 +159,13 @@ class ClipAppender @Inject constructor(
             repo.save(next)
             onProgress(1f, "Clip added")
             com.reelcap.app.analytics.Analytics.event("clip_added", "${addedMs / 1000}s")
-            next
+            AppendResult(next, musicRemoved)
         } catch (e: CancellationException) {
             throw e
         } finally {
             added.delete()
             joined.delete()
+            cleaned.delete()
         }
     }
 

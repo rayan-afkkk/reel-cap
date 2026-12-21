@@ -162,6 +162,11 @@ class EditorViewModel @Inject constructor(
     val message: StateFlow<String?> = _message.asStateFlow()
     fun clearMessage() { _message.value = null }
 
+    /** An added clip had music, which Edio took out: the editor shows a pop-up saying so. */
+    private val _musicRemovedNotice = MutableStateFlow(false)
+    val musicRemovedNotice: StateFlow<Boolean> = _musicRemovedNotice.asStateFlow()
+    fun dismissMusicRemovedNotice() { _musicRemovedNotice.value = false }
+
     // ------------------------------------------------------------ B-roll suggestions
     private val _brollIdeas = MutableStateFlow<List<com.reelcap.app.caption.BRollIdea>>(emptyList())
     val brollIdeas: StateFlow<List<com.reelcap.app.caption.BRollIdea>> = _brollIdeas.asStateFlow()
@@ -622,7 +627,8 @@ class EditorViewModel @Inject constructor(
                 // Write any pending edit first, so the clip is added to the latest version.
                 _state.value.project?.let { withContext(Dispatchers.IO) { repo.save(it) } }
                 val before = _state.value.project?.durationMs
-                val next = clipAppender.append(id, uri) { f, what -> _adding.value = f to what }
+                val result = clipAppender.append(id, uri) { f, what -> _adding.value = f to what }
+                val next = result.project
                 // The video file changed under the old edits' history, so undo starts fresh from here.
                 undo.clear(); redo.clear()
                 playlistKey = null
@@ -635,7 +641,8 @@ class EditorViewModel @Inject constructor(
                 }
                 launch(Dispatchers.IO) { AudioAnalysis.readFloats(repo.waveformFile(id))?.let { _waveform.value = it } }
                 launch(Dispatchers.IO) { loadFilmstrip(next) }
-                _message.value = "Clip added at the end. Long press it on the timeline to move it."
+                if (result.musicRemoved) _musicRemovedNotice.value = true
+                else _message.value = "Clip added at the end. Long press it on the timeline to move it."
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // Stopped part way: the video may already be the joined one, so take the saved project.
                 viewModelScope.launch { repo.load(id)?.let { saved -> playlistKey = null; apply(saved, pushHistory = false, save = false) } }
