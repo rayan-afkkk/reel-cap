@@ -39,8 +39,15 @@ class GeminiEngine @Inject constructor(@ApplicationContext context: Context) {
     /** False until the endpoint is set in live.json. */
     val ready: Boolean get() = Live.current.ai.safeEndpoint != null
 
+    /** The model's reply and, when it shares one, a short summary of what it thought through first. */
+    data class Reply(val text: String, val thought: String)
+
     /** Sends [messages] after the chat's instructions and returns the model's reply. */
-    suspend fun generate(messages: List<ChatPlanner.Message>, maxTokens: Int = 700, thinking: String? = null): String = withContext(Dispatchers.IO) {
+    suspend fun generate(messages: List<ChatPlanner.Message>, maxTokens: Int = 700, thinking: String? = null): String =
+        reply(messages, maxTokens, thinking).text
+
+    /** Like [generate], with the model's thought summary too. */
+    suspend fun reply(messages: List<ChatPlanner.Message>, maxTokens: Int = 700, thinking: String? = null): Reply = withContext(Dispatchers.IO) {
         val ai = Live.current.ai
         val endpoint = ai.safeEndpoint ?: throw ChatException("${ai.safeName} isn't switched on yet.")
         val body = buildJsonObject {
@@ -55,7 +62,7 @@ class GeminiEngine @Inject constructor(@ApplicationContext context: Context) {
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
-            readTimeout = 90_000 // thinking takes a while on long videos
+            readTimeout = 120_000 // thinking and the self-check take a while on long videos
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("x-edio-app", "com.reelcap.app")
@@ -68,8 +75,10 @@ class GeminiEngine @Inject constructor(@ApplicationContext context: Context) {
             if (code !in 200..299) {
                 throw ChatException(reply?.get("error")?.jsonPrimitive?.content ?: "${ai.safeName} couldn't answer right now. Try again in a minute.")
             }
-            reply?.get("text")?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
+            val answer = reply?.get("text")?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() }
                 ?: throw ChatException("${ai.safeName} had no answer for that. Try saying it another way.")
+            val thought = runCatching { reply?.get("thought")?.jsonPrimitive?.content?.trim() }.getOrNull().orEmpty()
+            Reply(answer, thought)
         } catch (e: java.io.IOException) {
             throw ChatException(if (e is java.net.SocketTimeoutException) "That took too long. Check your internet and try again." else "No internet. Connect and try again.")
         } finally {

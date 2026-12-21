@@ -443,11 +443,15 @@ private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Bool
         when (r.state) {
             ChatState.WAITING -> Thinking("Queued", null)
             ChatState.RUNNING -> {
-                Thinking(if ((progress ?: 0f) < 0.15f) "Reading your video" else "Thinking", r.id)
+                Thinking(if ((progress ?: 0f) < 0.15f) "Reading your video" else "Thinking it through", r.id, checkAfter = if ((progress ?: 0f) < 0.15f) 0 else 7)
                 VSpacer(4.dp)
                 Text("You can close the chat and keep editing.", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
             }
             ChatState.DONE -> {
+                if (r.thought.isNotBlank()) {
+                    ThoughtFold(r.thought, r.tookMs)
+                    VSpacer(8.dp)
+                }
                 Text(r.reply, style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = RC.TextPrimary)
                 if (r.changes.isNotEmpty()) {
                     VSpacer(12.dp)
@@ -495,7 +499,7 @@ private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Bool
 
 /** What's happening, with a light sweeping across the words and, while it runs, the seconds so far. */
 @Composable
-private fun Thinking(label: String, runKey: String?) {
+private fun Thinking(label: String, runKey: String?, checkAfter: Int = 0) {
     val t = rememberInfiniteTransition(label = "thinking")
     val sweep by t.animateFloat(-0.4f, 1.4f, infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart), label = "sweep")
     var secs by remember(runKey) { mutableStateOf(0) }
@@ -504,7 +508,8 @@ private fun Thinking(label: String, runKey: String?) {
         val base = RC.TextTertiary
         val hi = RC.TextPrimary
         Text(
-            label,
+            // After the first draft, Spark goes back over it against the request and the video.
+            if (checkAfter > 0 && secs >= checkAfter) "Double-checking its work" else label,
             style = RCType.Body.copy(
                 fontSize = 15.sp, fontWeight = FontWeight.Medium,
                 brush = Brush.linearGradient(
@@ -516,6 +521,39 @@ private fun Thinking(label: String, runKey: String?) {
         if (runKey != null && secs > 0) {
             Box(Modifier.width(8.dp))
             Text("${secs}s", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
+        }
+    }
+}
+
+/** "Thought for Ns": tap to read what the model weighed before it answered. */
+@Composable
+private fun ThoughtFold(thought: String, tookMs: Long) {
+    var open by rememberSaveable(thought) { mutableStateOf(false) }
+    val secs = (tookMs / 1000).coerceAtLeast(1)
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.clip(RoundedCornerShape(8.dp)).pressScale(onClick = { open = !open }).padding(vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LIcon(Lucide.Brain, null, tint = RC.TextTertiary, size = 14.dp)
+            Box(Modifier.width(6.dp))
+            Text(
+                if (tookMs > 0) "Thought for ${if (secs < 60) "${secs}s" else "${secs / 60}m ${secs % 60}s"}" else "Thought it through",
+                style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = RC.TextTertiary,
+            )
+            Box(Modifier.width(2.dp))
+            LIcon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = RC.TextTertiary, size = 14.dp)
+        }
+        if (open) {
+            VSpacer(6.dp)
+            Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                Box(Modifier.width(2.dp).fillMaxSize().clip(RCShapes.Pill).background(RC.Border))
+                Box(Modifier.width(10.dp))
+                Text(
+                    thought.replace("**", ""),
+                    style = RCType.Meta.copy(fontSize = 13.sp, lineHeight = 19.sp), color = RC.TextSecondary,
+                )
+            }
         }
     }
 }

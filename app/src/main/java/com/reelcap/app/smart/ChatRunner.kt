@@ -91,10 +91,11 @@ class ChatRunner @Inject constructor(
                 .takeWhile { it.id != req.id }
                 .filter { it.state == ChatState.DONE && it.reply.isNotEmpty() }
                 .map { ChatPlanner.Turn(it.text, it.reply) }
-            val answer = engine.generate(ChatPlanner.memory(lines) + ChatPlanner.turn(req.text, project, history, brief))
+            val reply = engine.reply(ChatPlanner.memory(lines) + ChatPlanner.turn(req.text, project, history, brief))
+            val answer = reply.text
             val took = SystemClock.elapsedRealtime() - started
             val outcome = ChatPlanner.apply(answer, project, lines)
-            store.updateOne(projectId, req.id) { it.copy(state = ChatState.DONE, answer = answer, reply = outcome.say, changes = outcome.changes, tookMs = took) }
+            store.updateOne(projectId, req.id) { it.copy(state = ChatState.DONE, answer = answer, reply = outcome.say, changes = outcome.changes, tookMs = took, thought = reply.thought.take(2000)) }
             // With the editor closed, the edit goes straight into the saved project.
             store.whileClosed(projectId) {
                 if (store.requests(projectId).value.firstOrNull { it.id == req.id }?.applied == false) {

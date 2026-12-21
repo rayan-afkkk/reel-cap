@@ -38,6 +38,8 @@ data class ChatRequest(
     val applied: Boolean = false,
     /** How long the answer took, shown under it. */
     val tookMs: Long = 0,
+    /** A short summary of what the model thought through, shown folded above the reply. */
+    val thought: String = "",
     /** Counted against the AI plan's limit; given back if no answer comes. */
     val counted: Boolean = false,
 )

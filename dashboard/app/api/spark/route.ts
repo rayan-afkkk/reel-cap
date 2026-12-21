@@ -68,39 +68,81 @@ export async function POST(req: Request) {
     if (counts[1] > PER_INSTALL_PER_DAY) return fail(429, "That's a lot of requests today. Try again tomorrow.");
   }
 
-  const ask = (think: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  type Part = { text?: string; thought?: boolean };
+  type Reply = { candidates?: { content?: { parts?: Part[] } }[]; usageMetadata?: { thoughtsTokenCount?: number } };
+  type Content = { role: string; parts: { text: string }[] };
+  const history: Content[] = messages.map((m) => ({ role: m.user ? "user" : "model", parts: [{ text: String(m.text).slice(0, 20000) }] }));
+
+  const ask = (contents: Content[], think: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
-      contents: messages.map((m) => ({ role: m.user ? "user" : "model", parts: [{ text: String(m.text).slice(0, 20000) }] })),
+      contents,
       generationConfig: think && thinking
-        ? { maxOutputTokens: maxTokens + budget, thinkingConfig: { thinkingLevel: thinking } }
+        ? { maxOutputTokens: maxTokens + budget, thinkingConfig: { thinkingLevel: thinking, includeThoughts: true } }
         : { temperature: 0.3, maxOutputTokens: maxTokens },
     }),
     cache: "no-store",
   });
-  let res = await ask(true);
-  // A model that doesn't take a thinking level answers without one rather than failing.
-  if (res.status === 400 && thinking) res = await ask(false);
-  if (res.status === 429) return fail(429, "Spark is busy right now. Try again in a minute.");
-  if (!res.ok) {
-    // Google's error code only (e.g. NOT_FOUND, PERMISSION_DENIED), never the key: helps tell a bad key from a retired model.
-    let detail = `gemini ${res.status}`;
-    try {
-      const e = (await res.json()) as { error?: { status?: string; message?: string } };
-      detail += ` ${e.error?.status ?? ""}: ${(e.error?.message ?? "").replace(/key=[^&\s]+/g, "key=…").slice(0, 160)}`;
-    } catch {}
-    console.error("spark:", detail);
-    return NextResponse.json({ error: "Spark couldn't answer right now. Try again in a minute.", detail }, { status: 502 });
+
+  /** One answer from the model: its text, a short summary of what it thought, and how much it thought. */
+  async function answer(contents: Content[]): Promise<{ text: string; thought: string; tokens: number } | NextResponse> {
+    let res = await ask(contents, true);
+    // A model that doesn't take a thinking level answers without one rather than failing.
+    if (res.status === 400 && thinking) res = await ask(contents, false);
+    if (res.status === 429) return fail(429, "Spark is busy right now. Try again in a minute.");
+    if (!res.ok) {
+      // Google's error code only (e.g. NOT_FOUND, PERMISSION_DENIED), never the key: helps tell a bad key from a retired model.
+      let detail = `gemini ${res.status}`;
+      try {
+        const e = (await res.json()) as { error?: { status?: string; message?: string } };
+        detail += ` ${e.error?.status ?? ""}: ${(e.error?.message ?? "").replace(/key=[^&\s]+/g, "key=…").slice(0, 160)}`;
+      } catch {}
+      console.error("spark:", detail);
+      return NextResponse.json({ error: "Spark couldn't answer right now. Try again in a minute.", detail }, { status: 502 });
+    }
+    const data = (await res.json()) as Reply;
+    const parts = data.candidates?.[0]?.content?.parts ?? [];
+    return {
+      // Only the answer goes to the person; the thoughts come back as a short summary.
+      text: parts.filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim(),
+      thought: parts.filter((p) => p.thought).map((p) => p.text ?? "").join("\n").trim(),
+      tokens: data.usageMetadata?.thoughtsTokenCount ?? 0,
+    };
   }
-  const data = (await res.json()) as {
-    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
-    usageMetadata?: { thoughtsTokenCount?: number };
-  };
-  // Only the answer, never the model's thoughts.
-  const text = (data.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
-  if (!text) return fail(502, "Spark had no answer for that. Try saying it another way.");
-  // How much the model thought (tokens), to check the thinking setting is in effect.
-  return NextResponse.json({ text, thoughts: data.usageMetadata?.thoughtsTokenCount ?? 0 });
+
+  const first = await answer(history);
+  if (first instanceof NextResponse) return first;
+  if (!first.text) return fail(502, "Spark had no answer for that. Try saying it another way.");
+  let final = first;
+  let thought = first.thought;
+  let tokens = first.tokens;
+
+  // A second look: for real edit requests (medium or high thinking), the model checks its own draft
+  // against the request and the video's words and times, and fixes what is off before it is sent.
+  const review = process.env.SPARK_REVIEW !== "0" && (thinking === "high" || thinking === "medium");
+  if (review) {
+    const check = await answer([
+      ...history,
+      { role: "model", parts: [{ text: first.text }] },
+      {
+        role: "user",
+        parts: [{
+          text:
+            "[Edio check, not from the person] Before this answer goes to them, check it. Re-read their last message and the video's words and times. " +
+            "Is every change they asked for there, and nothing they didn't ask for? Is each time on the exact words they meant? " +
+            "Are the colours and texts exactly what they said, with no made-up titles or words? Is every command in the right format? " +
+            "Fix any mistake. Reply with only the final answer, in the same format: a short reply to them, then the commands.",
+        }],
+      },
+    ]);
+    if (!(check instanceof NextResponse) && check.text) {
+      final = check;
+      thought = [first.thought, check.thought].filter(Boolean).join("\n\n");
+      tokens += check.tokens;
+    }
+  }
+  // How much the model thought (tokens), and a short summary of it the app can show.
+  return NextResponse.json({ text: final.text, thoughts: tokens, thought: thought.slice(0, 2000), checked: review });
 }
