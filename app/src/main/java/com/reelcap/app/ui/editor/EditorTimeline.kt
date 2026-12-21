@@ -172,7 +172,7 @@ fun EditorTimeline(
                     // 10 move graphic, 11 carry a clip to a new place
                     var mode = 0
                     // -1: the "+" after the last clip.
-                    val plusW = 34.dp.toPx() * k
+                    val plusW = 30.dp.toPx()
                     val plusL = (xOf(duration) + 10.dp.toPx()).coerceAtMost(size.width - plusW - 10.dp.toPx())
                     if (addFn != null && down.position.y in vTop..vBottom && down.position.x in plusL..(plusL + plusW)) mode = -1
                     val selId = s.selectedGroupId
@@ -657,7 +657,7 @@ fun EditorTimeline(
 
         // --- "+" after the last clip, pinned to the right edge while the end is off screen.
         if (onAddClip != null && rdrag == null) {
-            val pw = 34.dp.toPx() * k
+            val pw = 30.dp.toPx()
             val pl = (xOf(duration) + 10.dp.toPx()).coerceAtMost(w - pw - 10.dp.toPx())
             if (pl + pw > 0f) {
                 if (pl < xOf(duration)) drawRect(Brush.horizontalGradient(listOf(RC.Bg.copy(alpha = 0f), RC.Bg), startX = pl - 24.dp.toPx(), endX = pl), Offset(pl - 24.dp.toPx(), vidTop), Size(w - pl + 24.dp.toPx(), vidH))

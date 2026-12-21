@@ -10,6 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,6 +95,10 @@ fun ChatScreen(vm: EditorViewModel, onClose: () -> Unit) {
         if (requests.isNotEmpty()) list.animateScrollToItem(requests.lastIndex)
     }
     val send = { if (input.isNotBlank()) { haptic.tick(); vm.sendChat(input.trim()); input = "" } }
+    // The screen's bars as the editor sees them: the chat's own window sometimes gets no insets
+    // on its first frames, so these are the floor for its padding.
+    val outerTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val outerBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Full screen, over the editor, like a messaging app. Its own window, so the keyboard and the
     // system bars are handled here and back closes it.
     androidx.compose.ui.window.Dialog(
@@ -115,7 +122,13 @@ fun ChatScreen(vm: EditorViewModel, onClose: () -> Unit) {
         enter = androidx.compose.animation.slideInVertically(tween(260)) { it / 12 } + androidx.compose.animation.fadeIn(tween(200)),
     ) {
     var models by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
+    val inTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val inBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Column(
+        Modifier.fillMaxSize().background(RC.Bg)
+            .padding(top = maxOf(inTop, outerTop), bottom = if (inBottom > 0.dp) 0.dp else outerBottom)
+            .navigationBarsPadding().imePadding(),
+    ) {
         // -------------------------------------------------------------------- top bar
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Lucide.X, "Close chat", onClose)
