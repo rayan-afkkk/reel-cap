@@ -59,7 +59,7 @@ launch --ei debug_step 13; shot 54_dark_onboarding_result 3
 launch --ez debug_dark false; sleep 1
 
 # ---------------------------------------------------------------- paywall
-launch --ez debug_onboarding_done true --es debug_model tiny --es debug_paywall open; shot 05_paywall 6
+launch --ez debug_onboarding_done true --es debug_model tiny --es debug_consent allow --es debug_paywall open; shot 05_paywall 6
 launch --ez debug_dark true --es debug_paywall open; shot 55_dark_paywall 3
 launch --ez debug_dark false; sleep 1
 launch --es debug_live_ui demo --es debug_paywall open; shot 05b_paywall_live_ui 3
@@ -67,6 +67,8 @@ launch --es debug_live_ui off --es debug_paywall limit; shot 05c_paywall_limit 3
 launch --es debug_live_ui off; sleep 1
 
 # ---------------------------------------------------------------- tabs
+launch --ez debug_unlock true --es debug_consent reset; shot 06a_usage_consent 4
+launch --es debug_consent allow; sleep 1
 launch --ez debug_unlock true; shot 06_home_empty 6
 launch --es debug_tab templates; shot 07_templates 5
 launch --es debug_tab settings; shot 08_settings 3
@@ -77,9 +79,7 @@ launch --es debug_update available; shot 08b_update_available 2.5
 back; sleep 1
 launch --es debug_tab settings; sleep 1.5
 adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 30 / 100)) 300; shot 08c_settings_updates 1.5
-launch --es debug_legal terms; sleep 1.5; for _ in 1 2 3 4 5 6; do adb shell input swipe $((W / 2)) $((H * 85 / 100)) $((W / 2)) $((H * 15 / 100)) 200; sleep 0.4; done; shot 08f_terms_end 1
-back; sleep 1
-launch --es debug_legal open; sleep 1.5; for _ in 1 2 3 4 5 6; do adb shell input swipe $((W / 2)) $((H * 85 / 100)) $((W / 2)) $((H * 15 / 100)) 200; sleep 0.4; done; shot 08g_terms_licenses 1
+launch --es debug_legal privacy; sleep 1.5; for _ in 1 2 3 4 5 6 7 8 9 10; do adb shell input swipe $((W / 2)) $((H * 85 / 100)) $((W / 2)) $((H * 15 / 100)) 200; sleep 0.4; done; shot 08f_privacy_end 1
 back; sleep 1
 launch --es debug_tab home --es debug_live_ui demo; shot 08e_home_live_ui 3
 launch --es debug_live_ui off; sleep 1
@@ -298,7 +298,7 @@ if [ -f "$PREVIEW_APK" ]; then
   pstart() { adb shell am start -n "$PPKG/com.reelcap.app.MainActivity" "$@" >/dev/null; }
   pstart; shot 90_preview_launch 6
   pstart --ei debug_step 7; shot 91_preview_onboarding 3
-  pstart --ez debug_onboarding_done true --es debug_model tiny --es debug_paywall open; shot 92_preview_paywall 5
+  pstart --ez debug_onboarding_done true --es debug_model tiny --es debug_consent allow --es debug_paywall open; shot 92_preview_paywall 5
   if adb shell pidof "$PPKG" >/dev/null; then echo "preview build: running"; else echo "preview build: NOT RUNNING"; fi
   timeout 20 adb logcat -d -b crash > "$OUT/preview-crash-log.txt" || true
 fi

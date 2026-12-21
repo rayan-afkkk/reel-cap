@@ -231,7 +231,7 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
             GroupLabel("Legal")
             Group {
                 SRow(Lucide.ShieldCheck, "Privacy Policy") { onOpenLegal(LegalDoc.Privacy) }
-                SRow(Lucide.ScrollText, "Terms of Use", subtitle = com.reelcap.app.ui.update.liveText("settings.terms.subtitle", "").ifBlank { null }, last = true) { onOpenLegal(LegalDoc.Terms) }
+                SRow(Lucide.ScrollText, "Terms of Use", last = true) { onOpenLegal(LegalDoc.Terms) }
             }
 
             VSpacer(26.dp)

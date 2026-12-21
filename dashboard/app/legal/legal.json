@@ -43,7 +43,7 @@
     ],
     [
       "Anonymous usage sharing",
-      "To find what to improve, Edio sends anonymous usage events to our analytics provider, PostHog: which screens and tools are used and for how long, how smoothly the app runs, how long captioning and exports take, crash notes, onboarding answers, and paywall and purchase steps (never card details). Each event carries a random install ID, the app version, phone model, Android version and language. It never includes your videos, sound, captions, name, email or contacts, and there is no account. PostHog may see your IP address to estimate your country. You can turn this off anytime in Settings → Share anonymous usage; nothing more is sent after that."
+      "To find what to improve, Edio sends anonymous usage events to our analytics provider, PostHog: which screens and tools are used and for how long, how smoothly the app runs, how long captioning and exports take, crash notes, onboarding answers, and paywall and purchase steps (never card details). Each event carries a random install ID, the app version, phone model, Android version and language. It never includes your videos, sound, captions, name, email or contacts, and there is no account. PostHog may see your IP address to estimate your country. Edio asks before sharing anything: it stays off unless you tap Allow, and you can change your answer anytime in Settings → Share anonymous usage. If you say no, events waiting on your phone are deleted and nothing is sent."
     ],
     [
       "Advertising and tracking",
@@ -59,7 +59,7 @@
     ],
     [
       "Contact",
-      "Questions about privacy: support@reelcap.app"
+      "Questions about privacy: rayanshahid98@gmail.com"
     ]
   ],
   "terms": [
@@ -105,7 +105,7 @@
     ],
     [
       "Contact",
-      "support@reelcap.app"
+      "rayanshahid98@gmail.com"
     ]
   ]
 }

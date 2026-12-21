@@ -31,9 +31,8 @@ sealed interface LaunchRequest {
 
 /** Debug-only tab switch requests (CI screenshots). */
 object DebugNav {
-    /** "terms" opens the Terms page, "open" opens it with the licenses unfolded (screenshot runs). */
+    /** Legal page to open: "terms", "privacy" or "licenses" (screenshot runs). */
     val legal = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    var licensesOpen = false
     val tab = kotlinx.coroutines.flow.MutableStateFlow<com.reelcap.app.ui.components.Tab?>(null)
     /** Media to add as B-roll in the open editor. */
     val broll = kotlinx.coroutines.flow.MutableStateFlow<Uri?>(null)

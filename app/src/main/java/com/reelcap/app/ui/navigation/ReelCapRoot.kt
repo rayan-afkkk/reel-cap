@@ -19,6 +19,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -85,8 +86,34 @@ fun ReelCapRoot(launchRequests: StateFlow<LaunchRequest?>, onLaunchHandled: () -
                 }
             }
             com.reelcap.app.ui.update.UpdateOverlay(optionalPrompts = gate == Gate.Main)
+            UsageConsent(active = gate == Gate.Main)
         }
     }
+}
+
+/** Asks once, after onboarding, whether Edio may share anonymous usage. Nothing is sent before a yes. */
+@Composable
+private fun UsageConsent(active: Boolean) {
+    val asked by com.reelcap.app.analytics.CloudAnalytics.asked.collectAsStateWithLifecycle()
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(active, asked) {
+        ready = false
+        if (active && !asked) { kotlinx.coroutines.delay(900); ready = true }
+    }
+    com.reelcap.app.ui.components.AppAlert(
+        visible = ready && active && !asked,
+        title = com.reelcap.app.ui.update.liveText("consent.title", "Help make Edio better?"),
+        message = com.reelcap.app.ui.update.liveText(
+            "consent.body",
+            "Allow Edio to share anonymous usage, like which tools you use and how fast exports run. Never your videos, voice, captions or name. You can change this anytime in Settings.",
+        ),
+        actions = listOf(
+            com.reelcap.app.ui.components.AlertAction("Allow", { com.reelcap.app.analytics.CloudAnalytics.setEnabled(true) }, preferred = true),
+            com.reelcap.app.ui.components.AlertAction("Don't allow", { com.reelcap.app.analytics.CloudAnalytics.setEnabled(false) }),
+        ),
+        onDismiss = { com.reelcap.app.analytics.CloudAnalytics.setEnabled(false) },
+        icon = com.reelcap.app.ui.icons.Lucide.ShieldCheck,
+    )
 }
 
 @Composable
@@ -122,8 +149,8 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
         DebugNav.legal.collect { mode ->
             if (mode == null) return@collect
             DebugNav.legal.value = null
-            DebugNav.licensesOpen = mode == "open"
-            nav.navigate(Routes.legal(com.reelcap.app.ui.settings.LegalDoc.Terms))
+            val doc = com.reelcap.app.ui.settings.LegalDoc.entries.firstOrNull { it.name.equals(mode, true) } ?: com.reelcap.app.ui.settings.LegalDoc.Terms
+            nav.navigate(Routes.legal(doc))
         }
     }
 

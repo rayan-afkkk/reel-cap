@@ -16,5 +16,5 @@ object BillingConfig {
     /** Public copies of the in-app policy and terms (dashboard/app/legal), for the Play listing. */
     const val PRIVACY_URL = "https://reel-cap-dashboard.vercel.app/privacy"
     const val TERMS_URL = "https://reel-cap-dashboard.vercel.app/terms"
-    const val SUPPORT_EMAIL = "support@reelcap.app"
+    const val SUPPORT_EMAIL = "rayanshahid98@gmail.com"
 }

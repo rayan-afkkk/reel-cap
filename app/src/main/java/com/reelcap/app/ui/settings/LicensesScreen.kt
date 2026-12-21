@@ -3,7 +3,6 @@ package com.reelcap.app.ui.settings
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,13 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,9 +29,7 @@ import com.reelcap.app.ui.components.pressScale
 import com.reelcap.app.ui.icons.LIcon
 import com.reelcap.app.ui.icons.Lucide
 import com.reelcap.app.ui.theme.RC
-import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
-import com.reelcap.app.ui.update.liveText
 
 enum class LegalDoc(val title: String) { Privacy("Privacy Policy"), Terms("Terms of Use") }
 
@@ -83,7 +75,7 @@ internal val privacy = listOf(
     "Updates" to "Edio checks for a newer version and reads a small public settings file (from Edio's website or GitHub) so features and caption styles can be updated without a new install. These checks send nothing about you or your videos. Store installs are updated through Google Play.",
     "Music removal" to "If you choose Remove music, Edio separates your voice from the music on your phone and keeps just the voice. The first time, it downloads the separation files once (about 35 MB) from GitHub; no video or sound is sent anywhere.",
     "Usage insights" to "The app keeps simple usage stats on your phone: time on each screen, which tools you use, how smoothly screens run, how long captioning and exports take, and crash notes. They stay on your phone to help find slow screens and crashes, and are deleted when you uninstall Edio.",
-    "Anonymous usage sharing" to "To find what to improve, Edio sends anonymous usage events to our analytics provider, PostHog: which screens and tools are used and for how long, how smoothly the app runs, how long captioning and exports take, crash notes, onboarding answers, and paywall and purchase steps (never card details). Each event carries a random install ID, the app version, phone model, Android version and language. It never includes your videos, sound, captions, name, email or contacts, and there is no account. PostHog may see your IP address to estimate your country. You can turn this off anytime in Settings → Share anonymous usage; nothing more is sent after that.",
+    "Anonymous usage sharing" to "To find what to improve, Edio sends anonymous usage events to our analytics provider, PostHog: which screens and tools are used and for how long, how smoothly the app runs, how long captioning and exports take, crash notes, onboarding answers, and paywall and purchase steps (never card details). Each event carries a random install ID, the app version, phone model, Android version and language. It never includes your videos, sound, captions, name, email or contacts, and there is no account. PostHog may see your IP address to estimate your country. Edio asks before sharing anything: it stays off unless you tap Allow, and you can change your answer anytime in Settings → Share anonymous usage. If you say no, events waiting on your phone are deleted and nothing is sent.",
     "Advertising and tracking" to "None. Edio has no ads, does not track you across other apps or websites, and does not build a profile about you.",
     "Children" to "Edio is not directed at children under 13 and does not knowingly collect information from anyone.",
     "Changes" to "If this policy changes, the new version will appear in the app with a new date at the top.",
@@ -118,35 +110,27 @@ fun LegalScreen(doc: LegalDoc, onBack: () -> Unit) {
                 Text(body, style = RCType.Body.copy(lineHeight = 21.sp), color = RC.TextOnCard)
                 VSpacer(16.dp)
             }
-            // Licenses sit folded away at the end of the Terms, opened with a small link.
-            if (doc == LegalDoc.Terms) {
-                var open by remember { mutableStateOf(com.reelcap.app.ui.navigation.DebugNav.licensesOpen) }
-                Row(
-                    Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(liveText("legal.licenses.link", "Open-source licenses"), style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.weight(1f))
-                    LIcon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = RC.TextTertiary, size = 15.dp)
-                }
-                if (open) {
-                    Text("Edio is built with these open-source projects. Thank you to everyone who made them.", style = RCType.Meta)
-                    VSpacer(10.dp)
-                    Column(Modifier.fillMaxWidth().clip(RCShapes.Card).background(RC.Surface)) {
-                        libraries.forEachIndexed { i, lib ->
-                            Row(
-                                Modifier.fillMaxWidth()
-                                    .pressScale(scaleTo = 0.99f) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lib.url))) } }
-                                    .padding(horizontal = 14.dp)
-                                    .then(if (i < libraries.lastIndex) Modifier.bottomLine(RC.Border) else Modifier)
-                                    .padding(vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(lib.name, style = RCType.BodyRow.copy(fontSize = 14.sp))
-                                    Text(lib.license, style = RCType.Meta.copy(fontSize = 12.sp))
-                                }
-                                LIcon(Lucide.ExternalLink, null, tint = RC.TextTertiary, size = 15.dp)
+            // Credits for the open-source projects, only at the very end of the Privacy Policy.
+            if (doc == LegalDoc.Privacy) {
+                VSpacer(12.dp)
+                Text("Open-source licenses", style = RCType.SubTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold))
+                VSpacer(4.dp)
+                Text("Edio is built with these open-source projects. Thank you to everyone who made them.", style = RCType.Meta)
+                VSpacer(12.dp)
+                Column(Modifier.fillMaxWidth()) {
+                    libraries.forEachIndexed { i, lib ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .pressScale(scaleTo = 0.99f) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lib.url))) } }
+                                .then(if (i < libraries.lastIndex) Modifier.bottomLine(RC.Border) else Modifier)
+                                .padding(vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(lib.name, style = RCType.BodyRow.copy(fontSize = 14.sp))
+                                Text(lib.license, style = RCType.Meta.copy(fontSize = 12.sp))
                             }
+                            LIcon(Lucide.ExternalLink, null, tint = RC.TextTertiary, size = 15.dp)
                         }
                     }
                 }

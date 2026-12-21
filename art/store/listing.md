@@ -78,7 +78,7 @@ Terms: https://reel-cap-dashboard.vercel.app/terms
 
 ## Contact details
 
-- **Email:** your support address (still to be decided; the app shows `support@reelcap.app` until you send me the real one)
+- **Email:** rayanshahid98@gmail.com
 - **Website:** https://reel-cap-dashboard.vercel.app
 - **Privacy policy URL:** https://reel-cap-dashboard.vercel.app/privacy
 
@@ -88,8 +88,8 @@ Terms: https://reel-cap-dashboard.vercel.app/terms
 | --- | --- |
 | Does the app collect or share user data? | Yes (collects) |
 | Is all data encrypted in transit? | Yes |
-| Can users request deletion? | Yes (there is no account; uninstalling deletes local data; analytics can be turned off in Settings) |
-| **App activity → App interactions** | Collected, not shared. Purpose: Analytics. Optional (Settings → Share anonymous usage). |
+| Can users request deletion? | Yes (there is no account; uninstalling deletes local data; analytics is off until the user allows it, and can be turned off in Settings) |
+| **App activity → App interactions** | Collected, not shared. Purpose: Analytics. Optional: Edio asks in a pop-up and sends nothing until the user taps Allow; changeable in Settings → Share anonymous usage. |
 | **App info and performance → Crash logs, Diagnostics** | Collected, not shared. Purpose: Analytics, App functionality. Optional. |
 | **Device or other IDs** | Collected (random install ID), not shared. Purpose: Analytics, Fraud prevention (AI request limits). |
 | **Messages → Other in-app messages** | Collected for the AI chat only (what the user types), processed ephemerally, not stored. Purpose: App functionality. Optional (only when the chat is used). |

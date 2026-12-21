@@ -27,7 +27,9 @@ import java.util.concurrent.TimeUnit
 /**
  * Anonymous usage events sent to PostHog, so the app's owner can see what people use and where it
  * struggles. No account, no name, no video or sound: a random install id, the event and a few details
- * (screen, tool, how long, phone model, app version). People can turn it off in Settings.
+ * (screen, tool, how long, phone model, app version). Nothing is sent until the person allows it in the
+ * consent pop-up; events from before they answer wait on the phone and are dropped if they say no.
+ * They can change their answer in Settings.
  *
  * Events wait in a small file and go out in batches. The PostHog key comes from the build
  * (POSTHOG_KEY) or from the live config (`analytics.key`), so it can be added over the air.
@@ -46,14 +48,19 @@ object CloudAnalytics {
     private var sessionId = UUID.randomUUID().toString()
     private var base: Map<String, JsonElement> = emptyMap()
 
-    private val _enabled = MutableStateFlow(true)
-    /** The person's choice in Settings: share anonymous usage or not. */
+    private val _enabled = MutableStateFlow(false)
+    /** The person's choice: share anonymous usage or not. Off until they allow it. */
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    private val _asked = MutableStateFlow(true)
+    /** Whether the person has answered the consent pop-up (or set the switch in Settings). */
+    val asked: StateFlow<Boolean> = _asked.asStateFlow()
 
     fun init(context: Context) {
         val p = context.getSharedPreferences("cloud_analytics", Context.MODE_PRIVATE)
         prefs = p
-        _enabled.value = p.getBoolean("share_usage", true)
+        _asked.value = p.getBoolean("usage_asked", false)
+        _enabled.value = _asked.value && p.getBoolean("share_usage", false)
         installId = p.getString("install_id", null) ?: UUID.randomUUID().toString().also { p.edit().putString("install_id", it).apply() }
         base = mapOf(
             "app_version" to JsonPrimitive(BuildConfig.VERSION_NAME),
@@ -82,15 +89,24 @@ object CloudAnalytics {
 
     fun setEnabled(on: Boolean) {
         _enabled.value = on
-        prefs?.edit()?.putBoolean("share_usage", on)?.apply()
+        _asked.value = true
+        prefs?.edit()?.putBoolean("share_usage", on)?.putBoolean("usage_asked", true)?.apply()
         if (!on) synchronized(lock) { queue.clear(); file?.delete() }
+    }
+
+    /** Back to "not asked yet" (debug runs only). */
+    fun resetConsent() {
+        _asked.value = false
+        _enabled.value = false
+        prefs?.edit()?.putBoolean("usage_asked", false)?.putBoolean("share_usage", false)?.apply()
     }
 
     /** A new visit to the app: events after this share a session id. */
     fun newSession() { sessionId = UUID.randomUUID().toString() }
 
     fun capture(event: String, props: Map<String, Any?> = emptyMap()) {
-        if (!_enabled.value || BuildConfig.CLOUD_ANALYTICS_OFF) return
+        // Before the person answers, events wait on the phone; after a no, nothing is kept.
+        if (BuildConfig.CLOUD_ANALYTICS_OFF || (_asked.value && !_enabled.value)) return
         val e = buildJsonObject {
             put("event", event)
             put("distinct_id", installId)
