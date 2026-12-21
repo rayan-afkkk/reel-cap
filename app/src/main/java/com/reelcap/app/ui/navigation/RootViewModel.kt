@@ -57,6 +57,9 @@ object DebugNav {
     val dark = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
     /** Opens the plans: "open", or "limit" for the free-videos-used-up message (screenshot runs). */
     val paywall = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    /** A request to send to the editor chat, and whether to open its model menu (screenshot runs). */
+    val chat = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val chatModels = kotlinx.coroutines.flow.MutableStateFlow(false)
 }
 
 @HiltViewModel

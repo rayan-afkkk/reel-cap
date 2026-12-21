@@ -567,6 +567,14 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             }
         }
         launch {
+            com.reelcap.app.ui.navigation.DebugNav.chat.collect { t ->
+                if (t != null) { com.reelcap.app.ui.navigation.DebugNav.chat.value = null; chatOpen = true; vm.sendChat(t) }
+            }
+        }
+        launch {
+            com.reelcap.app.ui.navigation.DebugNav.chatModels.collect { if (it) chatOpen = true }
+        }
+        launch {
             com.reelcap.app.ui.navigation.DebugNav.text.collect { t ->
                 if (t != null) { com.reelcap.app.ui.navigation.DebugNav.text.value = null; vm.addTextAtPlayhead(t) }
             }

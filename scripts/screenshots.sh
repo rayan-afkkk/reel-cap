@@ -242,6 +242,15 @@ if [ -f test.mp4 ]; then
   launch --es debug_open export; shot 49_dark_export 5
   launch --ez debug_dark false; sleep 1
 
+  # ---------------------------------------------------------------- Spark: a real request, its answer and the model menu
+  back; sleep 1
+  launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
+  launch --es debug_chat "'Add an ending screen that says Follow for part two and make it blue. Also zoom in when I say fifty thousand dollars'"
+  shot 85_chat_thinking 4
+  sleep 40; shot 86_chat_answer 0  # reading the video, then thinking
+  launch --ez debug_chat_models true; shot 87_chat_models 2
+  back; sleep 1; back; sleep 1
+
   # ---------------------------------------------------------------- a video with music is refused
   if [ -f music.mp4 ]; then
     adb push music.mp4 /data/local/tmp/music.mp4 >/dev/null && adb shell chmod 644 /data/local/tmp/music.mp4

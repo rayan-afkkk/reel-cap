@@ -122,6 +122,9 @@ fun ChatScreen(vm: EditorViewModel, onClose: () -> Unit) {
         enter = androidx.compose.animation.slideInVertically(tween(260)) { it / 12 } + androidx.compose.animation.fadeIn(tween(200)),
     ) {
     var models by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        com.reelcap.app.ui.navigation.DebugNav.chatModels.collect { if (it) { com.reelcap.app.ui.navigation.DebugNav.chatModels.value = false; models = true } }
+    }
     val inTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val inBottom = androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(
