@@ -152,6 +152,16 @@ class ChatPlannerTest {
     }
 
     @Test
+    fun endingScreenWordsInTheSubtitleSlotStillCount() {
+        val out = ChatPlanner.apply("I set your ending screen.\n\noutro||follow for part two|Dark Green", project()).project
+        assertEquals("follow for part two", out.outro?.title)
+        assertEquals("", out.outro?.sub)
+        assertEquals(com.reelcap.app.data.CardColors.parse("dark green"), out.outro?.bg)
+        assertEquals(com.reelcap.app.data.CardColors.parse("dark green"), com.reelcap.app.data.CardColors.parse("DARK_GREEN"))
+        assertEquals(com.reelcap.app.data.CardColors.parse("dark green"), com.reelcap.app.data.CardColors.parse("DarkGreen"))
+    }
+
+    @Test
     fun recoloursTheEndingScreen() {
         val p = ChatPlanner.apply("say|Added.\noutro|Follow for more\nend", project()).project
         assertTrue(ChatPlanner.describe(p).contains("ending screen \"Follow for more\" (black)"))

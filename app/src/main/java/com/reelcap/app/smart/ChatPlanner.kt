@@ -377,8 +377,10 @@ Rules:
                     note("Hook title")
                 }
                 "intro", "outro" -> {
-                    val title = arg.takeIf { it.length >= 2 } ?: continue
-                    val sub = parts.getOrNull(2).orEmpty()
+                    // "outro||Follow for part two": words only in the subtitle slot still make the title.
+                    val slip = arg.isBlank() && parts.getOrNull(2).orEmpty().trim().length >= 2
+                    val title = (if (slip) parts[2].trim() else arg).takeIf { it.length >= 2 } ?: continue
+                    val sub = if (slip) "" else parts.getOrNull(2).orEmpty()
                     // Longer titles stay up a little longer.
                     val old = if (parts[0] == "intro") p.intro else p.outro
                     val bg = CardColors.parse(parts.getOrNull(3)) ?: old?.bg

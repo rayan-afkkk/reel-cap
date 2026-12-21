@@ -359,7 +359,7 @@ object CardColors {
 
     /** "#RRGGBB", "RRGGBB" or a colour name, as ARGB; null when it isn't one. */
     fun parse(text: String?): Int? {
-        val t = text?.trim()?.lowercase()?.replace(" ", "")?.replace("-", "") ?: return null
+        val t = text?.trim()?.lowercase()?.replace(" ", "")?.replace("-", "")?.replace("_", "") ?: return null
         if (t.isEmpty()) return null
         val hex = t.removePrefix("#")
         if (hex.length == 6 && hex.all { it.isDigit() || it in 'a'..'f' }) return (0xFF000000 or hex.toLong(16)).toInt()
