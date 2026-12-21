@@ -111,6 +111,12 @@ class ProcessingWorker @AssistedInject constructor(
             }
             var project = projects.importMedia(projectId) { p -> lastProgress = p * 0.4f }
             projects.save(project.copy(stage = Stage.PROCESSING, errorMessage = null))
+            if (project.removeMusic && !project.musicRemoved) {
+                // "Remove music" from the + menu: the music comes out first, then this worker runs again.
+                MusicRemovalWorker.enqueue(applicationContext, projectId)
+                projects.update(projectId) { it.copy(stage = Stage.FAILED, musicBlocked = true, errorMessage = MUSIC_MESSAGE) }
+                return@withContext Result.failure(workDataOf(KEY_ERROR to MUSIC_MESSAGE))
+            }
             val pcmFile = projects.pcmFile(projectId)
             val pcm = AudioAnalysis.readFloats(pcmFile)?.takeIf { it.isNotEmpty() } ?: run {
                 val decoded = AudioDecoder.decode(projects.sourceFile(projectId)) { p -> lastProgress = 0.4f + p * 0.6f }

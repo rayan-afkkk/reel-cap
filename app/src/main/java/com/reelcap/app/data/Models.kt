@@ -421,6 +421,8 @@ data class Project(
     val musicBlocked: Boolean = false,
     /** The music was removed in Edio (only the voice was kept). */
     val musicRemoved: Boolean = false,
+    /** Chosen "Remove music" on the + menu: take the music out right after import, before captioning. */
+    val removeMusic: Boolean = false,
     /** Title card before the video, and end card after it (each adds time). */
     val intro: TitleCard? = null,
     val outro: TitleCard? = null,

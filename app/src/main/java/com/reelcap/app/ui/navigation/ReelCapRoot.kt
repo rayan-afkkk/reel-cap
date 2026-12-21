@@ -47,6 +47,9 @@ import kotlinx.coroutines.flow.StateFlow
 /** Opens the system photo picker (video only). Optional template id is applied to the new project. */
 val LocalPickVideo = compositionLocalOf<(String?) -> Unit> { {} }
 
+/** Passed to [LocalPickVideo] in place of a template: take the music out of the picked video first. */
+const val PICK_REMOVE_MUSIC = "remove-music"
+
 /** Opens the plans (Settings, upgrade buttons). */
 val LocalOpenPaywall = compositionLocalOf<() -> Unit> { {} }
 
@@ -121,7 +124,10 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
     val nav = rememberNavController()
     var pendingTemplate by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) vm.createProject(uri, pendingTemplate) { id -> nav.navigate(Routes.new(id)) }
+        if (uri != null) {
+            val removeMusic = pendingTemplate == PICK_REMOVE_MUSIC
+            vm.createProject(uri, pendingTemplate.takeUnless { removeMusic }, removeMusic) { id -> nav.navigate(Routes.new(id)) }
+        }
         pendingTemplate = null
     }
     // The plans over everything; a reason says the week's free videos are used up.

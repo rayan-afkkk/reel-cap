@@ -63,8 +63,10 @@ private val NavShape = RoundedCornerShape(34.dp)
 
 /** Floating frosted-glass tab bar. Content scrolls underneath and shows through, blurred. */
 @Composable
-fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, hazeState: HazeState, modifier: Modifier = Modifier) {
+fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, hazeState: HazeState, modifier: Modifier = Modifier, createOpen: Boolean = false) {
     val haptic = rememberHaptic()
+    // The + turns into an × while its menu is open.
+    val plusTurn by animateFloatAsState(if (createOpen) 45f else 0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), label = "plusTurn")
     Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
         Row(
             Modifier
@@ -105,7 +107,7 @@ fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, hazeState: HazeState, modi
                                 .shadow(10.dp, CircleShape, ambientColor = RC.Accent, spotColor = RC.Accent)
                                 .clip(CircleShape).background(RC.Accent),
                             contentAlignment = Alignment.Center,
-                        ) { LIcon(Lucide.Plus, null, tint = Color.White, size = 25.dp, strokeWidth = 2.6f) }
+                        ) { LIcon(Lucide.Plus, null, tint = Color.White, size = 25.dp, strokeWidth = 2.6f, modifier = Modifier.graphicsLayer { rotationZ = plusTurn }) }
                     } else {
                         LIcon(tab.icon, null, tint = color, size = 23.dp, strokeWidth = if (active) 2.2f else 1.8f, modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
                         Spacer(Modifier.height(3.dp))

@@ -70,6 +70,8 @@ launch --es debug_live_ui off; sleep 1
 launch --ez debug_unlock true --es debug_consent reset; shot 06a_usage_consent 4
 launch --es debug_consent allow; sleep 1
 launch --ez debug_unlock true; shot 06_home_empty 6
+launch --ez debug_create_menu true; shot 06b_create_menu 1.5
+back; sleep 1
 launch --es debug_tab templates; shot 07_templates 5
 launch --es debug_tab settings; shot 08_settings 3
 

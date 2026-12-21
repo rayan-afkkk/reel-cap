@@ -32,6 +32,22 @@ class MusicDetectorTest {
     }
 
     @Test
+    fun scattered_sound_effects_pass() {
+        // A whoosh, a ding and a boom here and there: loud, but each only a second long.
+        val s = FloatArray(30) { 0.02f }
+        for (i in listOf(3, 9, 15, 21, 27)) s[i] = 0.9f
+        assertFalse(MusicDetector.decide(s))
+        // Two effects back to back still aren't music.
+        val t = FloatArray(30) { 0.02f }.also { it[10] = 0.8f; it[11] = 0.8f }
+        assertFalse(MusicDetector.decide(t))
+    }
+
+    @Test
+    fun a_beat_that_keeps_going_blocks() {
+        assertTrue(MusicDetector.decide(FloatArray(12) { 0.6f }))
+    }
+
+    @Test
     fun leftover_after_removal_passes_but_clear_music_does_not() {
         val leftover = FloatArray(22) { 0f }.also { it[3] = 0.6f; it[9] = 0.4f; it[15] = 0.55f }
         assertFalse(MusicDetector.decideCleaned(leftover))

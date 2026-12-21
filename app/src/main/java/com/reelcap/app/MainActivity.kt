@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
         if (intent.hasExtra("debug_close_ideas")) DebugNav.closeIdeas.value = true
         intent.getStringExtra("debug_text")?.let { DebugNav.text.value = it }
         intent.getStringExtra("debug_legal")?.let { DebugNav.legal.value = it }
+        if (intent.hasExtra("debug_create_menu")) DebugNav.createMenu.value = true
         when (intent.getStringExtra("debug_consent")) {
             "allow" -> com.reelcap.app.analytics.CloudAnalytics.setEnabled(true)
             "deny" -> com.reelcap.app.analytics.CloudAnalytics.setEnabled(false)

@@ -8,6 +8,9 @@ import java.nio.ByteOrder
 /**
  * Finds music in a video's sound, on the device. Edio only edits voice videos, so a video with music
  * (a song, a beat, background music under the voice) is turned away before any editing starts.
+ * Voice and sound effects are fine: only the "music", beat and genre labels count (not single
+ * instrument sounds such as a bell, a gong or one drum hit), and the music has to keep going for a
+ * few seconds, so a short whoosh, ding or boom never blocks a video.
  *
  * A small sound classifier scores about one second of audio at a time; [decide] makes the call from
  * those scores, so the rule can be tested without the model.
@@ -15,9 +18,12 @@ import java.nio.ByteOrder
 object MusicDetector {
     private const val MODEL = "sound/yamnet.tflite"
     private const val WINDOW = 15_600 // 0.975 s at 16 kHz, the model's input
-    /** Class indices of the model's music group: "Music" through the genre and mood labels. */
-    private const val MUSIC_FIRST = 132
-    private const val MUSIC_LAST = 276
+    /**
+     * Class indices that mean music: "Music" itself, "Drum kit" and "Drum machine" (beats), and the
+     * genre and mood labels ("Pop music" through "Scary music"). Single instruments are left out,
+     * because sound effects often sound like one (a bell, a chime, a cymbal crash).
+     */
+    private val MUSIC_CLASSES = intArrayOf(132, 157, 158) + (211..276).toList().toIntArray()
     private const val CLASSES = 521
     /** At most this many windows are scored, spread over the video, so long videos stay quick. */
     private const val MAX_WINDOWS = 400
@@ -53,7 +59,7 @@ object MusicDetector {
                 input.rewind()
                 interpreter.run(input, output)
                 var m = 0f
-                for (c in MUSIC_FIRST..MUSIC_LAST) if (output[0][c] > m) m = output[0][c]
+                for (c in MUSIC_CLASSES) if (output[0][c] > m) m = output[0][c]
                 scores[i] = m
                 onProgress((i + 1) / count.toFloat())
             }
@@ -72,11 +78,28 @@ object MusicDetector {
         return hits >= MIN_WINDOWS && hits >= scores.size * CLEANED_SHARE
     }
 
+    /** Music has to keep going: at least [SUSTAIN] of any [SPAN] seconds in a row. Sound effects are short. */
+    const val SPAN = 5
+    const val SUSTAIN = 3
+
     /** The call from per-second music scores. */
     fun decide(scores: FloatArray, threshold: Float = WINDOW_THRESHOLD, share: Float = MIN_SHARE): Boolean {
         if (scores.isEmpty()) return false
         val hits = scores.count { it >= threshold }
-        return hits >= MIN_WINDOWS && hits >= scores.size * share
+        return hits >= MIN_WINDOWS && hits >= scores.size * share && sustained(scores, threshold)
+    }
+
+    /** True when some stretch of [SPAN] windows has at least [SUSTAIN] music windows. */
+    fun sustained(scores: FloatArray, threshold: Float): Boolean {
+        val span = minOf(SPAN, scores.size)
+        val need = minOf(SUSTAIN, span)
+        var run = 0
+        for (i in scores.indices) {
+            if (scores[i] >= threshold) run++
+            if (i >= span && scores[i - span] >= threshold) run--
+            if (i >= span - 1 && run >= need) return true
+        }
+        return false
     }
 
     /** The thresholds can be tuned over the air (clamped to safe ranges). */

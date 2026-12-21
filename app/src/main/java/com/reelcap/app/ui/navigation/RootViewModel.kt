@@ -31,6 +31,8 @@ sealed interface LaunchRequest {
 
 /** Debug-only tab switch requests (CI screenshots). */
 object DebugNav {
+    /** Opens the + menu (screenshot runs). */
+    val createMenu = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** Legal page to open: "terms", "privacy" or "licenses" (screenshot runs). */
     val legal = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val tab = kotlinx.coroutines.flow.MutableStateFlow<com.reelcap.app.ui.components.Tab?>(null)
@@ -114,12 +116,20 @@ class RootViewModel @Inject constructor(
     }
 
     /** Creates a project from a picked video and starts processing. */
-    fun createProject(uri: Uri, templateId: String?, onCreated: (String) -> Unit) = viewModelScope.launch {
+    /**
+     * [removeMusic]: the person chose "Remove music" on the + menu, so the music comes out first
+     * (keeping the voice), then the video is captioned and opens in the editor as usual.
+     */
+    fun createProject(uri: Uri, templateId: String?, removeMusic: Boolean = false, onCreated: (String) -> Unit) = viewModelScope.launch {
         try {
             val s = settings.current()
             var project = projects.createFromUri(uri, s)
             Templates.byId(templateId)?.let { t -> project = projects.save(project.copy(style = t.style)) }
             if (!entitlements.isPro.value) { freeQuota.take(); com.reelcap.app.analytics.Analytics.event("free_video") }
+            if (removeMusic) {
+                project = projects.save(project.copy(removeMusic = true))
+                com.reelcap.app.analytics.Analytics.event("music_remove_menu")
+            }
             ProcessingWorker.enqueue(context, project.id)
             com.reelcap.app.analytics.Analytics.event("project_created")
             onCreated(project.id)
