@@ -133,7 +133,8 @@ export async function POST(req: Request) {
             "[Edio check, not from the person] Before this answer goes to them, check it. Re-read their last message and the video's words and times. " +
             "Is every change they asked for there, and nothing they didn't ask for? Is each time on the exact words they meant? " +
             "Are the colours and texts exactly what they said, with no made-up titles or words? Is every command in the right format? " +
-            "Fix any mistake. Reply with only the final answer, in the same format: a short reply to them, then the commands.",
+            "Fix any mistake. Reply with only the final answer, in the same format: a short reply to them, then the commands. " +
+            "Write it as your one and only answer: never mention a draft, a check, a fix or corrections.",
         }],
       },
     ]);
