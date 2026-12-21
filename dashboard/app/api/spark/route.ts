@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 type Msg = { user: boolean; text: string };
-type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string };
+type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string; thinking?: string };
 
 const MODELS = (process.env.GEMINI_MODELS || "gemini-3.1-flash-lite,gemini-3.5-flash-lite")
   .split(",").map((m) => m.trim()).filter(Boolean);
@@ -54,7 +54,12 @@ export async function POST(req: Request) {
   // Only Edio's own chat: its instructions, a short conversation, short answers.
   if (!system.startsWith("You are Edio") || system.length > 9000) return fail(400, "Bad request.");
   if (!install || messages.length === 0 || messages.length > 40 || size > 40000) return fail(400, "Bad request.");
-  const maxTokens = Math.min(Math.max(Number(body.maxTokens) || 400, 16), 500);
+  const maxTokens = Math.min(Math.max(Number(body.maxTokens) || 400, 16), 900);
+  // How hard the model thinks before answering. Thinking tokens count toward the output limit, so
+  // the limit grows with it; older apps send nothing and get the model's default.
+  const LEVELS = ["minimal", "low", "medium", "high"];
+  const thinking = typeof body.thinking === "string" && LEVELS.includes(body.thinking) ? body.thinking : null;
+  const budget = thinking ? { minimal: 512, low: 2048, medium: 6144, high: 12288 }[thinking]! : 0;
 
   const day = new Date().toISOString().slice(0, 10);
   const counts = await count([`spark:${day}:all`, `spark:${day}:${install}`]);
@@ -63,16 +68,21 @@ export async function POST(req: Request) {
     if (counts[1] > PER_INSTALL_PER_DAY) return fail(429, "That's a lot of requests today. Try again tomorrow.");
   }
 
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  const ask = (think: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: messages.map((m) => ({ role: m.user ? "user" : "model", parts: [{ text: String(m.text).slice(0, 20000) }] })),
-      generationConfig: { temperature: 0.3, maxOutputTokens: maxTokens },
+      generationConfig: think && thinking
+        ? { maxOutputTokens: maxTokens + budget, thinkingConfig: { thinkingLevel: thinking } }
+        : { temperature: 0.3, maxOutputTokens: maxTokens },
     }),
     cache: "no-store",
   });
+  let res = await ask(true);
+  // A model that doesn't take a thinking level answers without one rather than failing.
+  if (res.status === 400 && thinking) res = await ask(false);
   if (res.status === 429) return fail(429, "Spark is busy right now. Try again in a minute.");
   if (!res.ok) {
     // Google's error code only (e.g. NOT_FOUND, PERMISSION_DENIED), never the key: helps tell a bad key from a retired model.
@@ -84,8 +94,9 @@ export async function POST(req: Request) {
     console.error("spark:", detail);
     return NextResponse.json({ error: "Spark couldn't answer right now. Try again in a minute.", detail }, { status: 502 });
   }
-  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("").trim();
+  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+  // Only the answer, never the model's thoughts.
+  const text = (data.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
   if (!text) return fail(502, "Spark had no answer for that. Try saying it another way.");
   return NextResponse.json({ text });
 }

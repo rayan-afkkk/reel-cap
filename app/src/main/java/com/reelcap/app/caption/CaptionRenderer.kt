@@ -108,14 +108,16 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
      * because in the export there's only black under it. The words rise in and fade before it ends.
      */
     private fun drawCard(canvas: Canvas, w: Int, h: Int, card: com.reelcap.app.data.TitleCard, at: Long, len: Long, style: CaptionStyle) {
-        canvas.drawColor(0xFF111114.toInt())
-        val accent = style.highlightColor
-        val key = (w.toLong() shl 40) or (h.toLong() shl 20) or (accent.toLong() and 0xFFFFF)
+        canvas.drawColor(card.background)
+        val light = com.reelcap.app.data.CardColors.light(card.background)
+        // The glow and bar use the caption colour, unless it would vanish into the card.
+        val accent = style.highlightColor.let { a -> if (kotlin.math.abs(luma(a) - luma(card.background)) < 0.18f) card.textColor else a }
+        val key = (w.toLong() shl 44) or (h.toLong() shl 28) or ((accent.toLong() and 0xFFFFFF) xor (card.background.toLong() and 0xFFFFFF).shl(4))
         if (key != cardGlowKey) {
             cardGlowKey = key
             cardGlow.shader = android.graphics.RadialGradient(
                 w / 2f, h * 0.46f, maxOf(w, h) * 0.55f,
-                intArrayOf(withAlpha(accent, 0.30f), withAlpha(accent, 0.08f), withAlpha(accent, 0f)), floatArrayOf(0f, 0.55f, 1f),
+                intArrayOf(withAlpha(accent, if (light) 0.16f else 0.30f), withAlpha(accent, if (light) 0.04f else 0.08f), withAlpha(accent, 0f)), floatArrayOf(0f, 0.55f, 1f),
                 android.graphics.Shader.TileMode.CLAMP,
             )
         }
@@ -144,7 +146,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val block = lineH * lines.size + if (card.sub.isNotBlank()) gap + subSize * 1.3f else 0f
         val rise = (1f - inK) * size * 0.5f
         var y = h * 0.46f - block / 2 + size * 0.86f + rise
-        fill.color = withAlpha(Color.WHITE, alpha)
+        fill.color = withAlpha(card.textColor, alpha)
         lines.forEach { l -> canvas.drawText(l, w / 2f, y, fill); y += lineH }
         // A short accent bar grows under the title.
         val barW = size * 1.6f * inK
@@ -155,11 +157,13 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         if (card.sub.isNotBlank()) {
             fill.typeface = fonts.watermark
             fill.textSize = subSize
-            fill.color = withAlpha(Color.WHITE, alpha * 0.72f)
+            fill.color = withAlpha(card.textColor, alpha * 0.72f)
             canvas.drawText(card.sub.trim(), w / 2f, barTop + gap + subSize, fill)
         }
         fill.textAlign = Paint.Align.LEFT
     }
+
+    private fun luma(c: Int): Float = (0.299f * (c shr 16 and 0xFF) + 0.587f * (c shr 8 and 0xFF) + 0.114f * (c and 0xFF)) / 255f
 
     /** Splits [text] into lines no wider than [max] with the current [fill] size. */
     private fun wrap(text: String, max: Float): List<String> {

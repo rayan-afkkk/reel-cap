@@ -70,7 +70,7 @@ class ChatRunner @Inject constructor(
         if (known.key == key && known.brief.isNotEmpty()) return known.brief
         store.setReading(projectId, 0.5f)
         try {
-            val brief = ChatPlanner.brief(engine.generate(ChatPlanner.memory(lines), maxTokens = 160))
+            val brief = ChatPlanner.brief(engine.generate(ChatPlanner.memory(lines), maxTokens = 200, thinking = "low"))
             store.setMemory(projectId, key, brief)
             return brief
         } finally {

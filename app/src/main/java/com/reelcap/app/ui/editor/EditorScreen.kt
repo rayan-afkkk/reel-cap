@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -151,6 +152,27 @@ private fun SpeedChips(speeds: List<Float>, current: Float, label: (Float) -> St
     }
 }
 
+/** Colour dots for an opening or ending screen; the first is the built-in near-black. */
+@Composable
+private fun CardSwatches(current: Int, onPick: (Int?) -> Unit) {
+    Row(
+        Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        com.reelcap.app.data.CardColors.SWATCHES.forEachIndexed { i, (_, argb) ->
+            val on = current == argb
+            Box(
+                Modifier.size(34.dp).clip(CircleShape)
+                    .border(if (on) 2.dp else 1.dp, if (on) RC.Accent else RC.Border, CircleShape)
+                    .padding(if (on) 4.dp else 0.dp).clip(CircleShape)
+                    .background(androidx.compose.ui.graphics.Color(argb))
+                    .pressScale(scaleTo = 0.9f) { onPick(if (i == 0) null else argb) },
+            )
+        }
+    }
+}
+
 @Composable
 fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewModel = hiltViewModel()) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -236,7 +258,8 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     LaunchedEffect(state.selectedGraphicId) { popSpeedOpen = false }
     var cardLengthOpen by remember { mutableStateOf(false) }
     var editingCard by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(state.selectedCard) { cardLengthOpen = false }
+    var cardColorOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(state.selectedCard) { cardLengthOpen = false; cardColorOpen = false }
 
     LaunchedEffect(vm) {
         while (true) withFrameMillis {
@@ -420,8 +443,12 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                     haptic.tick(); vm.setCardLength(selCard, (sec * 1000).toLong())
                                 }
                             }
+                            selCard != null && card != null && cardColorOpen -> ContextBar("Colour", { cardColorOpen = false }) {
+                                CardSwatches(card.background) { c -> haptic.tick(); vm.setCardColor(selCard, c) }
+                            }
                             selCard != null && card != null -> ContextBar(if (selCard == INTRO) "Intro" else "End", { vm.clearSelection() }) {
                                 ToolItem(Lucide.Pencil, "Edit text") { vm.pause(); editingCard = selCard }
+                                ToolItem(Lucide.Palette, "Colour") { haptic.tick(); cardColorOpen = true }
                                 ToolItem(Lucide.Timer, secs(card.durationMs / 1000f)) { haptic.tick(); cardLengthOpen = true }
                                 ToolItem(Lucide.Eye, "Preview") { vm.showCard(selCard) }
                                 ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeCard(selCard) }

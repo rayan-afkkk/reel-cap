@@ -284,13 +284,62 @@ data class TitleCard(
     val title: String,
     val sub: String = "",
     val durationMs: Long = 2000,
+    /** Background colour (ARGB); null is the built-in near-black. */
+    val bg: Int? = null,
+    /** Title colour (ARGB); null picks white or ink to suit [bg]. */
+    val ink: Int? = null,
 ) {
     fun clamped() = copy(title = title.take(80), sub = sub.take(80), durationMs = durationMs.coerceIn(MIN_MS, MAX_MS))
+
+    /** The background as drawn. */
+    val background: Int get() = bg ?: DEFAULT_BG
+
+    /** The title colour as drawn: the chosen one, or white on dark grounds and ink on light ones. */
+    val textColor: Int get() = ink ?: if (CardColors.light(background)) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
 
     companion object {
         const val MIN_MS = 800L
         const val MAX_MS = 6000L
+        const val DEFAULT_BG = 0xFF111114.toInt()
     }
+}
+
+/** Colours for title cards: a named palette for the chat and the editor, and hex codes. */
+object CardColors {
+    /** Picker swatches, in order; the first is the default. */
+    val SWATCHES: List<Pair<String, Int>> = listOf(
+        "black" to 0xFF111114, "white" to 0xFFFFFFFF, "red" to 0xFFE0301E, "orange" to 0xFFFF7A1A,
+        "yellow" to 0xFFFFD23F, "green" to 0xFF1E9E5A, "teal" to 0xFF0F8B8D, "blue" to 0xFF2563EB,
+        "navy" to 0xFF14213D, "purple" to 0xFF6D28D9, "pink" to 0xFFFF4F8B, "brown" to 0xFF6B4423,
+        "grey" to 0xFF6B7280, "cream" to 0xFFF4EBDD, "gold" to 0xFFC9A227, "maroon" to 0xFF7A1424,
+    ).map { it.first to it.second.toInt() }
+
+    private val ALIASES = mapOf(
+        "gray" to "grey", "silver" to "grey", "beige" to "cream", "violet" to "purple", "sky" to "blue",
+        "lightblue" to "blue", "darkblue" to "navy", "golden" to "gold", "crimson" to "maroon", "rose" to "pink",
+        "lime" to "green", "mint" to "teal", "cyan" to "teal", "dark" to "black", "light" to "white",
+        // Urdu / Hindi in Roman script.
+        "kala" to "black", "kaala" to "black", "safed" to "white", "laal" to "red", "lal" to "red", "neela" to "blue",
+        "hara" to "green", "peela" to "yellow", "narangi" to "orange", "gulabi" to "pink", "jamni" to "purple",
+    )
+
+    /** "#RRGGBB", "RRGGBB" or a colour name, as ARGB; null when it isn't one. */
+    fun parse(text: String?): Int? {
+        val t = text?.trim()?.lowercase()?.replace(" ", "")?.replace("-", "") ?: return null
+        if (t.isEmpty()) return null
+        val hex = t.removePrefix("#")
+        if (hex.length == 6 && hex.all { it.isDigit() || it in 'a'..'f' }) return (0xFF000000 or hex.toLong(16)).toInt()
+        val name = ALIASES[t] ?: t
+        return SWATCHES.firstOrNull { it.first == name }?.second
+    }
+
+    /** True when dark text reads better than white on [argb]. */
+    fun light(argb: Int): Boolean {
+        val r = (argb shr 16 and 0xFF) / 255.0; val g = (argb shr 8 and 0xFF) / 255.0; val b = (argb and 0xFF) / 255.0
+        return 0.299 * r + 0.587 * g + 0.114 * b > 0.62
+    }
+
+    fun hex(argb: Int): String = String.format(java.util.Locale.US, "#%06X", argb and 0xFFFFFF)
 }
 
 @Serializable

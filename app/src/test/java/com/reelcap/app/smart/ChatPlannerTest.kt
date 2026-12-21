@@ -145,7 +145,35 @@ class ChatPlannerTest {
 
     @Test
     fun systemPromptFitsTheServerLimit() {
-        assertTrue(ChatPlanner.system.length < 9000)
+        assertTrue(ChatPlanner.system.length < ChatPlanner.MAX_SYSTEM)
+        // Rules sent over the air never push it past the limit.
+        val extra = ChatPlanner.system(List(12) { "x".repeat(240) })
+        assertTrue(extra.startsWith("You are Edio") && extra.length <= ChatPlanner.MAX_SYSTEM)
+    }
+
+    @Test
+    fun recoloursTheEndingScreen() {
+        val p = ChatPlanner.apply("say|Added.\noutro|Follow for more\nend", project()).project
+        assertTrue(ChatPlanner.describe(p).contains("ending screen \"Follow for more\" (black)"))
+        val blue = ChatPlanner.apply("say|Blue now.\ncardcolor|outro|blue|yellow\nend", p)
+        assertEquals(com.reelcap.app.data.CardColors.parse("blue"), blue.project.outro?.bg)
+        assertEquals(com.reelcap.app.data.CardColors.parse("yellow"), blue.project.outro?.ink)
+        assertEquals("Follow for more", blue.project.outro?.title)
+        assertEquals(listOf("Ending screen colour"), blue.changes)
+        // New words keep the colour.
+        val reworded = ChatPlanner.apply("say|Changed.\noutro|Thanks for watching\nend", blue.project).project
+        assertEquals(blue.project.outro?.bg, reworded.outro?.bg)
+        // Hex codes work, and light grounds get dark words.
+        val hex = ChatPlanner.apply("say|Done.\ncardcolor|intro|#FFFFFF\nend", p).project
+        assertEquals(0xFFFFFFFF.toInt(), hex.intro?.bg)
+        assertEquals(0xFF111111.toInt(), hex.intro?.textColor)
+    }
+
+    @Test
+    fun editsThatCantBeMadeAreNotCalledDone() {
+        val out = ChatPlanner.apply("say|Done, the screen is purple.\nrecolor|screen|purple\nend", project())
+        assertTrue(out.changes.isEmpty())
+        assertFalse(out.say.startsWith("Done"))
     }
 
     @Test

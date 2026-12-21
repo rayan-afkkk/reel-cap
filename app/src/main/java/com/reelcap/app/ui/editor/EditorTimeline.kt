@@ -577,22 +577,22 @@ fun EditorTimeline(
         }
 
         // --- Opening and ending screens: solid blocks before and after the video.
-        fun cardBlock(from: Long, to: Long, name: String, selected: Boolean) {
+        fun cardBlock(from: Long, to: Long, card: com.reelcap.app.data.TitleCard, name: String, selected: Boolean) {
             if (to <= from || to < visStart || from > visEnd) return
             val left = xOf(from) + 1.dp.toPx()
             val right = xOf(to) - 1.dp.toPx()
             if (right - left < 2f) return
-            drawRoundRect(Color(0xFF111114), Offset(left, vidTop), Size(right - left, vidH), CornerRadius(r))
-            drawRoundRect(RC.Accent.copy(alpha = 0.22f), Offset(left, vidTop), Size(right - left, vidH), CornerRadius(r))
+            drawRoundRect(Color(card.background), Offset(left, vidTop), Size(right - left, vidH), CornerRadius(r))
+            if (card.bg == null) drawRoundRect(RC.Accent.copy(alpha = 0.22f), Offset(left, vidTop), Size(right - left, vidH), CornerRadius(r))
             drawRoundRect(if (selected) RC.TextPrimary else RC.Accent, Offset(left, vidTop), Size(right - left, vidH), CornerRadius(r), style = Stroke(if (selected) 2.dp.toPx() else 1.dp.toPx()))
             if (right - left > 24.dp.toPx()) {
-                val txt = textMeasurer.measure(name, labelStyle.copy(color = Color.White, fontWeight = FontWeight.Bold), overflow = TextOverflow.Ellipsis, maxLines = 1,
+                val txt = textMeasurer.measure(name, labelStyle.copy(color = Color(card.textColor), fontWeight = FontWeight.Bold), overflow = TextOverflow.Ellipsis, maxLines = 1,
                     constraints = Constraints(maxWidth = (right - left - 8.dp.toPx()).roundToInt().coerceAtLeast(1)))
                 drawText(txt, topLeft = Offset(left + 4.dp.toPx(), vidTop + (vidH - txt.size.height) / 2))
             }
         }
-        state.project?.intro?.let { cardBlock(0, map.leadMs, it.title.ifBlank { "Intro" }, state.selectedCard == INTRO) }
-        state.project?.outro?.let { cardBlock(map.videoEndMs, map.editedDurationMs, it.title.ifBlank { "End" }, state.selectedCard == OUTRO) }
+        state.project?.intro?.let { cardBlock(0, map.leadMs, it, it.title.ifBlank { "Intro" }, state.selectedCard == INTRO) }
+        state.project?.outro?.let { cardBlock(map.videoEndMs, map.editedDurationMs, it, it.title.ifBlank { "End" }, state.selectedCard == OUTRO) }
 
         // --- Start/end shading outside the timeline.
         val startX = xOf(0)

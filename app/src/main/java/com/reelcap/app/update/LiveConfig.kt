@@ -56,14 +56,36 @@ data class LiveConfig(
         val promptsPerVideo: Int = 10,
         val beta: Boolean = true,
         val endpoint: String = "https://reel-cap-dashboard.vercel.app/api/spark",
+        /** How hard the model thinks before answering: off, minimal, low, medium or high. */
+        val thinking: String = "high",
+        /** Extra rules added to the chat's instructions (up to 12, 240 characters each). */
+        val rules: List<String> = emptyList(),
+        /** Models shown under the live one in the chat's model menu, locked until they ship. */
+        val upcoming: List<Upcoming> = DEFAULT_UPCOMING,
     ) {
+        /** A model that is on its way: shown locked, with [note] (e.g. "Coming soon" or a date). */
+        @Serializable
+        data class Upcoming(val name: String, val about: String = "", val note: String = "Coming soon")
+
+        val safeThinking: String get() = thinking.trim().lowercase().takeIf { it in THINKING } ?: "high"
+        val safeRules: List<String> get() = rules.map { it.trim().replace('\n', ' ').take(240) }.filter { it.length >= 4 }.take(12)
+        val safeUpcoming: List<Upcoming> get() = upcoming.filter { it.name.isNotBlank() }.take(4)
+            .map { Upcoming(it.name.trim().take(24), it.about.trim().take(60), it.note.trim().take(24).ifEmpty { "Coming soon" }) }
         val safeEndpoint: String? get() = endpoint.trim().takeIf { it.startsWith("https://") && it.length < 200 }
         val safeName: String get() = name.trim().take(24).ifEmpty { "Edio Spark" }
         val safeModel: String get() = model.trim().takeIf { MODEL.matches(it) } ?: "gemini-3.1-flash-lite"
         val videos: Int get() = videosPerMonth.coerceIn(0, 1000)
         val prompts: Int get() = promptsPerVideo.coerceIn(1, 20)
 
-        private companion object { val MODEL = Regex("[a-z0-9][a-z0-9.\\-]{2,60}") }
+        companion object {
+            private val MODEL = Regex("[a-z0-9][a-z0-9.\\-]{2,60}")
+            private val THINKING = setOf("off", "minimal", "low", "medium", "high")
+            val DEFAULT_UPCOMING = listOf(
+                Upcoming("Edio Spark Pro", "Plans the whole edit, scene by scene"),
+                Upcoming("Edio Vision", "Sees your video, not just your words"),
+                Upcoming("Edio Studio", "Long videos, podcasts and multi-cam"),
+            )
+        }
     }
 
     /** The free plan: how many new videos a week someone without Pro can make. */

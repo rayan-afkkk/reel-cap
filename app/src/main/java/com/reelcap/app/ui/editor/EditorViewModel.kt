@@ -1051,6 +1051,12 @@ class EditorViewModel @Inject constructor(
         showCard(which)
     }
 
+    /** Background colour of a screen (null: the built-in one); the words switch to suit it. */
+    fun setCardColor(which: String, bg: Int?) {
+        edit { p -> p.card(which)?.let { p.withCard(which, it.copy(bg = bg, ink = null)) } ?: p }
+        showCard(which)
+    }
+
     fun removeCard(which: String) {
         edit { p -> p.withCard(which, null) }
         selectCard(null)

@@ -40,20 +40,22 @@ class GeminiEngine @Inject constructor(@ApplicationContext context: Context) {
     val ready: Boolean get() = Live.current.ai.safeEndpoint != null
 
     /** Sends [messages] after the chat's instructions and returns the model's reply. */
-    suspend fun generate(messages: List<ChatPlanner.Message>, maxTokens: Int = 400): String = withContext(Dispatchers.IO) {
+    suspend fun generate(messages: List<ChatPlanner.Message>, maxTokens: Int = 700, thinking: String? = null): String = withContext(Dispatchers.IO) {
         val ai = Live.current.ai
         val endpoint = ai.safeEndpoint ?: throw ChatException("${ai.safeName} isn't switched on yet.")
         val body = buildJsonObject {
             put("model", ai.safeModel)
-            put("system", ChatPlanner.system)
+            put("system", ChatPlanner.system(ai.safeRules))
             put("maxTokens", maxTokens)
+            // The model thinks the request through before it answers (set over the air).
+            put("thinking", thinking ?: ai.safeThinking)
             put("install", install)
             put("messages", buildJsonArray { messages.forEach { m -> addJsonObject { put("user", m.fromUser); put("text", m.text) } } })
         }.toString()
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
-            readTimeout = 45_000
+            readTimeout = 90_000 // thinking takes a while on long videos
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
             setRequestProperty("x-edio-app", "com.reelcap.app")

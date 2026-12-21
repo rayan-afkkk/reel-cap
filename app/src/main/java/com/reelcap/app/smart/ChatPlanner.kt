@@ -2,6 +2,7 @@ package com.reelcap.app.smart
 
 import com.reelcap.app.data.CaptionPosition
 import com.reelcap.app.data.CaptionSize
+import com.reelcap.app.data.CardColors
 import com.reelcap.app.data.ColorFilterKind
 import com.reelcap.app.data.ColorGrade
 import com.reelcap.app.data.EditStyle
@@ -75,8 +76,10 @@ cta|LINE|Text              a follow or save prompt
 text|LINE|Text             any short text on screen at that line
 heading|LINE|Text          a big section heading, for a new part of the video
 card|LINE|Text             a full-screen card OVER the video at that line (it covers the speaker), to make one idea land
-intro|Title|Subtitle       an opening title screen that plays BEFORE the video starts (adds 2 seconds; subtitle optional)
-outro|Title|Subtitle       an ending screen that plays AFTER the video ends (adds 2 seconds; subtitle optional)
+intro|Title|Subtitle|COLOUR  an opening title screen that plays BEFORE the video starts (adds 2 seconds; subtitle and colour optional)
+outro|Title|Subtitle|COLOUR  an ending screen that plays AFTER the video ends (same options)
+cardcolor|intro|COLOUR|TEXT  recolour the opening (intro) or ending (outro) screen; TEXT, the words' colour, is optional
+                           COLOUR is a name (${CardColors.SWATCHES.joinToString(", ") { it.first }}) or #RRGGBB
 prompt|LINE|Text           a chat window that types out what the speaker says to type into an app
 checklist|LINE|A;B;C       a checklist that ticks itself off
 step|LINE|N|TOTAL|Label    a "STEP 2 / 6" label where the speaker starts step N of TOTAL
@@ -85,10 +88,15 @@ remove|WHAT                take out: ${REMOVABLE.joinToString(", ")}
 Finish with: end
 Write only these lines: no markdown, no bullets, no other text.
 
+How to answer well:
+- Think first. Work out exactly what the user asked, every part of it, which lines of the transcript it touches and which commands do it. Check the current edit: change what is there, don't add a second one.
+- Every change you mention in say must have its command. Never say you did something you have no command for.
+
 Rules:
 - Do what the user asked and nothing else. For a general wish ("make it better", "make it viral") pick a few edits that fit this video.
 - If they ask for something Edio can't do, say so kindly and make no edit. Edio never adds music or sound effects, and can't change what the speaker said.
 - For an opening screen, intro or title screen before the video, use intro, never card or hook. For an ending or closing screen, use outro. Only add them when the user asks.
+- To change the colour of the opening or ending screen use cardcolor. To change its words send intro or outro again (its colour stays). "Screen", "end card" or "ending" in a request usually means these.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
 - Labels, lists and quotes use the language and script of the transcript. Never invent facts the speaker did not say.
 - icon is one of: ${SmartPlanner.ICONS.joinToString(", ")}
@@ -133,6 +141,11 @@ Rules:
                     "add a title and zoom when I say the price",
                     "say|Added a title, a pop-up for the winner and a zoom on the price.\nhook|1|Three Cameras Tested\npop|2|Cheap Camera Wins|camera\nzoom|3\nend",
                 ),
+                Triple(
+                    "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; no opening screen; ending screen \"Which one would you buy?\" (black).",
+                    "make the end screen blue with yellow text",
+                    "say|Your ending screen is blue now, with yellow words.\ncardcolor|outro|blue|yellow\nend",
+                ),
             ),
         ),
         Example(
@@ -173,6 +186,21 @@ Rules:
     /** The instructions, sent as the model's system prompt. */
     val system: String get() = SYSTEM
 
+    /** The instructions with extra rules sent over the air, kept under the server's limit. */
+    fun system(extra: List<String>): String {
+        if (extra.isEmpty()) return SYSTEM
+        val sb = StringBuilder(SYSTEM)
+        for (r in extra) {
+            val line = "\n- " + r
+            if (sb.length + line.length > MAX_SYSTEM) break
+            sb.append(line)
+        }
+        return sb.toString()
+    }
+
+    /** The server refuses longer instructions. */
+    const val MAX_SYSTEM = 8800
+
     private fun ask(edit: String, text: String) = "Current edit: $edit\nRequest: $text"
 
     /** One line describing the edit as it is now, so the model knows what "more" or "less" means. */
@@ -187,8 +215,11 @@ Rules:
         val pops = p.graphics.count { it.type != GraphicType.TEXT }
         val texts = p.graphics.count { it.type == GraphicType.TEXT }
         fun n(k: Int, one: String) = if (k == 0) "no ${one}s" else if (k == 1) "1 $one" else "$k ${one}s"
+        fun card(c: TitleCard?, what: String) = if (c == null) "no $what" else "$what \"${c.title.take(40)}\" (${colourName(c.background)}" +
+            (c.ink?.let { ", ${colourName(it)} words" } ?: "") + ")"
         return "captions $caption, size ${p.style.size.label}; colour ${p.grade.filter.label}; effects ${on.joinToString(", ").ifEmpty { "none" }}; " +
-            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(pops, "pop-up")}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}."
+            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(pops, "pop-up")}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; " +
+            "${card(p.intro, "opening screen")}; ${card(p.outro, "ending screen")}."
     }
 
     /** The worked examples, then the numbered transcript: what the model reads first for a video. */
@@ -235,6 +266,9 @@ Rules:
         }
         add(Message(true, ask(describe(project), request.trim().replace('\n', ' ').take(400))))
     }
+
+    /** A palette name for [argb] when it is one, otherwise its hex code. */
+    private fun colourName(argb: Int): String = CardColors.SWATCHES.firstOrNull { it.second == argb }?.first ?: CardColors.hex(argb)
 
     /** Rough size of [s] for the model: Latin letters count once, others twice. */
     internal fun weight(s: String): Int {
@@ -346,9 +380,23 @@ Rules:
                     val title = arg.takeIf { it.length >= 2 } ?: continue
                     val sub = parts.getOrNull(2).orEmpty()
                     // Longer titles stay up a little longer.
-                    val card = TitleCard(title, sub, (1600L + (title.split(' ').size + sub.split(' ').size) * 160L).coerceIn(1800, 3200)).clamped()
+                    val old = if (parts[0] == "intro") p.intro else p.outro
+                    val bg = CardColors.parse(parts.getOrNull(3)) ?: old?.bg
+                    val card = TitleCard(title, sub, (1600L + (title.split(' ').size + sub.split(' ').size) * 160L).coerceIn(1800, 3200), bg = bg, ink = old?.ink?.takeIf { bg == old.bg }).clamped()
                     p = if (parts[0] == "intro") p.copy(intro = card) else p.copy(outro = card)
                     note(if (parts[0] == "intro") "Opening screen" else "Ending screen")
+                }
+                "cardcolor", "cardcolour" -> {
+                    val intro = arg.lowercase() in setOf("intro", "opening", "start")
+                    val bg = CardColors.parse(parts.getOrNull(2))
+                    val ink = CardColors.parse(parts.getOrNull(3))
+                    if (bg == null && ink == null) continue
+                    val old = (if (intro) p.intro else p.outro)
+                        // Recolouring a screen that isn't there yet makes a plain one to colour.
+                        ?: TitleCard(if (intro) p.name.take(40).ifBlank { "Watch this" } else "Thanks for watching", durationMs = 2000)
+                    val card = old.copy(bg = bg ?: old.bg, ink = ink ?: old.ink.takeIf { bg == null })
+                    p = if (intro) p.copy(intro = card) else p.copy(outro = card)
+                    note(if (intro) "Opening screen colour" else "Ending screen colour")
                 }
                 "heading", "card", "prompt" -> {
                     val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
@@ -396,6 +444,10 @@ Rules:
             }
         }
 
+        // The model named edits but none could be made: say so rather than "Done".
+        val tried = answer.lineSequence().map { it.trim() }.filter { '|' in it }
+            .count { it.substringBefore('|').trim('-', '*', '`', ' ') !in setOf("say", "brief") }
+        if (changes.isEmpty() && tried > 0) return Outcome(p, "I couldn't make that change. Try saying it another way.", changes)
         val say = said(answer) ?: if (changes.isEmpty()) "I couldn't find anything to change for that. Try saying it another way." else "Done."
         return Outcome(p, say, changes)
     }
