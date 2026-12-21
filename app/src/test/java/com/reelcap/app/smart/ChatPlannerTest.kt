@@ -167,6 +167,10 @@ class ChatPlannerTest {
         val hex = ChatPlanner.apply("say|Done.\ncardcolor|intro|#FFFFFF\nend", p).project
         assertEquals(0xFFFFFFFF.toInt(), hex.intro?.bg)
         assertEquals(0xFF111111.toInt(), hex.intro?.textColor)
+        // Shades of a named colour work too.
+        val green = com.reelcap.app.data.CardColors.parse("green")!!
+        val dark = com.reelcap.app.data.CardColors.parse("dark green")!!
+        assertTrue(dark != green && (dark and 0xFF00) < (green and 0xFF00))
     }
 
     @Test

@@ -316,7 +316,7 @@ object CardColors {
 
     private val ALIASES = mapOf(
         "gray" to "grey", "silver" to "grey", "beige" to "cream", "violet" to "purple", "sky" to "blue",
-        "lightblue" to "blue", "darkblue" to "navy", "golden" to "gold", "crimson" to "maroon", "rose" to "pink",
+        "darkblue" to "navy", "golden" to "gold", "crimson" to "maroon", "rose" to "pink",
         "lime" to "green", "mint" to "teal", "cyan" to "teal", "dark" to "black", "light" to "white",
         // Urdu / Hindi in Roman script.
         "kala" to "black", "kaala" to "black", "safed" to "white", "laal" to "red", "lal" to "red", "neela" to "blue",
@@ -329,8 +329,25 @@ object CardColors {
         if (t.isEmpty()) return null
         val hex = t.removePrefix("#")
         if (hex.length == 6 && hex.all { it.isDigit() || it in 'a'..'f' }) return (0xFF000000 or hex.toLong(16)).toInt()
-        val name = ALIASES[t] ?: t
-        return SWATCHES.firstOrNull { it.first == name }?.second
+        named(t)?.let { return it }
+        // "dark green", "light blue", "deep red": a shade of a named colour.
+        for ((prefix, toward, amount) in SHADES) {
+            if (t.startsWith(prefix)) named(t.removePrefix(prefix))?.let { return mix(it, toward, amount) }
+        }
+        return null
+    }
+
+    private fun named(t: String): Int? = (ALIASES[t] ?: t).let { n -> SWATCHES.firstOrNull { it.first == n }?.second }
+
+    private val SHADES = listOf(
+        Triple("dark", 0xFF000000.toInt(), 0.45f), Triple("deep", 0xFF000000.toInt(), 0.35f),
+        Triple("light", 0xFFFFFFFF.toInt(), 0.45f), Triple("pale", 0xFFFFFFFF.toInt(), 0.6f),
+        Triple("bright", 0xFFFFFFFF.toInt(), 0.12f),
+    )
+
+    private fun mix(a: Int, b: Int, t: Float): Int {
+        fun ch(sh: Int) = (((a shr sh) and 0xFF) * (1 - t) + ((b shr sh) and 0xFF) * t).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
     /** True when dark text reads better than white on [argb]. */

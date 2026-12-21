@@ -94,9 +94,13 @@ export async function POST(req: Request) {
     console.error("spark:", detail);
     return NextResponse.json({ error: "Spark couldn't answer right now. Try again in a minute.", detail }, { status: 502 });
   }
-  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+  const data = (await res.json()) as {
+    candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+    usageMetadata?: { thoughtsTokenCount?: number };
+  };
   // Only the answer, never the model's thoughts.
   const text = (data.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join("").trim();
   if (!text) return fail(502, "Spark had no answer for that. Try saying it another way.");
-  return NextResponse.json({ text });
+  // How much the model thought (tokens), to check the thinking setting is in effect.
+  return NextResponse.json({ text, thoughts: data.usageMetadata?.thoughtsTokenCount ?? 0 });
 }

@@ -79,7 +79,7 @@ card|LINE|Text             a full-screen card OVER the video at that line (it co
 intro|Title|Subtitle|COLOUR  an opening title screen that plays BEFORE the video starts (adds 2 seconds; subtitle and colour optional)
 outro|Title|Subtitle|COLOUR  an ending screen that plays AFTER the video ends (same options)
 cardcolor|intro|COLOUR|TEXT  recolour the opening (intro) or ending (outro) screen; TEXT, the words' colour, is optional
-                           COLOUR is a name (${CardColors.SWATCHES.joinToString(", ") { it.first }}) or #RRGGBB
+                           COLOUR is a name (${CardColors.SWATCHES.joinToString(", ") { it.first }}; "dark" or "light" before one for a shade) or #RRGGBB
 prompt|LINE|Text           a chat window that types out what the speaker says to type into an app
 checklist|LINE|A;B;C       a checklist that ticks itself off
 step|LINE|N|TOTAL|Label    a "STEP 2 / 6" label where the speaker starts step N of TOTAL
