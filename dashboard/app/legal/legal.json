@@ -1,5 +1,5 @@
 {
-  "updated": "20 December 2026",
+  "updated": "21 December 2026",
   "privacy": [
     [
       "The short version",
@@ -31,7 +31,7 @@
     ],
     [
       "Updates",
-      "Edio checks for a newer version and reads a small public settings file from GitHub so features and caption styles can be updated without a new install. These checks send nothing about you or your videos. Store installs are updated through Google Play."
+      "Edio checks for a newer version and reads a small public settings file (from Edio's website or GitHub) so features and caption styles can be updated without a new install. These checks send nothing about you or your videos. Store installs are updated through Google Play."
     ],
     [
       "Music removal",

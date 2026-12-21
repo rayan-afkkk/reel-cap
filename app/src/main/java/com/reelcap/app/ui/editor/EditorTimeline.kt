@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -95,6 +99,8 @@ fun EditorTimeline(
     onRetimeGraphic: (String, Long, Long) -> Unit = { _, _, _ -> },
     onSelectCard: (String) -> Unit = {},
     onMoveClip: (com.reelcap.app.data.Segment, Int) -> Unit = { _, _ -> },
+    /** The "+" after the last clip; null hides it. */
+    onAddClip: (() -> Unit)? = null,
 ) {
     val density = LocalDensity.current
     val haptic = rememberHaptic()
@@ -107,7 +113,21 @@ fun EditorTimeline(
     var gdrag by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
     var cdrag by remember { mutableStateOf<EdgeDrag?>(null) }
     // A clip picked up with a long press, and where the finger is (x) while it is carried.
-    var rdrag by remember { mutableStateOf<Pair<com.reelcap.app.data.Segment, Float>?>(null) }
+    var rdrag by remember { mutableStateOf<Triple<com.reelcap.app.data.Segment, Float, Float>?>(null) }
+    val addFn by rememberUpdatedState(onAddClip)
+    var canvasW by remember { mutableFloatStateOf(0f) }
+    // Where the carried clip would land, eased so the other clips glide out of its way.
+    val carryN = state.project?.orderedClips()?.size ?: 0
+    val carryTo = rdrag?.let { if (canvasW > 0f && carryN > 1) reorderSlot(canvasW, carryN, it.second, reorderTileW(canvasW, carryN, density.density)) else null }
+    val slotAnim = remember { androidx.compose.animation.core.Animatable(-1f) }
+    LaunchedEffect(carryTo) {
+        when {
+            carryTo == null -> slotAnim.snapTo(-1f)
+            slotAnim.value < 0f -> slotAnim.snapTo(carryTo.toFloat())
+            else -> slotAnim.animateTo(carryTo.toFloat(), androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 520f))
+        }
+    }
+    val liftAnim by androidx.compose.animation.core.animateFloatAsState(if (rdrag != null) 1f else 0f, androidx.compose.animation.core.tween(170), label = "lift")
     val feedback = androidx.compose.ui.platform.LocalHapticFeedback.current
     val hapticsOn = com.reelcap.app.ui.components.LocalHapticsEnabled.current
     fun lift() { if (hapticsOn) feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
@@ -126,6 +146,7 @@ fun EditorTimeline(
         modifier
             .fillMaxWidth()
             .heightIn(min = TIMELINE_HEIGHT)
+            .onSizeChanged { canvasW = it.width.toFloat() }
             .semantics { contentDescription = "Timeline. Drag to scrub, pinch to zoom." }
             .pointerInput(Unit) {
                 val edgePx = 16.dp.toPx()
@@ -150,6 +171,10 @@ fun EditorTimeline(
                     // 0 scrub, 1/2 caption edges, 3/4 B-roll edges, 5 move B-roll, 6/7 clip edges, 8/9 graphic edges,
                     // 10 move graphic, 11 carry a clip to a new place
                     var mode = 0
+                    // -1: the "+" after the last clip.
+                    val plusW = 34.dp.toPx() * k
+                    val plusL = (xOf(duration) + 10.dp.toPx()).coerceAtMost(size.width - plusW - 10.dp.toPx())
+                    if (addFn != null && down.position.y in vTop..vBottom && down.position.x in plusL..(plusL + plusW)) mode = -1
                     val selId = s.selectedGroupId
                     var selB = s.selectedBRollId
                     var dStart = 0L
@@ -246,7 +271,8 @@ fun EditorTimeline(
                                 pickC != null -> {
                                     lift(); onSelectClip(t0)
                                     carried = pickC; mode = 11
-                                    rdrag = pickC to down.position.x
+                                    rdrag = Triple(pickC, down.position.x, down.position.y)
+                                    moved = true // it follows the finger every way from here, and drops where let go
                                 }
                             }
                         }
@@ -264,6 +290,7 @@ fun EditorTimeline(
                             totalDx += dx
                             if (!moved && abs(totalDx) > touchSlop) {
                                 moved = true
+                                if (mode == -1) mode = 0
                                 if (mode == 0) { scrubbing = true; onScrubStart() }
                             }
                             if (moved) when (mode) {
@@ -293,12 +320,21 @@ fun EditorTimeline(
                                     dEnd = dStart + len
                                     gdrag = Triple(selG!!, dStart, dEnd)
                                 }
-                                11 -> rdrag = carried!! to pressed.first().position.x
+                                11 -> {
+                                    val at = pressed.first().position
+                                    val n = s.project?.orderedClips()?.size ?: 1
+                                    val tw = reorderTileW(size.width.toFloat(), n, density.density)
+                                    val before = rdrag?.let { reorderSlot(size.width.toFloat(), n, it.second, tw) }
+                                    rdrag = Triple(carried!!, at.x, at.y)
+                                    if (before != reorderSlot(size.width.toFloat(), n, at.x, tw)) haptic.tick()
+                                }
                             }
                         }
                         event.changes.forEach { it.consume() }
                     }
-                    if (!moved) {
+                    if (!moved && mode == -1) {
+                        haptic.tick(); addFn?.invoke()
+                    } else if (!moved) {
                         val y = down.position.y
                         val t = tOf(down.position.x)
                         if (y in capTop..capBottom) {
@@ -619,6 +655,20 @@ fun EditorTimeline(
             }
         }
 
+        // --- "+" after the last clip, pinned to the right edge while the end is off screen.
+        if (onAddClip != null && carry == null) {
+            val pw = 34.dp.toPx() * k
+            val pl = (xOf(duration) + 10.dp.toPx()).coerceAtMost(w - pw - 10.dp.toPx())
+            if (pl + pw > 0f) {
+                if (pl < xOf(duration)) drawRect(Brush.horizontalGradient(listOf(RC.Bg.copy(alpha = 0f), RC.Bg), startX = pl - 24.dp.toPx(), endX = pl), Offset(pl - 24.dp.toPx(), vidTop), Size(w - pl + 24.dp.toPx(), vidH))
+                drawRoundRect(RC.TextPrimary, Offset(pl, vidTop + (vidH - pw) / 2), Size(pw, pw), CornerRadius(8.dp.toPx()))
+                val c = Offset(pl + pw / 2, vidTop + vidH / 2)
+                val arm = pw * 0.24f
+                drawLine(RC.Bg, Offset(c.x - arm, c.y), Offset(c.x + arm, c.y), 2.2.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(RC.Bg, Offset(c.x, c.y - arm), Offset(c.x, c.y + arm), 2.2.dp.toPx(), cap = StrokeCap.Round)
+            }
+        }
+
         // --- Playhead.
         drawLine(RC.TextPrimary, Offset(center, (RULER_H.toPx() * k) - 2.dp.toPx()), Offset(center, size.height), 2.dp.toPx())
         drawCircle(RC.TextPrimary, 4.5.dp.toPx(), Offset(center, (RULER_H.toPx() * k) - 2.dp.toPx()))
@@ -628,7 +678,7 @@ fun EditorTimeline(
         val carry = rdrag
         val ordered = state.project?.orderedClips().orEmpty()
         if (carry != null && ordered.size > 1) {
-            val (clip, fx) = carry
+            val (clip, fx, fy) = carry
             val n = ordered.size
             val tw = reorderTileW(w, n, this.density)
             val x0 = (w - tw * n) / 2f
@@ -636,12 +686,19 @@ fun EditorTimeline(
             val to = reorderSlot(w, n, fx, tw)
             val top = vidTop - 4.dp.toPx()
             val th = vidH + 8.dp.toPx()
-            drawRect(RC.Bg.copy(alpha = 0.94f), Offset(0f, top - 4.dp.toPx()), Size(w, th + 8.dp.toPx()))
-            fun tile(c: com.reelcap.app.data.Segment, x: Float, lifted: Boolean) {
+            drawRect(RC.Bg.copy(alpha = 0.94f * liftAnim), Offset(0f, top - 4.dp.toPx()), Size(w, th + 8.dp.toPx()))
+            fun tile(c: com.reelcap.app.data.Segment, x: Float, y: Float, lifted: Boolean) {
                 val inset = if (lifted) 0f else 3.dp.toPx()
                 val l = x + 2.dp.toPx()
                 val tileW = tw - 4.dp.toPx()
-                val box = RoundRect(l, top + inset, l + tileW, top + th - inset, CornerRadius(r))
+                val box = RoundRect(l, y + inset, l + tileW, y + th - inset, CornerRadius(r))
+                if (lifted) {
+                    // A soft shadow under the lifted clip.
+                    for (i in 1..4) {
+                        val g = i * 2.dp.toPx()
+                        drawRoundRect(Color.Black.copy(alpha = 0.07f), Offset(box.left - g / 2, box.top + g), Size(box.width + g, box.height + g / 2), CornerRadius(r + g))
+                    }
+                }
                 clipPath(Path().apply { addRoundRect(box) }) {
                     drawRect(RC.SurfaceRaised, Offset(box.left, box.top), Size(box.width, box.height))
                     if (filmstrip.isNotEmpty()) {
@@ -660,17 +717,28 @@ fun EditorTimeline(
                     drawRect(Color.Black.copy(alpha = 0.5f), Offset(box.left, box.bottom - txt.size.height - 2.dp.toPx()), Size(box.width, txt.size.height + 2.dp.toPx()))
                     drawText(txt, topLeft = Offset(box.left + (box.width - txt.size.width) / 2, box.bottom - txt.size.height - 1.dp.toPx()))
                 }
-                drawRoundRect(if (lifted) RC.Accent else RC.Border, Offset(box.left, box.top), Size(box.width, box.height), CornerRadius(r), style = Stroke(if (lifted) 2.5.dp.toPx() else 1.dp.toPx()))
+                drawRoundRect(if (lifted) Color.White else RC.Border, Offset(box.left, box.top), Size(box.width, box.height), CornerRadius(r), style = Stroke(if (lifted) 2.5.dp.toPx() else 1.dp.toPx()))
             }
-            var slot = 0
+            // The others glide apart to open a gap where the clip would land.
+            val ta = slotAnim.value.takeIf { it >= 0f } ?: to.toFloat()
+            drawRoundRect(RC.Accent.copy(alpha = 0.16f), Offset(x0 + ta * tw + 2.dp.toPx(), top), Size(tw - 4.dp.toPx(), th), CornerRadius(r))
+            drawRoundRect(RC.Accent.copy(alpha = 0.7f), Offset(x0 + ta * tw + 2.dp.toPx(), top), Size(tw - 4.dp.toPx(), th), CornerRadius(r), style = Stroke(1.5.dp.toPx()))
+            var k2 = 0
             ordered.forEachIndexed { i, c ->
                 if (i == from) return@forEachIndexed
-                if (slot == to) slot++
-                tile(c, x0 + slot * tw, lifted = false)
-                slot++
+                val shift = (k2 + 1 - ta).coerceIn(0f, 1f)
+                tile(c, x0 + (k2 + shift) * tw, top, lifted = false)
+                k2++
             }
-            drawRoundRect(RC.Accent.copy(alpha = 0.18f), Offset(x0 + to * tw + 2.dp.toPx(), top), Size(tw - 4.dp.toPx(), th), CornerRadius(r))
-            if (from >= 0) tile(clip, (fx - tw / 2).coerceIn(0f, w - tw), lifted = true)
+            if (from >= 0) {
+                // The carried clip floats under the finger, a little bigger, free to move up and down too.
+                val sc = 1f + 0.14f * liftAnim
+                val cx = fx.coerceIn(tw / 2, w - tw / 2)
+                val cy = (fy - th / 2).coerceIn(0f, (size.height - th).coerceAtLeast(0f))
+                withTransform({ scale(sc, sc, Offset(cx, cy + th / 2)) }) {
+                    tile(clip, cx - tw / 2, cy, lifted = true)
+                }
+            }
         }
     }
 }

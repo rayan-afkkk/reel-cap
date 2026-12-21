@@ -419,6 +419,10 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                         onRetimeGraphic = vm::retimeGraphic,
                         onSelectCard = { which -> haptic.tick(); vm.selectCard(which) },
                         onMoveClip = vm::moveClip,
+                        onAddClip = {
+                            vm.pause()
+                            pickClip.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.VideoOnly))
+                        },
                         onEmptyLane = { lane ->
                             vm.pause()
                             panel = when (lane) {

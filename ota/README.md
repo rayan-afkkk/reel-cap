@@ -1,7 +1,11 @@
 # Edio live updates
 
-Every Edio install reads `ota/live.json` from this repo's default branch when it opens (at most every 30 minutes).
-Edit the file on GitHub and commit: phones pick it up the next time someone opens the app. No new APK needed.
+Every Edio install reads `ota/live.json` when it opens (at most every 30 minutes). Edit the file on GitHub and commit:
+phones pick it up the next time someone opens the app. No new APK needed.
+
+Builds 128 and newer read it from the dashboard site first (`https://reel-cap-dashboard.vercel.app/live.json`, copied
+from this file on every Vercel deploy) and from GitHub second, so updates keep working if this repo is made private.
+Older builds read only GitHub, which stops working for them once the repo is private.
 
 A broken file is ignored (the app keeps the last good copy), and every number is clamped to a safe range.
 
@@ -9,6 +13,9 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | --- | --- |
 | `minVersionCode` | Builds below this show a full-screen "Time to update Edio" and must update. Use it for broken versions only. |
 | `ai.*` | The AI chat (AI plan): `on` shows or hides it, `name` is what people see, `model` is the Gemini model behind it (e.g. `gemini-3.1-flash-lite`), `videosPerMonth` and `promptsPerVideo` are the limits, `beta` shows the Beta tag, `endpoint` is the dashboard's `https://…/api/spark` address (empty keeps the chat off). |
+| `ai.thinking` | How hard Spark thinks before it answers: `off`, `minimal`, `low`, `medium` or `high` (default). Higher is smarter but slower. Builds 128+. |
+| `ai.rules` | Extra rules added to Spark's instructions, e.g. `["Always answer in English."]`. Up to 12, 240 characters each. Builds 128+. |
+| `ai.upcoming` | Models shown locked under Spark in the chat's model menu: `[{ "name": "Edio Vision", "about": "Sees your video", "note": "March 2027" }]`. `note` is the badge (default "Coming soon"). Up to 4. `[]` hides them. Builds 128+. |
 | `free.videosPerWeek` | How many new videos a week the free plan allows (default 3). Pro has no limit. `0` means every new video needs Pro. |
 | `flags.*` | Kill switches. Set one to `false` to hide that feature everywhere: `musicRemoval`, `cameraFollow`, `brollIdeas`, `keepOffFace`, `updatePrompts` (the "new version" popup). `smartEdit: false` hides Smart edit and Chat in builds 95 and older (newer builds don't have them). |
 | `tuning.musicThreshold` | Music check: how sure (0.15 to 0.8) a second must be to count as music. Higher blocks fewer videos. |
@@ -18,7 +25,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `announcement` | A card on Home until the person closes it: `{ "id", "title", "message", "from": "2026-12-20", "until": "2026-12-31" }`. Use a new `id` for each message. |
 
 | `ui.accent` / `ui.accentDark` | Brand color as `"#RRGGBB"` for light / dark mode. Buttons, tints and highlights follow it. `null` keeps Edio red. |
-| `ui.text` | Replace words. Keys: `home.title`, `templates.title`, `projects.title`, `paywall.headline`, `paywall.button`, `paywall.subline`. Max 140 characters each. |
+| `ui.text` | Replace words. Keys: `home.title`, `templates.title`, `projects.title`, `paywall.headline`, `paywall.button`, `paywall.subline`, and in builds 128+ `chat.empty.title`, `chat.empty.body`, `chat.placeholder`, `chat.disclaimer`, `chat.model.about`, `brief.title`, `brief.subtitle`. Max 140 characters each. |
 | `ui.toolOrder` | Editor tools in this order, e.g. `["Captions", "B-roll", "Style"]`. Tools: Brief, Smart, Captions, Style, Position, Text, Graphics, B-roll, Color, Zoom, Trim, Effects. Ones you leave out follow in their usual order. |
 | `ui.simpleTools` | Which tools the simple editor shows. Empty keeps the built-in set. |
 | `ui.banners` | Up to 3 promo cards on Home: `{ "id", "title", "message", "imageUrl": "https://…", "link": "https://…", "button": "See how", "from", "until" }`. Only https links and images. |

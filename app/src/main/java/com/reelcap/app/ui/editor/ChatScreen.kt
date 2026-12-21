@@ -8,6 +8,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -112,46 +114,50 @@ fun ChatScreen(vm: EditorViewModel, onClose: () -> Unit) {
         shown,
         enter = androidx.compose.animation.slideInVertically(tween(260)) { it / 12 } + androidx.compose.animation.fadeIn(tween(200)),
     ) {
+    var models by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding().navigationBarsPadding().imePadding()) {
         // -------------------------------------------------------------------- top bar
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(Lucide.ChevronDown, "Close chat", onClose)
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(ai.safeName, style = RCType.BodyRow.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
+            IconButton(Lucide.X, "Close chat", onClose)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                // The model in use; tap for the list, like a chat app's model menu.
+                Row(
+                    Modifier.clip(RoundedCornerShape(10.dp)).pressScale(scaleTo = 0.96f) { haptic.tick(); models = !models }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(ai.safeName, style = RCType.BodyRow.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp), color = RC.TextPrimary)
                     if (ai.beta) {
                         Box(Modifier.width(6.dp))
-                        Text(
-                            "Beta", style = RCType.Meta.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold), color = RC.TextSecondary,
-                            modifier = Modifier.clip(RoundedCornerShape(5.dp)).border(1.dp, RC.Border, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
-                        )
+                        Text("BETA", style = RCType.Meta.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp), color = RC.TextTertiary)
                     }
+                    Box(Modifier.width(4.dp))
+                    val turn by androidx.compose.animation.core.animateFloatAsState(if (models) 180f else 0f, tween(200), label = "chev")
+                    LIcon(Lucide.ChevronDown, null, tint = RC.TextTertiary, size = 16.dp, modifier = Modifier.graphicsLayer { rotationZ = turn })
                 }
-                if (hasAi) Text(
-                    check.why ?: "${check.promptsLeft} of ${ai.prompts} requests left on this video",
-                    style = RCType.Meta.copy(fontSize = 11.5.sp), color = if (check.allowed) RC.TextTertiary else RC.Danger, maxLines = 1,
-                )
             }
-            if (requests.isNotEmpty() && !busy) IconButton(Lucide.Plus, "New chat") { haptic.tick(); vm.clearChat() }
+            if (requests.isNotEmpty() && !busy) IconButton(Lucide.SquarePen, "New chat") { haptic.tick(); vm.clearChat() }
             else Box(Modifier.size(44.dp))
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(RC.Border))
+        if (hasAi) Allowance(check.promptsLeft, ai.prompts, check.why, check.allowed)
+        else Box(Modifier.fillMaxWidth().height(1.dp).background(RC.Divider))
 
         // -------------------------------------------------------------------- conversation
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (requests.isEmpty()) Greeting(ai.safeName, memory.reading, memory.brief, ai.prompts, hasAi)
+            if (requests.isEmpty()) Intro(ai.safeName, memory.reading, memory.brief, ai.prompts, hasAi)
             else LazyColumn(
                 Modifier.fillMaxSize(), state = list,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(26.dp),
             ) {
                 items(requests, key = { it.id }) { r ->
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         UserMessage(r.text, r.at)
                         Answer(ai.safeName, r, progress[r.id], undoable == r.id, onUndo = { haptic.tick(); vm.undoChat(r.id) })
                     }
                 }
             }
+            ModelMenu(models, ai.safeName, ai.safeUpcoming) { models = false }
         }
 
         // -------------------------------------------------------------------- composer, or the plan
@@ -163,7 +169,7 @@ fun ChatScreen(vm: EditorViewModel, onClose: () -> Unit) {
                 onSend = send, onStop = { haptic.tick(); vm.stopChat() },
             )
             Text(
-                "${ai.safeName} can make mistakes. Check your video before you post it.",
+                com.reelcap.app.ui.update.liveText("chat.disclaimer", "${ai.safeName} can make mistakes. Check your video before you post it."),
                 style = RCType.Meta.copy(fontSize = 11.sp), color = RC.TextTertiary, textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
             )
@@ -180,71 +186,155 @@ private fun IconButton(icon: LucideIcon, label: String, onClick: () -> Unit) {
     }
 }
 
-/** The small round mark that stands for Spark. */
+/** Requests left on this video: a row of segments that empty as they are used. */
 @Composable
-private fun SparkMark(size: Dp) {
-    Box(
-        Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(RC.Accent, RC.AccentSoft))),
-        contentAlignment = Alignment.Center,
-    ) { LIcon(Lucide.Sparkles, null, tint = Color.White, size = size * 0.55f, strokeWidth = 2.2f) }
-}
-
-private fun greeting(): String = when (java.time.LocalTime.now().hour) {
-    in 5..11 -> "Good morning"
-    in 12..16 -> "Good afternoon"
-    in 17..21 -> "Good evening"
-    else -> "Working late?"
-}
-
-/** The empty chat: a greeting in the middle, and what Spark knows about the video. */
-@Composable
-private fun Greeting(name: String, reading: Float?, brief: String, prompts: Int, hasAi: Boolean) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-    ) {
-        SparkMark(44.dp)
-        VSpacer(18.dp)
-        Text(
-            remember { greeting() },
-            style = RCType.ScreenTitle.copy(fontSize = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-            color = RC.TextPrimary, textAlign = TextAlign.Center,
-        )
+private fun Allowance(left: Int, total: Int, why: String?, allowed: Boolean) {
+    Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                why ?: "$left of $total requests left on this video",
+                style = RCType.Meta.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium), color = if (allowed) RC.TextSecondary else RC.Danger,
+                maxLines = 1, modifier = Modifier.weight(1f),
+            )
+        }
         VSpacer(6.dp)
-        Text(
-            "What should we change in this video?",
-            style = RCType.Body.copy(fontSize = 16.sp), color = RC.TextSecondary, textAlign = TextAlign.Center,
-        )
-        VSpacer(20.dp)
-        when {
-            reading != null -> {
-                Text("$name is watching your video…", style = RCType.Meta.copy(fontSize = 13.sp), color = RC.TextTertiary, textAlign = TextAlign.Center)
-                VSpacer(8.dp)
-                Box(Modifier.width(140.dp)) { ProgressLine(reading) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            val n = total.coerceIn(1, 20)
+            repeat(n) { i ->
+                val on = i < left
+                val c by androidx.compose.animation.animateColorAsState(if (on) RC.TextPrimary else RC.SurfaceRaised, tween(300), label = "seg")
+                Box(Modifier.weight(1f).height(3.dp).clip(RCShapes.Pill).background(c))
             }
-            brief.isNotBlank() -> Text(
-                brief, style = RCType.Meta.copy(fontSize = 13.sp, lineHeight = 19.sp), color = RC.TextTertiary,
-                textAlign = TextAlign.Center, maxLines = 4,
-            )
-            hasAi -> Text(
-                "Ask in your own words, in any language. Each video gets $prompts requests.",
-                style = RCType.Meta.copy(fontSize = 13.sp, lineHeight = 19.sp), color = RC.TextTertiary, textAlign = TextAlign.Center,
-            )
+        }
+    }
+}
+
+/** The model list under the title: the live one, then the ones on their way (locked). */
+@Composable
+private fun ModelMenu(open: Boolean, name: String, upcoming: List<com.reelcap.app.update.LiveConfig.Ai.Upcoming>, onClose: () -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(open, enter = androidx.compose.animation.fadeIn(tween(150)), exit = androidx.compose.animation.fadeOut(tween(150))) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (RC.dark) 0.5f else 0.18f)).pressScale(scaleTo = 1f, onClick = onClose))
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        open,
+        enter = androidx.compose.animation.fadeIn(tween(160)) + androidx.compose.animation.scaleIn(tween(180), initialScale = 0.94f, transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)),
+        exit = androidx.compose.animation.fadeOut(tween(120)),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+    ) {
+        val shape = RoundedCornerShape(18.dp)
+        Column(
+            Modifier.fillMaxWidth().graphicsLayer { shadowElevation = 24f; this.shape = shape; clip = true }
+                .background(if (RC.dark) RC.SurfaceRaised else RC.Bg).border(1.dp, RC.Border, shape).padding(vertical = 6.dp),
+        ) {
+            Text("Model", style = RCType.Meta.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp), color = RC.TextTertiary,
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp))
+            ModelRow(name, com.reelcap.app.ui.update.liveText("chat.model.about", "Edits your video from a message"), null, selected = true, onClick = onClose)
+            upcoming.forEach { m -> ModelRow(m.name, m.about, m.note, selected = false, onClick = {}) }
+        }
+    }
+}
+
+@Composable
+private fun ModelRow(name: String, about: String, note: String?, selected: Boolean, onClick: () -> Unit) {
+    val locked = note != null
+    Row(
+        Modifier.fillMaxWidth().pressScale(scaleTo = if (locked) 1f else 0.98f, enabled = !locked, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, style = RCType.BodyRow.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = if (locked) RC.TextSecondary else RC.TextPrimary)
+                if (note != null) {
+                    Box(Modifier.width(8.dp))
+                    Text(
+                        note, style = RCType.Meta.copy(fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold), color = RC.TextSecondary,
+                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(RC.Surface).border(1.dp, RC.Border, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            if (about.isNotBlank()) Text(about, style = RCType.Meta.copy(fontSize = 12.5.sp), color = RC.TextTertiary, maxLines = 1)
+        }
+        Box(Modifier.width(12.dp))
+        if (selected) LIcon(Lucide.Check, "Selected", tint = RC.TextPrimary, size = 18.dp, strokeWidth = 2.4f)
+        else if (locked) LIcon(Lucide.Lock, "Locked", tint = RC.TextTertiary, size = 16.dp)
+    }
+}
+
+/**
+ * The empty chat: what the model knows about this video, then what it can do, as plain reference
+ * (nothing to tap: the person writes their own request).
+ */
+@Composable
+private fun Intro(name: String, reading: Float?, brief: String, prompts: Int, hasAi: Boolean) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 20.dp),
+    ) {
+        Text(
+            com.reelcap.app.ui.update.liveText("chat.empty.title", "Describe the edit.\nI'll make it."),
+            style = RCType.ScreenTitle.copy(fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
+            color = RC.TextPrimary,
+        )
+        VSpacer(8.dp)
+        Text(
+            com.reelcap.app.ui.update.liveText("chat.empty.body", "Write what you want changed, in any language. $name reads your video and edits it for you."),
+            style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 21.sp), color = RC.TextSecondary,
+        )
+        VSpacer(22.dp)
+        // What it knows about this video.
+        val shape = RoundedCornerShape(16.dp)
+        Column(Modifier.fillMaxWidth().clip(shape).background(RC.Surface).border(1.dp, RC.Border, shape).padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                LIcon(Lucide.Film, null, tint = RC.TextSecondary, size = 15.dp)
+                Box(Modifier.width(8.dp))
+                Text("This video", style = RCType.Meta.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = RC.TextSecondary)
+            }
+            VSpacer(8.dp)
+            when {
+                reading != null -> {
+                    Text("Reading your video…", style = RCType.Body.copy(fontSize = 14.sp), color = RC.TextPrimary)
+                    VSpacer(10.dp)
+                    ProgressLine(reading)
+                }
+                brief.isNotBlank() -> Text(brief, style = RCType.Body.copy(fontSize = 14.sp, lineHeight = 20.sp), color = RC.TextPrimary, maxLines = 5)
+                else -> Text(
+                    if (hasAi) "$name reads your captions when you send your first request. Each video gets $prompts requests."
+                    else "$name reads your captions and edits from your request.",
+                    style = RCType.Body.copy(fontSize = 14.sp, lineHeight = 20.sp), color = RC.TextPrimary,
+                )
+            }
+        }
+        VSpacer(22.dp)
+        Text("What it can change", style = RCType.Meta.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = RC.TextTertiary)
+        VSpacer(6.dp)
+        listOf(
+            Lucide.Captions to "Caption style, size and position",
+            Lucide.Type to "Titles, pop-ups, lists and quotes",
+            Lucide.Scissors to "Pauses, cuts and zooms",
+            Lucide.Palette to "Colour, and opening and ending screens",
+        ).forEach { (icon, label) ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                LIcon(icon, null, tint = RC.TextSecondary, size = 17.dp)
+                Box(Modifier.width(14.dp))
+                Text(label, style = RCType.Body.copy(fontSize = 14.5.sp), color = RC.TextPrimary)
+            }
         }
     }
 }
 
 @Composable
 private fun Composer(text: String, onText: (String) -> Unit, model: String, busy: Boolean, enabled: Boolean, onSend: () -> Unit, onStop: () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
-    Column(
+    val shape = RoundedCornerShape(22.dp)
+    Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
             .clip(shape).background(RC.Surface).border(1.dp, RC.Border, shape)
-            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 22.dp).padding(end = 8.dp), contentAlignment = Alignment.TopStart) {
+        Box(Modifier.weight(1f).heightIn(min = 36.dp).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
             if (text.isEmpty()) Text(
-                if (enabled) "Message $model" else "No requests left on this video",
+                if (enabled) com.reelcap.app.ui.update.liveText("chat.placeholder", "Ask $model to edit…") else "No requests left on this video",
                 style = RCType.BodyRow.copy(fontSize = 16.sp), color = RC.TextTertiary,
             )
             BasicTextField(
@@ -257,32 +347,20 @@ private fun Composer(text: String, onText: (String) -> Unit, model: String, busy
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        VSpacer(10.dp)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // Which model answers, like the model picker in a chat app.
-            Row(
-                Modifier.clip(RCShapes.Pill).background(RC.SurfaceRaised).padding(start = 8.dp, end = 11.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                LIcon(Lucide.Sparkles, null, tint = RC.AccentSoft, size = 14.dp, strokeWidth = 2f)
-                Box(Modifier.width(6.dp))
-                Text(model, style = RCType.Meta.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
-            }
-            Box(Modifier.weight(1f))
-            val canSend = enabled && text.isNotBlank()
-            val stop = !canSend && busy
-            Box(
-                Modifier.size(36.dp).clip(CircleShape)
-                    .background(if (canSend) RC.Accent else if (stop) RC.TextPrimary else RC.SurfaceRaised)
-                    .pressScale(scaleTo = 0.9f, enabled = canSend || stop) { if (canSend) onSend() else onStop() },
-                contentAlignment = Alignment.Center,
-            ) {
-                LIcon(
-                    if (stop) Lucide.Square else Lucide.ArrowUp, if (stop) "Stop" else "Send",
-                    tint = if (canSend) Color.White else if (stop) RC.Bg else RC.TextTertiary,
-                    size = if (stop) 13.dp else 18.dp, strokeWidth = 2.6f,
-                )
-            }
+        Box(Modifier.width(8.dp))
+        val canSend = enabled && text.isNotBlank()
+        val stop = !canSend && busy
+        val bg by androidx.compose.animation.animateColorAsState(if (canSend || stop) RC.TextPrimary else RC.SurfaceRaised, tween(160), label = "send")
+        Box(
+            Modifier.size(36.dp).clip(CircleShape).background(bg)
+                .pressScale(scaleTo = 0.9f, enabled = canSend || stop) { if (canSend) onSend() else onStop() },
+            contentAlignment = Alignment.Center,
+        ) {
+            LIcon(
+                if (stop) Lucide.Square else Lucide.ArrowUp, if (stop) "Stop" else "Send",
+                tint = if (canSend || stop) RC.Bg else RC.TextTertiary,
+                size = if (stop) 12.dp else 18.dp, strokeWidth = 2.6f,
+            )
         }
     }
 }
@@ -331,97 +409,97 @@ private fun UserMessage(text: String, at: Long) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
         Text(
             text, style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 21.sp), color = RC.TextPrimary,
-            modifier = Modifier.widthIn(max = 300.dp)
-                .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp))
-                .background(RC.SurfaceRaised).padding(horizontal = 15.dp, vertical = 10.dp),
+            modifier = Modifier.widthIn(max = 290.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(RC.Surface).border(1.dp, RC.Border, RoundedCornerShape(18.dp))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         )
         if (at > 0) Text(remember(at) { clock(at) }, style = RCType.Meta.copy(fontSize = 10.5.sp), color = RC.TextTertiary, modifier = Modifier.padding(top = 4.dp, end = 4.dp))
     }
 }
 
-/** Spark's side of the thread: its name, then the reply as plain text. */
+/** The model's side of the thread: plain text, then what it changed. */
 @Composable
 private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Boolean, onUndo: () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SparkMark(20.dp)
-            Box(Modifier.width(8.dp))
-            Text(name, style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
-        }
-        VSpacer(8.dp)
-        Column(Modifier.padding(start = 28.dp)) {
-            when (r.state) {
-                ChatState.WAITING -> Thinking("Waiting for the request before")
-                ChatState.RUNNING -> {
-                    Thinking(if ((progress ?: 0f) < 0.15f) "Watching your video" else "Editing")
-                    VSpacer(4.dp)
-                    Text("You can close the chat and keep editing.", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
-                }
-                ChatState.DONE -> {
-                    Text(r.reply, style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 23.sp), color = RC.TextPrimary)
-                    if (r.changes.isNotEmpty()) {
-                        VSpacer(12.dp)
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, RC.Border, RoundedCornerShape(14.dp))) {
-                            Text(
-                                "${r.changes.size} change${if (r.changes.size == 1) "" else "s"}",
-                                style = RCType.Meta.copy(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold), color = RC.TextTertiary,
-                                modifier = Modifier.padding(start = 12.dp, top = 10.dp, bottom = 2.dp),
-                            )
-                            r.changes.forEach { c ->
-                                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    LIcon(Lucide.Check, null, tint = RC.AccentSoft, size = 14.dp, strokeWidth = 2.6f)
-                                    Box(Modifier.width(10.dp))
-                                    Text(c, style = RCType.Meta.copy(fontSize = 13.5.sp), color = RC.TextPrimary)
-                                }
-                            }
-                            VSpacer(6.dp)
-                        }
-                    }
-                    VSpacer(8.dp)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (canUndo) {
-                            Row(
-                                Modifier.clip(RoundedCornerShape(8.dp)).pressScale(onClick = onUndo).padding(horizontal = 6.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                LIcon(Lucide.Undo2, null, tint = RC.TextSecondary, size = 15.dp)
-                                Box(Modifier.width(6.dp))
-                                Text("Undo", style = RCType.Meta.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = RC.TextSecondary)
-                            }
-                            Box(Modifier.width(8.dp))
-                        }
-                        if (r.tookMs > 0) Text(formatTook(r.tookMs), style = RCType.Meta.copy(fontSize = 11.5.sp), color = RC.TextTertiary)
-                    }
-                }
-                ChatState.FAILED -> Row(
-                    Modifier.clip(RoundedCornerShape(12.dp)).background(RC.Danger.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LIcon(Lucide.TriangleAlert, null, tint = RC.Danger, size = 15.dp)
-                    Box(Modifier.width(8.dp))
-                    Text(r.reply.ifEmpty { "That didn't work. Try again." }, style = RCType.Meta.copy(fontSize = 13.5.sp), color = RC.Danger)
-                }
-                ChatState.STOPPED -> Text("Stopped. This request wasn't counted.", style = RCType.Body.copy(fontSize = 14.sp), color = RC.TextTertiary)
+    Column(Modifier.fillMaxWidth().padding(end = 12.dp)) {
+        Text(name, style = RCType.Meta.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = RC.TextTertiary)
+        VSpacer(6.dp)
+        when (r.state) {
+            ChatState.WAITING -> Thinking("Queued", null)
+            ChatState.RUNNING -> {
+                Thinking(if ((progress ?: 0f) < 0.15f) "Reading your video" else "Thinking", r.id)
+                VSpacer(4.dp)
+                Text("You can close the chat and keep editing.", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
             }
+            ChatState.DONE -> {
+                Text(r.reply, style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = RC.TextPrimary)
+                if (r.changes.isNotEmpty()) {
+                    VSpacer(12.dp)
+                    val shape = RoundedCornerShape(14.dp)
+                    Column(Modifier.fillMaxWidth().clip(shape).background(RC.Surface).border(1.dp, RC.Border, shape).padding(vertical = 6.dp)) {
+                        r.changes.forEachIndexed { i, c ->
+                            if (i > 0) Box(Modifier.padding(start = 40.dp).fillMaxWidth().height(1.dp).background(RC.Divider))
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(18.dp).clip(CircleShape).background(RC.Success.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                                    LIcon(Lucide.Check, null, tint = RC.Success, size = 11.dp, strokeWidth = 3f)
+                                }
+                                Box(Modifier.width(10.dp))
+                                Text(c, style = RCType.Meta.copy(fontSize = 13.5.sp, fontWeight = FontWeight.Medium), color = RC.TextPrimary)
+                            }
+                        }
+                    }
+                }
+                VSpacer(8.dp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (r.tookMs > 0) Text(formatTook(r.tookMs), style = RCType.Meta.copy(fontSize = 11.5.sp), color = RC.TextTertiary)
+                    Box(Modifier.weight(1f))
+                    if (canUndo) Row(
+                        Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, RC.Border, RoundedCornerShape(8.dp))
+                            .pressScale(onClick = onUndo).padding(horizontal = 9.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LIcon(Lucide.Undo2, null, tint = RC.TextPrimary, size = 14.dp)
+                        Box(Modifier.width(6.dp))
+                        Text("Undo", style = RCType.Meta.copy(fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
+                    }
+                }
+            }
+            ChatState.FAILED -> Row(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(RC.Danger.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LIcon(Lucide.TriangleAlert, null, tint = RC.Danger, size = 15.dp)
+                Box(Modifier.width(8.dp))
+                Text(r.reply.ifEmpty { "That didn't work. Try again." }, style = RCType.Meta.copy(fontSize = 13.5.sp), color = RC.Danger)
+            }
+            ChatState.STOPPED -> Text("Stopped. This request wasn't counted.", style = RCType.Body.copy(fontSize = 14.sp), color = RC.TextTertiary)
         }
     }
 }
 
-/** A word for what's happening and three dots pulsing one after another. */
+/** What's happening, with a light sweeping across the words and, while it runs, the seconds so far. */
 @Composable
-private fun Thinking(label: String) {
+private fun Thinking(label: String, runKey: String?) {
     val t = rememberInfiniteTransition(label = "thinking")
-    val phase by t.animateFloat(0f, 3f, infiniteRepeatable(tween(1200, easing = LinearEasing), RepeatMode.Restart), label = "phase")
+    val sweep by t.animateFloat(-0.4f, 1.4f, infiniteRepeatable(tween(1500, easing = LinearEasing), RepeatMode.Restart), label = "sweep")
+    var secs by remember(runKey) { mutableStateOf(0) }
+    if (runKey != null) LaunchedEffect(runKey) { while (true) { kotlinx.coroutines.delay(1000); secs++ } }
     Row(Modifier.height(22.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = RCType.Body.copy(fontSize = 15.sp), color = RC.TextSecondary)
-        Box(Modifier.width(6.dp))
-        repeat(3) { i ->
-            val d = (phase - i).let { if (it < 0) it + 3 else it }
-            Box(
-                Modifier.padding(end = 3.dp).size(5.dp)
-                    .graphicsLayer { alpha = if (d < 1f) 1f - d * 0.65f else 0.35f; translationY = if (d < 0.5f) -d * 6f else 0f }
-                    .clip(CircleShape).background(RC.TextSecondary),
-            )
+        val base = RC.TextTertiary
+        val hi = RC.TextPrimary
+        Text(
+            label,
+            style = RCType.Body.copy(
+                fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                brush = Brush.linearGradient(
+                    0f to base, (sweep - 0.2f).coerceIn(0f, 1f) to base, sweep.coerceIn(0f, 1f) to hi, (sweep + 0.2f).coerceIn(0f, 1f) to base, 1f to base,
+                    start = androidx.compose.ui.geometry.Offset(0f, 0f), end = androidx.compose.ui.geometry.Offset(400f, 0f),
+                ),
+            ),
+        )
+        if (runKey != null && secs > 0) {
+            Box(Modifier.width(8.dp))
+            Text("${secs}s", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
         }
     }
 }

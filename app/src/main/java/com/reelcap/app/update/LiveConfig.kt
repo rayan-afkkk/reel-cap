@@ -237,7 +237,14 @@ private val DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
 internal fun liveToday(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
 
 object Live {
-    const val URL_CONFIG = "https://raw.githubusercontent.com/rayan-afkkk/reel-cap/HEAD/ota/live.json"
+    /**
+     * Where the live file is read from, in order: Edio's own site first (a copy made on every
+     * deploy, so it keeps working if the GitHub repo goes private), then GitHub directly.
+     */
+    val URLS = listOf(
+        "https://reel-cap-dashboard.vercel.app/live.json",
+        "https://raw.githubusercontent.com/rayan-afkkk/reel-cap/HEAD/ota/live.json",
+    )
     private const val TAG = "EdioLive"
 
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }
@@ -263,25 +270,29 @@ object Live {
         if (!force && lastFetch != 0L && now - lastFetch < 30 * 60_000L) return
         lastFetch = now
         scope.launch {
-            runCatching {
-                val conn = (URL(URL_CONFIG).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 10_000
-                    readTimeout = 10_000
-                    setRequestProperty("Cache-Control", "no-cache")
-                }
-                try {
-                    if (conn.responseCode != 200) error("HTTP ${conn.responseCode}")
-                    val text = conn.inputStream.bufferedReader().use { it.readText() }
-                    if (text.length > 256_000) error("Live config too big")
-                    val parsed = parse(text)
-                    if (overridden) return@runCatching
-                    apply(parsed)
-                    cache.writeText(text)
-                    Log.i(TAG, "Live config: min=${parsed.minVersionCode} templates=${parsed.templates.size} flags=${parsed.flags}")
-                } finally {
-                    conn.disconnect()
-                }
-            }.onFailure { Log.w(TAG, "Live config not updated: ${it.message}") }
+            for (url in URLS) {
+                val ok = runCatching {
+                    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 10_000
+                        readTimeout = 10_000
+                        setRequestProperty("Cache-Control", "no-cache")
+                    }
+                    try {
+                        if (conn.responseCode != 200) error("HTTP ${conn.responseCode}")
+                        val text = conn.inputStream.bufferedReader().use { it.readText() }
+                        if (text.length > 256_000) error("Live config too big")
+                        val parsed = parse(text)
+                        if (!overridden) {
+                            apply(parsed)
+                            cache.writeText(text)
+                        }
+                        Log.i(TAG, "Live config from $url: min=${parsed.minVersionCode} templates=${parsed.templates.size}")
+                    } finally {
+                        conn.disconnect()
+                    }
+                }.onFailure { Log.w(TAG, "Live config not read from $url: ${it.message}") }.isSuccess
+                if (ok) break
+            }
         }
     }
 
