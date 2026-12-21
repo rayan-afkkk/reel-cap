@@ -173,7 +173,7 @@ if [ -f test.mp4 ]; then
   adb logcat -c || true
   launch --ez debug_follow true; sleep 2; shot 17g_follow_running 0
   for _ in $(seq 1 40); do adb logcat -d -s EdioFollow:* | grep -q "found" && break; sleep 3; done
-  adb logcat -d -s EdioFollow:* -v raw | sed 's/^/FOLLOW /'
+  timeout 20 adb logcat -d -s EdioFollow:* -v raw | sed 's/^/FOLLOW /'
   tool 12; shot 17h_effects_follow 3; back; sleep 1
 
   # ---------------------------------------------------------------- home with a project
@@ -273,7 +273,7 @@ if [ -f test.mp4 ]; then
       sleep 4
     done
     [ -z "$st" ] && echo "MUSIC removal did not finish"
-    adb logcat -d -s EdioMusic:* | tail -20 || true
+    timeout 20 adb logcat -d -s EdioMusic:* | tail -20 || true
     shot 82_music_removed 3
     back; sleep 1
   fi
@@ -296,9 +296,9 @@ if [ -f "$PREVIEW_APK" ]; then
   pstart --ei debug_step 7; shot 91_preview_onboarding 3
   pstart --ez debug_onboarding_done true --es debug_model tiny --es debug_paywall open; shot 92_preview_paywall 5
   if adb shell pidof "$PPKG" >/dev/null; then echo "preview build: running"; else echo "preview build: NOT RUNNING"; fi
-  adb logcat -d -b crash > "$OUT/preview-crash-log.txt" || true
+  timeout 20 adb logcat -d -b crash > "$OUT/preview-crash-log.txt" || true
 fi
 
-adb logcat -d -b crash > "$OUT/crash-log.txt" || true
-adb logcat -d -t 3000 > "$OUT/logcat.txt" || true
+timeout 20 adb logcat -d -b crash > "$OUT/crash-log.txt" || true
+timeout 20 adb logcat -d -t 3000 > "$OUT/logcat.txt" || true
 echo "done: $(ls "$OUT" | wc -l) files"

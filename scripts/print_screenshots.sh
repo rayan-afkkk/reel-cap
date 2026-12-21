@@ -5,7 +5,7 @@ set -euo pipefail
 DIR=${1:-screenshots}
 TMP=$(mktemp -d)
 for f in "$DIR"/*.png; do
-  ffmpeg -loglevel error -y -i "$f" -vf scale=720:-2 -q:v 4 "$TMP/$(basename "${f%.png}").jpg"
+  ffmpeg -loglevel error -y -i "$f" -vf scale=720:-2 -q:v 4 "$TMP/$(basename "${f%.png}").jpg" || echo "skipped $f"
 done
 for f in "$TMP"/*.jpg; do
   name=$(basename "$f")
