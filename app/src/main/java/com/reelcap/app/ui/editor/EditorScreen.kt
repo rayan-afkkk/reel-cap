@@ -116,10 +116,11 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
     AddClip("Add clip", Lucide.Plus),
     Split("Split", Lucide.Split),
     Speed("Speed", Lucide.Gauge),
+    Sounds("Sounds", Lucide.AudioLines),
 }
 
 /** The tools the simple editor shows: what most people need. */
-private val SimplePanels = setOf(Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll, Panel.AddClip, Panel.Split, Panel.Speed)
+private val SimplePanels = setOf(Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll, Panel.Sounds, Panel.AddClip, Panel.Split, Panel.Speed)
 
 private val Speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
 /** How fast a pop-up animates in, counts up and goes out. */
@@ -373,6 +374,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             Panel.Trim -> TrimPanel(project, vm.silenceThreshold, vm) { panel = null }
                             Panel.Graphics -> GraphicsPanel(project, state, vm) { panel = null }
                             Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
+                            Panel.Sounds -> SoundsPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
                             Panel.Color -> FiltersPanel(project.grade, vm) { panel = null }
                             Panel.Text, Panel.Chat, Panel.AddClip, Panel.Split, Panel.Speed, null -> Unit

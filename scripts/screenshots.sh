@@ -157,6 +157,7 @@ if [ -f test.mp4 ]; then
   # Manual editing: split at the playhead, then a clip's speeds.
   tool 13; shot 17m_clip_split 2; launch --es debug_clear 1; sleep 1
   tool 14; shot 17n_clip_speed 2; launch --es debug_clear 1; sleep 1
+  tool 15; shot 17t_sounds_sheet 3; back; sleep 1
   # Caption placement: all captions at once, then just one, then back to normal.
   tool 5; shot 17p_position 3
   launch --es debug_place all:0.5,0.3,1.15; shot 17q_position_all 2

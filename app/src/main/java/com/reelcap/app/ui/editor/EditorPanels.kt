@@ -215,6 +215,66 @@ fun ZoomPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismiss
     }
 }
 
+// ------------------------------------------------------------------ Sounds
+
+/**
+ * Sound effects: tap one to hear it, then add it at the playhead. All of them are made from noise and
+ * clicks, never music.
+ */
+@Composable
+fun SoundsPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismiss: () -> Unit) {
+    var chosen by remember { mutableStateOf(com.reelcap.app.data.SoundEffects.all.first().id) }
+    RCBottomSheet(onDismiss = onDismiss) {
+        SheetTitle("Sounds") {
+            Text("Add at playhead", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale { vm.addSoundAtPlayhead(chosen) }.padding(10.dp))
+        }
+        Text(
+            "Short sound effects for cuts, pop-ups and reveals. No music, ever.",
+            style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
+        )
+        VSpacer(12.dp)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            com.reelcap.app.data.SoundEffects.all.forEach { e ->
+                val sel = e.id == chosen
+                Row(
+                    Modifier.clip(RCShapes.Pill)
+                        .background(if (sel) RC.TextPrimary else RC.SurfaceRaised)
+                        .pressScale { chosen = e.id; vm.playSound(e.id) }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    com.reelcap.app.ui.icons.LIcon(Lucide.AudioLines, null, tint = if (sel) RC.Bg else RC.TextSecondary, size = 15.dp)
+                    Box(Modifier.width(6.dp))
+                    Text(e.label, style = RCType.BodyRow.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = if (sel) RC.Bg else RC.TextPrimary)
+                }
+            }
+        }
+        VSpacer(10.dp)
+        if (project.sfx.isEmpty()) Text("No sounds yet. Pick one above, move the playhead, then tap Add at playhead.", style = RCType.Body, modifier = Modifier.padding(22.dp))
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
+            items(project.sfx, key = { it.id }) { c ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp).bottomLine(RC.Border).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).pressScale { vm.seekEdited((timeMap.toEdited(c.atMs) - 300).coerceAtLeast(0)) }) {
+                        Text(com.reelcap.app.data.SoundEffects.label(c.kind), style = RCType.BodyRow)
+                        Text(Format.clock(timeMap.toEdited(c.atMs)), style = RCType.Meta)
+                    }
+                    listOf(0.4f to "Soft", 0.7f to "Mid", 1f to "Loud").forEach { (v, label) ->
+                        val sel = kotlin.math.abs(c.volume - v) < 0.01f
+                        Box(
+                            Modifier.padding(horizontal = 3.dp).clip(RCShapes.Pill).background(if (sel) RC.TextPrimary else RC.SurfaceRaised)
+                                .pressScale { vm.setSoundVolume(c.id, v); vm.playSound(c.kind, v) }.padding(horizontal = 9.dp, vertical = 6.dp),
+                        ) { Text(label, style = RCType.NavLabel, color = if (sel) RC.Bg else RC.TextSecondary) }
+                    }
+                    HeaderIconButton(Lucide.Trash2, "Remove sound", { vm.removeSound(c.id) }, tint = RC.Danger)
+                }
+            }
+        }
+    }
+}
+
 // ------------------------------------------------------------------ B-roll
 
 @Composable

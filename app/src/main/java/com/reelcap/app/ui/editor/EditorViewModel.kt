@@ -224,6 +224,7 @@ class EditorViewModel @Inject constructor(
     }
 
     init {
+        startSoundCues()
         viewModelScope.launch {
             // Before loading, so a chat answer finishing in the background waits for this editor to apply it.
             chatStore.attach(id)
@@ -688,6 +689,65 @@ class EditorViewModel @Inject constructor(
     }
 
     fun removeZoom(zoomId: String) = edit { p -> p.copy(zooms = p.zooms.filterNot { it.id == zoomId }) }
+
+    // ------------------------------------------------------------ sound effects
+
+    /** Sound effects for the preview: loaded once, played as the playhead passes each one. */
+    // Lazy: init (above) starts the cue watcher before these lines run.
+    private val soundPool: android.media.SoundPool by lazy {
+        android.media.SoundPool.Builder()
+        .setMaxStreams(4)
+        .setAudioAttributes(
+            android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build(),
+        )
+        .build()
+    }
+    private val soundIds by lazy { HashMap<String, Int>() }
+
+    private fun soundId(kind: String): Int? = soundIds[kind] ?: runCatching {
+        context.assets.openFd(com.reelcap.app.data.SoundEffects.asset(kind)).use { fd -> soundPool.load(fd, 1) }
+    }.getOrNull()?.also { soundIds[kind] = it }
+
+    /** Plays a sound effect now (trying one in the Sounds panel, or as the playhead passes it). */
+    fun playSound(kind: String, volume: Float = 1f) {
+        val sid = soundId(kind) ?: return
+        // A just-loaded sound isn't ready for a moment: try again shortly.
+        if (soundPool.play(sid, volume, volume, 1, 0, 1f) == 0) viewModelScope.launch { delay(120); soundPool.play(sid, volume, volume, 1, 0, 1f) }
+    }
+
+    fun addSoundAtPlayhead(kind: String) {
+        edit { p ->
+            val src = _state.value.timeMap.toSource(editedPosition())
+            p.copy(sfx = (p.sfx + com.reelcap.app.data.SoundCue(UUID.randomUUID().toString(), kind, src)).sortedBy { it.atMs })
+        }
+        playSound(kind)
+        com.reelcap.app.analytics.Analytics.event("sound_added", kind)
+    }
+
+    fun removeSound(cueId: String) = edit { p -> p.copy(sfx = p.sfx.filterNot { it.id == cueId }) }
+
+    fun setSoundVolume(cueId: String, volume: Float) = edit { p -> p.copy(sfx = p.sfx.map { if (it.id == cueId) it.copy(volume = volume.coerceIn(0.1f, 1f)) else it }) }
+
+    /** Watches the playhead while the video plays and fires each sound effect it passes. */
+    private fun startSoundCues() = viewModelScope.launch {
+        // Load the sounds in use up front, so the first one isn't late.
+        _state.value.project?.sfx?.map { it.kind }?.distinct()?.forEach { soundId(it) }
+        var prev = -1L
+        while (true) {
+            delay(25)
+            val cues = _state.value.project?.sfx
+            if (cues.isNullOrEmpty() || !player.isPlaying || cardAt != null) { prev = -1L; continue }
+            val src = _state.value.timeMap.toSource(editedPosition())
+            // Only small steps forward: a seek or a jump over a cut doesn't fire what it skipped.
+            if (prev >= 0 && src > prev && src - prev < 400) {
+                cues.forEach { c -> if (c.atMs in (prev + 1)..src) playSound(c.kind, c.volume) }
+            }
+            prev = src
+        }
+    }
 
     fun setZoomScale(zoomId: String, scale: Float) = edit { p -> p.copy(zooms = p.zooms.map { if (it.id == zoomId) it.copy(scale = scale) else it }) }
 
@@ -1371,6 +1431,7 @@ class EditorViewModel @Inject constructor(
         }
         player.release()
         brollPlayer.release()
+        if (soundIds.isNotEmpty()) soundPool.release()
         super.onCleared()
     }
 }

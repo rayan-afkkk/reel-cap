@@ -44,6 +44,40 @@ data class Zoom(
     val auto: Boolean = true,
 )
 
+/** A sound effect placed on the video, at [atMs] of the source video. */
+@Serializable
+data class SoundCue(
+    val id: String,
+    val kind: String,
+    val atMs: Long,
+    val volume: Float = 1f,
+)
+
+/**
+ * The sound effects Edio offers: made from shaped noise and clicks (scripts/make_sfx.py), with no
+ * notes or melody, so none of them is music. Files live in assets/sfx/<id>.m4a.
+ */
+object SoundEffects {
+    data class Effect(val id: String, val label: String)
+
+    val all = listOf(
+        Effect("whoosh", "Whoosh"),
+        Effect("swoosh", "Swoosh"),
+        Effect("pop", "Pop"),
+        Effect("click", "Click"),
+        Effect("tap", "Tap"),
+        Effect("camera", "Camera"),
+        Effect("impact", "Impact"),
+        Effect("riser", "Riser"),
+        Effect("typing", "Typing"),
+        Effect("paper", "Paper"),
+        Effect("glitch", "Glitch"),
+    )
+
+    fun label(id: String) = all.firstOrNull { it.id == id }?.label ?: id.replaceFirstChar { it.uppercase() }
+    fun asset(id: String) = "sfx/$id.m4a"
+}
+
 enum class Status { DRAFT, EXPORTED }
 
 enum class Stage { IMPORTING, PROCESSING, READY, FAILED }
@@ -374,6 +408,8 @@ data class Project(
     /** Effective timeline: trim ∩ (not silence when cutSilences) ∩ (not filler when cutFillers). Kept in sync by [withDerived]. */
     val keepSegments: List<Segment> = emptyList(),
     val zooms: List<Zoom> = emptyList(),
+    /** Sound effects placed by hand (Sounds tool). */
+    val sfx: List<SoundCue> = emptyList(),
     val broll: List<BRoll> = emptyList(),
     val graphics: List<Graphic> = emptyList(),
     val autoGraphics: Boolean = true,

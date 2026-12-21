@@ -111,11 +111,64 @@ class ExportPipeline @Inject constructor(
             throw ExportFailure(friendly(e) + detail, e)
         } finally {
             out.delete()
+            sfxFile(p).delete()
         }
     }
 
+    /** The source video with the sound effects mixed into its sound, made just for this export. */
+    private fun sfxFile(p: Project) = File(context.cacheDir, "export/${p.id}.sfx.mp4")
+
+    /**
+     * Mixes the project's sound effects into the voice (or into silence when the voice is off) and
+     * writes a copy of the source video with that sound. Effects sit at source times, so cuts and
+     * speed changes carry them along with the voice.
+     */
+    private suspend fun mixSounds(p: Project): File = withContext(Dispatchers.Default) {
+        val src = repo.sourceFile(p.id)
+        // Long videos use a lower rate, so the whole sound fits in memory.
+        val rate = if (p.durationMs > 180_000) 24_000 else 44_100
+        val voiceOn = p.audio.keepOriginal && hasAudio(src)
+        val base = if (voiceOn) com.reelcap.app.audio.AudioDecoder.decode(src, rate) else FloatArray(0)
+        val mix = FloatArray(maxOf(base.size, (p.durationMs * rate / 1000).toInt()))
+        System.arraycopy(base, 0, mix, 0, base.size)
+        // The voice volume is applied to the whole mix later: keep the effects at the level picked.
+        val undo = if (voiceOn && p.audio.volume > 0.05f) (1f / p.audio.volume).coerceAtMost(3f) else 1f
+        val decoded = HashMap<String, FloatArray>()
+        for (c in p.sfx) {
+            val fx = decoded.getOrPut(c.kind) { decodeSound(c.kind, rate) }
+            val at = (c.atMs * rate / 1000).toInt()
+            val gain = c.volume * 0.8f * undo
+            for (k in fx.indices) {
+                val i = at + k
+                if (i < 0) continue
+                if (i >= mix.size) break
+                mix[i] += fx[k] * gain
+            }
+        }
+        // A soft ceiling, so an effect on top of a loud word never clips.
+        for (i in mix.indices) {
+            val x = mix[i]
+            val a = kotlin.math.abs(x)
+            if (a > 0.9f) mix[i] = kotlin.math.sign(x) * (0.9f + 0.1f * kotlin.math.tanh((a - 0.9f) / 0.1f))
+        }
+        val out = sfxFile(p).apply { parentFile?.mkdirs(); delete() }
+        AudioReplacer.replace(src, mix, rate, out) {}
+        out
+    }
+
+    private suspend fun decodeSound(kind: String, rate: Int): FloatArray {
+        val file = File(context.cacheDir, "sfx/$kind.m4a")
+        if (!file.exists()) withContext(Dispatchers.IO) {
+            file.parentFile?.mkdirs()
+            context.assets.open(com.reelcap.app.data.SoundEffects.asset(kind)).use { input -> file.outputStream().use { input.copyTo(it) } }
+        }
+        return runCatching { com.reelcap.app.audio.AudioDecoder.decode(file, rate) }.getOrDefault(FloatArray(0))
+    }
+
     private suspend fun render(p: Project, resolution: Resolution, out: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.Main) {
-        val source = Uri.fromFile(repo.sourceFile(p.id))
+        // Sound effects are mixed into a copy of the source first; without any, the source is used as is.
+        val sourceFile = if (p.sfx.isNotEmpty()) mixSounds(p) else repo.sourceFile(p.id)
+        val source = Uri.fromFile(sourceFile)
         val segments = p.keepSegments.ifEmpty { listOf(com.reelcap.app.data.Segment(0, p.durationMs)) }
         val map = TimeMap(segments, p.leadMs, p.tailMs)
         val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics, punchCuts = p.effects.punchCuts, viral = p.effects.viral, intro = p.intro, outro = p.outro)
@@ -128,7 +181,7 @@ class ExportPipeline @Inject constructor(
             }
         }
 
-        val withSound = p.audio.keepOriginal && hasAudio(repo.sourceFile(p.id))
+        val withSound = (p.audio.keepOriginal || p.sfx.isNotEmpty()) && hasAudio(sourceFile)
         val items = segments.map { seg ->
             val mi = MediaItem.Builder()
                 .setUri(source)
