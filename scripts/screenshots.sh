@@ -136,7 +136,7 @@ if [ -f test.mp4 ]; then
       # Two slow swipes so the toolbar always ends fully scrolled to the end.
       adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 400; sleep 0.6
       adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 400; sleep 1
-      off=$(( 908 - SW ))
+      off=$(( 968 - SW ))
     fi
     tap $(( (cx - off) * 9 * DPI / 1600 )) "$TOOL_Y"
   }
