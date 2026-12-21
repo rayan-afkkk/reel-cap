@@ -656,7 +656,7 @@ fun EditorTimeline(
         }
 
         // --- "+" after the last clip, pinned to the right edge while the end is off screen.
-        if (onAddClip != null && carry == null) {
+        if (onAddClip != null && rdrag == null) {
             val pw = 34.dp.toPx() * k
             val pl = (xOf(duration) + 10.dp.toPx()).coerceAtMost(w - pw - 10.dp.toPx())
             if (pl + pw > 0f) {
