@@ -3,6 +3,7 @@ package com.reelcap.app.ui.settings
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +37,7 @@ import com.reelcap.app.ui.icons.Lucide
 import com.reelcap.app.ui.theme.RC
 import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
+import com.reelcap.app.ui.update.liveText
 
 enum class LegalDoc(val title: String) { Privacy("Privacy Policy"), Terms("Terms of Use") }
 
@@ -112,26 +118,36 @@ fun LegalScreen(doc: LegalDoc, onBack: () -> Unit) {
                 Text(body, style = RCType.Body.copy(lineHeight = 21.sp), color = RC.TextOnCard)
                 VSpacer(16.dp)
             }
-            VSpacer(8.dp)
-            Text("Open-source licenses", style = RCType.SubTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.ExtraBold))
-            VSpacer(4.dp)
-            Text("Edio is built with these open-source projects. Thank you to everyone who made them.", style = RCType.Meta)
-            VSpacer(10.dp)
-            Column(Modifier.fillMaxWidth().clip(RCShapes.Card).background(RC.Surface)) {
-                libraries.forEachIndexed { i, lib ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .pressScale(scaleTo = 0.99f) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lib.url))) } }
-                            .padding(horizontal = 14.dp)
-                            .then(if (i < libraries.lastIndex) Modifier.bottomLine(RC.Border) else Modifier)
-                            .padding(vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(lib.name, style = RCType.BodyRow.copy(fontSize = 14.sp))
-                            Text(lib.license, style = RCType.Meta.copy(fontSize = 12.sp))
+            // Licenses sit folded away at the end of the Terms, opened with a small link.
+            if (doc == LegalDoc.Terms) {
+                var open by remember { mutableStateOf(false) }
+                Row(
+                    Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(liveText("legal.licenses.link", "Open-source licenses"), style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.weight(1f))
+                    LIcon(if (open) Lucide.ChevronDown else Lucide.ChevronRight, null, tint = RC.TextTertiary, size = 15.dp)
+                }
+                if (open) {
+                    Text("Edio is built with these open-source projects. Thank you to everyone who made them.", style = RCType.Meta)
+                    VSpacer(10.dp)
+                    Column(Modifier.fillMaxWidth().clip(RCShapes.Card).background(RC.Surface)) {
+                        libraries.forEachIndexed { i, lib ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .pressScale(scaleTo = 0.99f) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(lib.url))) } }
+                                    .padding(horizontal = 14.dp)
+                                    .then(if (i < libraries.lastIndex) Modifier.bottomLine(RC.Border) else Modifier)
+                                    .padding(vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(lib.name, style = RCType.BodyRow.copy(fontSize = 14.sp))
+                                    Text(lib.license, style = RCType.Meta.copy(fontSize = 12.sp))
+                                }
+                                LIcon(Lucide.ExternalLink, null, tint = RC.TextTertiary, size = 15.dp)
+                            }
                         }
-                        LIcon(Lucide.ExternalLink, null, tint = RC.TextTertiary, size = 15.dp)
                     }
                 }
             }
