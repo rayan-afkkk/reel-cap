@@ -128,7 +128,6 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         // Graphics sit away from the captions.
         val defaultCy = PopupSpot.y(style.basePlace.y, effects.headTop, effects.headBottom)
         val cx = if (g.x >= 0f) g.x * w else w / 2f
-        val cy = (if (g.y >= 0f) g.y else defaultCy) * h
         setLook(resolveLook(effects.graphicLook, list), style.highlightColor)
         if (g.type == GraphicType.TEXT && design == 4) {
             // A full-screen card covers the whole frame, so it skips the pop-up placement.
@@ -138,12 +137,23 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         }
 
         val userScale = g.scale.coerceIn(0.3f, 4f)
+        val cy = if (g.y >= 0f) g.y * h else {
+            val (above, below) = reach(g, w, h, u, design, CARD_SCALE * userScale)
+            PopupSpot.clear(defaultCy, above / h, below / h, style.basePlace.y) * h
+        }
         canvas.save()
         canvas.translate(0f, rise)
         canvas.rotate(g.rotation, cx, cy)
         canvas.scale(pop * CARD_SCALE * userScale, pop * CARD_SCALE * userScale, cx, cy)
         bounds.setEmpty()
         soften(frameBlur)
+        paint(canvas, cx, cy, u, lt, g, design, alpha)
+        soften(0f)
+        canvas.restore()
+        if (!bounds.isEmpty) lastBox = GraphicBox(g.id, cx, cy, RectF(bounds), CARD_SCALE * userScale, g.rotation)
+    }
+
+    private fun paint(canvas: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, design: Int, alpha: Float) {
         when (g.type) {
             GraphicType.CHART -> when (design) {
                 1 -> lineChart(canvas, cx, cy, u, lt, g, alpha)
@@ -217,9 +227,27 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 else -> topicGlass(canvas, cx, cy, u, lt, g)
             }
         }
-        soften(0f)
-        canvas.restore()
-        if (!bounds.isEmpty) lastBox = GraphicBox(g.id, cx, cy, RectF(bounds), CARD_SCALE * userScale, g.rotation)
+    }
+
+    // How far a pop-up reaches above and below its centre, in frame pixels. Measured once, on a canvas nobody sees.
+    private data class ReachKey(val g: Graphic, val w: Int, val h: Int)
+    private val reaches = object : LinkedHashMap<ReachKey, FloatArray>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ReachKey, FloatArray>?) = size > 40
+    }
+    private val nowhere by lazy { Canvas(android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)) }
+
+    private fun reach(g: Graphic, w: Int, h: Int, u: Float, design: Int, scale: Float): FloatArray = reaches.getOrPut(ReachKey(g, w, h)) {
+        val cy = h / 2f
+        val left = frameLeft
+        frameLeft = frameDur / 2
+        bounds.setEmpty()
+        nowhere.save()
+        paint(nowhere, w / 2f, cy, u, frameDur / 2, g, design, 1f)
+        nowhere.restore()
+        frameLeft = left
+        val out = if (bounds.isEmpty || bounds.top > cy || bounds.bottom < cy) floatArrayOf(0f, 0f) else floatArrayOf((cy - bounds.top) * scale, (bounds.bottom - cy) * scale)
+        bounds.setEmpty()
+        out
     }
 
     /** Auto picks a look per project (seeded by its graphics) so videos don't all look the same. */
@@ -1667,7 +1695,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
      */
     private fun glassPill(
         c: Canvas, x: Float, y: Float, s: Float, text: String, icon: String, badge: String?,
-        enter: Float, exit: Float, drift: Float, keepInside: Float,
+        enter: Float, exit: Float, drift: Float, keepInside: Float, atX: Float = 0f, atY: Float = 0f,
     ) {
         val vis = clamp01(enter) * (1f - clamp01(exit))
         if (vis <= 0.01f) return
@@ -1689,7 +1717,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         }
         val py = y + (1f - e) * 5f * s - x2 * 3f * s - drift * 1.6f * s
         val l = px - half; val t = py - ph / 2
-        record(px - half, y - ph / 2, px + half, y + ph / 2)
+        // [atX] and [atY]: where the canvas was moved to, so the outline lands on the pill.
+        record(atX + px - half, atY + y - ph / 2, atX + px + half, atY + y + ph / 2)
 
         val blur = blurOf(((1f - e) * 3.2f + x2 * 3.2f) * s)
         val k = 0.93f + 0.07f * e + 0.03f * x2
@@ -1769,7 +1798,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
             c.save(); c.translate(cx, cy)
             glassPill(
                 c, ox, oy, s * 0.82f, chip.text, chip.icon, chip.badge,
-                pillEnter(lt, 160L + i * 130L), pillExit(frameLeft, (chips.size - i) * 70L), drift, half,
+                pillEnter(lt, 160L + i * 130L), pillExit(frameLeft, (chips.size - i) * 70L), drift, half, cx, cy,
             )
             c.restore()
         }

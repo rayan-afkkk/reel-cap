@@ -40,4 +40,15 @@ object PopupSpot {
         if (best.second - best.first < HALF) return usual
         return (best.first + best.second) / 2f
     }
+
+    /** Moves a tall pop-up off the captions; [above] and [below] are how far it reaches from its centre. */
+    fun clear(y: Float, above: Float, below: Float, captionY: Float): Float {
+        val capTop = captionY - CAPTION_HALF
+        val capBottom = captionY + CAPTION_HALF
+        return when {
+            y <= captionY && y + below > capTop -> (capTop - below).coerceIn(minOf(SAFE_TOP + above, y), y)
+            y > captionY && y - above < capBottom -> (capBottom + above).coerceIn(y, maxOf(SAFE_BOTTOM - below, y))
+            else -> y
+        }
+    }
 }

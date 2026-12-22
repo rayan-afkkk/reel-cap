@@ -1124,7 +1124,7 @@ class EditorViewModel @Inject constructor(
         if (clean.isEmpty()) return
         val pos = editedPosition()
         val src = _state.value.timeMap.toSource(pos)
-        val g = Graphic(UUID.randomUUID().toString().take(10), GraphicType.TEXT, src, 3000, label = clean, auto = false, design = 0, y = 0.4f)
+        val g = Graphic(UUID.randomUUID().toString().take(10), GraphicType.TEXT, src, 3000, label = clean, auto = false, design = 0)
         edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
         pause()
         seekEdited(pos + 700)

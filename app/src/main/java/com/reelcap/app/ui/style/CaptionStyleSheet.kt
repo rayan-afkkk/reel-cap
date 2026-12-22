@@ -44,6 +44,7 @@ import com.reelcap.app.caption.RenderGroup
 import com.reelcap.app.caption.RenderWord
 import com.reelcap.app.data.CaptionAnimation
 import com.reelcap.app.data.CaptionFont
+import com.reelcap.app.data.CaptionPlace
 import com.reelcap.app.data.CaptionPosition
 import com.reelcap.app.data.CaptionSize
 import com.reelcap.app.data.CaptionStyle
@@ -190,7 +191,7 @@ private fun StyleTile(label: String, base: CaptionStyle, renderer: CaptionRender
                 drawIntoCanvas {
                     renderer.draw(
                         it.nativeCanvas, size.width.toInt(), size.height.toInt(), 1200, timeline,
-                        base.copy(position = CaptionPosition.MIDDLE, place = null, size = CaptionSize.XL, animation = CaptionAnimation.FADE),
+                        base.copy(position = CaptionPosition.MIDDLE, place = CaptionPlace(0.5f, 0.5f, 2f), size = CaptionSize.XL, animation = CaptionAnimation.FADE),
                     )
                 }
             }
