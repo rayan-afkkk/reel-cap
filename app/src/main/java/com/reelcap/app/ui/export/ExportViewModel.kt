@@ -84,7 +84,8 @@ class ExportViewModel @Inject constructor(
                 com.reelcap.app.analytics.Analytics.timing("Exporting a reel", android.os.SystemClock.elapsedRealtime() - t0)
                 com.reelcap.app.analytics.Analytics.event("export_done", p.export.resolution.label)
             } catch (c: CancellationException) {
-                _state.update { it.copy(phase = ExportPhase.Setup) }
+                // A cancelled render winds down slowly: leave the screen alone if a new one has started.
+                if (job == null || job === coroutineContext[Job]) _state.update { it.copy(phase = ExportPhase.Setup) }
                 throw c
             } catch (e: ExportFailure) {
                 com.reelcap.app.analytics.Analytics.event("export_failed")

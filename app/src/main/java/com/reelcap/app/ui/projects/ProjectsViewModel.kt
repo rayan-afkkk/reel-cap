@@ -58,13 +58,27 @@ class ProjectsViewModel @Inject constructor(
     fun setFilter(f: ProjectFilter) { filter.value = f }
     fun setQuery(q: String) { query.value = q }
 
-    /** Hides the project now; call [commitDelete] after the undo window or [undoDelete]. */
-    fun requestDelete(id: String) = pendingDelete.update { it + id }
+    /** Hides the project now; call [commitDelete] after the undo window or [undoDelete]. False if it already is. */
+    fun requestDelete(id: String): Boolean {
+        if (id in pendingDelete.value) return false
+        pendingDelete.update { it + id }
+        return true
+    }
     fun undoDelete(id: String) = pendingDelete.update { it - id }
     fun commitDelete(id: String) = viewModelScope.launch {
         stopWork(id)
         repo.delete(id)
         pendingDelete.update { it - id }
+    }
+
+    /** The undo window closes with the screen: what is still hidden is deleted for real. */
+    fun commitPending() {
+        val pending = pendingDelete.value
+        if (pending.isEmpty()) return
+        appScope.launch {
+            pending.forEach { stopWork(it); repo.delete(it) }
+            pendingDelete.update { it - pending }
+        }
     }
 
     private fun stopWork(id: String) = WorkManager.getInstance(context).run {
@@ -85,11 +99,7 @@ class ProjectsViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        // Anything still pending when the screen goes away is deleted for real.
-        val pending = pendingDelete.value
-        if (pending.isNotEmpty()) {
-            appScope.launch { pending.forEach { stopWork(it); repo.delete(it) } }
-        }
+        commitPending()
         super.onCleared()
     }
 }

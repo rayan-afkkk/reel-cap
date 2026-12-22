@@ -71,13 +71,16 @@ fun ProjectsScreen(onOpenProject: (Project) -> Unit) {
     val scope = rememberCoroutineScope()
 
     fun delete(p: Project) {
-        vm.requestDelete(p.id)
+        // A single swipe can be reported more than once.
+        if (!vm.requestDelete(p.id)) return
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val r = snackbar.showSnackbar("Deleted “${p.name}”", actionLabel = "Undo", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) vm.undoDelete(p.id) else vm.commitDelete(p.id)
         }
     }
+
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.commitPending() } }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -106,8 +109,10 @@ fun ProjectsScreen(onOpenProject: (Project) -> Unit) {
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = com.reelcap.app.ui.components.NavBarClearance)) {
                     itemsIndexed(state.visible, key = { _, p -> p.id }) { i, p ->
                         val dismiss = rememberSwipeToDismissBoxState(
-                            confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.EndToStart) { delete(p); true } else false },
+                            confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.EndToStart) delete(p); true },
                         )
+                        // After Undo the row comes back remembering it was swiped away: slide it in again.
+                        LaunchedEffect(Unit) { if (dismiss.currentValue != SwipeToDismissBoxValue.Settled) dismiss.reset() }
                         SwipeToDismissBox(
                             state = dismiss,
                             enableDismissFromStartToEnd = false,
@@ -131,7 +136,7 @@ fun ProjectsScreen(onOpenProject: (Project) -> Unit) {
                 }
             }
         }
-        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp)) { RCSnackbar(it) }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = com.reelcap.app.ui.components.NavBarClearance)) { RCSnackbar(it) }
     }
 
     renaming?.let { p ->

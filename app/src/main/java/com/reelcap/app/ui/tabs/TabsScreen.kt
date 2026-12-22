@@ -59,6 +59,8 @@ fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.u
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.reelcap.app.ui.navigation.DebugNav.createMenu.collect { if (it) { createOpen = true; com.reelcap.app.ui.navigation.DebugNav.createMenu.value = false } }
     }
+    // Back returns to Home before it leaves the app.
+    androidx.activity.compose.BackHandler(enabled = tab != Tab.Home && !createOpen) { tab = Tab.Home }
     val holder = rememberSaveableStateHolder()
     val hazeState = androidx.compose.runtime.remember { dev.chrisbanes.haze.HazeState() }
     Box(Modifier.fillMaxSize().background(RC.Bg)) {

@@ -132,7 +132,9 @@ fun ExportScreen(onBack: () -> Unit, onHome: () -> Unit, vm: ExportViewModel = h
         val retry = rememberExportStarter(vm)
         ErrorSheet("Export didn't finish", phase.message, onDismiss = vm::dismissError, onRetry = { vm.dismissError(); retry() })
     }
-    if (confirmCancel) {
+    // The render can finish while the question is still open.
+    LaunchedEffect(phase is ExportPhase.Rendering) { if (phase !is ExportPhase.Rendering) confirmCancel = false }
+    if (confirmCancel && phase is ExportPhase.Rendering) {
         ConfirmDialog(
             "Cancel export?", "The video rendered so far will be discarded.", "Cancel export",
             onConfirm = { confirmCancel = false; vm.cancel() }, onDismiss = { confirmCancel = false },
@@ -231,12 +233,14 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
 @Composable
 private fun Rendering(progress: Float, onCancel: () -> Unit) {
     val animated by animateFloatAsState(progress, tween(250), label = "progress")
+    val disc = if (RC.dark) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.6f)
+    val track = if (RC.dark) Color.White.copy(alpha = 0.16f) else Color.White
     Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val stroke = 10.dp.toPx()
-                drawCircle(Color.White.copy(alpha = 0.6f), radius = size.minDimension / 2f - stroke)
-                drawArc(Color.White, 0f, 360f, false, style = Stroke(stroke))
+                drawCircle(disc, radius = size.minDimension / 2f - stroke)
+                drawArc(track, 0f, 360f, false, style = Stroke(stroke))
                 drawArc(RC.Accent, -90f, 360f * animated.coerceIn(0f, 1f), false, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

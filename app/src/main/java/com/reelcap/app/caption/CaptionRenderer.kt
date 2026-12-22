@@ -84,7 +84,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
             canvas.drawRect(0f, height - bar, width.toFloat(), height.toFloat(), barPaint)
         }
         if (effects.progressBar && timeline.durationMs > 0) drawProgress(canvas, width, height, timeMs, timeline.durationMs, style)
-        if (timeline.graphics.isNotEmpty()) graphicRenderer.draw(canvas, width, height, timeMs, timeline.graphics, style, effects.graphicLook) else graphicRenderer.clear()
+        if (timeline.graphics.isNotEmpty()) graphicRenderer.draw(canvas, width, height, timeMs, timeline.graphics, style, effects) else graphicRenderer.clear()
         // A big-word slam takes the caption's place while it's on screen.
         val slam = timeline.motion?.slamAt(timeMs)
         if (slam != null) drawSlam(canvas, width, height, timeMs, slam, style)

@@ -102,7 +102,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
 
     fun clear() { lastBox = null }
 
-    fun draw(canvas: Canvas, w: Int, h: Int, t: Long, list: List<RenderGraphic>, style: CaptionStyle, look: GraphicLook = GraphicLook.AUTO) {
+    fun draw(canvas: Canvas, w: Int, h: Int, t: Long, list: List<RenderGraphic>, style: CaptionStyle, effects: com.reelcap.app.data.Effects) {
         lastBox = null
         val r = list.lastOrNull { t >= it.startMs && t < it.endMs } ?: return
         // The animation clock runs at the graphic's own speed. A chart's second amount stays on its word.
@@ -126,15 +126,10 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         frameBlur = if (calm) 0f else max(1f - inK, outK) * FOCUS_BLUR * u
 
         // Graphics sit away from the captions.
-        val capY = style.basePlace.y
-        val defaultCy = when {
-            capY < 0.38f -> 0.5f
-            capY < 0.6f -> 0.2f
-            else -> 0.22f
-        }
+        val defaultCy = PopupSpot.y(style.basePlace.y, effects.headTop, effects.headBottom)
         val cx = if (g.x >= 0f) g.x * w else w / 2f
         val cy = (if (g.y >= 0f) g.y else defaultCy) * h
-        setLook(resolveLook(look, list), style.highlightColor)
+        setLook(resolveLook(effects.graphicLook, list), style.highlightColor)
         if (g.type == GraphicType.TEXT && design == 4) {
             // A full-screen card covers the whole frame, so it skips the pop-up placement.
             fullCard(canvas, w, h, u, lt, left, g)

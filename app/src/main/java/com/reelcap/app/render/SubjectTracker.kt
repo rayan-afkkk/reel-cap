@@ -73,6 +73,41 @@ object SubjectTracker {
         }
     }
 
+    /** Where the speaker's head usually is, top to bottom as fractions of the height, from a few frames. Null when no face shows. */
+    suspend fun head(source: File, durationMs: Long, displayWidth: Int, displayHeight: Int): Pair<Float, Float>? = withContext(Dispatchers.Default) {
+        if (durationMs <= 0 || displayWidth <= 0 || displayHeight <= 0) return@withContext null
+        val detector = FaceDetection.getClient(
+            FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).setMinFaceSize(0.08f).build(),
+        )
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(source.absolutePath)
+            val landscape = displayWidth > displayHeight
+            val (tw, th) = if (landscape) (SMALL_SIDE * displayWidth / displayHeight) to SMALL_SIDE else SMALL_SIDE to (SMALL_SIDE * displayHeight / displayWidth)
+            val tops = ArrayList<Float>()
+            val bottoms = ArrayList<Float>()
+            for (at in listOf(0.1f, 0.3f, 0.5f, 0.7f, 0.9f)) {
+                coroutineContext.ensureActive()
+                val frame = grab(retriever, (durationMs * at).toLong() * 1000, tw, th) ?: continue
+                val up = upright(frame, landscape)
+                val face = runCatching { Tasks.await(detector.process(InputImage.fromBitmap(up, 0))) }.getOrNull().orEmpty()
+                    .maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }?.boundingBox
+                if (face != null) {
+                    // The box stops at the forehead: leave room for the hair.
+                    tops += ((face.top - face.height() * 0.3f) / up.height).coerceIn(0f, 1f)
+                    bottoms += (face.bottom.toFloat() / up.height).coerceIn(0f, 1f)
+                }
+                if (up !== frame) up.recycle()
+                frame.recycle()
+            }
+            // One stray detection isn't a speaker.
+            if (tops.size < 2) null else tops.sorted()[tops.size / 2] to bottoms.sorted()[bottoms.size / 2]
+        } finally {
+            runCatching { retriever.release() }
+            detector.close()
+        }
+    }
+
     private fun grab(r: MediaMetadataRetriever, us: Long, w: Int, h: Int): Bitmap? = runCatching {
         if (Build.VERSION.SDK_INT >= 27) {
             r.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, w, h)

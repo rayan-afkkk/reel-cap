@@ -119,7 +119,12 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                 LIcon(Lucide.ChevronLeft, "Back", size = 22.dp)
             }
             Text(
-                if (state.done) "Ready to edit" else "Making your reel",
+                when {
+                    state.done -> "Ready to edit"
+                    state.removing -> "Removing the music"
+                    state.failed -> "This one needs you"
+                    else -> "Making your reel"
+                },
                 style = RCType.CardTitle.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold),
                 modifier = Modifier.weight(1f).padding(start = 12.dp),
             )

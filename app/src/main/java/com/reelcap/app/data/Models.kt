@@ -163,6 +163,9 @@ data class Effects(
     val punchCuts: Boolean = false,
     /** Camera follow: the frame pans (and if needed zooms) to keep the speaker framed as they move. */
     val follow: Boolean = false,
+    /** Where the speaker's head usually is, top and bottom, as fractions of the frame height; -1 when not known. */
+    val headTop: Float = -1f,
+    val headBottom: Float = -1f,
 )
 
 /**
