@@ -151,7 +151,7 @@ fun CaptionStyleSheet(
 
 @Composable
 private fun Label(text: String) {
-    Text(text.uppercase(), style = RCType.Section, modifier = Modifier.padding(bottom = 10.dp))
+    Text(text, style = RCType.Section, modifier = Modifier.padding(bottom = 10.dp))
 }
 
 @Composable

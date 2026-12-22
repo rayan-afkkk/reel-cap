@@ -94,7 +94,7 @@ fun BRollIdeasSheet(vm: EditorViewModel, thumbs: Map<String, ImageBitmap>) {
                     onPreview = { vm.seekEdited(idea.editedMs) },
                     onPick = {
                         pending = idea
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                        runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
                     },
                 )
             }

@@ -110,9 +110,9 @@ fun Modifier.topLine(color: androidx.compose.ui.graphics.Color, width: androidx.
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
-        text.uppercase(),
+        text,
         style = RCType.Section,
-        modifier = modifier.padding(start = RCDimens.ScreenPadding, end = RCDimens.ScreenPadding, top = 22.dp, bottom = 6.dp),
+        modifier = modifier,
     )
 }
 

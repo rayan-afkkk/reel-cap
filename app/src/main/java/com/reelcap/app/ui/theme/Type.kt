@@ -40,8 +40,8 @@ object RCType {
     private val MetaLight = TextStyle(fontFamily = Geist, fontWeight = FontWeight.Normal, fontSize = 13.sp, color = RC.TextSecondaryDay, lineHeight = 17.sp)
     private val MetaDark by lazy { MetaLight.copy(color = RC.TextSecondaryNight) }
     val Section: TextStyle get() = if (RC.dark) SectionDark else SectionLight
-    private val SectionLight = TextStyle(fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 13.sp, letterSpacing = 0.08.em, color = RC.TextSecondaryDay)
-    private val SectionDark by lazy { SectionLight.copy(color = RC.TextSecondaryNight) }
+    private val SectionLight = TextStyle(fontFamily = Geist, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = RC.TextPrimaryDay)
+    private val SectionDark by lazy { SectionLight.copy(color = RC.TextPrimaryNight) }
     val NavLabel = TextStyle(fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 12.sp)
 
     val Button = TextStyle(fontFamily = Geist, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, letterSpacing = (-0.01).em)

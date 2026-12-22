@@ -147,7 +147,10 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
         if (blocked != null) openPaywall(blocked)
         else {
             pendingTemplate = template
-            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            // A phone with no gallery or files app has nothing to open: say so instead of closing.
+            runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }.onFailure {
+                android.widget.Toast.makeText(context, com.reelcap.app.update.LiveWords.of("Couldn't open your gallery."), android.widget.Toast.LENGTH_LONG).show()
+            }
         }
     }
     val freeLeft by vm.freeLeft.collectAsStateWithLifecycle()

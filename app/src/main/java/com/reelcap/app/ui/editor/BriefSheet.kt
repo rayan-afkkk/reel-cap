@@ -184,7 +184,7 @@ private fun Stat(value: String, label: String, modifier: Modifier) {
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Text(
-        title.uppercase(), style = RCType.Meta.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.7.sp), color = RC.TextTertiary,
+        title, style = RCType.Section, color = RC.TextSecondary,
         modifier = Modifier.padding(start = 22.dp, bottom = 6.dp),
     )
     Column(

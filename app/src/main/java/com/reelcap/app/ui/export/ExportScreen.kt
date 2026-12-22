@@ -186,14 +186,14 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
                 }
                 VSpacer(10.dp)
                 Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().glass(RCShapes.BigCard, strong = true, elevation = 6.dp).padding(vertical = 16.dp)) {
-                SectionLabel("RESOLUTION", Modifier.padding(horizontal = 22.dp))
+                SectionLabel("Resolution", Modifier.padding(horizontal = 22.dp))
                 VSpacer(10.dp)
                 PillSegmented(
                     Resolution.entries.filter { it != Resolution.P2160 || limits.export4k || p.export.resolution == it }, p.export.resolution, vm::setResolution,
                     Modifier.padding(horizontal = 22.dp), label = { it.label },
                 )
                 VSpacer(20.dp)
-                SectionLabel("FRAME RATE", Modifier.padding(horizontal = 22.dp))
+                SectionLabel("Frame rate", Modifier.padding(horizontal = 22.dp))
                 VSpacer(10.dp)
                 PillSegmented(listOf(24, 30, 60).filter { it != 60 || limits.export60 || p.export.fps == 60 }, p.export.fps, vm::setFps, Modifier.padding(horizontal = 22.dp), label = { "$it fps" })
                 VSpacer(18.dp)
