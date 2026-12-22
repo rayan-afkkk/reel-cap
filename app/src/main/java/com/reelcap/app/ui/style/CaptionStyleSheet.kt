@@ -149,7 +149,7 @@ private fun LivePreview(style: CaptionStyle, sampleText: String, renderer: Capti
     }
     val t by rememberLoopClock(timeline.durationMs + 400)
     Box(
-        modifier.clip(RCShapes.Card).background(Brush.verticalGradient(listOf(Color(0xFF3B2B22), RC.VideoBg))).border(1.dp, RC.Border, RCShapes.Card),
+        modifier.clip(RCShapes.Card).background(Brush.verticalGradient(listOf(Color(0xFF2A2A2F), RC.VideoBg))).border(1.dp, RC.Border, RCShapes.Card),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {

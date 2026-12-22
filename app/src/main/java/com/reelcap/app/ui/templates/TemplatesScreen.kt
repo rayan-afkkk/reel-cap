@@ -35,9 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -173,21 +170,24 @@ fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height
     }
     // Hold the last caption briefly instead of fading to an empty card between loops.
     val lastEnd = timeline.groups.lastOrNull()?.endMs ?: 1L
-    val clock by rememberLoopClock(lastEnd + 900)
-    val t = clock.coerceAtMost(lastEnd - 1)
+    // Read only while drawing, so a page of previews redraws without rebuilding its layout every frame.
+    val clock = rememberLoopClock(lastEnd + 900)
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
             .clip(RCShapes.BigCard)
-            .background(Brush.verticalGradient(listOf(Color(0xFF3B2B22), Color(0xFF1A1411), RC.VideoBg)))
+            .background(RC.VideoBg)
             .border(1.dp, RC.Border, RCShapes.BigCard),
     ) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(com.reelcap.app.R.drawable.speaker), null,
+            Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        )
         Canvas(Modifier.fillMaxSize()) {
-            // Silhouette so the caption sits on a "video".
-            val c = Color(0xFF6B4A38).copy(alpha = 0.45f)
-            drawCircle(c, size.width * 0.2f, Offset(size.width / 2, size.height * 0.36f))
-            drawRoundRect(c, Offset(size.width * 0.14f, size.height * 0.56f), Size(size.width * 0.72f, size.height * 0.6f), CornerRadius(size.width * 0.3f))
+            // A light shade under the words keeps every style readable on the photo.
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)), startY = size.height * 0.45f))
+            val t = clock.value.coerceAtMost(lastEnd - 1)
             drawIntoCanvas { canvas -> renderer.draw(canvas.nativeCanvas, size.width.toInt(), size.height.toInt(), t, timeline, style) }
         }
     }
