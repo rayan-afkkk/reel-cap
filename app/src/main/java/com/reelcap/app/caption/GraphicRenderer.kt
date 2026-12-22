@@ -30,8 +30,9 @@ data class RenderGraphic(val g: Graphic, val startMs: Long, val endMs: Long)
 /**
  * Where the last graphic was drawn, so the editor can hit-test and outline it.
  * [rect] is in the graphic's local layout space around ([cx], [cy]); screen = centre + rotate(scale * (p - centre)).
+ * [fit] is how much smaller than its own size it was drawn to stay off the captions.
  */
-class GraphicBox(val id: String, val cx: Float, val cy: Float, val rect: RectF, val scale: Float, val rotation: Float) {
+class GraphicBox(val id: String, val cx: Float, val cy: Float, val rect: RectF, val scale: Float, val rotation: Float, val fit: Float = 1f) {
     /** True when the screen point is on the graphic (with [slop] px of tolerance). */
     fun contains(x: Float, y: Float, slop: Float = 0f): Boolean {
         val dx = x - cx; val dy = y - cy
@@ -137,20 +138,25 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         }
 
         val userScale = g.scale.coerceIn(0.3f, 4f)
-        val cy = if (g.y >= 0f) g.y * h else {
+        var cy = g.y * h
+        var fit = 1f
+        if (g.y < 0f) {
             val (above, below) = reach(g, w, h, u, design, CARD_SCALE * userScale)
-            PopupSpot.clear(defaultCy, above / h, below / h, style.basePlace.y) * h
+            val spot = PopupSpot.fit(defaultCy, above / h, below / h, style.basePlace.y, effects.headTop, effects.headBottom)
+            cy = spot[0] * h
+            fit = spot[1]
         }
+        val size = CARD_SCALE * userScale * fit
         canvas.save()
         canvas.translate(0f, rise)
         canvas.rotate(g.rotation, cx, cy)
-        canvas.scale(pop * CARD_SCALE * userScale, pop * CARD_SCALE * userScale, cx, cy)
+        canvas.scale(pop * size, pop * size, cx, cy)
         bounds.setEmpty()
         soften(frameBlur)
         paint(canvas, cx, cy, u, lt, g, design, alpha)
         soften(0f)
         canvas.restore()
-        if (!bounds.isEmpty) lastBox = GraphicBox(g.id, cx, cy, RectF(bounds), CARD_SCALE * userScale, g.rotation)
+        if (!bounds.isEmpty) lastBox = GraphicBox(g.id, cx, cy, RectF(bounds), size, g.rotation, fit)
     }
 
     private fun paint(canvas: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, design: Int, alpha: Float) {

@@ -969,7 +969,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewG
         val h = size.height.toFloat()
         var x = (box?.cx ?: 0f) / w
         var y = (box?.cy ?: 0f) / h
-        var scale = g0?.scale ?: 1f
+        var scale = (g0?.scale ?: 1f) * (box?.fit ?: 1f) // carry on from the size on screen
         var rot = g0?.rotation ?: 0f
         val c0x = box?.cx ?: 0f
         val c0y = box?.cy ?: 0f

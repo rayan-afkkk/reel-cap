@@ -21,18 +21,34 @@ class PopupSpotTest {
         assertTrue("$y", y > 0.62f || y < 0.45f)
     }
 
-    @Test fun aTallPopUpMovesOffTheCaptions() {
-        val y = PopupSpot.clear(0.52f, 0.05f, 0.22f, captions)
-        assertEquals(0.43f, y, 0.001f)
-        // Captions at the top: it moves down instead.
-        assertEquals(0.42f, PopupSpot.clear(0.35f, 0.15f, 0.1f, 0.2f), 0.001f)
+    @Test fun aTallPopUpFitsBetweenChinAndCaptions() {
+        val (y, k) = PopupSpot.fit(0.525f, 0.05f, 0.22f, captions, 0.12f, 0.4f)
+        assertTrue("$k", k in 0.9f..0.95f)
+        assertEquals(0.4f, y - 0.05f * k, 0.002f)
+        assertEquals(0.65f, y + 0.22f * k, 0.002f)
     }
 
-    @Test fun aSmallPopUpStaysPut() = assertEquals(0.52f, PopupSpot.clear(0.52f, 0.05f, 0.05f, captions), 0.001f)
+    @Test fun captionsWinWhenThereIsNoRoom() {
+        val (y, k) = PopupSpot.fit(0.525f, 0.2f, 0.22f, captions, 0.12f, 0.4f)
+        assertEquals(0.7f, k, 0.001f)
+        assertEquals(0.65f, y + 0.22f * k, 0.002f)
+    }
+
+    @Test fun captionsAtTheTopPushItDown() {
+        val (y, k) = PopupSpot.fit(0.35f, 0.15f, 0.1f, 0.2f, -1f, -1f)
+        assertEquals(1f, k, 0.001f)
+        assertEquals(0.42f, y, 0.001f)
+    }
+
+    @Test fun aSmallPopUpStaysPut() {
+        val (y, k) = PopupSpot.fit(0.525f, 0.05f, 0.05f, captions, 0.12f, 0.4f)
+        assertEquals(0.525f, y, 0.001f)
+        assertEquals(1f, k, 0.001f)
+    }
 
     @Test fun neverPushedOffTheFrame() {
-        val y = PopupSpot.clear(0.5f, 0.3f, 0.4f, captions)
-        assertTrue("$y", y >= 0.38f - 0.001f)
+        val (y, k) = PopupSpot.fit(0.3f, 0.5f, 0.5f, captions, -1f, -1f)
+        assertTrue("$y", y - 0.5f * k >= 0.079f)
     }
 
     @Test fun aFaceThatFillsTheFrameKeepsTheUsualPlace() = assertEquals(0.22f, PopupSpot.y(captions, 0.05f, 0.7f), 0.001f)

@@ -10,6 +10,8 @@ object PopupSpot {
     /** Half of a usual pop-up, and the gap that holds one comfortably. */
     private const val HALF = 0.09f
     private const val ROOMY = 0.2f
+    /** Smaller than this and its text gets hard to read. */
+    private const val MIN_FIT = 0.7f
 
     /** All values are fractions of the frame height; [headTop] and [headBottom] are -1 when no face was found. */
     fun y(captionY: Float, headTop: Float, headBottom: Float): Float {
@@ -41,14 +43,33 @@ object PopupSpot {
         return (best.first + best.second) / 2f
     }
 
-    /** Moves a tall pop-up off the captions; [above] and [below] are how far it reaches from its centre. */
-    fun clear(y: Float, above: Float, below: Float, captionY: Float): Float {
-        val capTop = captionY - CAPTION_HALF
-        val capBottom = captionY + CAPTION_HALF
-        return when {
-            y <= captionY && y + below > capTop -> (capTop - below).coerceIn(minOf(SAFE_TOP + above, y), y)
-            y > captionY && y - above < capBottom -> (capBottom + above).coerceIn(y, maxOf(SAFE_BOTTOM - below, y))
-            else -> y
+    /**
+     * Fits a pop-up around [y] into the free space there: moves it, and shrinks a tall one a little, so it covers
+     * neither the captions nor the face. [above] and [below] are how far it reaches from its centre.
+     * Returns its centre and how much smaller to draw it.
+     */
+    fun fit(y: Float, above: Float, below: Float, captionY: Float, headTop: Float, headBottom: Float): FloatArray {
+        val tall = above + below
+        if (tall <= 0f) return floatArrayOf(y, 1f)
+        var from = SAFE_TOP
+        var to = SAFE_BOTTOM
+        val captionsUnder = captionY >= y
+        if (captionsUnder) to = minOf(to, captionY - CAPTION_HALF) else from = maxOf(from, captionY + CAPTION_HALF)
+        if (headTop >= 0f && headBottom > headTop) {
+            if (headBottom <= y) from = maxOf(from, headBottom) else if (headTop >= y) to = minOf(to, headTop)
         }
+        if (to <= from) return floatArrayOf(y, 1f)
+        val scale = ((to - from) / tall).coerceIn(MIN_FIT, 1f)
+        val a = above * scale
+        val b = below * scale
+        val lowest = to - b
+        val highest = from + a
+        val spot = when {
+            highest <= lowest + 0.0005f -> y.coerceIn(minOf(highest, lowest), lowest)
+            // Too tall even so: the captions stay readable.
+            captionsUnder -> maxOf(minOf(captionY - CAPTION_HALF, SAFE_BOTTOM) - b, SAFE_TOP + a)
+            else -> minOf(maxOf(captionY + CAPTION_HALF, SAFE_TOP) + a, SAFE_BOTTOM - b)
+        }
+        return floatArrayOf(spot, scale)
     }
 }
