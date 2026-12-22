@@ -86,6 +86,15 @@ class ChatPlannerTest {
     }
 
     @Test
+    fun aZoomAskedForTwiceTakesTheFirstOnesPlace() {
+        val first = ChatPlanner.apply("say|ok\nzoom|3\nend", project())
+        val again = ChatPlanner.apply("say|ok\nzoom|3\nend", first.project)
+        assertEquals(1, again.project.zooms.size)
+        assertTrue(again.project.zooms.single().scale > first.project.zooms.single().scale)
+        assertTrue(again.changes.isNotEmpty())
+    }
+
+    @Test
     fun explainerCardsLandWithTheirLooks() {
         val p = project()
         val out = ChatPlanner.apply(

@@ -27,7 +27,7 @@ export function sampleDashboard(range: Range): DashboardData {
     features: ok([
       { label: "Exported reel · 1080p", value: 2410, sub: "802 people" },
       { label: "Opened tool · Captions", value: 2205, sub: "910 people" },
-      { label: "Captions made · ur · ROMAN", value: 1630, sub: "611 people" },
+      { label: "Captions made · en · ROMAN", value: 1630, sub: "611 people" },
       { label: "Spark request", value: 1288, sub: "140 people" },
       { label: "Split a clip", value: 940, sub: "402 people" },
       { label: "Opened tool · Style", value: 1104, sub: "498 people" },
@@ -73,11 +73,11 @@ export function sampleDashboard(range: Range): DashboardData {
     ]),
     answers: ok({
       makes: [{ label: "Talking-head tips", value: 410 }, { label: "Business & money", value: 260 }, { label: "Teaching & how-to", value: 190 }, { label: "Podcasts & interviews", value: 92 }, { label: "Vlogs & lifestyle", value: 60 }],
-      speaks: [{ label: "Urdu", value: 420 }, { label: "English", value: 300 }, { label: "Hindi", value: 180 }, { label: "A mix of them", value: 112 }],
+      speaks: [{ label: "English", value: 620 }, { label: "Another language", value: 280 }, { label: "More than one", value: 112 }],
       platforms: [{ label: "Instagram Reels", value: 880 }, { label: "TikTok", value: 610 }, { label: "YouTube Shorts", value: 540 }, { label: "Facebook", value: 230 }],
       goals: [{ label: "Grow my followers", value: 720 }, { label: "Save time every week", value: 560 }, { label: "Get clients and sales", value: 330 }, { label: "Look more professional", value: 290 }],
       edit_time: [{ label: "30 to 60 minutes", value: 380 }, { label: "15 to 30 minutes", value: 260 }, { label: "Over an hour", value: 210 }, { label: "Under 15 minutes", value: 92 }, { label: "I don't edit yet", value: 70 }],
-      script: [{ label: "Roman", value: 470 }, { label: "Native", value: 130 }],
+      script: [{ label: "A to Z", value: 470 }, { label: "Original", value: 130 }],
     }),
     versions: ok([{ label: "1.0.0", value: 1810 }, { label: "0.9.4", value: 174 }]),
     plans: ok([

@@ -136,8 +136,10 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
                 Group {
                     SRow(Lucide.Globe, "Language", value = s.language.label) { sheet = SheetKind.Language }
                     Divider()
-                    SRow(Lucide.Languages, "Urdu and Hindi letters", value = if (s.script == ScriptMode.ROMAN) "Roman" else "Native") { sheet = SheetKind.Script }
-                    Divider()
+                    if (Language.twoScripts(s.language)) {
+                        SRow(Lucide.Languages, "Caption letters", value = s.script.label) { sheet = SheetKind.Script }
+                        Divider()
+                    }
                     SRow(Lucide.AudioLines, "Caption quality", subtitle = qualityLine(s.model, modelStates[s.model]), value = s.model.label) { sheet = SheetKind.Model }
                 }
             }
@@ -230,7 +232,7 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
             detail = ::languageDetail,
         )
         SheetKind.Script -> OptionSheet(
-            "Urdu and Hindi letters", ScriptMode.entries, s.script, { it.label }, { vm.setScript(it); close() }, close,
+            "Caption letters", ScriptMode.entries, s.script, { it.label }, { vm.setScript(it); close() }, close,
             detail = ::scriptDetail,
         )
         SheetKind.Template -> TemplateSheet("Default style", template.id, { vm.setTemplate(it.id); close() }, close)
@@ -243,11 +245,17 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
 fun languageDetail(l: Language): String = when (l) {
     Language.AUTO -> "Edio listens and works it out"
     Language.ENGLISH -> "Best for English videos"
-    Language.URDU -> "اردو"
+    Language.FRENCH -> "Français"
+    Language.GERMAN -> "Deutsch"
     Language.HINDI -> "हिन्दी"
+    Language.INDONESIAN -> "Bahasa Indonesia"
+    Language.PORTUGUESE -> "Português"
+    Language.SPANISH -> "Español"
+    Language.TURKISH -> "Türkçe"
+    Language.URDU -> "اردو"
 }
 
-fun scriptDetail(m: ScriptMode): String = if (m == ScriptMode.ROMAN) "yaar ye dekho" else "یار یہ دیکھو  ·  यार ये देखो"
+fun scriptDetail(m: ScriptMode): String = if (m == ScriptMode.ROMAN) "Spelled out in English letters" else "In the language's own letters"
 
 private fun qualityLine(m: WhisperModel, st: ModelState?): String = when (st) {
     is ModelState.Ready -> "Ready on this phone"

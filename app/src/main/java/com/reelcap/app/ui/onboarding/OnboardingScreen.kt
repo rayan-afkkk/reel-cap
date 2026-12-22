@@ -106,9 +106,8 @@ private val platformOpts = listOf(
 )
 private val speakOpts = listOf(
     Opt(null, "English", "Captions in English"),
-    Opt(null, "Urdu", "Roman Urdu or اردو"),
-    Opt(null, "Hindi", "Hinglish or हिन्दी"),
-    Opt(null, "A mix of them", "We detect it for you"),
+    Opt(null, "Another language", "Pick it, or let Edio work it out"),
+    Opt(null, "More than one", "Edio works it out for each video"),
 )
 private val timeOpts = listOf(
     Opt(Lucide.Zap, "Under 15 minutes"),
@@ -124,6 +123,7 @@ private val goalOpts = listOf(
     Opt(Lucide.Sparkles, "Look more professional"),
 )
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingScreen(onFinish: () -> Unit) {
     val vm: OnboardingViewModel = hiltViewModel()
@@ -136,7 +136,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     var make by rememberSaveable { mutableIntStateOf(-1) }
     var platforms by rememberSaveable { mutableStateOf(setOf<Int>()) }
     var speak by rememberSaveable { mutableIntStateOf(-1) }
-    var native by rememberSaveable { mutableStateOf(false) }
+    // The language picked under "Another language"; Auto until they pick one.
+    var other by rememberSaveable { mutableStateOf(Language.AUTO) }
     var time by rememberSaveable { mutableIntStateOf(-1) }
     var goals by rememberSaveable { mutableStateOf(setOf<Int>()) }
     var look by rememberSaveable { mutableStateOf<String?>(null) }
@@ -158,8 +159,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     // The style tapped on the captions page, or one that suits what they make.
     fun templateId() = look ?: when (make) { 1 -> "hormozi"; 2 -> "podcast_clean"; 3 -> "box_slide"; 4 -> "minimal_soft"; else -> "bold_pop" }
     fun applyAnswers() {
-        val language = when (speak) { 0 -> Language.ENGLISH; 1 -> Language.URDU; 2 -> Language.HINDI; else -> Language.AUTO }
-        vm.applyAnswers(language, if (native) ScriptMode.NATIVE else ScriptMode.ROMAN, templateId())
+        val language = when (speak) { 0 -> Language.ENGLISH; 1 -> other; else -> Language.AUTO }
+        vm.applyAnswers(language, ScriptMode.ROMAN, templateId())
         if (!isMetered(context)) vm.download()
     }
     fun finish() {
@@ -170,8 +171,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             mapOf(
                 "makes" to makeOpts.getOrNull(make)?.label,
                 "platforms" to platforms.sorted().mapNotNull { platformOpts.getOrNull(it)?.label }.joinToString(", "),
-                "speaks" to speakOpts.getOrNull(speak)?.label,
-                "script" to if (speak == 1 || speak == 2) (if (native) "Native" else "Roman") else null,
+                "speaks" to if (speak == 1 && other != Language.AUTO) other.label else speakOpts.getOrNull(speak)?.label,
                 "edit_time" to timeOpts.getOrNull(time)?.label,
                 "caption_style" to look,
                 "goals" to goals.sorted().mapNotNull { goalOpts.getOrNull(it)?.label }.joinToString(", "),
@@ -188,7 +188,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         val jump by com.reelcap.app.ui.navigation.DebugNav.onboardingStep.collectAsStateWithLifecycle()
         LaunchedEffect(jump) {
             val j = jump ?: return@LaunchedEffect
-            make = 1; platforms = setOf(0, 2); speak = 1; time = 2; goals = setOf(0, 2)
+            make = 1; platforms = setOf(0, 2); speak = 0; time = 2; goals = setOf(0, 2)
             forward = true
             stepIdx = j.coerceIn(0, steps.lastIndex)
             com.reelcap.app.ui.navigation.DebugNav.onboardingStep.value = null
@@ -243,13 +243,15 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                     }
                 }
                 Step.Speak -> SheetStep(R.drawable.man_d, "What language do you speak in your videos?", "Your captions will match.") {
-                    speakOpts.forEachIndexed { i, o -> OptionRow(o, speak == i, multi = false) { speak = i; if (i == 0 || i == 3) autoNext() } }
-                    if (speak == 1 || speak == 2) {
-                        VSpacer(6.dp)
-                        Text("How should the captions be written?", style = RCType.Meta.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ScriptChoice("yaar ye dekho", "Roman letters", !native, Modifier.weight(1f)) { native = false }
-                            ScriptChoice(if (speak == 1) "یار یہ دیکھو" else "यार ये देखो", if (speak == 1) "Urdu script" else "Devanagari", native, Modifier.weight(1f)) { native = true }
+                    speakOpts.forEachIndexed { i, o -> OptionRow(o, speak == i, multi = false) { speak = i; if (i != 1) autoNext() } }
+                    if (speak == 1) {
+                        VSpacer(4.dp)
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            (Language.entries - Language.ENGLISH).forEach { l ->
+                                com.reelcap.app.ui.components.RCChip(if (l == Language.AUTO) "Work it out" else l.label, other == l, { other = l })
+                            }
                         }
                     }
                 }
@@ -263,7 +265,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 }
                 Step.Building -> BuildingStep(
                     items = listOf(
-                        captionWords(speak, native),
+                        captionWords(speak, other),
                         "Style picked for " + (makeOpts.getOrNull(make)?.label?.lowercase() ?: "your videos"),
                         "Silence cuts and auto zoom on",
                         "Pop-ups and B-roll ideas on",
@@ -274,7 +276,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 }
                 Step.Result -> ResultStep(
                     rows = listOfNotNull(
-                        "Captions" to captionWords(speak, native),
+                        "Captions" to captionWords(speak, other),
                         "Style" to (com.reelcap.app.data.Templates.byId(templateId())?.name ?: "Bold Pop"),
                         "Silences" to "Cut for you",
                         "Pop-ups" to "On",
@@ -327,10 +329,9 @@ fun OnboardingScreen(onFinish: () -> Unit) {
 /** Pages that are one big picture; the rest is a sheet over a smaller one. */
 private val PhotoPages = setOf(Step.Welcome, Step.Captions, Step.Spark, Step.Cuts, Step.Graphics, Step.BRoll, Step.Editor)
 
-private fun captionWords(speak: Int, native: Boolean) = when (speak) {
+private fun captionWords(speak: Int, other: Language) = when (speak) {
     0 -> "English captions"
-    1 -> if (native) "Urdu script" else "Roman Urdu"
-    2 -> if (native) "Hindi in Devanagari" else "Hinglish"
+    1 -> if (other == Language.AUTO) "Language found for you" else "${other.label} captions"
     else -> "Language found for you"
 }
 
@@ -408,17 +409,6 @@ private fun OptionRow(o: Opt, selected: Boolean, multi: Boolean, onClick: () -> 
                 .border(if (selected) 0.dp else 1.5.dp, RC.SwitchOff, shapeBox),
             contentAlignment = Alignment.Center,
         ) { if (selected) LIcon(Lucide.Check, null, tint = Color.White, size = 13.dp, strokeWidth = 3f) }
-    }
-}
-
-@Composable
-private fun ScriptChoice(sample: String, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = SmoothCorners(16.dp)
-    Column(
-        modifier.pressScale(scaleTo = 0.97f, onClick = onClick).clip(shape).background(if (selected) RC.TextPrimary else RC.Surface).padding(14.dp),
-    ) {
-        Text(sample, style = RCType.BodyRow.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = if (selected) RC.OnInk else RC.TextPrimary, maxLines = 1)
-        Text(label, style = RCType.Meta.copy(fontSize = 12.sp), color = if (selected) RC.OnInk.copy(alpha = 0.75f) else RC.TextSecondary)
     }
 }
 

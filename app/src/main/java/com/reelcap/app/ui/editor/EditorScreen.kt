@@ -723,6 +723,14 @@ private fun Preview(
             // Camera follow pans the whole video under the frame (and the viral camera moves on top).
             val follow = remember(project.effects.follow, project.track, project.export.frame) { com.reelcap.app.caption.followPathFor(project) }
             val pan = remember { com.reelcap.app.caption.Pan() }
+            // The thumbnail until the video draws its first frame, so opening never shows a black box.
+            val framed by vm.framed.collectAsStateWithLifecycle()
+            if (!framed) {
+                val poster = remember(vm) { vm.thumb().takeIf { it.exists() } }
+                if (poster != null) coil.compose.AsyncImage(
+                    poster, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.requiredSize(pw, ph),
+                )
+            }
             PlayerSurface(
                 player = vm.player,
                 modifier = Modifier.requiredSize(pw, ph).graphicsLayer {

@@ -140,6 +140,15 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val userScale = g.scale.coerceIn(0.3f, 4f)
         var cy = g.y * h
         var fit = 1f
+        // A stack of notes that would run over the speaker's face shows fewer of them.
+        noteLimit = if (g.type == GraphicType.TOPIC && design == 1) 4 else 3
+        if (g.type == GraphicType.TOPIC && (design == 1 || design == 6)) {
+            while (noteLimit > 1) {
+                val (above, below) = reach(g, w, h, u, design, CARD_SCALE)
+                if (PopupSpot.hasRoom(defaultCy, (above + below) / h, style.basePlace.y, effects.headTop, effects.headBottom)) break
+                noteLimit--
+            }
+        }
         if (g.y < 0f) {
             val (above, below) = reach(g, w, h, u, design, CARD_SCALE * userScale)
             val spot = PopupSpot.fit(defaultCy, above / h, below / h, style.basePlace.y, effects.headTop, effects.headBottom)
@@ -236,13 +245,15 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
     }
 
     // How far a pop-up reaches above and below its centre, in frame pixels. Measured once, on a canvas nobody sees.
-    private data class ReachKey(val g: Graphic, val w: Int, val h: Int)
+    private data class ReachKey(val g: Graphic, val w: Int, val h: Int, val scale: Float, val notes: Int)
+    /** How many related notes a topic stack shows. */
+    private var noteLimit = 4
     private val reaches = object : LinkedHashMap<ReachKey, FloatArray>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<ReachKey, FloatArray>?) = size > 40
     }
     private val nowhere by lazy { Canvas(android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)) }
 
-    private fun reach(g: Graphic, w: Int, h: Int, u: Float, design: Int, scale: Float): FloatArray = reaches.getOrPut(ReachKey(g, w, h)) {
+    private fun reach(g: Graphic, w: Int, h: Int, u: Float, design: Int, scale: Float): FloatArray = reaches.getOrPut(ReachKey(g, w, h, scale, noteLimit)) {
         val cy = h / 2f
         val left = frameLeft
         frameLeft = frameDur / 2
@@ -1796,9 +1807,9 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         // Half the frame width in this canvas's units (it is scaled by CARD_SCALE), so chips stay on screen.
         val half = 48f * u0 / CARD_SCALE
         // Notifications saved in prefix come first; otherwise use the built-in set for the topic.
-        val chips = (if (g.prefix.isNotBlank()) TopicDetector.notes(g.prefix) else TopicDetector.related(g.label)).take(4)
+        val chips = (if (g.prefix.isNotBlank()) TopicDetector.notes(g.prefix) else TopicDetector.related(g.label)).take(noteLimit.coerceAtMost(4))
         // Scattered above and below the main pill, alternating sides.
-        val spots = floatArrayOf(-12f, -27f, 13f, -14f, -13f, 14f, 11f, 27f)
+        val spots = if (chips.size == 4) floatArrayOf(-12f, -27f, 13f, -14f, -13f, 14f, 11f, 27f) else floatArrayOf(13f, -14f, -13f, 14f, 11f, 27f)
         chips.forEachIndexed { i, chip ->
             val ox = spots[i * 2] * s; val oy = spots[i * 2 + 1] * s
             c.save(); c.translate(cx, cy)
@@ -1984,7 +1995,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val s = u0 * TOPIC_SCALE * WHITE_SCALE
         val cs = s * 0.86f
         val label = g.label.ifBlank { "Topic" }
-        val chips = (if (g.prefix.isNotBlank()) TopicDetector.notes(g.prefix) else TopicDetector.related(g.label)).take(3)
+        val chips = (if (g.prefix.isNotBlank()) TopicDetector.notes(g.prefix) else TopicDetector.related(g.label)).take(noteLimit.coerceAtMost(3))
         val maxText = 70f * u0
         val hw = rowWidth(s, label, null, true, maxText)
         val widths = chips.map { rowWidth(cs, it.text, it.badge, false, maxText) }

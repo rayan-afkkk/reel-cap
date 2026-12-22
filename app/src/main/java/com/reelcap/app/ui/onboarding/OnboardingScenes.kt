@@ -206,7 +206,7 @@ internal fun WelcomeStep(renderer: CaptionRenderer, ai: Boolean) {
     val captions = remember {
         listOf(
             caption("start *before you feel *ready", look("sunset"), "w0", startMs = 650, holdMs = 3450),
-            caption("yaar ye *trick *kamaal hai", look("hormozi"), "w1", startMs = 650, holdMs = 3450),
+            caption("one *simple *trick works", look("hormozi"), "w1", startMs = 650, holdMs = 3450),
             caption("this *part really matters", look("marker"), "w2", per = 420, startMs = 650, holdMs = 3450),
         )
     }
@@ -269,8 +269,9 @@ internal fun CaptionsStep(renderer: CaptionRenderer, picked: String?, onPick: (S
             offered.forEachIndexed { i, t ->
                 val on = i == at
                 val bg by animateColorAsState(if (on) Color.White else Color.White.copy(alpha = 0.18f), tween(180), label = "chip")
+                val ink by animateColorAsState(if (on) Color(0xFF111114) else Color.White, tween(180), label = "chipInk")
                 Text(
-                    t.name, style = RCType.Button.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = if (on) Color(0xFF111114) else Color.White, maxLines = 1,
+                    t.name, style = RCType.Button.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold), color = ink, maxLines = 1,
                     modifier = Modifier.pressScale { haptic.tick(); onPick(t.id) }.clip(SmoothCorners(13.dp)).background(bg).padding(horizontal = 16.dp, vertical = 11.dp),
                 )
             }

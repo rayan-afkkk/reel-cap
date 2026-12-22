@@ -134,8 +134,25 @@ class EditorViewModel @Inject constructor(
     private var saveJob: Job? = null
     private var playlistKey: List<Segment>? = null
 
+    private val _framed = MutableStateFlow(false)
+    /** The preview has drawn a frame; until then the video's thumbnail stands in for it. */
+    val framed: StateFlow<Boolean> = _framed.asStateFlow()
+    private var playerRetries = 0
+
     val player: ExoPlayer = ExoPlayer.Builder(context).build().apply {
         addListener(object : Player.Listener {
+            override fun onRenderedFirstFrame() { _framed.value = true; playerRetries = 0 }
+            // Phones take the video decoder back when another app needs it (the camera, a call): start it again where it was.
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                android.util.Log.w("EdioPlayer", "Preview stopped: ${error.errorCodeName}", error)
+                if (playerRetries >= 3) {
+                    this@EditorViewModel.pause()
+                    _message.value = "The preview stopped. Press play to try again."
+                    return
+                }
+                playerRetries++
+                viewModelScope.launch { delay(300L * playerRetries); wakePlayer() }
+            }
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (cardJob?.isActive != true) _playing.value = isPlaying }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state != Player.STATE_ENDED) return
@@ -291,7 +308,14 @@ class EditorViewModel @Inject constructor(
 
     fun togglePlay() { if (_playing.value) pause() else play() }
 
+    /** Gets the preview going again if it stopped on an error. */
+    private fun wakePlayer() {
+        if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
+    }
+
     fun play() {
+        playerRetries = 0
+        wakePlayer()
         val map = _state.value.timeMap
         if (editedPosition() >= map.editedDurationMs - 40) seekEdited(0)
         if (cardAt != null) runCard() else player.play()

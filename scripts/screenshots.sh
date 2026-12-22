@@ -108,17 +108,17 @@ launch --es debug_live_ui off; sleep 1
 launch --es debug_tab settings; shot 08_settings 3
 # Every choice in Settings: open it, change it, see the change.
 tap_text "Change"; shot 08g_settings_style 3; tap_text "Karaoke" || back; sleep 1.5; shot 08g2_settings_style_set 1
-tap_text "Change"; sleep 2; tap_text "Bold Pop" || back; sleep 1.5
-tap_text "Language"; shot 08h_settings_language 1.5; tap_text "Urdu" || back; sleep 1
-tap_text "Urdu and Hindi letters"; shot 08i_settings_letters 1.5; tap_text "Native" || back; sleep 1
-tap_text "Urdu and Hindi letters"; sleep 1.5; tap_text "Roman" || back; sleep 1
+tap_text "Change"; sleep 4; tap_text "Bold Pop" || back; sleep 1.5
+tap_text "Language"; shot 08h_settings_language 1.5; tap_text "Hindi" || back; sleep 1
+tap_text "Caption letters"; shot 08i_settings_letters 1.5; tap_text "Original" || back; sleep 1
+tap_text "Caption letters"; sleep 1.5; tap_text "A to Z" || back; sleep 1
 tap_text "Language"; sleep 1.5; tap_text "Auto" || back; sleep 1
 tap_text "Caption quality"; shot 08j_settings_quality 1.5; back; sleep 1
 scroll_down; sleep 1; tap_text "Automatic edits"; sleep 1; tap_text "Export quality"; shot 08k_settings_open 1.5
 tap_text "Auto zoom"; sleep 1; tap_text "Auto zoom"; sleep 1
 tap_text "4K"; sleep 1; tap_text "1080p"; sleep 1; tap_text "24 fps"; sleep 1; tap_text "30 fps"; sleep 1
 scroll_down 25; shot 08l_settings_theme 1.5
-tap_text "Dark"; shot 08m_settings_dark_picked 2; tap_text "Light"; sleep 1.5
+launch --ez debug_theme_setting true; sleep 1; tap_text "Dark"; shot 08m_settings_dark_picked 3; tap_text "Light"; sleep 1.5; launch --ez debug_dark false; sleep 1
 scroll_down 20; shot 08n_settings_end 1.5
 tap_text "Restore purchases"; shot 08o_settings_restore 5; back; sleep 1
 
@@ -387,4 +387,5 @@ timeout 20 adb logcat -d -b crash > "$OUT/crash-log.txt" || true
 echo "CRASHES debug: $(grep -c 'FATAL EXCEPTION\|Fatal signal' "$OUT/crash-log.txt" || true)"
 sed 's/^/CRASH /' "$OUT/crash-log.txt" | head -120
 timeout 20 adb logcat -d -t 3000 > "$OUT/logcat.txt" || true
+timeout 20 adb logcat -d -s EdioPlayer:W | grep EdioPlayer | sed 's/^/PLAYER /' | head -40 || true
 echo "done: $(ls "$OUT" | wc -l) files"

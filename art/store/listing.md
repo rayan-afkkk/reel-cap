@@ -28,7 +28,7 @@ Edio is a caption and reel editor for people who talk to the camera: creators, c
 
 CAPTIONS THAT POP
 • Word-by-word captions made on your phone, with key words highlighted
-• English, Urdu and Hindi (or a mix), with Urdu and Hindi in Roman letters or the native script
+• Made for English, and works in more languages, including Spanish, French, German, Portuguese, Turkish, Indonesian, Hindi and Urdu
 • Caption looks for every niche: bold, boxed, glowing, karaoke, minimal, top-of-screen and more
 • Edit any word, change colours, size and position with a tap
 
@@ -51,7 +51,7 @@ EDIO SPARK (AI PLAN, BETA)
 Describe the edit in your own words, in any language, and Spark makes it: "make it more hype", "add a title", "zoom when I say the price", "make the ending screen blue". Every change is listed and can be undone.
 
 YOUR VOICE, NOTHING ADDED
-Edio is built for voice videos. It never adds music or sound effects, and B-roll clips are muted so your words stay clear.
+Edio is built for voice videos. It never adds music, and B-roll clips are muted so your words stay clear.
 
 PRIVATE BY DESIGN
 • Captions are made on your phone; your videos are never uploaded
@@ -115,11 +115,11 @@ Category: **Utility, Productivity, Communication or Other**. Answer **No** to vi
 ## Release notes for this version (max 500)
 
 ```
-• Edio Spark thinks through each request and can now recolour opening and ending screens
-• New "+" at the end of the timeline to add clips
-• Long-press a clip to lift it and drop it anywhere
-• Cleaner chat and edit summary
-• True black dark mode
+• New Settings, easier to read and change
+• Pick your caption style by how it looks
+• New first-run tour and plans page
+• More caption languages to choose from
+• The preview is steadier, and pop-ups stay off your face
 • Fixes and speed-ups
 ```
 

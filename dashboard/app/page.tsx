@@ -171,7 +171,7 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
           [
             ["makes", "What they make"],
             ["speaks", "Language they speak"],
-            ["script", "Caption writing (Urdu/Hindi)"],
+            ["script", "Caption letters"],
             ["platforms", "Where they post"],
             ["goals", "What they want"],
             ["edit_time", "Editing time before Edio"],

@@ -21,6 +21,12 @@ class PopupSpotTest {
         assertTrue("$y", y > 0.62f || y < 0.45f)
     }
 
+    @Test fun knowsWhenAStackIsTooTallForTheSpaceUnderTheChin() {
+        assertTrue(PopupSpot.hasRoom(0.525f, 0.25f, captions, 0.12f, 0.4f))
+        assertTrue(!PopupSpot.hasRoom(0.525f, 0.45f, captions, 0.12f, 0.4f))
+        assertTrue(PopupSpot.hasRoom(0.3f, 0.45f, captions, -1f, -1f))
+    }
+
     @Test fun aTallPopUpFitsBetweenChinAndCaptions() {
         val (y, k) = PopupSpot.fit(0.525f, 0.05f, 0.22f, captions, 0.12f, 0.4f)
         assertTrue("$k", k in 0.9f..0.95f)

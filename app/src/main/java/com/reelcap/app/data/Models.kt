@@ -213,11 +213,19 @@ data class ExportSettings(
 enum class FrameMode { AUTO, VERTICAL, ORIGINAL }
 
 enum class Language(val code: String, val label: String) {
-    AUTO("auto", "Auto"), ENGLISH("en", "English"), URDU("ur", "Urdu"), HINDI("hi", "Hindi")
+    AUTO("auto", "Auto"), ENGLISH("en", "English"),
+    FRENCH("fr", "French"), GERMAN("de", "German"), HINDI("hi", "Hindi"), INDONESIAN("id", "Indonesian"),
+    PORTUGUESE("pt", "Portuguese"), SPANISH("es", "Spanish"), TURKISH("tr", "Turkish"), URDU("ur", "Urdu");
+
+    companion object {
+        /** Languages whose captions can be written in A to Z letters or their own. */
+        fun twoScripts(language: Language, detected: String? = null) =
+            language == HINDI || language == URDU || (language == AUTO && (detected == HINDI.code || detected == URDU.code))
+    }
 }
 
 /** How Urdu/Hindi captions are written. */
-enum class ScriptMode(val label: String) { ROMAN("Roman"), NATIVE("Native") }
+enum class ScriptMode(val label: String) { ROMAN("A to Z"), NATIVE("Original") }
 
 @Serializable
 enum class GraphicType(val label: String, val designs: List<String>) {

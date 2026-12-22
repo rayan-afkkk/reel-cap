@@ -11,6 +11,7 @@ import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicLook
 import com.reelcap.app.data.GraphicType
 import com.reelcap.app.data.Project
+import com.reelcap.app.data.Zoom
 import com.reelcap.app.data.TitleCard
 import com.reelcap.app.data.Templates
 import com.reelcap.app.data.withCaptionStyle
@@ -445,9 +446,14 @@ Rules:
                     note(when (type) { GraphicType.LIST -> "List"; GraphicType.QUOTE -> "Quote"; else -> if (gs.size == 1) "1 pop-up" else "${gs.size} pop-ups" })
                 }
             }
-            val zooms = plan.zooms.filter { z -> p.zooms.none { kotlin.math.abs(it.atMs - z.atMs) < 1200 } }.map { it.copy(auto = false) }
+            // A zoom asked for where one already is takes its place and goes in further, so the change shows.
+            fun Zoom.near(z: Zoom) = kotlin.math.abs(atMs - z.atMs) < 1200
+            val zooms = plan.zooms.map { z ->
+                val old = p.zooms.filter { it.near(z) }.maxOfOrNull { it.scale }
+                z.copy(auto = false, scale = if (old == null) z.scale else maxOf(z.scale, minOf(old + 0.06f, 1.35f)))
+            }
             if (zooms.isNotEmpty()) {
-                p = p.copy(zooms = (p.zooms + zooms).sortedBy { it.atMs })
+                p = p.copy(zooms = (p.zooms.filter { z -> zooms.none { it.near(z) } } + zooms).sortedBy { it.atMs })
                 note(if (zooms.size == 1) "1 zoom" else "${zooms.size} zooms")
             }
         }

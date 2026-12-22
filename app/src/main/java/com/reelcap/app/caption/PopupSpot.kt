@@ -43,6 +43,23 @@ object PopupSpot {
         return (best.first + best.second) / 2f
     }
 
+    /** The free space around [y]: from one edge, the captions or the face to the next. */
+    private fun space(y: Float, captionY: Float, headTop: Float, headBottom: Float): Pair<Float, Float> {
+        var from = SAFE_TOP
+        var to = SAFE_BOTTOM
+        if (captionY >= y) to = minOf(to, captionY - CAPTION_HALF) else from = maxOf(from, captionY + CAPTION_HALF)
+        if (headTop >= 0f && headBottom > headTop) {
+            if (headBottom <= y) from = maxOf(from, headBottom) else if (headTop >= y) to = minOf(to, headTop)
+        }
+        return from to to
+    }
+
+    /** Whether a pop-up this [tall] can go around [y] without covering the captions or the face (shrunk a little if need be). */
+    fun hasRoom(y: Float, tall: Float, captionY: Float, headTop: Float, headBottom: Float): Boolean {
+        val (from, to) = space(y, captionY, headTop, headBottom)
+        return tall * MIN_FIT <= to - from
+    }
+
     /**
      * Fits a pop-up around [y] into the free space there: moves it, and shrinks a tall one a little, so it covers
      * neither the captions nor the face. [above] and [below] are how far it reaches from its centre.
@@ -51,13 +68,8 @@ object PopupSpot {
     fun fit(y: Float, above: Float, below: Float, captionY: Float, headTop: Float, headBottom: Float): FloatArray {
         val tall = above + below
         if (tall <= 0f) return floatArrayOf(y, 1f)
-        var from = SAFE_TOP
-        var to = SAFE_BOTTOM
+        val (from, to) = space(y, captionY, headTop, headBottom)
         val captionsUnder = captionY >= y
-        if (captionsUnder) to = minOf(to, captionY - CAPTION_HALF) else from = maxOf(from, captionY + CAPTION_HALF)
-        if (headTop >= 0f && headBottom > headTop) {
-            if (headBottom <= y) from = maxOf(from, headBottom) else if (headTop >= y) to = minOf(to, headTop)
-        }
         if (to <= from) return floatArrayOf(y, 1f)
         val scale = ((to - from) / tall).coerceIn(MIN_FIT, 1f)
         val a = above * scale

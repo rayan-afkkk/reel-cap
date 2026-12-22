@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -66,7 +67,10 @@ fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, hazeState: HazeState, modi
     val haptic = rememberHaptic()
     // The + turns into an × while its menu is open.
     val plusTurn by animateFloatAsState(if (createOpen) 45f else 0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), label = "plusTurn")
-    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
+    // Lists fade out behind the bar, so no half-cut line of text shows under it.
+    val ground = RC.Bg
+    val fade = remember(ground) { Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.55f to ground.copy(alpha = 0.85f), 0.8f to ground) }
+    Box(modifier.fillMaxWidth().background(fade).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 4.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()

@@ -203,8 +203,8 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                     .glass(RCShapes.BigCard, strong = true, elevation = 6.dp).padding(vertical = 6.dp),
             ) {
                 ListRow(Lucide.Globe, "Language", trailing = RowTrailing.Value(project.language.label), onClick = { sheet = "language" })
-                if (project.language != Language.ENGLISH) {
-                    ListRow(Lucide.Languages, "Urdu and Hindi letters", trailing = RowTrailing.Value(project.script.label), onClick = { sheet = "script" })
+                if (Language.twoScripts(project.language, project.detectedLanguage)) {
+                    ListRow(Lucide.Languages, "Caption letters", trailing = RowTrailing.Value(project.script.label), onClick = { sheet = "script" })
                 }
                 ListRow(Lucide.Captions, "Caption style", trailing = RowTrailing.Value(Templates.byId(project.style.templateId)?.name ?: "Custom"), onClick = { sheet = "template" })
                 ListRow(Lucide.Scissors, "Cut silences", trailing = RowTrailing.Toggle(project.cutSilences, vm::setCutSilences))
@@ -254,7 +254,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
             detail = ::languageDetail,
         )
         "script" -> OptionSheet(
-            "Urdu and Hindi letters", ScriptMode.entries, project?.script ?: ScriptMode.ROMAN, { it.label }, { vm.setScript(it); sheet = null }, { sheet = null },
+            "Caption letters", ScriptMode.entries, project?.script ?: ScriptMode.ROMAN, { it.label }, { vm.setScript(it); sheet = null }, { sheet = null },
             detail = ::scriptDetail,
         )
         "template" -> com.reelcap.app.ui.templates.TemplateSheet(
