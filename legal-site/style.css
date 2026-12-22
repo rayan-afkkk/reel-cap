@@ -1,0 +1,16 @@
+@font-face { font-family: Geist; src: url(geist_regular.ttf); font-weight: 400; font-display: swap; }
+@font-face { font-family: Geist; src: url(geist_bold.ttf); font-weight: 700; font-display: swap; }
+:root { color-scheme: light; --page: #fff4f0; --ink: #1c0d09; --ink-2: #6b5a54; --ink-3: #806f69; --accent: #cf2a19; }
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --page: #141012; --ink: #f3ece9; --ink-2: #a8988f; --ink-3: #94857f; --accent: #ff5a45; }
+}
+body { margin: 0; background: var(--page); color: var(--ink); font-family: Geist, system-ui, sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 40px 22px 64px; font-size: 16px; line-height: 1.6; overflow-wrap: break-word; }
+.brand { display: inline-block; font-weight: 700; font-size: 18px; letter-spacing: -0.02em; color: var(--accent); margin-bottom: 18px; }
+h1 { font-size: 32px; line-height: 1.15; letter-spacing: -0.03em; margin: 0 0 6px; }
+h2 { font-size: 17px; margin: 26px 0 6px; }
+section p { margin: 0; color: var(--ink-2); }
+.date { color: var(--ink-3); margin: 0 0 28px; font-size: 14px; }
+nav { display: flex; gap: 10px; margin-top: 40px; color: var(--ink-3); font-size: 14px; }
+nav a { color: var(--ink-2); font-weight: 700; text-decoration: none; }
+nav a:hover, nav a:focus-visible { color: var(--ink); text-decoration: underline; }

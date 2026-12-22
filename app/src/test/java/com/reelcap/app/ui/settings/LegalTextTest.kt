@@ -5,6 +5,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -22,5 +23,16 @@ class LegalTextTest {
         assertEquals(UPDATED, web.getValue("updated").jsonPrimitive.content)
         assertEquals(privacy, section("privacy"))
         assertEquals(terms, section("terms"))
+    }
+
+    /** legal-site/ is written by scripts/legal-site.py; run it again when this fails. */
+    @Test fun ownDomainPagesMatchTheApp() {
+        fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        for ((name, text) in listOf("privacy" to privacy, "terms" to terms)) {
+            val page = File("../legal-site/$name/index.html").readText()
+            assertTrue(page.contains("Last updated $UPDATED"))
+            val found = Regex("<h2>(.*?)</h2>\\s*<p>(.*?)</p>", RegexOption.DOT_MATCHES_ALL).findAll(page).map { it.groupValues[1] to it.groupValues[2] }.toList()
+            assertEquals(text.map { esc(it.first) to esc(it.second) }, found)
+        }
     }
 }

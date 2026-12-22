@@ -46,6 +46,10 @@ when you run the workflow: everything is built and checked, but there is no file
 - **App content**:
   - Privacy policy: https://reel-cap-dashboard.vercel.app/privacy (the same text as the in-app policy;
     `dashboard/app/legal/legal.json`, kept equal to the app by `LegalTextTest`).
+    On its own domain: put the `legal-site/` folder on any web host (on Vercel: new project from this repo, Root Directory
+    `legal-site`, Framework Preset "Other", then add the domain). The pages are `/privacy` and `/terms`. After changing the
+    legal text run `python3 scripts/legal-site.py`. Then change the link here, and `PRIVACY_URL` and `TERMS_URL` in
+    `BillingConfig.kt` for the next build.
   - Ads: the app has no ads.
   - Data safety: the app sends anonymous usage to PostHog. Declare it as collected, not shared, encrypted in
     transit, not linked to a name or account, and optional (Settings > Share anonymous usage):
