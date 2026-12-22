@@ -108,6 +108,15 @@ class NewProjectViewModel @Inject constructor(
 
     fun thumb(): File = repo.thumbFile(id)
 
+    /**
+     * Captions again after a choice changed. While the music is still in (or being taken out) there is nothing
+     * to caption yet: the choice is saved, and captioning starts with it once the music is gone.
+     */
+    private fun restartWithChoice(p: Project) {
+        if (p.musicBlocked || state.value.removing) return
+        restartTranscription()
+    }
+
     private fun restartTranscription() {
         // Saved first, then started: the other way round, the worker's own save could be overwritten.
         appScope.launch {
@@ -120,14 +129,14 @@ class NewProjectViewModel @Inject constructor(
         val p = repo.load(id) ?: return@launch
         if (p.language == language) return@launch
         repo.update(id) { it.copy(language = language) }
-        restartTranscription()
+        restartWithChoice(p)
     }
 
     fun setScript(script: ScriptMode) = viewModelScope.launch {
         val p = repo.load(id) ?: return@launch
         if (p.script == script) return@launch
         repo.update(id) { it.copy(script = script) }
-        restartTranscription()
+        restartWithChoice(p)
     }
 
     fun setTemplate(templateId: String) = viewModelScope.launch {
@@ -152,7 +161,7 @@ class NewProjectViewModel @Inject constructor(
     fun selectModel(m: WhisperModel) = viewModelScope.launch {
         settings.setModel(m)
         // The worker waits for the model chosen when it started; restart so it uses the new one.
-        if (!state.value.done) restartTranscription()
+        if (!state.value.done) repo.load(id)?.let { restartWithChoice(it) }
     }
     fun downloadModel() = models.download(state.value.model)
     fun retry() = restartTranscription()

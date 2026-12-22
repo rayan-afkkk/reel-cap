@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -99,7 +100,7 @@ fun ProjectRow(
             .fillMaxWidth()
             .pressScale(scaleTo = 0.985f, onClick = onClick)
             .background(RC.Bg)
-            .padding(start = 22.dp, end = 8.dp)
+            .padding(start = 22.dp, end = 22.dp)
             .bottomLine(RC.Border)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -124,11 +125,13 @@ fun ProjectRow(
                 )
             }
         }
-        Box {
+        // The dots line up with the edge of the page; their touch area reaches past it.
+        Box(Modifier.offset(x = 12.dp)) {
             HeaderIconButton(Lucide.EllipsisVertical, "More options for ${project.name}", { menu = true }, tint = RC.TextSecondary)
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = RC.SurfaceRaised, shape = SmoothCorners(14.dp)) {
                 DropdownMenuItem(text = { Text("Rename", style = RCType.BodyRow) }, leadingIcon = { LIcon(Lucide.Pencil, null, size = 18.dp) }, onClick = { menu = false; onRename() })
-                DropdownMenuItem(text = { Text("Duplicate", style = RCType.BodyRow) }, leadingIcon = { LIcon(Lucide.Copy, null, size = 18.dp) }, onClick = { menu = false; onDuplicate() })
+                // A video still being made has nothing finished to copy.
+                if (project.stage == Stage.READY) DropdownMenuItem(text = { Text("Duplicate", style = RCType.BodyRow) }, leadingIcon = { LIcon(Lucide.Copy, null, size = 18.dp) }, onClick = { menu = false; onDuplicate() })
                 DropdownMenuItem(text = { Text("Delete", style = RCType.BodyRow, color = RC.Danger) }, leadingIcon = { LIcon(Lucide.Trash2, null, tint = RC.Danger, size = 18.dp) }, onClick = { menu = false; onDelete() })
             }
         }

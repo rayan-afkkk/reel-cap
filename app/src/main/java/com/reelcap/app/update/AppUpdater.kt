@@ -38,6 +38,8 @@ sealed interface UpdateState {
     data object Idle : UpdateState
     data object Checking : UpdateState
     data object UpToDate : UpdateState
+    /** The check itself didn't get through (no internet): nothing is known about a new version. */
+    data object CheckFailed : UpdateState
     data class Available(val versionCode: Int, val versionName: String, val notes: List<String>, val required: Boolean, val source: UpdateSource) : UpdateState
     data class Downloading(val progress: Float, val required: Boolean) : UpdateState
     /** Downloaded: restart (Play) or open the installer (GitHub). */
@@ -135,7 +137,7 @@ object AppUpdater {
             }
         }.addOnFailureListener {
             Log.w(TAG, "Play update check failed", it)
-            _state.value = UpdateState.UpToDate
+            _state.value = UpdateState.CheckFailed
         }
     }
 
@@ -165,7 +167,7 @@ object AppUpdater {
             } else UpdateState.UpToDate
         } catch (e: Exception) {
             Log.w(TAG, "Update check failed: ${e.message}")
-            _state.value = UpdateState.UpToDate
+            _state.value = UpdateState.CheckFailed
         }
     }
 

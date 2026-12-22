@@ -341,7 +341,7 @@ class ProjectRepository @Inject constructor(
     private fun scaleDown(bmp: Bitmap, maxSide: Int): Bitmap {
         val scale = maxSide.toFloat() / maxOf(bmp.width, bmp.height)
         if (scale >= 1f) return bmp
-        return Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+        return Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt().coerceAtLeast(1), (bmp.height * scale).toInt().coerceAtLeast(1), true)
     }
 
     companion object {

@@ -74,6 +74,8 @@ import com.reelcap.app.ui.components.pressScale
 import com.reelcap.app.ui.icons.LIcon
 import com.reelcap.app.ui.icons.Lucide
 import com.reelcap.app.ui.settings.OptionSheet
+import com.reelcap.app.ui.settings.languageDetail
+import com.reelcap.app.ui.settings.scriptDetail
 import com.reelcap.app.ui.theme.RC
 import com.reelcap.app.ui.theme.RCDimens
 import com.reelcap.app.ui.theme.RCShapes
@@ -202,9 +204,9 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
             ) {
                 ListRow(Lucide.Globe, "Language", trailing = RowTrailing.Value(project.language.label), onClick = { sheet = "language" })
                 if (project.language != Language.ENGLISH) {
-                    ListRow(Lucide.Type, "Script", subtitle = "For Urdu and Hindi speech", trailing = RowTrailing.Value(project.script.label), onClick = { sheet = "script" })
+                    ListRow(Lucide.Languages, "Urdu and Hindi letters", trailing = RowTrailing.Value(project.script.label), onClick = { sheet = "script" })
                 }
-                ListRow(Lucide.LayoutTemplate, "Template", trailing = RowTrailing.Value(Templates.byId(project.style.templateId)?.name ?: "Custom"), onClick = { sheet = "template" })
+                ListRow(Lucide.Captions, "Caption style", trailing = RowTrailing.Value(Templates.byId(project.style.templateId)?.name ?: "Custom"), onClick = { sheet = "template" })
                 ListRow(Lucide.Scissors, "Cut silences", trailing = RowTrailing.Toggle(project.cutSilences, vm::setCutSilences))
                 ListRow(Lucide.ZoomIn, "Auto zoom", trailing = RowTrailing.Toggle(project.autoZoom, vm::setAutoZoom), divider = false)
             }
@@ -247,13 +249,17 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
     }
 
     when (sheet) {
-        "language" -> OptionSheet("Language", Language.entries, project?.language ?: Language.AUTO, { it.label }, { vm.setLanguage(it); sheet = null }, { sheet = null })
-        "script" -> OptionSheet(
-            "Script", ScriptMode.entries, project?.script ?: ScriptMode.ROMAN,
-            { if (it == ScriptMode.ROMAN) "Roman · yaar ye dekho" else "Native · اردو / हिन्दी" },
-            { vm.setScript(it); sheet = null }, { sheet = null },
+        "language" -> OptionSheet(
+            "Caption language", Language.entries, project?.language ?: Language.AUTO, { it.label }, { vm.setLanguage(it); sheet = null }, { sheet = null },
+            detail = ::languageDetail,
         )
-        "template" -> OptionSheet("Template", Templates.all, Templates.byId(project?.style?.templateId) ?: Templates.all.first(), { it.name }, { vm.setTemplate(it.id); sheet = null }, { sheet = null })
+        "script" -> OptionSheet(
+            "Urdu and Hindi letters", ScriptMode.entries, project?.script ?: ScriptMode.ROMAN, { it.label }, { vm.setScript(it); sheet = null }, { sheet = null },
+            detail = ::scriptDetail,
+        )
+        "template" -> com.reelcap.app.ui.templates.TemplateSheet(
+            "Caption style", (Templates.byId(project?.style?.templateId) ?: Templates.all.first()).id, { vm.setTemplate(it.id); sheet = null }, { sheet = null },
+        )
     }
 }
 

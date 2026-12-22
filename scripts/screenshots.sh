@@ -42,6 +42,17 @@ shot() { sleep "${2:-0}"; clear_anr; adb exec-out screencap -p > "$OUT/$1.png"; 
 launch() { adb shell am start -n "$ACT" "$@" >/dev/null; }
 tap() { adb shell input tap "$1" "$2"; }
 back() { adb shell input keyevent 4; }
+# Taps the first thing on screen whose text or description is exactly $1.
+tap_text() {
+  local b
+  adb shell rm -f /data/local/tmp/ui.xml
+  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1
+  b=$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ')
+  [ -z "$b" ] && { echo "TAP not found: $1"; return 1; }
+  set -- $b
+  tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
+scroll_down() { adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * ${1:-35} / 100)) 350; }
 swipe_left() { adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 100)) $((H / 2)) 220; }
 project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json 2>/dev/null'" 2>/dev/null; }
 
@@ -95,6 +106,21 @@ launch --es debug_live_ui demo; sleep 1; for _ in 1 2 3 4 5 6 7 8; do adb shell 
 frames_start; adb shell input swipe $((W / 2)) $((H * 30 / 100)) $((W / 2)) $((H * 75 / 100)) 400; sleep 2; frames "templates scroll"
 launch --es debug_live_ui off; sleep 1
 launch --es debug_tab settings; shot 08_settings 3
+# Every choice in Settings: open it, change it, see the change.
+tap_text "Change"; shot 08g_settings_style 3; tap_text "Karaoke" || back; sleep 1.5; shot 08g2_settings_style_set 1
+tap_text "Change"; sleep 2; tap_text "Bold Pop" || back; sleep 1.5
+tap_text "Language"; shot 08h_settings_language 1.5; tap_text "Urdu" || back; sleep 1
+tap_text "Urdu and Hindi letters"; shot 08i_settings_letters 1.5; tap_text "Native" || back; sleep 1
+tap_text "Urdu and Hindi letters"; sleep 1.5; tap_text "Roman" || back; sleep 1
+tap_text "Language"; sleep 1.5; tap_text "Auto" || back; sleep 1
+tap_text "Caption quality"; shot 08j_settings_quality 1.5; back; sleep 1
+scroll_down; sleep 1; tap_text "Automatic edits"; sleep 1; tap_text "Export quality"; shot 08k_settings_open 1.5
+tap_text "Auto zoom"; sleep 1; tap_text "Auto zoom"; sleep 1
+tap_text "4K"; sleep 1; tap_text "1080p"; sleep 1; tap_text "24 fps"; sleep 1; tap_text "30 fps"; sleep 1
+scroll_down 25; shot 08l_settings_theme 1.5
+tap_text "Dark"; shot 08m_settings_dark_picked 2; tap_text "Light"; sleep 1.5
+scroll_down 20; shot 08n_settings_end 1.5
+tap_text "Restore purchases"; shot 08o_settings_restore 5; back; sleep 1
 
 # ---------------------------------------------------------------- over-the-air: announcement, update popup, settings row, forced update
 launch --es debug_tab home --es debug_announce "New\\ caption\\ looks\\ are\\ here"; shot 08a_home_announcement 3
@@ -309,7 +335,20 @@ if [ -f test.mp4 ]; then
     back; sleep 1
   fi
 
-  # ---------------------------------------------------------------- settings after a whole run
+  # ---------------------------------------------------------------- the main pages with real projects in them
+  # The editor may still be open on top: go back to the tabs first.
+  for _ in 1 2 3; do adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml | grep -q 'text="Templates"' && break; back; sleep 2; done
+  launch --es debug_tab home; shot 83_home_projects 3
+  launch --es debug_tab projects; shot 83b_projects_list 3
+  adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1
+  MORE=$(adb shell cat /data/local/tmp/ui.xml | grep -o 'content-desc="More options for [^"]*"' | head -1 | cut -d'"' -f2)
+  if [ -n "$MORE" ]; then
+    tap_text "$MORE"; shot 83c_project_menu 1.5; tap_text "Duplicate"; shot 83d_project_duplicated 4
+    tap_text "$MORE copy"; sleep 1; tap_text "Rename"; shot 83e_project_rename 1.5; back; sleep 0.6; back; sleep 1
+    launch --es debug_tab projects; sleep 1.5
+    tap_text "$MORE copy"; sleep 1; tap_text "Delete"; shot 83f_project_deleted 1; tap_text "Undo"; shot 83g_project_undone 1.5
+    tap_text "$MORE copy"; sleep 1; tap_text "Delete"; sleep 8; shot 83h_project_gone 0
+  fi
   launch --es debug_tab settings; shot 84_settings_usage 3
 else
   echo "no test.mp4, skipping project screens"

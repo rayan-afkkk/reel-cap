@@ -42,6 +42,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -151,6 +154,49 @@ fun TemplatesScreen() {
     }
 }
 
+/** Pick a caption style by how it looks, not by its name. */
+@Composable
+fun TemplateSheet(title: String, selectedId: String, onSelect: (CaptionTemplate) -> Unit, onDismiss: () -> Unit) {
+    val vm: TemplatesViewModel = hiltViewModel()
+    val all = Templates.all
+    val state = androidx.compose.foundation.lazy.grid.rememberLazyGridState(
+        initialFirstVisibleItemIndex = (all.indexOfFirst { it.id == selectedId } / 3 * 3).coerceAtLeast(0),
+    )
+    RCBottomSheet(onDismiss = onDismiss) {
+        Text(
+            title, style = RCType.SubTitle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold),
+            modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 14.dp),
+        )
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            state = state,
+            modifier = Modifier.fillMaxWidth().height(500.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            items(all.size, key = { all[it].id }) { i ->
+                val t = all[i]
+                val on = t.id == selectedId
+                Column(
+                    Modifier.semantics { selected = on }.pressScale(scaleTo = 0.96f) { onSelect(t) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    val shape = com.reelcap.app.ui.theme.SmoothCorners(16.dp)
+                    Box(if (on) Modifier.border(2.5.dp, RC.Accent, com.reelcap.app.ui.theme.SmoothCorners(20.dp)).padding(4.dp) else Modifier) {
+                        TemplatePreview(t, vm.renderer, height = if (on) 142.dp else 150.dp, shape = shape)
+                    }
+                    VSpacer(6.dp)
+                    Text(
+                        t.name, style = RCType.Meta.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium),
+                        color = if (on) RC.TextPrimary else RC.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Detail(label: String, value: String) {
     Row(Modifier.padding(vertical = 3.dp)) {
@@ -166,7 +212,7 @@ private val previewPeople = listOf(
 
 /** Live looping preview drawn with the real caption renderer. */
 @Composable
-fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height: Dp, modifier: Modifier = Modifier, style: CaptionStyle = template.style) {
+fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height: Dp, modifier: Modifier = Modifier, style: CaptionStyle = template.style, shape: androidx.compose.ui.graphics.Shape = RCShapes.BigCard) {
     val timeline = remember(template.id, style.uppercase, style.wordsPerLine) {
         CaptionTimeline.sample(
             template.sample, wordMs = 360, keyIndex = template.sample.split(" ").size / 2,
@@ -181,9 +227,9 @@ fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height
         modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RCShapes.BigCard)
+            .clip(shape)
             .background(RC.VideoBg)
-            .border(1.dp, RC.Border, RCShapes.BigCard),
+            .border(1.dp, RC.Border, shape),
     ) {
         val man = remember(template.id) { previewPeople[Templates.all.indexOfFirst { it.id == template.id }.coerceAtLeast(0) % previewPeople.size] }
         coil.compose.AsyncImage(

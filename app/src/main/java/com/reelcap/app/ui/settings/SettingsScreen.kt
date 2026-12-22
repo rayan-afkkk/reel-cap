@@ -3,82 +3,103 @@ package com.reelcap.app.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
-import com.reelcap.app.ui.components.RCSwitch
-import com.reelcap.app.ui.theme.SmoothCorners
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.reelcap.app.BuildConfig
-import com.reelcap.app.data.BillingConfig
+import com.reelcap.app.analytics.CloudAnalytics
+import com.reelcap.app.data.Appearance
+import com.reelcap.app.data.CaptionTemplate
 import com.reelcap.app.data.Language
 import com.reelcap.app.data.Resolution
 import com.reelcap.app.data.ScriptMode
+import com.reelcap.app.data.Settings
 import com.reelcap.app.data.Templates
+import com.reelcap.app.ui.components.ConfirmDialog
 import com.reelcap.app.ui.components.ErrorSheet
 import com.reelcap.app.ui.components.LargeHeader
-import com.reelcap.app.ui.components.ListRow
+import com.reelcap.app.ui.components.NavBarClearance
+import com.reelcap.app.ui.components.PillSegmented
 import com.reelcap.app.ui.components.RCBottomSheet
 import com.reelcap.app.ui.components.RCProgressBar
 import com.reelcap.app.ui.components.RCSlider
-import com.reelcap.app.ui.components.RowTrailing
-import com.reelcap.app.ui.components.SectionLabel
+import com.reelcap.app.ui.components.RCSwitch
+import com.reelcap.app.ui.components.Text
 import com.reelcap.app.ui.components.VSpacer
-import com.reelcap.app.ui.components.bottomLine
+import com.reelcap.app.ui.components.Wordmark
 import com.reelcap.app.ui.components.pressScale
 import com.reelcap.app.ui.icons.LIcon
 import com.reelcap.app.ui.icons.Lucide
+import com.reelcap.app.ui.icons.LucideIcon
+import com.reelcap.app.ui.navigation.LocalFreeLeft
+import com.reelcap.app.ui.navigation.LocalOpenPaywall
+import com.reelcap.app.ui.templates.TemplatePreview
+import com.reelcap.app.ui.templates.TemplateSheet
 import com.reelcap.app.ui.theme.RC
-import com.reelcap.app.ui.theme.RCDimens
 import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
+import com.reelcap.app.ui.theme.SmoothCorners
+import com.reelcap.app.update.AppUpdater
+import com.reelcap.app.update.Live
+import com.reelcap.app.update.LiveWords
+import com.reelcap.app.update.UpdateState
 import com.reelcap.app.util.Format
 import com.reelcap.app.whisper.ModelState
 import com.reelcap.app.whisper.WhisperModel
 
-private enum class SheetKind { Language, Script, Model, Template, Quality, Fps }
+private enum class SheetKind { Language, Script, Model, Template }
 
 @Composable
 fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
@@ -86,321 +107,427 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val modelStates by vm.modelStates.collectAsStateWithLifecycle()
     val isPro by vm.isPro.collectAsStateWithLifecycle()
+    val hasAi by vm.hasAi.collectAsStateWithLifecycle()
     val freeAccess by vm.freeAccess.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
+    // Templates can arrive over the air: re-read the default look when they do.
+    @Suppress("UNUSED_VARIABLE") val live = Live.config.collectAsStateWithLifecycle().value
     val context = LocalContext.current
-    var sheet by remember { mutableStateOf<SheetKind?>(null) }
+    val openPaywall = LocalOpenPaywall.current
+    var sheet by rememberSaveable { mutableStateOf<SheetKind?>(null) }
     var editingOpen by rememberSaveable { mutableStateOf(false) }
     var exportOpen by rememberSaveable { mutableStateOf(false) }
+    val template = Templates.byId(s.defaultTemplateId) ?: Templates.all.first()
 
-    Column(Modifier.fillMaxSize().background(RC.Surface).statusBarsPadding()) {
-        Text(
-            "Settings",
-            style = RCType.ScreenTitle.copy(fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.03).em),
-            modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 6.dp),
-        )
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            VSpacer(8.dp)
-            val openPaywall = com.reelcap.app.ui.navigation.LocalOpenPaywall.current
-            ProCard(isPro, freeAccess) { if (isPro && !freeAccess) openSubscriptions(context) else openPaywall() }
+    Column(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding()) {
+        LargeHeader("Settings")
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = Side, end = Side, top = 16.dp, bottom = NavBarClearance + 8.dp),
+        ) {
+            item(key = "plan") {
+                PlanCard(isPro, hasAi, freeAccess, onPlans = openPaywall, onManage = { openSubscriptions(context) })
+            }
 
-            GroupLabel("Appearance")
-            Group {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(if (RC.dark) Lucide.Moon else Lucide.SunDim)
-                    Box(Modifier.width(14.dp))
-                    Text("Theme", style = RCType.BodyRow.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
-                    Row(Modifier.clip(RCShapes.Pill).background(RC.Surface).padding(3.dp)) {
-                        com.reelcap.app.data.Appearance.entries.forEach { a ->
-                            val on = s.appearance == a
-                            Text(
-                                a.label,
-                                style = RCType.NavLabel.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                                color = if (on) RC.TextPrimary else RC.TextSecondary,
-                                modifier = Modifier.clip(RCShapes.Pill).background(if (on) RC.SegmentThumb else Color.Transparent)
-                                    .clickable { vm.setAppearance(a) }.padding(horizontal = 12.dp, vertical = 6.dp),
+            item(key = "captions") {
+                SectionTitle("Captions")
+                LookCard(template, vm.renderer) { sheet = SheetKind.Template }
+                VSpacer(10.dp)
+                Group {
+                    SRow(Lucide.Globe, "Language", value = s.language.label) { sheet = SheetKind.Language }
+                    Divider()
+                    SRow(Lucide.Languages, "Urdu and Hindi letters", value = if (s.script == ScriptMode.ROMAN) "Roman" else "Native") { sheet = SheetKind.Script }
+                    Divider()
+                    SRow(Lucide.AudioLines, "Caption quality", subtitle = qualityLine(s.model, modelStates[s.model]), value = s.model.label) { sheet = SheetKind.Model }
+                }
+            }
+
+            item(key = "editing") {
+                SectionTitle("Editing")
+                Group {
+                    SRow(Lucide.LayoutGrid, "Simple editor", subtitle = if (s.simpleEditor) "Only the main tools are shown" else "Every tool is shown", toggle = s.simpleEditor, onToggle = vm::setSimpleEditor)
+                    Divider()
+                    ExpandHeader(Lucide.WandSparkles, "Automatic edits", automaticLine(s), editingOpen) { editingOpen = !editingOpen }
+                    Expand(editingOpen) {
+                        Divider()
+                        SRow(Lucide.Scissors, "Cut silences", subtitle = "Removes the gaps between sentences", toggle = s.cutSilences, onToggle = vm::setCutSilences)
+                        if (s.cutSilences) ThresholdRow(s.silenceThresholdDb, vm::setThreshold)
+                        Divider()
+                        SRow(Lucide.ZoomIn, "Auto zoom", subtitle = "Pushes in on the words that matter", toggle = s.autoZoom, onToggle = vm::setAutoZoom)
+                    }
+                    Divider()
+                    ExpandHeader(Lucide.Film, "Export quality", "${s.defaultResolution.label} at ${s.defaultFps} fps", exportOpen) { exportOpen = !exportOpen }
+                    Expand(exportOpen) {
+                        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                            val limits = Live.current.limits
+                            FieldLabel("Resolution")
+                            PillSegmented(
+                                Resolution.entries.filter { it != Resolution.P2160 || limits.export4k || s.defaultResolution == it },
+                                s.defaultResolution, { vm.setResolution(it) }, label = { it.label }, height = 42.dp,
+                            )
+                            VSpacer(14.dp)
+                            FieldLabel("Frame rate")
+                            PillSegmented(
+                                listOf(24, 30, 60).filter { it != 60 || limits.export60 || s.defaultFps == 60 },
+                                s.defaultFps, { vm.setFps(it) }, label = { "$it fps" }, height = 42.dp,
                             )
                         }
                     }
-                }
-            }
-            GroupLabel("Captions")
-            Group {
-                SRow(Lucide.Globe, "Language", value = s.language.label) { sheet = SheetKind.Language }
-                SRow(Lucide.Type, "Urdu & Hindi script", value = if (s.script == ScriptMode.ROMAN) "Roman" else "Native") { sheet = SheetKind.Script }
-                val modelState = modelStates[s.model]
-                SRow(
-                    Lucide.Cpu, "Caption quality",
-                    value = s.model.label,
-                    subtitle = when (modelState) {
-                        is ModelState.Ready -> "Ready on this phone"
-                        is ModelState.Downloading -> "Setting up ${(modelState.progress * 100).toInt()}%"
-                        is ModelState.Failed -> "Setup failed, tap to retry"
-                        else -> "Needs a one-time setup (${s.model.sizeLabel})"
-                    },
-                ) { sheet = SheetKind.Model }
-                SRow(Lucide.LayoutTemplate, "Default template", value = Templates.byId(s.defaultTemplateId)?.name ?: "Bold Pop", last = true) { sheet = SheetKind.Template }
-            }
-
-            GroupLabel("Editing")
-            Group {
-                SRow(Lucide.LayoutGrid, "Simple editor", subtitle = "Only the main tools. Turn off to see every tool", toggle = s.simpleEditor, onToggle = vm::setSimpleEditor)
-                ExpandHeader(Lucide.SlidersHorizontal, "Editing defaults", "Silence cuts, auto zoom, haptics", editingOpen) { editingOpen = !editingOpen }
-                AnimatedVisibility(editingOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    Column {
-                        Divider()
-                        SRow(Lucide.Scissors, "Auto cut silences", toggle = s.cutSilences, onToggle = vm::setCutSilences)
-                        ThresholdRow(s.silenceThresholdDb, vm::setThreshold)
-                        SRow(Lucide.ZoomIn, "Auto zoom", toggle = s.autoZoom, onToggle = vm::setAutoZoom)
-                        SRow(Lucide.Vibrate, "Haptic feedback", toggle = s.haptics, onToggle = vm::setHaptics, last = true)
-                    }
-                }
-            }
-            VSpacer(10.dp)
-            Group {
-                ExpandHeader(Lucide.Film, "Export defaults", "${s.defaultResolution.label} · ${s.defaultFps} fps", exportOpen) { exportOpen = !exportOpen }
-                AnimatedVisibility(exportOpen, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    Column {
-                        Divider()
-                        SRow(Lucide.Film, "Quality", value = s.defaultResolution.label) { sheet = SheetKind.Quality }
-                        SRow(Lucide.Gauge, "Frame rate", value = "${s.defaultFps} fps", last = true) { sheet = SheetKind.Fps }
-                    }
+                    Divider()
+                    SRow(Lucide.Vibrate, "Vibration", subtitle = "A light tap when things snap or switch", toggle = s.haptics, onToggle = vm::setHaptics)
                 }
             }
 
-            GroupLabel("Privacy")
-            Group {
-                val share by com.reelcap.app.analytics.CloudAnalytics.enabled.collectAsStateWithLifecycle()
-                SRow(
-                    Lucide.ShieldCheck,
-                    "Share anonymous usage",
-                    subtitle = "Helps improve Edio. Never your videos or name.",
-                    toggle = share,
-                    onToggle = com.reelcap.app.analytics.CloudAnalytics::setEnabled,
-                    last = true,
-                )
-            }
-
-            GroupLabel("App updates")
-            Group {
-                val up by com.reelcap.app.update.AppUpdater.state.collectAsStateWithLifecycle()
-                val activity = context as? android.app.Activity
-                val u = up
-                SRow(
-                    if (u is com.reelcap.app.update.UpdateState.Available || u is com.reelcap.app.update.UpdateState.Ready) Lucide.Download else Lucide.RefreshCw,
-                    when (u) {
-                        is com.reelcap.app.update.UpdateState.Available -> "Update to ${u.versionName.ifBlank { "the new version" }}"
-                        is com.reelcap.app.update.UpdateState.Ready -> "Finish updating"
-                        else -> "Check for updates"
-                    },
-                    subtitle = when (u) {
-                        is com.reelcap.app.update.UpdateState.Checking -> "Checking…"
-                        is com.reelcap.app.update.UpdateState.UpToDate -> "You're on the latest version"
-                        is com.reelcap.app.update.UpdateState.Available -> "A new version is ready to download"
-                        is com.reelcap.app.update.UpdateState.Downloading -> "Downloading ${(u.progress * 100).toInt()}%"
-                        is com.reelcap.app.update.UpdateState.Ready -> "Tap to restart and finish"
-                        is com.reelcap.app.update.UpdateState.NeedsPermission -> "Allow installs from Edio, then tap again"
-                        is com.reelcap.app.update.UpdateState.Failed -> u.message
-                        else -> "You're on version ${BuildConfig.VERSION_NAME}"
-                    },
-                    last = true,
-                ) {
-                    when (u) {
-                        is com.reelcap.app.update.UpdateState.Available -> activity?.let { com.reelcap.app.update.AppUpdater.start(it) }
-                        is com.reelcap.app.update.UpdateState.Ready, is com.reelcap.app.update.UpdateState.NeedsPermission -> activity?.let { com.reelcap.app.update.AppUpdater.install(it) }
-                        is com.reelcap.app.update.UpdateState.Downloading, is com.reelcap.app.update.UpdateState.Checking -> Unit
-                        else -> { com.reelcap.app.update.AppUpdater.check(); com.reelcap.app.update.Live.refresh(force = true) }
-                    }
+            item(key = "look") {
+                SectionTitle("Appearance")
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Appearance.entries.forEach { a -> ThemeTile(a, s.appearance == a, Modifier.weight(1f)) { vm.setAppearance(a) } }
                 }
             }
 
-            GroupLabel("Support")
-            Group {
-                SRow(Lucide.Star, "Rate Edio") { openStore(context) }
-                SRow(Lucide.Mail, "Help & feedback") {
-                    runCatching {
-                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${com.reelcap.app.update.Live.current.links.email}?subject=" + Uri.encode("Edio ${BuildConfig.VERSION_NAME} feedback"))))
-                    }.onFailure {
-                        // No email app on this phone: show the address instead.
-                        android.widget.Toast.makeText(context, com.reelcap.app.update.LiveWords.of("Email us at ${com.reelcap.app.update.Live.current.links.email}"), android.widget.Toast.LENGTH_LONG).show()
-                    }
+            item(key = "help") {
+                SectionTitle("Help")
+                Group {
+                    SRow(Lucide.Mail, "Contact support", subtitle = Live.current.links.email) { emailSupport(context) }
+                    Divider()
+                    SRow(Lucide.Star, "Rate Edio") { openStore(context) }
+                    Divider()
+                    SRow(Lucide.RotateCcw, "Restore purchases", onClick = { vm.restore() })
                 }
-                SRow(Lucide.RotateCcw, "Restore purchases", last = true, onClick = vm::restore)
             }
 
-            GroupLabel("Legal")
-            Group {
-                SRow(Lucide.ShieldCheck, "Privacy Policy") { onOpenLegal(LegalDoc.Privacy) }
-                SRow(Lucide.ScrollText, "Terms of Use", last = true) { onOpenLegal(LegalDoc.Terms) }
+            item(key = "about") {
+                SectionTitle("Privacy and updates")
+                Group {
+                    val share by CloudAnalytics.enabled.collectAsStateWithLifecycle()
+                    SRow(
+                        Lucide.Activity, "Share anonymous usage", subtitle = "Never your videos, words or name",
+                        toggle = share, onToggle = CloudAnalytics::setEnabled,
+                    )
+                    Divider()
+                    UpdateRow()
+                    Divider()
+                    SRow(Lucide.ShieldCheck, "Privacy Policy") { onOpenLegal(LegalDoc.Privacy) }
+                    Divider()
+                    SRow(Lucide.ScrollText, "Terms of Use") { onOpenLegal(LegalDoc.Terms) }
+                }
             }
 
-            VSpacer(26.dp)
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                com.reelcap.app.ui.components.Wordmark(size = 18.sp)
-                VSpacer(6.dp)
-                Text("Version ${BuildConfig.VERSION_NAME}", style = RCType.Meta, color = RC.TextTertiary)
+            item(key = "foot") {
+                Column(Modifier.fillMaxWidth().padding(top = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Wordmark(size = 20.sp)
+                    VSpacer(4.dp)
+                    Text("Version ${BuildConfig.VERSION_NAME}", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
+                }
             }
-            VSpacer(com.reelcap.app.ui.components.NavBarClearance + 8.dp)
         }
     }
 
+    val close = { sheet = null }
     when (sheet) {
-        SheetKind.Language -> OptionSheet("Caption language", Language.entries, s.language, { it.label }, { vm.setLanguage(it); sheet = null }, { sheet = null })
-        SheetKind.Script -> OptionSheet(
-            "Urdu & Hindi script", ScriptMode.entries, s.script,
-            { if (it == ScriptMode.ROMAN) "Roman · yaar ye dekho" else "Native · اردو / हिन्दी" },
-            { vm.setScript(it); sheet = null }, { sheet = null },
+        SheetKind.Language -> OptionSheet(
+            "Caption language", Language.entries, s.language, { it.label }, { vm.setLanguage(it); close() }, close,
+            detail = ::languageDetail,
         )
-        SheetKind.Template -> OptionSheet("Default template", Templates.all, Templates.byId(s.defaultTemplateId) ?: Templates.all.first(), { it.name }, { vm.setTemplate(it.id); sheet = null }, { sheet = null })
-        SheetKind.Quality -> OptionSheet("Default quality", Resolution.entries.filter { it != Resolution.P2160 || com.reelcap.app.update.Live.current.limits.export4k || s.defaultResolution == it }, s.defaultResolution, { it.label }, { vm.setResolution(it); sheet = null }, { sheet = null })
-        SheetKind.Fps -> OptionSheet("Default frame rate", listOf(24, 30, 60).filter { it != 60 || com.reelcap.app.update.Live.current.limits.export60 || s.defaultFps == 60 }, s.defaultFps, { "$it fps" }, { vm.setFps(it); sheet = null }, { sheet = null })
-        SheetKind.Model -> ModelSheet(s.model, modelStates, vm, onDismiss = { sheet = null })
+        SheetKind.Script -> OptionSheet(
+            "Urdu and Hindi letters", ScriptMode.entries, s.script, { it.label }, { vm.setScript(it); close() }, close,
+            detail = ::scriptDetail,
+        )
+        SheetKind.Template -> TemplateSheet("Default style", template.id, { vm.setTemplate(it.id); close() }, close)
+        SheetKind.Model -> ModelSheet(s.model, modelStates, vm, onDismiss = close)
         null -> Unit
     }
     message?.let { ErrorSheet("Restore purchases", it, onDismiss = vm::clearMessage, icon = Lucide.RotateCcw) }
 }
 
-private val GroupShape = SmoothCorners(20.dp)
+fun languageDetail(l: Language): String = when (l) {
+    Language.AUTO -> "Edio listens and works it out"
+    Language.ENGLISH -> "Best for English videos"
+    Language.URDU -> "اردو"
+    Language.HINDI -> "हिन्दी"
+}
+
+fun scriptDetail(m: ScriptMode): String = if (m == ScriptMode.ROMAN) "yaar ye dekho" else "یار یہ دیکھو  ·  यार ये देखो"
+
+private fun qualityLine(m: WhisperModel, st: ModelState?): String = when (st) {
+    is ModelState.Ready -> "Ready on this phone"
+    is ModelState.Downloading -> "Setting up, ${(st.progress * 100).toInt().coerceIn(0, 100)}%"
+    is ModelState.Failed -> "Setup failed. Tap to try again"
+    else -> "One-time setup, ${m.sizeLabel}"
+}
+
+private fun automaticLine(s: Settings): String = when {
+    s.cutSilences && s.autoZoom -> "Cuts silences and zooms"
+    s.cutSilences -> "Cuts silences"
+    s.autoZoom -> "Zooms"
+    else -> "Off"
+}
+
+private val Side = 18.dp
+private val GroupShape = SmoothCorners(22.dp)
+private val Ink = Color(0xFF17130F)
 
 @Composable
-private fun GroupLabel(text: String) {
+private fun SectionTitle(text: String) {
     Text(
-        text.uppercase(),
-        style = RCType.Section.copy(fontSize = 11.sp, letterSpacing = 0.08.em),
-        color = RC.TextTertiary,
-        modifier = Modifier.padding(start = 6.dp, top = 22.dp, bottom = 8.dp),
+        text,
+        style = RCType.SubTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold),
+        modifier = Modifier.padding(start = 4.dp, top = 30.dp, bottom = 12.dp),
     )
 }
 
 @Composable
+private fun FieldLabel(text: String) {
+    Text(text, style = RCType.Meta.copy(fontWeight = FontWeight.Medium), modifier = Modifier.padding(start = 2.dp, bottom = 8.dp))
+}
+
+@Composable
 private fun Group(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().clip(GroupShape).background(RC.Card).border(1.dp, RC.Border, GroupShape), content = content)
+    Column(Modifier.fillMaxWidth().clip(GroupShape).background(RC.Surface), content = content)
+}
+
+@Composable
+private fun Expand(open: Boolean, content: @Composable ColumnScope.() -> Unit) {
+    AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) { Column(content = content) }
 }
 
 @Composable
 private fun Divider() {
-    Box(Modifier.fillMaxWidth().padding(start = 58.dp).height(1.dp).background(RC.Divider))
-}
-
-@Composable
-private fun IconTile(icon: com.reelcap.app.ui.icons.LucideIcon) {
-    Box(Modifier.size(30.dp).clip(SmoothCorners(9.dp)).background(RC.Surface), contentAlignment = Alignment.Center) {
-        LIcon(icon, null, tint = RC.TextPrimary, size = 16.dp, strokeWidth = 2f)
-    }
+    Box(Modifier.fillMaxWidth().padding(start = 52.dp, end = 16.dp).height(1.dp).background(RC.Border))
 }
 
 @Composable
 private fun SRow(
-    icon: com.reelcap.app.ui.icons.LucideIcon,
+    icon: LucideIcon,
     title: String,
     subtitle: String? = null,
     value: String? = null,
     toggle: Boolean? = null,
     onToggle: ((Boolean) -> Unit)? = null,
-    last: Boolean = false,
+    accent: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val click: (() -> Unit)? = onClick ?: if (toggle != null && onToggle != null) ({ onToggle(!toggle) }) else null
-    Column {
-        Row(
-            Modifier.fillMaxWidth()
-                .then(if (click != null) Modifier.clickable(onClick = click) else Modifier)
-                .padding(horizontal = 14.dp, vertical = if (subtitle != null) 11.dp else 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconTile(icon)
-            Box(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(title, style = RCType.BodyRow.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-                if (subtitle != null) Text(subtitle, style = RCType.Meta.copy(fontSize = 12.sp), maxLines = 1)
-            }
-            when {
-                toggle != null && onToggle != null -> RCSwitch(toggle, onToggle, description = title)
-                value != null -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(value, style = RCType.Body.copy(fontSize = 14.sp), color = RC.TextSecondary, maxLines = 1)
-                    Box(Modifier.width(4.dp))
-                    LIcon(Lucide.ChevronRight, null, tint = RC.TextTertiary, size = 16.dp)
-                }
-                else -> LIcon(Lucide.ChevronRight, null, tint = RC.TextTertiary, size = 16.dp)
-            }
+    Row(
+        Modifier.fillMaxWidth()
+            .then(if (click != null) Modifier.clickable(onClick = click) else Modifier)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LIcon(icon, null, tint = if (accent) RC.Accent else RC.TextPrimary, size = 21.dp, strokeWidth = 1.9f)
+        Column(Modifier.weight(1f).padding(start = 15.dp, end = 10.dp)) {
+            Text(title, style = RCType.BodyRow, color = if (accent) RC.AccentSoft else RC.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = RCType.Meta, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (!last) Divider()
+        if (toggle != null && onToggle != null) RCSwitch(toggle, onToggle, description = title)
+        else {
+            if (value != null) Text(value, style = RCType.Body.copy(fontSize = 15.sp), color = RC.TextSecondary, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
+            LIcon(Lucide.ChevronRight, null, tint = RC.TextTertiary, size = 17.dp)
+        }
     }
 }
 
 @Composable
-private fun ExpandHeader(icon: com.reelcap.app.ui.icons.LucideIcon, title: String, subtitle: String, open: Boolean, onClick: () -> Unit) {
+private fun ExpandHeader(icon: LucideIcon, title: String, subtitle: String, open: Boolean, onClick: () -> Unit) {
     val rot by animateFloatAsState(if (open) 180f else 0f, label = "chev")
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconTile(icon)
-        Box(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(title, style = RCType.BodyRow.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold))
-            Text(subtitle, style = RCType.Meta.copy(fontSize = 12.sp), maxLines = 1)
+        LIcon(icon, null, size = 21.dp, strokeWidth = 1.9f)
+        Column(Modifier.weight(1f).padding(start = 15.dp, end = 10.dp)) {
+            Text(title, style = RCType.BodyRow)
+            Text(subtitle, style = RCType.Meta, maxLines = 1)
         }
-        Box(Modifier.size(28.dp).clip(CircleShape).background(RC.Surface), contentAlignment = Alignment.Center) {
-            LIcon(Lucide.ChevronDown, if (open) "Collapse" else "Expand", size = 16.dp, modifier = Modifier.rotate(rot))
+        LIcon(Lucide.ChevronDown, if (open) "Hide" else "Show", tint = RC.TextTertiary, size = 19.dp, modifier = Modifier.rotate(rot))
+    }
+}
+
+/** What the person is on right now: free videos left as a meter, or the plan they pay for. */
+@Composable
+private fun PlanCard(isPro: Boolean, hasAi: Boolean, freeAccess: Boolean, onPlans: () -> Unit, onManage: () -> Unit) {
+    val soft = Color.White.copy(alpha = 0.72f)
+    val perWeek = Live.current.free.perWeek
+    val left = LocalFreeLeft.current
+    Column(
+        Modifier.fillMaxWidth().clip(SmoothCorners(24.dp)).background(if (RC.dark) Color(0xFF1C1815) else Ink).padding(18.dp),
+    ) {
+        val (title, sub) = when {
+            freeAccess -> "Everything is unlocked" to "Free access is on for this version"
+            isPro -> (if (hasAi) "Edio Pro + AI" else "Edio Pro") to (if (hasAi) "Unlimited videos and AI chat edits" else "Unlimited videos")
+            left == null -> "Free plan" to "$perWeek new videos every week"
+            left <= 0 -> "No free videos left" to "Your next one opens up within a week"
+            else -> "$left of $perWeek videos left" to "This week on the free plan"
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = RCType.CardTitle.copy(fontSize = 23.sp, lineHeight = 28.sp, letterSpacing = (-0.03).em), color = Color.White)
+                VSpacer(3.dp)
+                Text(sub, style = RCType.Body, color = soft)
+            }
+            if (!freeAccess) {
+                Text(
+                    if (isPro) "Manage" else "Go Pro",
+                    style = RCType.Button.copy(fontSize = 15.sp),
+                    color = if (isPro) Ink else Color.White,
+                    modifier = Modifier.pressScale(onClick = if (isPro) onManage else onPlans).clip(RCShapes.Pill)
+                        .background(if (isPro) Color.White else RC.Accent).padding(horizontal = 18.dp, vertical = 11.dp),
+                )
+            }
+        }
+        if (!isPro && !freeAccess && left != null && perWeek in 1..12) {
+            VSpacer(16.dp)
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                repeat(perWeek) { i ->
+                    Box(Modifier.weight(1f).height(6.dp).clip(RCShapes.Pill).background(if (i < left) Color.White else Color.White.copy(alpha = 0.2f)))
+                }
+            }
         }
     }
 }
 
+/** The caption look new videos start with, playing live on a real clip frame. */
 @Composable
-private fun ProCard(isPro: Boolean, freeAccess: Boolean, onClick: () -> Unit) {
+private fun LookCard(template: CaptionTemplate, renderer: com.reelcap.app.caption.CaptionRenderer, onClick: () -> Unit) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .pressScale(onClick = onClick)
-            .shadow(14.dp, GroupShape, ambientColor = RC.Accent, spotColor = RC.Accent)
-            .clip(GroupShape)
-            .background(Brush.linearGradient(listOf(Color(0xFFE8412C), Color(0xFFC42614))))
-            .padding(16.dp),
+        Modifier.fillMaxWidth().pressScale(scaleTo = 0.98f, onClick = onClick).clip(GroupShape).background(RC.Surface).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(44.dp).clip(SmoothCorners(13.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-            LIcon(Lucide.Crown, null, tint = Color.White, size = 22.dp, strokeWidth = 2f)
+        TemplatePreview(template, renderer, height = 158.dp, modifier = Modifier.width(112.dp), shape = SmoothCorners(15.dp))
+        Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp)) {
+            Text("Default style", style = RCType.Meta)
+            VSpacer(2.dp)
+            Text(template.name, style = RCType.CardTitle.copy(fontSize = 21.sp, lineHeight = 26.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            VSpacer(4.dp)
+            Text(template.description, style = RCType.Meta, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            VSpacer(12.dp)
+            Text(
+                "Change", style = RCType.Button.copy(fontSize = 14.sp), color = RC.TextPrimary,
+                modifier = Modifier.clip(RCShapes.Pill).background(if (RC.dark) RC.SegmentThumb else Color.White).padding(horizontal = 16.dp, vertical = 8.dp),
+            )
         }
-        Column(Modifier.weight(1f)) {
-            val (title, sub) = when {
-                freeAccess -> "Free access is on" to "Everything is unlocked for testing"
-                isPro -> "Edio Pro is active" to "Manage your plan in Google Play"
-                else -> "Get Edio Pro" to "Unlimited videos. Free plan: ${com.reelcap.app.update.Live.current.free.perWeek} a week"
+    }
+}
+
+/** A small picture of the app in each theme. */
+@Composable
+private fun ThemeTile(a: Appearance, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val shape = SmoothCorners(18.dp)
+    val accent = RC.Accent
+    Column(
+        modifier.semantics { selected = on }.pressScale(scaleTo = 0.96f, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(Modifier.fillMaxWidth().height(104.dp).clip(shape).border(if (on) 2.dp else 1.dp, if (on) accent else RC.ChipEdge, shape)) {
+            when (a) {
+                Appearance.LIGHT -> miniScreen(false, accent)
+                Appearance.DARK -> miniScreen(true, accent)
+                Appearance.SYSTEM -> { miniScreen(false, accent); clipRect(left = size.width / 2f) { miniScreen(true, accent) } }
             }
-            Text(title, style = RCType.CardTitle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold), color = Color.White)
-            Text(sub, style = RCType.Meta.copy(fontSize = 12.sp), color = Color.White.copy(alpha = 0.85f))
         }
-        LIcon(Lucide.ChevronRight, null, tint = Color.White, size = 18.dp)
+        VSpacer(8.dp)
+        Text(a.label, style = RCType.Body.copy(fontWeight = if (on) FontWeight.Bold else FontWeight.Medium), color = if (on) RC.TextPrimary else RC.TextSecondary)
+    }
+}
+
+private fun DrawScope.miniScreen(dark: Boolean, accent: Color) {
+    drawRect(if (dark) Color.Black else Color.White)
+    val card = if (dark) Color(0xFF262626) else Color(0xFFE9E9ED)
+    val ink = if (dark) Color(0xFFF5F5F5) else Color(0xFF111114)
+    val pad = 13.dp.toPx()
+    val gap = 6.dp.toPx()
+    val round = CornerRadius(5.dp.toPx())
+    drawRoundRect(ink, Offset(pad, 15.dp.toPx()), Size(size.width * 0.36f, 6.dp.toPx()), CornerRadius(3.dp.toPx()))
+    val w = (size.width - pad * 2 - gap) / 2f
+    val top = 30.dp.toPx()
+    val h = 40.dp.toPx()
+    drawRoundRect(card, Offset(pad, top), Size(w, h), round)
+    drawRoundRect(card, Offset(pad + w + gap, top), Size(w, h), round)
+    drawCircle(accent, 6.dp.toPx(), Offset(size.width / 2f, size.height - 16.dp.toPx()))
+}
+
+@Composable
+private fun UpdateRow() {
+    val u = AppUpdater.state.collectAsStateWithLifecycle().value
+    val activity = LocalContext.current as? android.app.Activity
+    val waiting = u is UpdateState.Available || u is UpdateState.Ready
+    SRow(
+        if (waiting) Lucide.Download else Lucide.RefreshCw,
+        when (u) {
+            is UpdateState.Available -> "Update to ${u.versionName.ifBlank { "the new version" }}"
+            is UpdateState.Ready -> "Finish updating"
+            else -> "Check for updates"
+        },
+        subtitle = when (u) {
+            is UpdateState.Checking -> "Checking…"
+            is UpdateState.UpToDate -> "You're on the latest version"
+            is UpdateState.CheckFailed -> "Couldn't check right now. Try again when you're online"
+            is UpdateState.Available -> "A new version is ready to download"
+            is UpdateState.Downloading -> "Downloading ${(u.progress * 100).toInt().coerceIn(0, 100)}%"
+            is UpdateState.Ready -> "Tap to restart and finish"
+            is UpdateState.NeedsPermission -> "Allow installs from Edio, then tap again"
+            is UpdateState.Failed -> u.message
+            else -> "You're on version ${BuildConfig.VERSION_NAME}"
+        },
+        accent = waiting,
+    ) {
+        when (u) {
+            is UpdateState.Available -> activity?.let { AppUpdater.start(it) }
+            is UpdateState.Ready, is UpdateState.NeedsPermission -> activity?.let { AppUpdater.install(it) }
+            is UpdateState.Downloading, is UpdateState.Checking -> Unit
+            else -> { AppUpdater.check(); Live.refresh(force = true) }
+        }
     }
 }
 
 @Composable
 private fun ThresholdRow(value: Float, onChange: (Float) -> Unit) {
     var local by remember(value) { mutableFloatStateOf(value) }
-    Column(Modifier.fillMaxWidth().padding(start = 58.dp, end = 14.dp, top = 4.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 52.dp, end = 16.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Silence threshold", style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.Medium), color = RC.TextSecondary, modifier = Modifier.weight(1f))
-            Text("${local.toInt()} dB", style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold), color = RC.TextPrimary)
+            Text("How much to cut", style = RCType.Meta.copy(fontWeight = FontWeight.Medium), color = RC.TextPrimary, modifier = Modifier.weight(1f))
+            Text("${local.toInt()} dB", style = RCType.Meta.copy(fontWeight = FontWeight.Medium))
         }
         RCSlider(local, { local = it }, -55f..-25f, steps = 29, onFinished = { onChange(local) })
-        Text("Lower catches only true silence. Higher also cuts quiet breaths.", style = RCType.Meta.copy(fontSize = 11.sp), color = RC.TextTertiary)
+        Row {
+            Text("Only true silence", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary, modifier = Modifier.weight(1f))
+            Text("Quiet breaths too", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
+        }
     }
-    Divider()
+}
+
+/** Round pick mark used by every list of choices. */
+@Composable
+private fun PickMark(on: Boolean) {
+    Box(
+        Modifier.size(24.dp).clip(CircleShape)
+            .then(if (on) Modifier.background(RC.Accent) else Modifier.border(1.5.dp, RC.DashedBorder, CircleShape)),
+        contentAlignment = Alignment.Center,
+    ) { if (on) LIcon(Lucide.Check, null, tint = Color.White, size = 14.dp, strokeWidth = 3f) }
 }
 
 @Composable
-fun <T> OptionSheet(title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, onDismiss: () -> Unit) {
+fun <T> OptionSheet(
+    title: String, options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, onDismiss: () -> Unit,
+    detail: (T) -> String? = { null },
+) {
     RCBottomSheet(onDismiss = onDismiss) {
-        Text(title, style = RCType.SubTitle, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
-        options.forEach { o ->
-            Row(
-                Modifier.fillMaxWidth().pressScale(scaleTo = 0.98f, ripple = true) { onSelect(o) }.padding(horizontal = 22.dp, vertical = 15.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(label(o), style = RCType.BodyRow, modifier = Modifier.weight(1f), color = if (o == selected) RC.TextPrimary else RC.TextOnCard)
-                if (o == selected) LIcon(Lucide.Check, null, tint = RC.Accent, size = 20.dp, strokeWidth = 2.4f)
+        Text(title, style = RCType.SubTitle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 10.dp))
+        // Long lists have to scroll, or the last choices can't be reached on a small phone.
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            options.forEach { o ->
+                val on = o == selected
+                Row(
+                    Modifier.fillMaxWidth().semantics { this.selected = on }.clickable { onSelect(o) }.heightIn(min = 60.dp).padding(horizontal = 22.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(label(o), style = RCType.BodyRow.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium))
+                        detail(o)?.let { Text(it, style = RCType.Meta) }
+                    }
+                    PickMark(on)
+                }
             }
         }
     }
@@ -408,43 +535,79 @@ fun <T> OptionSheet(title: String, options: List<T>, selected: T, label: (T) -> 
 
 @Composable
 private fun ModelSheet(selected: WhisperModel, states: Map<WhisperModel, ModelState>, vm: SettingsViewModel, onDismiss: () -> Unit) {
+    var remove by remember { mutableStateOf<WhisperModel?>(null) }
     RCBottomSheet(onDismiss = onDismiss) {
-        Text("Caption quality", style = RCType.SubTitle, modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp))
-        Text("Higher quality is more accurate, especially for Urdu and Hinglish, but takes longer to process.", style = RCType.Body, modifier = Modifier.padding(horizontal = 22.dp))
-        VSpacer(10.dp)
-        WhisperModel.entries.forEach { m ->
-            val st = states[m] ?: ModelState.NotDownloaded
-            val isSel = m == selected
-            Column(
-                Modifier
-                    .padding(horizontal = 22.dp, vertical = 5.dp)
-                    .fillMaxWidth()
-                    .pressScale(scaleTo = 0.98f) { vm.setModel(m) }
-                    .clip(RCShapes.Card)
-                    .background(if (isSel) RC.AccentTint else RC.SurfaceRaised)
-                    .border(if (isSel) 1.5.dp else 1.dp, if (isSel) RC.Accent else RC.Border, RCShapes.Card)
-                    .padding(14.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("${m.label} · ${m.sizeLabel}", style = RCType.BodyRow)
-                        Text(m.blurb, style = RCType.Meta)
+        Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+            Text("Caption quality", style = RCType.SubTitle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+            VSpacer(4.dp)
+            Text("More accurate takes longer. Captions are made on your phone, so each one downloads once.", style = RCType.Body, modifier = Modifier.padding(horizontal = 4.dp))
+            VSpacer(14.dp)
+            WhisperModel.entries.forEach { m ->
+                val st = states[m] ?: ModelState.NotDownloaded
+                val on = m == selected
+                Column(
+                    Modifier
+                        .padding(bottom = 10.dp)
+                        .fillMaxWidth()
+                        .semantics { this.selected = on }
+                        .pressScale(scaleTo = 0.98f) { vm.setModel(m) }
+                        .clip(RCShapes.Card)
+                        .background(if (RC.dark) RC.SurfaceRaised else Color.White)
+                        .border(if (on) 2.dp else 1.dp, if (on) RC.Accent else RC.Border, RCShapes.Card)
+                        .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PickMark(on)
+                        Column(Modifier.weight(1f).padding(start = 13.dp)) {
+                            Text(m.label, style = RCType.BodyRow.copy(fontWeight = FontWeight.SemiBold))
+                            Text(m.blurb, style = RCType.Meta)
+                            when (st) {
+                                is ModelState.Ready -> Text("Ready, ${Format.bytes(st.sizeBytes)}", style = RCType.Meta, color = RC.Success)
+                                is ModelState.Downloading -> Text("${Format.bytes(st.downloadedBytes)} of ${Format.bytes(st.totalBytes)}", style = RCType.Meta)
+                                is ModelState.Failed -> Text(st.message, style = RCType.Meta, color = RC.Danger)
+                                else -> Text(m.sizeLabel, style = RCType.Meta, color = RC.TextTertiary)
+                            }
+                        }
+                        val (action, tint) = when (st) {
+                            is ModelState.Ready -> "Delete" to RC.TextSecondary
+                            is ModelState.Downloading -> "Cancel" to RC.TextSecondary
+                            is ModelState.Failed -> "Retry" to RC.AccentSoft
+                            else -> "Download" to RC.AccentSoft
+                        }
+                        Text(
+                            action, style = RCType.Button.copy(fontSize = 14.sp), color = tint,
+                            modifier = Modifier.pressScale {
+                                when (st) {
+                                    is ModelState.Ready -> remove = m
+                                    is ModelState.Downloading -> vm.cancelDownload(m)
+                                    else -> vm.download(m)
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 12.dp),
+                        )
                     }
-                    when (st) {
-                        is ModelState.Ready -> Text("Delete", style = RCType.Button, color = RC.Danger, modifier = Modifier.pressScale { vm.deleteModel(m) }.padding(8.dp))
-                        is ModelState.Downloading -> Text("Cancel", style = RCType.Button, color = RC.TextSecondary, modifier = Modifier.pressScale { vm.cancelDownload(m) }.padding(8.dp))
-                        else -> Text("Get", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale { vm.download(m) }.padding(8.dp))
+                    if (st is ModelState.Downloading) {
+                        VSpacer(8.dp)
+                        Box(Modifier.padding(end = 6.dp)) { RCProgressBar(st.progress) }
                     }
-                }
-                when (st) {
-                    is ModelState.Downloading -> { VSpacer(8.dp); RCProgressBar(st.progress); VSpacer(4.dp); Text("${Format.bytes(st.downloadedBytes)} of ${Format.bytes(st.totalBytes)}", style = RCType.Meta) }
-                    is ModelState.Failed -> { VSpacer(4.dp); Text(st.message, style = RCType.Meta, color = RC.Danger) }
-                    is ModelState.Ready -> { VSpacer(4.dp); Text("Ready · ${Format.bytes(st.sizeBytes)}", style = RCType.Meta, color = RC.Success) }
-                    else -> Unit
                 }
             }
         }
-        VSpacer(12.dp)
+    }
+    remove?.let { m ->
+        ConfirmDialog(
+            "Delete ${m.label}?", "This frees ${m.sizeLabel}. Edio downloads it again the next time you caption with it.", "Delete",
+            onConfirm = { remove = null; vm.deleteModel(m) }, onDismiss = { remove = null }, danger = true,
+        )
+    }
+}
+
+private fun emailSupport(context: Context) {
+    val email = Live.current.links.email
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email?subject=" + Uri.encode("Edio ${BuildConfig.VERSION_NAME} feedback"))))
+    }.onFailure {
+        // No email app on this phone: show the address instead.
+        android.widget.Toast.makeText(context, LiveWords.of("Email us at $email"), android.widget.Toast.LENGTH_LONG).show()
     }
 }
 

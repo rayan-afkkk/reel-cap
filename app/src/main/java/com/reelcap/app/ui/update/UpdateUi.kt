@@ -135,7 +135,7 @@ fun UpdateOverlay(optionalPrompts: Boolean) {
 /** This version is too old (live config): nothing else until it updates. */
 @Composable
 private fun RequiredUpdateScreen(state: UpdateState, activity: Activity?) {
-    LaunchedEffect(Unit) { if (state is UpdateState.Idle || state is UpdateState.UpToDate) AppUpdater.check() }
+    LaunchedEffect(Unit) { if (state is UpdateState.Idle || state is UpdateState.UpToDate || state is UpdateState.CheckFailed) AppUpdater.check() }
     Column(
         Modifier.fillMaxSize().background(RC.Bg).clickable(remember { MutableInteractionSource() }, null) { }
             .statusBarsPadding().navigationBarsPadding().padding(28.dp),

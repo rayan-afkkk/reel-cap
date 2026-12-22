@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -142,14 +144,14 @@ fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, on
                 Box(Modifier.fillMaxWidth().padding(22.dp), contentAlignment = Alignment.Center) {
                     Text("You're all caught up.", style = RCType.Body)
                 }
-            } else active.forEach { p ->
+            } else Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) { active.forEach { p ->
                 com.reelcap.app.ui.components.ListRow(
                     icon = if (p.stage == Stage.FAILED) Lucide.TriangleAlert else Lucide.Sparkles,
                     title = p.name,
                     subtitle = if (p.stage == Stage.FAILED) p.errorMessage ?: "Processing failed" else p.metaLine(),
                     onClick = { showActivity = false; onOpenProject(p) },
                 )
-            }
+            } }
             VSpacer(12.dp)
         }
     }

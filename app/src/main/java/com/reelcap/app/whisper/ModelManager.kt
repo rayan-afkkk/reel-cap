@@ -7,10 +7,14 @@ import androidx.work.WorkManager
 import com.reelcap.app.di.AppScope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
@@ -90,11 +94,25 @@ class ModelManager @Inject constructor(
         if (!isReady(model)) {
             val s = _states.value[model]
             if (s !is ModelState.Downloading) download(model)
-            val final = states.first { val st = it[model]; st is ModelState.Ready || st is ModelState.Failed }[model]
+            val final = finalState(model)
             if (final is ModelState.Failed) throw TranscriptionException(final.message)
         }
         return file(model)
     }
+
+    /**
+     * Waits for the setup to finish either way. Cancelling it in Settings used to leave a video waiting forever:
+     * now it counts as stopped once it stays cancelled (an older entry can flash by while a new one starts).
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private suspend fun finalState(model: WhisperModel): ModelState = states.map { it[model] }.distinctUntilChanged()
+        .transformLatest { st ->
+            when (st) {
+                is ModelState.Ready, is ModelState.Failed -> emit(st)
+                is ModelState.NotDownloaded, null -> { delay(3_000); emit(ModelState.Failed("Caption setup was cancelled. Try again to finish this video.")) }
+                is ModelState.Downloading -> Unit
+            }
+        }.first()
 
     companion object {
         /** whisper.cpp model files start with the GGML magic number, stored little-endian. */

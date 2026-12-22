@@ -103,8 +103,18 @@ fun ProjectsScreen(onOpenProject: (Project) -> Unit) {
                 }
                 state.visible.isEmpty() -> EmptyState(
                     Lucide.FolderOpen,
-                    if (state.query.isNotBlank()) "No matches" else "No projects yet",
-                    if (state.query.isNotBlank()) "Try a different word." else "Tap + to caption your first video.",
+                    when {
+                        state.query.isNotBlank() -> "No matches"
+                        state.all.isEmpty() -> "No projects yet"
+                        state.filter == ProjectFilter.Exported -> "Nothing exported yet"
+                        else -> "No drafts"
+                    },
+                    when {
+                        state.query.isNotBlank() -> "Try a different word."
+                        state.all.isEmpty() -> "Tap + to caption your first video."
+                        state.filter == ProjectFilter.Exported -> "Export a reel and it shows up here."
+                        else -> "All your reels are exported."
+                    },
                 )
                 else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = com.reelcap.app.ui.components.NavBarClearance)) {
                     itemsIndexed(state.visible, key = { _, p -> p.id }) { i, p ->

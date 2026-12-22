@@ -23,10 +23,12 @@ class SettingsViewModel @Inject constructor(
     private val repo: SettingsRepository,
     private val models: ModelManager,
     private val entitlements: EntitlementRepository,
+    val renderer: com.reelcap.app.caption.CaptionRenderer,
 ) : ViewModel() {
     val settings: StateFlow<Settings> = repo.settings
     val modelStates: StateFlow<Map<WhisperModel, ModelState>> = models.states
     val isPro: StateFlow<Boolean> = entitlements.isPro
+    val hasAi: StateFlow<Boolean> = entitlements.hasAi
     val freeAccess: StateFlow<Boolean> = entitlements.freeAccess
 
     private val _message = MutableStateFlow<String?>(null)
