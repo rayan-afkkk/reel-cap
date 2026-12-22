@@ -88,15 +88,15 @@ Terms: https://reel-cap-dashboard.vercel.app/terms
 | --- | --- |
 | Does the app collect or share user data? | Yes (collects) |
 | Is all data encrypted in transit? | Yes |
-| Can users request deletion? | Yes (there is no account; uninstalling deletes local data; analytics is off until the user allows it, and can be turned off in Settings) |
-| **App activity → App interactions** | Collected, not shared. Purpose: Analytics. Optional: Edio asks in a pop-up and sends nothing until the user taps Allow; changeable in Settings → Share anonymous usage. |
-| **App info and performance → Crash logs, Diagnostics** | Collected, not shared. Purpose: Analytics, App functionality. Optional. |
-| **Device or other IDs** | Collected (random install ID), not shared. Purpose: Analytics, Fraud prevention (AI request limits). |
-| **Messages → Other in-app messages** | Collected for the AI chat only (what the user types), processed ephemerally, not stored. Purpose: App functionality. Optional (only when the chat is used). |
-| **Purchase history** | Collected, not shared (Google Play subscription status). Purpose: App functionality. |
-| Photos and videos | Not collected (they never leave the phone). |
-| Audio | Not collected (captions are made on the phone). |
-| Location, contacts, personal info, financial info | Not collected. |
+| Which account creation methods does the app support? | None: the app does not let users create an account. |
+| Is there a way to request deletion? | No. The usage data is anonymous, so one person's can't be picked out. (Sharing is off until the person allows it and can be switched off in Settings.) |
+| **Location → Approximate location** | Collected, not shared. The country PostHog reads from the IP address. Purpose: Analytics. Optional. |
+| **Financial info → Purchase history** | Collected, not shared. Which plan was bought, and Google's receipt when the AI chat is used. Purposes: App functionality, Analytics, Fraud prevention. Optional. |
+| **App activity → App interactions** | Collected, not shared. Purpose: Analytics. Optional: nothing is sent until the user taps Allow. |
+| **App activity → Other user-generated content** | Collected, not shared. AI chat only: the request, the captions and a summary of the edit. Purpose: App functionality. Optional. Not "ephemeral": Google may keep Gemini requests for a while under its own terms. |
+| **App info and performance → Crash logs, Diagnostics** | Collected, not shared. Purpose: Analytics. Optional. |
+| **Device or other IDs** | Collected, not shared. A random install ID. Purposes: Analytics, Fraud prevention (AI request limits). Optional. |
+| Photos, videos, audio, contacts, messages, personal info | Not collected. |
 
 Notes: "Shared" means sent to a third party for its own use. Google (Gemini) and PostHog process data on Edio's behalf as service providers, which Play counts as *not shared*.
 
