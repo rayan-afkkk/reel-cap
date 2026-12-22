@@ -24,6 +24,10 @@ class ReelCapApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // State that screens read must exist before the first one is drawn. Made later, by the first live
+        // config arriving on another thread while that screen is being built, reading it crashes.
+        com.reelcap.app.update.LiveWords.set(emptyMap())
+        com.reelcap.app.ui.theme.RC.dark
         com.reelcap.app.analytics.Analytics.init(this)
         com.reelcap.app.update.Live.init(this)
         com.reelcap.app.update.AppUpdater.init(this)

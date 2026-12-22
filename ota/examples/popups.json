@@ -25,7 +25,7 @@
     ]
   },
   {
-    "id": "feed", "name": "Feed", "type": "TOPIC", "height": 14, "row": 11, "pad": 6, "enter": "rise", "auto": "no",
+    "id": "feed", "name": "Feed", "type": "TOPIC", "height": 24, "row": 11, "pad": 6, "enter": "rise", "auto": "no",
     "layers": [
       { "kind": "box", "color": "#F7FFFFFF", "radius": 5, "shadow": 4 },
       { "kind": "circle", "edge": "top", "x": 4, "y": 3, "w": 8, "color": "accent" },

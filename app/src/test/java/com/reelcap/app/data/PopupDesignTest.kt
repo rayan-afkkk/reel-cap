@@ -30,6 +30,8 @@ class PopupDesignTest {
                 lay.texts.forEach { (k, t) ->
                     val l = d.layers[k.first]; val w = t.lines.maxOf { measure(it, l.font, t.size) }
                     assertTrue("${d.id} '$s' sticks out", kotlin.math.abs(lay.x(l, w)) + w / 2 <= lay.width / 2 + 0.1f)
+                    val h = t.lines.size * t.size * PopupLayout.LINE
+                    assertTrue("${d.id} '$s' runs over the card's top or bottom", kotlin.math.abs(lay.y(l, h, k.second, d.row)) + h / 2 <= lay.height / 2 + 0.1f)
                 }
             }
         }
