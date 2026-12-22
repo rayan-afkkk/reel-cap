@@ -40,8 +40,8 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ui.toolOrder` | Editor tools in this order, e.g. `["Captions", "B-roll", "Style"]`. Tools: Brief, Smart, Captions, Style, Position, Text, Graphics, B-roll, Color, Zoom, Trim, Effects. Ones you leave out follow in their usual order. |
 | `ui.simpleTools` | Which tools the simple editor shows. Empty keeps the built-in set. |
 | `ui.banners` | Up to 3 promo cards on Home: `{ "id", "title", "message", "imageUrl": "https://…", "link": "https://…", "button": "See how", "from", "until" }`. Only https links and images. |
-| `ui.paywall.highlight` | Plan picked when the paywall opens: `"monthly"`, `"yearly"` or `"ai"`. |
-| `ui.paywall.badge` | Badge on that plan, e.g. `"Most loved"`. `""` hides it. |
+| `ui.paywall.highlight` | Plan picked when the paywall opens: `"monthly"`, `"yearly"` or `"ai"`. `null` picks the AI plan (or yearly where it is not sold) in builds 158+. |
+| `ui.paywall.badge` | Badge on that plan, e.g. `"Recommended"`. `""` hides it. `null` shows "Most popular" on the AI plan and "Best value" on yearly in builds 158+. |
 | `ui.paywall.pro` / `ui.paywall.ai` | The "What you get" list on the paywall for the Pro plans / the AI plan: up to 6 lines, 60 characters each. `{free}`, `{videos}`, `{prompts}` and `{name}` are filled in. `null` keeps the built-in lines. Builds 121 and newer. |
 | `ui.paywall.plans` | Which plans show, in this order: `["ai", "yearly", "monthly"]`. `[]` shows all. Builds 154+. |
 | `ui.paywall.closeSeconds` | Wait before the close button after onboarding (0 to 10, default 5). Builds 154+. |

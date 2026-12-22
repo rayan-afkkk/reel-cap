@@ -67,7 +67,9 @@ launch --ei debug_step 13; shot 54_dark_onboarding_result 3
 launch --ez debug_dark false; sleep 1
 
 # ---------------------------------------------------------------- paywall
-launch --ez debug_onboarding_done true --es debug_model tiny --es debug_consent allow --es debug_paywall open; shot 05_paywall 6
+launch --ez debug_onboarding_done true --es debug_model tiny --es debug_consent allow --es debug_paywall open; shot 05_paywall 12
+adb shell input swipe 540 1500 540 700 500; shot 05d_paywall_details 2
+adb shell input swipe 540 1500 540 500 500; shot 05e_paywall_compare 2
 launch --ez debug_dark true --es debug_paywall open; shot 55_dark_paywall 3
 launch --ez debug_dark false; sleep 1
 launch --es debug_live_ui demo --es debug_paywall open; shot 05b_paywall_live_ui 3

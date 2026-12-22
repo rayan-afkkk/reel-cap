@@ -38,7 +38,8 @@ data class PlanOffer(
     val periodLabel: String,
     val trialLabel: String?,
     val monthlyEquivalent: String?,
-    val details: ProductDetails,
+    /** Null only for the sample plans a test build shows when Play has nothing to sell it. */
+    val details: ProductDetails?,
     val offerToken: String?,
 )
 
@@ -152,7 +153,7 @@ class EntitlementRepository @Inject constructor(
         while (!connect()) {
             attempt++
             if (attempt >= 4) {
-                _products.value = PaywallProducts(loading = false, error = "Google Play is not available right now.")
+                _products.value = noPlans("Google Play is not available right now.")
                 return
             }
             delay(1500L * attempt)
@@ -170,7 +171,7 @@ class EntitlementRepository @Inject constructor(
         if (now - lastRefresh < 60_000L) return
         lastRefresh = now
         scope.launch {
-            if (_products.value.error != null || _products.value.offers.isEmpty()) connectAndRefresh()
+            if (_products.value.error != null || _products.value.offers.none { it.details != null }) connectAndRefresh()
             else refreshPurchases()
         }
     }
@@ -256,10 +257,20 @@ class EntitlementRepository @Inject constructor(
                 if (Live.current.ai.on) offers += PlanOffer(Plan.AI, it.formattedPrice, "per month", trialLabel(phases), null, ai, o?.offerToken)
             }
         }
-        _products.value = PaywallProducts(
+        _products.value = if (offers.isEmpty()) noPlans("Plans could not be loaded. Check your connection and try again.")
+            else PaywallProducts(loading = false, offers = offers.sortedBy { it.plan.ordinal })
+    }
+
+    /** Nothing to sell. A test build installed outside Play never has plans, so it shows samples to check the screen with. */
+    private fun noPlans(error: String): PaywallProducts {
+        if (!BuildConfig.TEST_TOOLS) return PaywallProducts(loading = false, error = error)
+        return PaywallProducts(
             loading = false,
-            offers = offers.sortedBy { it.plan.ordinal },
-            error = if (offers.isEmpty()) "Plans could not be loaded. Check your connection and try again." else null,
+            offers = listOfNotNull(
+                PlanOffer(Plan.YEARLY, "$14.99", "per year", null, "$1.25 / month", null, null),
+                PlanOffer(Plan.MONTHLY, "$1.99", "per month", null, null, null, null),
+                if (Live.current.ai.on) PlanOffer(Plan.AI, "$7.99", "per month", "7-day free trial", null, null, null) else null,
+            ),
         )
     }
 
@@ -280,10 +291,11 @@ class EntitlementRepository @Inject constructor(
     private var lastPlan: String? = null
 
     fun launchPurchase(activity: Activity, offer: PlanOffer) {
+        val details = offer.details ?: return debugUnlock()
         if (offer.plan == Plan.AI) return launchAiPurchase(activity)
         _events.value = null
         lastPlan = offer.plan.name.lowercase()
-        val pdp = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(offer.details)
+        val pdp = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(details)
         offer.offerToken?.let { pdp.setOfferToken(it) }
         val result = client.launchBillingFlow(activity, BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(pdp.build())).build())
         if (result.responseCode != BillingClient.BillingResponseCode.OK) {

@@ -21,7 +21,7 @@ class PaywallViewModel @Inject constructor(private val entitlements: Entitlement
     val events: StateFlow<PurchaseEvent?> = entitlements.events
     val isPro: StateFlow<Boolean> = entitlements.isPro
 
-    private val _selected = MutableStateFlow(Plan.YEARLY)
+    private val _selected = MutableStateFlow(Plan.AI)
     val selected: StateFlow<Plan> = _selected.asStateFlow()
 
     private val _restoreMessage = MutableStateFlow<String?>(null)
