@@ -318,7 +318,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 }
                 Text(
                     "Export",
-                    style = RCType.Button.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = RC.OnInk,
+                    style = RCType.Button.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = Color.White,
                     modifier = Modifier.shadow(10.dp, RCShapes.Pill, ambientColor = RC.Accent, spotColor = RC.Accent).clip(RCShapes.Pill).background(RC.Accent)
                         .pressScale(enabled = project != null) { vm.pause(); vm.flushThen { onExport(vm.id) } }
                         .padding(horizontal = 18.dp, vertical = 12.dp),

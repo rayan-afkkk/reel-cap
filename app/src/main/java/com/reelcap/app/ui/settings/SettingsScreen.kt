@@ -252,8 +252,8 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
             { vm.setScript(it); sheet = null }, { sheet = null },
         )
         SheetKind.Template -> OptionSheet("Default template", Templates.all, Templates.byId(s.defaultTemplateId) ?: Templates.all.first(), { it.name }, { vm.setTemplate(it.id); sheet = null }, { sheet = null })
-        SheetKind.Quality -> OptionSheet("Default quality", Resolution.entries, s.defaultResolution, { it.label }, { vm.setResolution(it); sheet = null }, { sheet = null })
-        SheetKind.Fps -> OptionSheet("Default frame rate", listOf(24, 30, 60), s.defaultFps, { "$it fps" }, { vm.setFps(it); sheet = null }, { sheet = null })
+        SheetKind.Quality -> OptionSheet("Default quality", Resolution.entries.filter { it != Resolution.P2160 || com.reelcap.app.update.Live.current.limits.export4k || s.defaultResolution == it }, s.defaultResolution, { it.label }, { vm.setResolution(it); sheet = null }, { sheet = null })
+        SheetKind.Fps -> OptionSheet("Default frame rate", listOf(24, 30, 60).filter { it != 60 || com.reelcap.app.update.Live.current.limits.export60 || s.defaultFps == 60 }, s.defaultFps, { "$it fps" }, { vm.setFps(it); sheet = null }, { sheet = null })
         SheetKind.Model -> ModelSheet(s.model, modelStates, vm, onDismiss = { sheet = null })
         null -> Unit
     }

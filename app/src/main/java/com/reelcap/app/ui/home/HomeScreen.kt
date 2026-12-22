@@ -176,7 +176,7 @@ private fun FreePlanCard(modifier: Modifier = Modifier) {
         Text(
             "Go Pro",
             style = RCType.Button.copy(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-            color = RC.OnInk,
+            color = androidx.compose.ui.graphics.Color.White,
             modifier = Modifier.clip(RoundedCornerShape(50)).background(RC.Accent).padding(horizontal = 14.dp, vertical = 8.dp),
         )
     }

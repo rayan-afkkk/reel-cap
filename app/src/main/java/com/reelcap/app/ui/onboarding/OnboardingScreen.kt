@@ -148,7 +148,15 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         stepIdx = next
         if (delta > 0) com.reelcap.app.analytics.CloudAnalytics.capture("onboarding_step", mapOf("step" to steps[next].name, "index" to next))
     }
+    fun applyAnswers() {
+        val language = when (speak) { 0 -> Language.ENGLISH; 1 -> Language.URDU; 2 -> Language.HINDI; else -> Language.AUTO }
+        val template = when (make) { 1 -> "hormozi"; 2 -> "podcast_clean"; 3 -> "box_slide"; 4 -> "minimal_soft"; else -> "bold_pop" }
+        vm.applyAnswers(language, if (native) ScriptMode.NATIVE else ScriptMode.ROMAN, template)
+        if (!isMetered(context)) vm.download()
+    }
     fun finish() {
+        // The Building page normally does this, but it can be switched off over the air.
+        if (Step.Building !in steps) applyAnswers()
         com.reelcap.app.analytics.CloudAnalytics.capture(
             "onboarding_done",
             mapOf(
@@ -295,10 +303,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                             add("Graphics and B-roll suggestions on")
                         },
                     ) {
-                        val language = when (speak) { 0 -> Language.ENGLISH; 1 -> Language.URDU; 2 -> Language.HINDI; else -> Language.AUTO }
-                        val template = when (make) { 1 -> "hormozi"; 2 -> "podcast_clean"; 3 -> "box_slide"; 4 -> "minimal_soft"; else -> "bold_pop" }
-                        vm.applyAnswers(language, if (native) ScriptMode.NATIVE else ScriptMode.ROMAN, template)
-                        if (!isMetered(context)) vm.download()
+                        applyAnswers()
                         go(1)
                     }
                     Step.Result -> ResultStep(
@@ -410,7 +415,7 @@ private fun OptionRow(o: Opt, selected: Boolean, multi: Boolean, onClick: () -> 
             Modifier.size(22.dp).clip(shapeBox).background(if (selected) RC.TextPrimary else Color.Transparent)
                 .border(if (selected) 0.dp else 1.5.dp, RC.SwitchOff, shapeBox),
             contentAlignment = Alignment.Center,
-        ) { if (selected) LIcon(Lucide.Check, null, tint = Color.White, size = 13.dp, strokeWidth = 3f) }
+        ) { if (selected) LIcon(Lucide.Check, null, tint = RC.OnInk, size = 13.dp, strokeWidth = 3f) }
     }
 }
 
