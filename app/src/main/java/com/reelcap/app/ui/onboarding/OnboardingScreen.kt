@@ -344,8 +344,8 @@ private fun SheetStep(photo: Int, title: String, sub: String?, content: @Composa
     BoxWithConstraints(Modifier.fillMaxSize().background(Night)) {
         // Shorter phones give the questions more of the screen.
         val top = (maxHeight * 0.27f).coerceIn(150.dp, 280.dp)
+        val face = maxWidth * (1700f / 900f) * faceAt(photo)
         Box(Modifier.fillMaxWidth().height(top + 30.dp).clipToBounds()) {
-            val face = maxWidth * (1700f / 900f) * faceAt(photo)
             Photo(photo, Modifier.graphicsLayer { translationY = (top * 0.68f - face).toPx().coerceAtMost(0f) })
             Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(Night.copy(alpha = 0.5f), Color.Transparent))))
         }
