@@ -21,6 +21,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `tuning.musicThreshold` | Music check: how sure (0.15 to 0.8) a second must be to count as music. Higher blocks fewer videos. |
 | `tuning.musicMinShare` | Music check: share of the video (0.01 to 0.5) that must be music before it is blocked. |
 | `tuning.updateCheckHours` | How often the app looks for a new version (1 to 72). |
+| `reviewCode` | SHA-256 of the code Google Play's reviewers type under Settings > Enter code to see the paid features on their phone. Run `python3 scripts/review-code.py` for a new one (it prints the code and writes the hash here) or `… off` to stop it. Never commit the code itself. Builds 174+. |
 | `templates` | Extra caption styles, see "New caption styles" below. |
 | `popups` | Extra pop-up designs, see "New pop-up designs" below. Builds 172+. |
 | `announcement` | A card on Home until the person closes it: `{ "id", "title", "message", "from": "2026-12-20", "until": "2026-12-31" }`. Use a new `id` for each message. |

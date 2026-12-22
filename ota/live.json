@@ -58,6 +58,7 @@
     "key": "phc_uCd4LinjQUfHmjRMguHF7ztzVHquiAt7E3dT4DPyUPKH",
     "host": "https://us.i.posthog.com"
   },
+  "reviewCode": "6529d59d41d91744a2070a961cb3b13101f2a938a0ad54ce3237b05e8f42d75b",
   "freeAccess": {
     "on": true,
     "maxVersionCode": 102,

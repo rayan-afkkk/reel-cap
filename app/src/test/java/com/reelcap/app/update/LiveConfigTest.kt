@@ -17,8 +17,22 @@ class LiveConfigTest {
         val file = listOf(File("../ota/live.json"), File("ota/live.json")).first { it.exists() }
         val c = parse(file.readText())
         // Everything but the analytics key and the free-access switch stays at the built-in defaults.
-        assertEquals(LiveConfig(), c.copy(analytics = LiveConfig.AnalyticsKey(), freeAccess = LiveConfig.FreeAccess()))
+        assertEquals(LiveConfig(), c.copy(analytics = LiveConfig.AnalyticsKey(), freeAccess = LiveConfig.FreeAccess(), reviewCode = ""))
+        // Only ever a hash (this file is public), or nothing.
+        assertTrue(c.reviewCode.isEmpty() || Regex("[0-9a-f]{64}").matches(c.reviewCode))
         assertTrue(c.analytics.key.orEmpty().startsWith("phc_"))
+    }
+
+    @Test fun reviewCodeOnlyOpensWithTheRightCode() {
+        val hash = com.reelcap.app.data.ReviewCode.hash("EDIO-TEST-2345")
+        assertEquals("9cd837615707eed7d0a31b61d962021fb45034a2861df3d2ba16f4dd28b5ffa4", hash)
+        assertTrue(com.reelcap.app.data.ReviewCode.opens(" edio test 2345", hash))
+        assertFalse(com.reelcap.app.data.ReviewCode.opens("EDIO-TEST-2346", hash))
+        assertFalse(com.reelcap.app.data.ReviewCode.opens("", hash))
+        assertFalse(com.reelcap.app.data.ReviewCode.opens(null, hash))
+        assertFalse(com.reelcap.app.data.ReviewCode.opens("EDIO-TEST-2345", ""))
+        // Nobody gets in with the public hash itself.
+        assertFalse(com.reelcap.app.data.ReviewCode.opens(hash, hash))
     }
 
     @Test fun unknownKeysAndMissingFieldsAreFine() {

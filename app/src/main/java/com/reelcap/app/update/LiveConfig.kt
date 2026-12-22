@@ -41,6 +41,8 @@ data class LiveConfig(
     val ui: Ui = Ui(),
     val analytics: AnalyticsKey = AnalyticsKey(),
     val freeAccess: FreeAccess = FreeAccess(),
+    /** SHA-256 of the code Google's reviewers type to see the paid features. Empty: no code works. */
+    val reviewCode: String = "",
     val ai: Ai = Ai(),
     val free: Free = Free(),
     val limits: Limits = Limits(),

@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 type Msg = { user: boolean; text: string };
-type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string; thinking?: string; purchase?: { receipt?: string; signature?: string } };
+type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string; thinking?: string; review?: string; purchase?: { receipt?: string; signature?: string } };
 
 /**
  * The AI plan's receipt, checked against Google Play's signature. Only when PLAY_LICENSE_KEY is set in
@@ -33,6 +33,13 @@ function buyer(p: Body["purchase"]): string | null | undefined {
   } catch {
     return null;
   }
+}
+
+/** Google Play's reviewers have no receipt; they type a code, of which only the hash is public. */
+function reviewer(code: unknown): boolean {
+  const want = process.env.REVIEW_CODE_HASH ?? "";
+  if (typeof code !== "string" || code.length > 64 || want.length !== 64) return false;
+  return createHash("sha256").update(code).digest("hex") === want;
 }
 
 const MODELS = (process.env.GEMINI_MODELS || "gemini-3.1-flash-lite,gemini-3.5-flash-lite")
@@ -85,7 +92,7 @@ export async function POST(req: Request) {
   const thinking = typeof body.thinking === "string" && LEVELS.includes(body.thinking) ? body.thinking : null;
   const budget = thinking ? { minimal: 512, low: 2048, medium: 6144, high: 12288 }[thinking]! : 0;
 
-  const bought = buyer(body.purchase);
+  const bought = reviewer(body.review) ? undefined : buyer(body.purchase);
   if (bought === null) return fail(402, "Spark comes with the AI plan. If you have it, open Settings and tap Restore purchases.");
 
   const day = new Date().toISOString().slice(0, 10);

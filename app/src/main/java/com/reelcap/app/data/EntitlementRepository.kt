@@ -23,6 +23,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
@@ -73,7 +74,10 @@ class EntitlementRepository @Inject constructor(
     private val _freeAccess = MutableStateFlow(false)
     val freeAccess: StateFlow<Boolean> = _freeAccess.asStateFlow()
 
-    /** True once we have either a cached answer or a fresh one from Play. */
+    /** The code for Google's reviewers was typed on this phone and is still the current one. */
+    private val _reviewAccess = MutableStateFlow(false)
+    val reviewAccess: StateFlow<Boolean> = _reviewAccess.asStateFlow()
+
     private val aiPrefs = context.getSharedPreferences("ai_plan", Context.MODE_PRIVATE)
     private val aiPaid = MutableStateFlow(aiPrefs.getBoolean("active", false))
     private val _hasAi = MutableStateFlow(false)
@@ -84,6 +88,7 @@ class EntitlementRepository @Inject constructor(
     /** The active Pro subscription, so buying the AI plan replaces it instead of charging twice. */
     private var proSubToken: String? = null
 
+    /** True once we have either a cached answer or a fresh one from Play. */
     private val _resolved = MutableStateFlow(false)
     val resolved: StateFlow<Boolean> = _resolved.asStateFlow()
 
@@ -118,9 +123,23 @@ class EntitlementRepository @Inject constructor(
     /** Reads the live switch each time, so the answer never lags behind a fresh config or purchase. */
     private fun publish() {
         val free = Live.current.freeAccess.activeNow(Live.versionCode)
+        val review = ReviewCode.opens(aiPrefs.getString("review", null), Live.current.reviewCode)
         _freeAccess.value = free
-        _isPro.value = paid.value || free || aiPaid.value
-        _hasAi.value = aiPaid.value || free || debugUnlocked
+        _reviewAccess.value = review
+        _isPro.value = paid.value || free || review || aiPaid.value
+        _hasAi.value = aiPaid.value || free || review || debugUnlocked
+    }
+
+    /** Opens the paid features on this phone only, when [typed] is the reviewers' code. */
+    suspend fun enterReviewCode(typed: String): Boolean {
+        if (!ReviewCode.opens(typed, Live.current.reviewCode)) {
+            // The phone may still have an older live file: read it again before saying no.
+            Live.refresh(force = true)
+            kotlinx.coroutines.withTimeoutOrNull(8_000) { Live.config.first { ReviewCode.opens(typed, it.reviewCode) } } ?: return false
+        }
+        aiPrefs.edit().putString("review", ReviewCode.clean(typed)).apply()
+        publish()
+        return true
     }
 
     /** [proof] is Google's signed receipt; the chat shows it to Edio's server, which checks it really was bought. */

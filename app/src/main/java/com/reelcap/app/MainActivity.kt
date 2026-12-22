@@ -221,6 +221,7 @@ class MainActivity : ComponentActivity() {
                 else live.copy(announcement = com.reelcap.app.update.LiveConfig.Announcement(id = "debug", title = title, message = "New caption looks just landed in Templates. Tap one to try it on your next reel.")),
             )
         }
+        intent.getStringExtra("debug_review_hash")?.let { com.reelcap.app.update.Live.override(com.reelcap.app.update.Live.current.copy(reviewCode = it)) }
         // Pop-up designs the way they arrive in live.json, as base64 (ota/examples/popups.json in screenshot runs).
         intent.getStringExtra("debug_live_popups")?.let { b64 ->
             runCatching {

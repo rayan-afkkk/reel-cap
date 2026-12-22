@@ -61,6 +61,7 @@ class GeminiEngine @Inject constructor(@ApplicationContext private val context: 
             context.getSharedPreferences("ai_plan", Context.MODE_PRIVATE).let { p ->
                 val receipt = p.getString("receipt", null)
                 val signature = p.getString("signature", null)
+                p.getString("review", null)?.let { put("review", it) } // Google's reviewers have no receipt
                 if (receipt != null && signature != null) put("purchase", buildJsonObject { put("receipt", receipt); put("signature", signature) })
             }
             put("messages", buildJsonArray { messages.forEach { m -> addJsonObject { put("user", m.fromUser); put("text", m.text) } } })

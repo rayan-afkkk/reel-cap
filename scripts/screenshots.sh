@@ -122,6 +122,12 @@ scroll_down 25; shot 08l_settings_theme 1.5
 launch --ez debug_theme_setting true; sleep 1; tap_text "Dark"; shot 08m_settings_dark_picked 3; tap_text "Light"; sleep 1.5; launch --ez debug_dark false; sleep 1
 scroll_down 20; shot 08n_settings_end 1.5
 tap_text "Restore purchases"; shot 08o_settings_restore 5; back; sleep 1
+# The reviewers' code: a wrong one, then the right one (a test code; the hash is the same one the unit test uses).
+launch --es debug_review_hash 9cd837615707eed7d0a31b61d962021fb45034a2861df3d2ba16f4dd28b5ffa4; sleep 1
+tap_text "Enter code"; sleep 1.5; adb shell input text "EDIO-NOPE-0000"; shot 08p_code_typed 1; tap_text "Unlock"; shot 08q_code_wrong 10; back; sleep 1
+tap_text "Enter code"; sleep 1.5; adb shell input text "edio-test-2345"; sleep 1; tap_text "Unlock"; shot 08r_code_right 2; tap_text "Got it"; sleep 1
+for _ in 1 2 3 4 5; do adb shell input swipe $((W / 2)) $((H * 30 / 100)) $((W / 2)) $((H * 85 / 100)) 250; sleep 0.4; done; shot 08s_code_plan 1.5
+launch --es debug_review_hash off; sleep 1
 
 # ---------------------------------------------------------------- over-the-air: announcement, update popup, settings row, forced update
 launch --es debug_tab home --es debug_announce "New\\ caption\\ looks\\ are\\ here"; shot 08a_home_announcement 3

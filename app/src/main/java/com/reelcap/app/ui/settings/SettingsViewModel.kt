@@ -30,9 +30,12 @@ class SettingsViewModel @Inject constructor(
     val isPro: StateFlow<Boolean> = entitlements.isPro
     val hasAi: StateFlow<Boolean> = entitlements.hasAi
     val freeAccess: StateFlow<Boolean> = entitlements.freeAccess
+    val reviewAccess: StateFlow<Boolean> = entitlements.reviewAccess
 
-    private val _message = MutableStateFlow<String?>(null)
-    val message: StateFlow<String?> = _message.asStateFlow()
+    data class Notice(val title: String, val text: String)
+
+    private val _message = MutableStateFlow<Notice?>(null)
+    val message: StateFlow<Notice?> = _message.asStateFlow()
 
     fun setLanguage(v: Language) = viewModelScope.launch { repo.setLanguage(v) }
     fun setScript(v: ScriptMode) = viewModelScope.launch { repo.setScript(v) }
@@ -51,11 +54,17 @@ class SettingsViewModel @Inject constructor(
     fun deleteModel(m: WhisperModel) = models.delete(m)
 
     fun restore() = viewModelScope.launch {
-        _message.value = when (entitlements.refreshPurchases()) {
+        val text = when (entitlements.refreshPurchases()) {
             true -> "Purchases restored. Edio Pro is active."
             false -> "No purchases found for this Google account."
             null -> "Couldn't reach Google Play. Check your connection and try again."
         }
+        _message.value = Notice("Restore purchases", text)
+    }
+
+    fun enterCode(code: String) = viewModelScope.launch {
+        _message.value = if (entitlements.enterReviewCode(code)) Notice("Everything is unlocked", "Pro and the AI chat are open on this phone.")
+        else Notice("That code didn't work", "Check the code and your internet connection, then try again.")
     }
 
     fun clearMessage() { _message.value = null }

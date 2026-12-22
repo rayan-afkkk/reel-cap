@@ -77,6 +77,7 @@ import com.reelcap.app.ui.components.RCProgressBar
 import com.reelcap.app.ui.components.RCSlider
 import com.reelcap.app.ui.components.RCSwitch
 import com.reelcap.app.ui.components.Text
+import com.reelcap.app.ui.components.TextInputDialog
 import com.reelcap.app.ui.components.VSpacer
 import com.reelcap.app.ui.components.Wordmark
 import com.reelcap.app.ui.components.pressScale
@@ -109,6 +110,8 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
     val isPro by vm.isPro.collectAsStateWithLifecycle()
     val hasAi by vm.hasAi.collectAsStateWithLifecycle()
     val freeAccess by vm.freeAccess.collectAsStateWithLifecycle()
+    val reviewAccess by vm.reviewAccess.collectAsStateWithLifecycle()
+    var enteringCode by rememberSaveable { mutableStateOf(false) }
     val message by vm.message.collectAsStateWithLifecycle()
     // Templates can arrive over the air: re-read the default look when they do.
     @Suppress("UNUSED_VARIABLE") val live = Live.config.collectAsStateWithLifecycle().value
@@ -126,7 +129,7 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
             contentPadding = PaddingValues(start = Side, end = Side, top = 16.dp, bottom = NavBarClearance + 8.dp),
         ) {
             item(key = "plan") {
-                PlanCard(isPro, hasAi, freeAccess, onPlans = openPaywall, onManage = { openSubscriptions(context) })
+                PlanCard(isPro, hasAi, freeAccess, reviewAccess, onPlans = openPaywall, onManage = { openSubscriptions(context) })
             }
 
             item(key = "captions") {
@@ -195,6 +198,8 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
                     SRow(Lucide.Star, "Rate Edio") { openStore(context) }
                     Divider()
                     SRow(Lucide.RotateCcw, "Restore purchases", onClick = { vm.restore() })
+                    Divider()
+                    SRow(Lucide.Key, "Enter code", subtitle = "For Google Play reviewers", onClick = { enteringCode = true })
                 }
             }
 
@@ -239,7 +244,8 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
         SheetKind.Model -> ModelSheet(s.model, modelStates, vm, onDismiss = close)
         null -> Unit
     }
-    message?.let { ErrorSheet("Restore purchases", it, onDismiss = vm::clearMessage, icon = Lucide.RotateCcw) }
+    if (enteringCode) TextInputDialog("Enter code", "", "Unlock", onDismiss = { enteringCode = false }, onConfirm = { enteringCode = false; if (it.isNotBlank()) vm.enterCode(it) })
+    message?.let { ErrorSheet(it.title, it.text, onDismiss = vm::clearMessage, icon = if (it.title == "Restore purchases") Lucide.RotateCcw else Lucide.Key) }
 }
 
 fun languageDetail(l: Language): String = when (l) {
@@ -354,15 +360,16 @@ private fun ExpandHeader(icon: LucideIcon, title: String, subtitle: String, open
 
 /** What the person is on right now: free videos left as a meter, or the plan they pay for. */
 @Composable
-private fun PlanCard(isPro: Boolean, hasAi: Boolean, freeAccess: Boolean, onPlans: () -> Unit, onManage: () -> Unit) {
+private fun PlanCard(isPro: Boolean, hasAi: Boolean, everyone: Boolean, review: Boolean, onPlans: () -> Unit, onManage: () -> Unit) {
     val soft = Color.White.copy(alpha = 0.72f)
+    val freeAccess = everyone || review
     val perWeek = Live.current.free.perWeek
     val left = LocalFreeLeft.current
     Column(
         Modifier.fillMaxWidth().clip(SmoothCorners(24.dp)).background(if (RC.dark) Color(0xFF1C1815) else Ink).padding(18.dp),
     ) {
         val (title, sub) = when {
-            freeAccess -> "Everything is unlocked" to "Free access is on for this version"
+            freeAccess -> "Everything is unlocked" to (if (review) "Review access is on for this phone" else "Free access is on for this version")
             isPro -> (if (hasAi) "Edio Pro + AI" else "Edio Pro") to (if (hasAi) "Unlimited videos and AI chat edits" else "Unlimited videos")
             left == null -> "Free plan" to "$perWeek new videos every week"
             left <= 0 -> "No free videos left" to "Your next one opens up within a week"
