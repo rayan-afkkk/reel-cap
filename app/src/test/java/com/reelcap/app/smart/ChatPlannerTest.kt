@@ -20,6 +20,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatPlannerTest {
+    @Test fun aClosingEditorDoesNotHideTheOneThatIsOpen() {
+        val e = OpenEditors()
+        e.open("a"); e.open("a") // opened again while the first was still closing
+        e.close("a")
+        assertTrue(e.isOpen("a"))
+        e.close("a"); e.close("a")
+        assertTrue(!e.isOpen("a"))
+        e.open("a")
+        assertTrue(e.isOpen("a"))
+    }
+
 
     private fun words(text: String): List<Word> {
         var t = 0L

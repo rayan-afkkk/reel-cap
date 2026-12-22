@@ -55,6 +55,17 @@ data class ChatMemory(
 )
 
 /**
+ * How many editors have each project open. Counted, because opening a project again can overlap with its
+ * earlier editor still closing: that one leaving must not make the project look closed.
+ */
+internal class OpenEditors {
+    private val count = HashMap<String, Int>()
+    fun open(id: String) { count[id] = (count[id] ?: 0) + 1 }
+    fun close(id: String) { val left = (count[id] ?: 0) - 1; if (left > 0) count[id] = left else count.remove(id) }
+    fun isOpen(id: String) = id in count
+}
+
+/**
  * The editor chat for every project, kept in the project's folder so it survives the app closing.
  * Requests are answered one at a time by [ChatRunner], which keeps going when the person leaves
  * the editor.
@@ -97,17 +108,17 @@ class ChatStore @Inject constructor(
     // Projects open in the editor. The editor applies chat answers itself while it's open; otherwise
     // the runner writes them into the saved project. The lock keeps the two from crossing.
     private val editorLock = Mutex()
-    private val attached = mutableSetOf<String>()
+    private val editors = OpenEditors()
 
     /** The editor opened [projectId]; call before it loads the project. */
-    suspend fun attach(projectId: String) = editorLock.withLock { attached += projectId }
+    suspend fun attach(projectId: String) = editorLock.withLock { editors.open(projectId) }
 
     /** The editor closed [projectId]; call after its last save. */
-    suspend fun detach(projectId: String) = editorLock.withLock { attached -= projectId }
+    suspend fun detach(projectId: String) = editorLock.withLock { editors.close(projectId) }
 
     /** Runs [block] if no editor has [projectId] open, keeping editors from opening it meanwhile. */
     suspend fun <T> whileClosed(projectId: String, block: suspend () -> T): T? =
-        editorLock.withLock { if (projectId in attached) null else block() }
+        editorLock.withLock { if (editors.isOpen(projectId)) null else block() }
 
     private fun file(projectId: String) = File(repo.dir(projectId), "chat.json")
 
