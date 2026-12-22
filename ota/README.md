@@ -22,6 +22,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `tuning.musicMinShare` | Music check: share of the video (0.01 to 0.5) that must be music before it is blocked. |
 | `tuning.updateCheckHours` | How often the app looks for a new version (1 to 72). |
 | `templates` | Extra caption styles, see "New caption styles" below. |
+| `popups` | Extra pop-up designs, see "New pop-up designs" below. Builds 172+. |
 | `announcement` | A card on Home until the person closes it: `{ "id", "title", "message", "from": "2026-12-20", "until": "2026-12-31" }`. Use a new `id` for each message. |
 | `limits.maxVideoMinutes` | Longest video people can import (1 to 30, default 15). Longer ones can run out of memory on small phones. Builds 154+. |
 | `limits.export4k` / `limits.export60` | `false` hides 4K or 60 fps on the export screen. Builds 154+. |
@@ -86,6 +87,32 @@ them in Templates only, drawn with the plain `type`.
 | `enter` | How words arrive: `none`, `rise`, `drop` or `pop`. |
 
 Still needs a new version: new fonts, and movements that aren't in these lists.
+
+## New pop-up designs
+
+Add designs to `popups` (builds 172+; older builds ignore them). Seven ready ones are in `ota/examples/popups.json`: copy the ones you want.
+They show up next to the built-in designs in the editor's Graphics tool, and Spark can use them when someone asks for one by name.
+Videos keep their own copy, so changing or removing a design never changes a finished video.
+
+A design: `id`, `name`, `type` (TOPIC, LIST, QUOTE, PERCENT, COUNTER, STEP, CTA, CALLOUT, TEXT, COMPARE, RATING, SOCIAL, CHART), `height`, `width`
+(0 hugs the text), `pad`, `maxWidth`, `row` (height added per extra item), `enter` (focus, rise, drop, left, right, pop), `enterMs`,
+`auto` (`"no"`: only when picked, `"sometimes"`: new videos take turns, `"always"`: every new video), `minVersionCode` and up to 16 `layers`, back to front.
+Sizes are hundredths of the video's width.
+
+| Layer | What it does |
+| --- | --- |
+| `kind` | `box`, `circle`, `ring`, `icon` or `text`. |
+| `from`, `edge`, `x`, `y` | Which card edge it sits at (`left`, `center`, `right`; `top`, `center`, `bottom`) and how far in. |
+| `w`, `h`, `radius`, `stroke`, `tilt` | Size (0 fills the card), round corners, outline thickness (0 is filled), turn in degrees. |
+| `color`, `colorTo`, `alpha`, `shadow`, `shadowColor` | `"#RRGGBB"`, `"#AARRGGBB"`, or the video's own `accent`, `onaccent`, `card`, `ink`, and `mark`, `onmark` (the accent that stays visible on a `card`). |
+| `text`, `size`, `font`, `caps`, `lines` | Words with `{label}`, `{value}`, `{from}`, `{item}`, `{n}`, `{count}`, `{left}`, `{right}`, `{name}`. Fonts: `bold`, `medium`, `light`, `tall`. |
+| `icon` | A fixed icon by name; empty uses the pop-up's own. |
+| `anim`, `delay`, `ms` | How it arrives: `none`, `fade`, `rise`, `drop`, `left`, `right`, `pop`, `grow`, `type`, `count`. |
+| `loop` | Keeps moving: `none`, `pulse`, `bob`, `spin`. |
+| `each` | Drawn once per list item, topic note or side of a comparison. |
+| `meter` | Width, or how much of a ring, follows the number. |
+
+Still needs a new version: photos or videos inside pop-ups, and movements that aren't in these lists.
 
 ## Copied apps
 

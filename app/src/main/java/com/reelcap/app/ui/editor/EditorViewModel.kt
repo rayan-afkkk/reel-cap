@@ -255,7 +255,7 @@ class EditorViewModel @Inject constructor(
                 // Projects made before motion graphics (or topic pop-ups) existed: detect once on open.
                 val words = p.groups.flatMap { it.words }
                 val base = if (p.graphicsDetected) p.graphics else (p.graphics + GraphicDetector.detect(words)).sortedBy { it.atMs }
-                p = p.copy(graphics = (base + com.reelcap.app.caption.TopicDetector.detect(words, base)).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
+                p = p.copy(graphics = com.reelcap.app.data.PopupDesigns.dress((base + com.reelcap.app.caption.TopicDetector.detect(words, base)).sortedBy { it.atMs }, p.id), graphicsDetected = true, topicsDetected = true)
             }
             apply(p.withDerived(), pushHistory = false, save = needsGraphics)
             // Chat answers that finished while the editor was closed (or arrive while it's open) land here.
@@ -1095,7 +1095,7 @@ class EditorViewModel @Inject constructor(
 
     fun setAutoGraphics(on: Boolean) = edit { p ->
         val manual = p.graphics.filterNot { it.auto }
-        val auto = if (on) GraphicDetector.detectAll(p.groups.flatMap { it.words }) else emptyList()
+        val auto = if (on) com.reelcap.app.data.PopupDesigns.dress(GraphicDetector.detectAll(p.groups.flatMap { it.words }), p.id) else emptyList()
         p.copy(autoGraphics = on, graphicsDetected = true, topicsDetected = true, graphics = (manual + auto).sortedBy { it.atMs })
     }
 
@@ -1136,7 +1136,9 @@ class EditorViewModel @Inject constructor(
         val at = _state.value.timeMap.toSource(1000)
         // A topic can be named ("Pets"), taking that topic's icon and notifications.
         val topic = if (label.isNotBlank()) com.reelcap.app.caption.TopicDetector.lookup(label) else null
-        updateGraphic(id) { g -> g.copy(design = design, atMs = at).let { if (topic != null) it.copy(label = topic.first, suffix = topic.second) else it } }
+        // 100 and up are the designs that came over the air.
+        val live = if (design >= 100) com.reelcap.app.data.PopupDesigns.forType(type).getOrNull(design - 100) else null
+        updateGraphic(id) { g -> g.copy(design = design, atMs = at, live = live).let { if (topic != null) it.copy(label = topic.first, suffix = topic.second) else it } }
         clearSelection()
         pause()
         seekEdited(1000 + intoMs)

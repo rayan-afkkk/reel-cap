@@ -518,7 +518,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                     val on = t == g.type
                     Box(
                         Modifier
-                            .pressScale { vm.updateGraphic(g.id) { it.copy(type = t, suffix = if (t == GraphicType.PERCENT) "%" else it.suffix.takeIf { s -> s != "%" } ?: "") } }.clip(RCShapes.Pill).background(if (on) RC.TextPrimary else RC.SurfaceRaised)
+                            .pressScale { vm.updateGraphic(g.id) { it.copy(type = t, live = null, suffix = if (t == GraphicType.PERCENT) "%" else it.suffix.takeIf { s -> s != "%" } ?: "") } }.clip(RCShapes.Pill).background(if (on) RC.TextPrimary else RC.SurfaceRaised)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) { Text(t.label, style = RCType.NavLabel, color = if (on) RC.OnInk else RC.TextSecondary) }
                 }
@@ -526,9 +526,12 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
             VSpacer(10.dp)
             Text("Design", style = RCType.Meta, color = RC.TextTertiary)
             VSpacer(6.dp)
-            val many = g.type.designs.size > 3
+            // Designs that came over the air follow the built-in ones; one this video uses stays even after it's taken away.
+            val extra = com.reelcap.app.data.PopupDesigns.forType(g.type).let { l -> g.live?.takeIf { d -> l.none { it.id == d.id } }?.let { l + it } ?: l }
+            val many = g.type.designs.size + extra.size > 3
             Row(if (many) Modifier.horizontalScroll(rememberScrollState()) else Modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val current = when {
+                    g.live != null -> -1
                     g.design in g.type.designs.indices -> g.design
                     g.type == GraphicType.TOPIC -> 0
                     else -> kotlin.math.abs(g.id.hashCode() / 7) % 3
@@ -537,10 +540,19 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                     val on = i == current
                     Box(
                         (if (many) Modifier else Modifier.weight(1f)).clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
-                            .pressScale { vm.updateGraphic(g.id) { it.copy(design = i) }; vm.previewGraphic(g) }
+                            .pressScale { vm.updateGraphic(g.id) { it.copy(design = i, live = null) }; vm.previewGraphic(g) }
                             .padding(vertical = 8.dp, horizontal = if (many) 14.dp else 0.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text(name, style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary, maxLines = 1, softWrap = false) }
+                }
+                extra.forEach { d ->
+                    val on = g.live?.id == d.id
+                    Box(
+                        Modifier.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
+                            .pressScale { vm.updateGraphic(g.id) { it.copy(live = d) }; vm.previewGraphic(g) }
+                            .padding(vertical = 8.dp, horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(d.name, style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary, maxLines = 1, softWrap = false) }
                 }
             }
             if (g.x >= 0f || g.y >= 0f || g.scale != 1f || g.rotation != 0f) {

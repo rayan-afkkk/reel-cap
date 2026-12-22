@@ -12,6 +12,8 @@ import com.reelcap.app.data.EditStyles
 import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicLook
 import com.reelcap.app.data.GraphicType
+import com.reelcap.app.data.PopupDesign
+import com.reelcap.app.data.PopupDesigns
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.Zoom
 import com.reelcap.app.data.TitleCard
@@ -220,6 +222,12 @@ Rules:
         return sb.toString()
     }
 
+    /** The line that tells the model about pop-up designs that came over the air. */
+    fun designRule(designs: List<PopupDesign>): List<String> = if (designs.isEmpty()) emptyList() else listOf(
+        "One more command: popdesign|NAME gives the video's pop-ups a design. NAME is one of: " +
+            designs.take(20).joinToString(", ") { "${it.name} (${it.type.lowercase()})" } + "; default goes back to the usual ones. Only when the user asks how pop-ups look.",
+    )
+
     /** The server refuses longer instructions. */
     const val MAX_SYSTEM = 8800
 
@@ -392,6 +400,13 @@ Rules:
                     val corner = Corner.parse(parts.getOrNull(2).orEmpty()) ?: old?.corner ?: Corner.TOP_RIGHT
                     p = p.copy(effects = p.effects.copy(badge = CornerBadge(icon, text, corner, CardColors.parse(parts.getOrNull(3)) ?: old?.bg)))
                     note("${if (icon.isEmpty()) "Name" else "Icon"} in the ${corner.label} corner")
+                }
+                "popdesign" -> {
+                    val d = PopupDesigns.byName(arg)
+                    if (d == null && !arg.equals("default", true)) continue
+                    val next = p.graphics.map { g -> if (d == null) g.copy(live = null) else if (g.type == d.graphicType) g.copy(live = d) else g }
+                    if (next == p.graphics) continue
+                    p = p.copy(graphics = next); note(if (d == null) "Usual pop-ups" else "${d.name} pop-ups")
                 }
                 "text" -> {
                     val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue

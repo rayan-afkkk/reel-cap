@@ -52,7 +52,7 @@ class GeminiEngine @Inject constructor(@ApplicationContext private val context: 
         val endpoint = ai.safeEndpoint ?: throw ChatException("${ai.safeName} isn't switched on yet.")
         val body = buildJsonObject {
             put("model", ai.safeModel)
-            put("system", ChatPlanner.system(ai.safeRules))
+            put("system", ChatPlanner.system(ChatPlanner.designRule(com.reelcap.app.data.PopupDesigns.all) + ai.safeRules))
             put("maxTokens", maxTokens)
             // The model thinks the request through before it answers (set over the air).
             put("thinking", thinking ?: ai.safeThinking)

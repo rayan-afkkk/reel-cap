@@ -31,6 +31,7 @@
     "updateCheckHours": 6
   },
   "templates": [],
+  "popups": [],
   "announcement": null,
   "ui": {
     "accent": null,

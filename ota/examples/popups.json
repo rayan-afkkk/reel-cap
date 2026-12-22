@@ -1,0 +1,65 @@
+[
+  {
+    "id": "neon", "name": "Neon", "type": "TOPIC", "height": 15, "pad": 6, "enter": "rise", "auto": "no",
+    "layers": [
+      { "kind": "box", "color": "#F20B0B0F", "radius": 7.5, "shadow": 5, "shadowColor": "accent" },
+      { "kind": "box", "color": "accent", "stroke": 0.6, "radius": 7.5 },
+      { "kind": "icon", "x": 5, "w": 7, "color": "accent", "anim": "pop", "delay": 120 },
+      { "kind": "text", "x": 15, "size": 5.6, "color": "#FFFFFF", "anim": "left", "delay": 100 }
+    ]
+  },
+  {
+    "id": "split", "name": "Split", "type": "TOPIC", "height": 14, "pad": 6, "enter": "left", "auto": "no",
+    "layers": [
+      { "kind": "box", "color": "#FFFFFF", "radius": 3, "shadow": 3 },
+      { "kind": "box", "w": 14, "color": "accent", "radius": 3 },
+      { "kind": "icon", "x": 3.5, "w": 7, "color": "onaccent", "anim": "pop", "delay": 160 },
+      { "kind": "text", "x": 18, "size": 5.6, "color": "#111114", "anim": "fade", "delay": 180 }
+    ]
+  },
+  {
+    "id": "headline", "name": "Headline", "type": "TOPIC", "height": 17, "pad": 2, "enter": "focus", "auto": "no",
+    "layers": [
+      { "kind": "text", "from": "center", "y": -2, "size": 11, "font": "tall", "caps": true, "color": "#FFFFFF", "shadow": 1.6, "anim": "rise" },
+      { "kind": "box", "from": "center", "edge": "bottom", "h": 1.4, "radius": 0.7, "color": "accent", "anim": "grow", "delay": 200, "ms": 420 }
+    ]
+  },
+  {
+    "id": "feed", "name": "Feed", "type": "TOPIC", "height": 14, "row": 11, "pad": 6, "enter": "rise", "auto": "no",
+    "layers": [
+      { "kind": "box", "color": "#F7FFFFFF", "radius": 5, "shadow": 4 },
+      { "kind": "circle", "edge": "top", "x": 4, "y": 3, "w": 8, "color": "accent" },
+      { "kind": "icon", "edge": "top", "x": 5.8, "y": 4.8, "w": 4.4, "color": "onaccent" },
+      { "kind": "text", "edge": "top", "x": 15, "y": 3.6, "size": 5.4, "color": "#111114" },
+      { "kind": "circle", "edge": "top", "x": 7, "y": 16, "w": 2, "color": "accent", "each": true, "anim": "pop", "delay": 260 },
+      { "kind": "text", "edge": "top", "x": 15, "y": 14.4, "size": 4.4, "font": "medium", "color": "#3A3A42", "text": "{item}", "each": true, "anim": "rise", "delay": 260 }
+    ]
+  },
+  {
+    "id": "rows", "name": "Rows", "type": "LIST", "height": 16, "row": 12, "pad": 7, "enter": "focus", "auto": "no",
+    "layers": [
+      { "kind": "box", "color": "card", "radius": 5, "shadow": 4 },
+      { "kind": "circle", "edge": "top", "x": 5, "y": 4, "w": 8, "color": "mark", "each": true, "anim": "pop" },
+      { "kind": "text", "from": "left", "edge": "top", "x": 7.6, "y": 5.4, "size": 4.6, "color": "onmark", "text": "{n}", "each": true, "anim": "fade" },
+      { "kind": "text", "edge": "top", "x": 17, "y": 5, "size": 5.2, "color": "ink", "text": "{item}", "each": true, "anim": "left" }
+    ]
+  },
+  {
+    "id": "dial", "name": "Dial", "type": "PERCENT", "width": 40, "height": 46, "enter": "pop", "auto": "no",
+    "layers": [
+      { "kind": "box", "color": "card", "radius": 6, "shadow": 4 },
+      { "kind": "ring", "from": "center", "y": -4, "w": 28, "stroke": 3.2, "color": "ink", "alpha": 0.14 },
+      { "kind": "ring", "from": "center", "y": -4, "w": 28, "stroke": 3.2, "color": "mark", "meter": true, "anim": "grow", "ms": 900 },
+      { "kind": "text", "from": "center", "y": -4, "size": 8, "color": "ink", "text": "{value}", "anim": "count", "ms": 900 },
+      { "kind": "text", "from": "center", "edge": "bottom", "y": 3.4, "size": 3.8, "font": "medium", "color": "ink", "alpha": 0.7 }
+    ]
+  },
+  {
+    "id": "sidebar", "name": "Sidebar", "type": "QUOTE", "height": 15, "pad": 6, "maxWidth": 78, "enter": "left", "auto": "no",
+    "layers": [
+      { "kind": "box", "color": "card", "radius": 3, "shadow": 4 },
+      { "kind": "box", "w": 1.6, "radius": 0.8, "color": "mark" },
+      { "kind": "text", "x": 6, "size": 5.6, "lines": 4, "color": "ink", "anim": "type", "ms": 1200 }
+    ]
+  }
+]

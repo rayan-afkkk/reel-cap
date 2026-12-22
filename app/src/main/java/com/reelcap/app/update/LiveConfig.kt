@@ -35,6 +35,8 @@ data class LiveConfig(
     val flags: Flags = Flags(),
     val tuning: Tuning = Tuning(),
     val templates: List<LiveTemplate> = emptyList(),
+    /** Pop-up designs beyond the built-in ones. */
+    val popups: List<com.reelcap.app.data.PopupDesign> = emptyList(),
     val announcement: Announcement? = null,
     val ui: Ui = Ui(),
     val analytics: AnalyticsKey = AnalyticsKey(),
@@ -379,6 +381,7 @@ object Live {
         if (c.schema > SUPPORTED_SCHEMA) return // A newer format than this build understands: keep what we have.
         _config.value = c
         LiveWords.set(c.ui.words)
+        com.reelcap.app.data.PopupDesigns.setLive(c.popups.mapNotNull { d -> runCatching { d.safe(BuildConfig.VERSION_CODE) }.getOrNull() }.take(40))
         com.reelcap.app.data.Templates.setLive(c.templates.mapNotNull { runCatching { it.toTemplate() }.getOrNull() }, c.ui.hideTemplates.map { it.trim().lowercase() }.toSet())
     }
 

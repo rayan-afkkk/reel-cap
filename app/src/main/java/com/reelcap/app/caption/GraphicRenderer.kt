@@ -116,7 +116,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         frameDur = ((r.endMs - r.startMs) * sp).toLong()
         val design = designOf(g)
         // Glass pills pull their own focus pill by pill; every other design comes in and goes out as a whole.
-        val calm = g.type == GraphicType.TOPIC && (design == 0 || design == 1)
+        val calm = g.live == null && g.type == GraphicType.TOPIC && (design == 0 || design == 1)
         val inK = easeOutCubic(lt / ENTER_MS)
         val outK = clamp01(1f - left / EXIT_MS)
         val fadeIn = clamp01(lt / FADE_MS)
@@ -130,7 +130,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val defaultCy = PopupSpot.y(style.basePlace.y, effects.headTop, effects.headBottom)
         val cx = if (g.x >= 0f) g.x * w else w / 2f
         setLook(resolveLook(effects.graphicLook, list), style.highlightColor)
-        if (g.type == GraphicType.TEXT && design == 4) {
+        if (g.live == null && g.type == GraphicType.TEXT && design == 4) {
             // A full-screen card covers the whole frame, so it skips the pop-up placement.
             fullCard(canvas, w, h, u, lt, left, g)
             lastBox = GraphicBox(g.id, w / 2f, h / 2f, RectF(0f, 0f, w.toFloat(), h.toFloat()), 1f, 0f)
@@ -142,7 +142,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         var fit = 1f
         // A stack of notes that would run over the speaker's face shows fewer of them.
         noteLimit = if (g.type == GraphicType.TOPIC && design == 1) 4 else 3
-        if (g.type == GraphicType.TOPIC && (design == 1 || design == 6)) {
+        if (g.live == null && g.type == GraphicType.TOPIC && (design == 1 || design == 6)) {
             while (noteLimit > 1) {
                 val (above, below) = reach(g, w, h, u, design, CARD_SCALE)
                 if (PopupSpot.hasRoom(defaultCy, (above + below) / h, style.basePlace.y, effects.headTop, effects.headBottom)) break
@@ -168,7 +168,14 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         if (!bounds.isEmpty) lastBox = GraphicBox(g.id, cx, cy, RectF(bounds), size, g.rotation, fit)
     }
 
+    private val liveRenderer by lazy { LivePopupRenderer(fonts) }
+
     private fun paint(canvas: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, design: Int, alpha: Float) {
+        g.live?.let { d ->
+            // Its sizes are hundredths of the frame, so the card scale is taken back out.
+            liveRenderer.draw(canvas, cx, cy, u / CARD_SCALE, lt, g, d, alpha, blurOf(frameBlur), LivePopupRenderer.Colors(brand, contrastOn(brand), panelColor, fg, acc, contrastOn(acc)), ::record)
+            return
+        }
         when (g.type) {
             GraphicType.CHART -> when (design) {
                 1 -> lineChart(canvas, cx, cy, u, lt, g, alpha)

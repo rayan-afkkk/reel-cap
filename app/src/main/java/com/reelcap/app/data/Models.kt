@@ -313,6 +313,8 @@ data class Graphic(
     val design: Int = -1,
     /** How fast its animation plays: 2 comes in, counts and goes out twice as fast; 0.5 at half speed. */
     val animSpeed: Float = 1f,
+    /** A design that came over the air, kept with the video; it takes the place of [design]. */
+    val live: PopupDesign? = null,
 )
 
 @Serializable

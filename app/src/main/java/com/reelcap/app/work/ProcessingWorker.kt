@@ -166,7 +166,7 @@ class ProcessingWorker @AssistedInject constructor(
             val keyed = groups.flatMap { it.words }
             val silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, keyed, tight = project.tightPacing)
             val zooms = if (project.autoZoom) EmphasisDetector.autoZooms(groups) else emptyList()
-            val graphics = if (project.autoGraphics) com.reelcap.app.caption.GraphicDetector.detectAll(keyed) else emptyList()
+            val graphics = if (project.autoGraphics) com.reelcap.app.data.PopupDesigns.dress(com.reelcap.app.caption.GraphicDetector.detectAll(keyed), projectId) else emptyList()
             // Where the speaker's face is, so pop-ups stay off it. Nice to have: never fails the video.
             val head = try {
                 com.reelcap.app.render.SubjectTracker.head(projects.sourceFile(projectId), project.durationMs, project.displayWidth, project.displayHeight)

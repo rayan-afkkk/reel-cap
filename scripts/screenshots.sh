@@ -283,6 +283,12 @@ if [ -f test.mp4 ]; then
     launch --es debug_add_graphic "TOPIC:4@900#$t"; shot "62_tag_$t" 2.5
   done
 
+  # Pop-up designs that arrive over the air: each example, one mid-motion, then the list to pick from.
+  launch --es debug_live_popups "$(python3 -c 'import json,base64;print(base64.b64encode(json.dumps(json.load(open("ota/examples/popups.json")),separators=(",",":")).encode()).decode())')"; sleep 1
+  for spec in TOPIC:100 TOPIC:101 TOPIC:102 TOPIC:103@1700 LIST:100 PERCENT:100 QUOTE:100 TOPIC:101@140 QUOTE:100@700; do
+    n=${spec/:/_}; launch --es debug_add_graphic "$spec"; shot "63_live_${n/@/_at}" 2.5
+  done
+
   # ---------------------------------------------------------------- dark mode
   back; sleep 1.5
   launch --ez debug_dark true --es debug_tab home; shot 40_dark_home 4
