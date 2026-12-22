@@ -3,9 +3,13 @@ package com.reelcap.app.smart
 import com.reelcap.app.caption.CaptionGrouper
 import com.reelcap.app.data.CaptionPosition
 import com.reelcap.app.data.CaptionSize
+import com.reelcap.app.data.CardColors
 import com.reelcap.app.data.ColorFilterKind
+import com.reelcap.app.data.Corner
+import com.reelcap.app.data.CornerBadge
 import com.reelcap.app.data.EditStyle
 import com.reelcap.app.data.EditStyles
+import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicType
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.Word
@@ -253,6 +257,53 @@ class ChatPlannerTest {
         assertTrue("Request: bigger captions" in turn.last().text)
         assertFalse(turn.any { "Most people waste" in it.text })
         assertEquals("A morning video about routines.", ChatPlanner.brief("brief|A morning video about routines.\nend"))
+    }
+
+    /** A project where the app already put a pop-up on every line, like a fresh import. */
+    private fun busy(auto: Boolean = true, type: GraphicType = GraphicType.TOPIC): Project = project().let { p ->
+        p.copy(graphics = SmartPlanner.lines(p.groups.flatMap { it.words }).map { l -> Graphic("g${l.index}", type, l.startMs, 2000, label = "Old", suffix = "star", auto = auto) })
+    }
+
+    @Test
+    fun aPopUpAskedForTakesThePlaceOfOneAlreadyThere() {
+        val out = ChatPlanner.apply("say|Added a bot.\npop|2|Claude|bot\nend", busy())
+        assertFalse(out.failed)
+        assertEquals("Added a bot.", out.say)
+        assertEquals(listOf("1 pop-up"), out.changes)
+        assertEquals("bot", out.project.graphics.single { it.label == "Claude" }.suffix)
+        val g = out.project.graphics.single { it.label == "Claude" }
+        assertTrue(out.project.graphics.none { it.id != g.id && it.atMs < g.atMs + g.durationMs && g.atMs < it.atMs + it.durationMs })
+    }
+
+    @Test
+    fun aPopUpNeverPushesOutWhatThePersonAddedAndCostsNothing() {
+        val p = busy(auto = false, type = GraphicType.TEXT).let { p -> p.copy(graphics = p.graphics.map { it.copy(durationMs = 9000) }) }
+        val out = ChatPlanner.apply("say|Added a bot.\npop|2|Claude|bot\nend", p)
+        assertTrue(out.failed)
+        assertEquals(p.graphics, out.project.graphics)
+        assertTrue("didn't use up a request" in out.say)
+    }
+
+    @Test
+    fun longOrMissingPopUpLabelsStillWork() {
+        val long = ChatPlanner.apply("say|ok\npop|2|Claude writes all of my scripts now|bot\nend", project()).project.graphics.single()
+        assertTrue(long.label, long.label.length in 2..26 && long.label.startsWith("Claude"))
+        assertEquals("Bot", ChatPlanner.apply("say|ok\npop|2||bot\nend", project()).project.graphics.single().label)
+    }
+
+    @Test
+    fun anIconStaysInACornerForTheWholeVideo() {
+        val p = ChatPlanner.apply("say|ok\nbadge|bot|top-left|orange\nend", project())
+        assertEquals(CornerBadge("bot", "", Corner.TOP_LEFT, CardColors.parse("orange")), p.project.effects.badge)
+        assertEquals(listOf("Icon in the top left corner"), p.changes)
+        assertTrue("corner badge bot" in ChatPlanner.describe(p.project))
+        // Moving it keeps its icon and colour; a style keeps it too.
+        val moved = ChatPlanner.apply("say|ok\nbadge||bottom right\nstyle|hype\nend", p.project).project
+        assertEquals(CornerBadge("bot", "", Corner.BOTTOM_RIGHT, CardColors.parse("orange")), moved.effects.badge)
+        val name = ChatPlanner.apply("say|ok\nbadge|none|top-right||@sam.films\nend", project()).project.effects.badge
+        assertEquals(CornerBadge("", "@sam.films"), name)
+        assertTrue(ChatPlanner.apply("say|ok\nbadge|claude|top-right\nend", project()).project.effects.badge!!.icon.isNotEmpty())
+        assertEquals(null, ChatPlanner.apply("say|ok\nremove|badge\nend", moved).project.effects.badge)
     }
 
     @Test

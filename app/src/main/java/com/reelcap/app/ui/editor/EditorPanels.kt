@@ -673,6 +673,9 @@ fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
         ListRow(Lucide.Timer, "Progress bar", subtitle = "Thin bar along the top", trailing = RowTrailing.Toggle(effects.progressBar) { vm.setEffects(effects.copy(progressBar = it)) })
         ListRow(Lucide.Aperture, "Vignette", subtitle = "Darker edges, eyes on you", trailing = RowTrailing.Toggle(effects.vignette) { vm.setEffects(effects.copy(vignette = it)) })
         ListRow(Lucide.Clapperboard, "Cinematic bars", subtitle = "Black bars top and bottom", trailing = RowTrailing.Toggle(effects.cinemaBars) { vm.setEffects(effects.copy(cinemaBars = it)) })
+        effects.badge?.let { b ->
+            ListRow(Lucide.Sparkles, "Corner icon", subtitle = "Stays in the ${b.corner.label} corner", trailing = RowTrailing.Toggle(true) { vm.setEffects(effects.copy(badge = null)) })
+        }
         // Viral motion already reframes at every cut.
         if (!effects.viral) ListRow(Lucide.ZoomIn, "Punch-in on cuts", subtitle = "Switches framing at every cut", trailing = RowTrailing.Toggle(effects.punchCuts) { vm.setEffects(effects.copy(punchCuts = it)) })
         ListRow(Lucide.SunDim, "Fade in", subtitle = "Opens from black", trailing = RowTrailing.Toggle(effects.fadeIn) { vm.setEffects(effects.copy(fadeIn = it)) })

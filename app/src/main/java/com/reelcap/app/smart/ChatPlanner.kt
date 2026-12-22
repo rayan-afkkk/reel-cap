@@ -5,6 +5,8 @@ import com.reelcap.app.data.CaptionSize
 import com.reelcap.app.data.CardColors
 import com.reelcap.app.data.ColorFilterKind
 import com.reelcap.app.data.ColorGrade
+import com.reelcap.app.data.Corner
+import com.reelcap.app.data.CornerBadge
 import com.reelcap.app.data.EditStyle
 import com.reelcap.app.data.EditStyles
 import com.reelcap.app.data.Graphic
@@ -14,6 +16,7 @@ import com.reelcap.app.data.Project
 import com.reelcap.app.data.Zoom
 import com.reelcap.app.data.TitleCard
 import com.reelcap.app.data.Templates
+import com.reelcap.app.caption.TopicDetector
 import com.reelcap.app.data.withCaptionStyle
 import java.util.UUID
 
@@ -30,8 +33,11 @@ object ChatPlanner {
     /** An earlier exchange, so a follow-up like "smaller" knows what it refers to. */
     data class Turn(val user: String, val reply: String)
 
-    /** What one answer did: the new project, the reply to show and a short list of what changed. */
-    data class Outcome(val project: Project, val say: String, val changes: List<String>)
+    /**
+     * What one answer did: the new project, the reply to show and a short list of what changed.
+     * [failed]: it named edits but none could be made, so it shouldn't cost the person a request.
+     */
+    data class Outcome(val project: Project, val say: String, val changes: List<String>, val failed: Boolean = false)
 
     /** Caption looks the model may pick, by id, with words it can match a request to. */
     private val CAPTIONS = listOf(
@@ -56,7 +62,7 @@ object ChatPlanner {
 
     private val FILTERS = ColorFilterKind.entries.map { it.name.lowercase() }
     private val EFFECTS = listOf("viral", "punch", "emoji", "bars", "vignette", "progress", "fade")
-    private val REMOVABLE = listOf("popups", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro")
+    private val REMOVABLE = listOf("popups", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro", "badge")
 
     private val SYSTEM = """
 You are Edio, a friendly video editor inside a phone app. First the user sends the numbered transcript of their short vertical video. Read all of it carefully and answer with:
@@ -91,6 +97,8 @@ prompt|LINE|Text           a chat window that types out what the speaker says to
 checklist|LINE|A;B;C       a checklist that ticks itself off
 step|LINE|N|TOTAL|Label    a "STEP 2 / 6" label where the speaker starts step N of TOTAL
 zoom|LINE                  punch in on that line
+badge|ICON|CORNER|COLOUR|Text   a small icon that stays in a corner for the WHOLE video; CORNER is top-left, top-right, bottom-left or bottom-right;
+                           COLOUR and Text (a short handle or name) are optional; ICON is none for text only
 remove|WHAT                take out: ${REMOVABLE.joinToString(", ")}
 Finish with: end
 Write only these lines: no markdown, no bullets, no other text.
@@ -104,6 +112,8 @@ Rules:
 - If they ask for something Edio can't do, say so kindly and make no edit. Edio never adds music, and can't change what the speaker said. Sound effects are added by hand with the Sounds tool.
 - For an opening screen, intro or title screen before the video, use intro, never card or hook. For an ending or closing screen, use outro. Only add them when the user asks.
 - To change the colour of the opening or ending screen use cardcolor. To change its words send intro or outro again (its colour stays). "Screen", "end card" or "ending" in a request usually means these.
+- For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line.
+- Edio has icons, not brand logos. For a brand (Claude, YouTube, Instagram), use the icon that fits best and say it is an icon, not the logo.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
 - Labels, lists and quotes use the language and script of the transcript. Never invent facts the speaker did not say.
 - icon is one of: ${SmartPlanner.ICONS.joinToString(", ")}
@@ -147,6 +157,11 @@ Rules:
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; no pop-ups; no zooms.",
                     "add a title and zoom when I say the price",
                     "say|Added a title, a pop-up for the winner and a zoom on the price.\nhook|1|Three Cameras Tested\npop|2|Cheap Camera Wins|camera\nzoom|3\nend",
+                ),
+                Triple(
+                    "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; no corner badge.",
+                    "keep the canon logo and my name sam films at the top the whole time",
+                    "say|Your name is in the top right corner for the whole video, with a camera icon. I don't have Canon's own logo.\nbadge|camera|top-right||Sam Films\nend",
                 ),
                 Triple(
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; no opening screen; ending screen \"Which one would you buy?\" (black).",
@@ -224,8 +239,9 @@ Rules:
         fun n(k: Int, one: String) = if (k == 0) "no ${one}s" else if (k == 1) "1 $one" else "$k ${one}s"
         fun card(c: TitleCard?, what: String) = if (c == null) "no $what" else "$what \"${c.title.take(40)}\" (${colourName(c.background)}" +
             (c.ink?.let { ", ${colourName(it)} words" } ?: "") + ")"
+        val badge = e.badge?.let { b -> "corner badge ${listOf(b.icon.ifEmpty { "no icon" }, b.text).filter { it.isNotEmpty() }.joinToString(" ")} (${b.corner.label})" } ?: "no corner badge"
         return "captions $caption, size ${p.style.size.label}; colour ${p.grade.filter.label}; effects ${on.joinToString(", ").ifEmpty { "none" }}; " +
-            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(pops, "pop-up")}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; " +
+            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(pops, "pop-up")}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
             "${card(p.intro, "opening screen")}; ${card(p.outro, "ending screen")}."
     }
 
@@ -357,9 +373,25 @@ Rules:
                         "emoji" -> p.copy(effects = p.effects.copy(emojiPops = false))
                         "intro" -> p.copy(intro = null)
                         "outro" -> p.copy(outro = null)
+                        "badge" -> p.copy(effects = p.effects.copy(badge = null))
                         else -> p
                     }
                     REMOVE_NAMES[arg]?.let { note("Removed $it") }
+                }
+                "badge" -> {
+                    val old = p.effects.badge
+                    val text = parts.getOrNull(4).orEmpty().take(MAX_BADGE_TEXT).trim()
+                    val none = arg.lowercase() in setOf("", "none", "no", "text")
+                    // A name we have no drawing for: the closest one we know, else a neutral sparkle.
+                    val icon = when {
+                        none -> if (text.isEmpty()) old?.icon.orEmpty() else ""
+                        arg.lowercase() in SmartPlanner.ICONS -> arg.lowercase()
+                        else -> TopicDetector.lookup(arg)?.second ?: "sparkles"
+                    }
+                    if (icon.isEmpty() && text.isEmpty()) continue
+                    val corner = Corner.parse(parts.getOrNull(2).orEmpty()) ?: old?.corner ?: Corner.TOP_RIGHT
+                    p = p.copy(effects = p.effects.copy(badge = CornerBadge(icon, text, corner, CardColors.parse(parts.getOrNull(3)) ?: old?.bg)))
+                    note("${if (icon.isEmpty()) "Name" else "Icon"} in the ${corner.label} corner")
                 }
                 "text" -> {
                     val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
@@ -439,9 +471,9 @@ Rules:
 
         if (placed.isNotEmpty()) {
             // Placed clear of what is already on screen, the same way Smart edit places them.
-            val plan = SmartPlanner.parse(placed.toString(), lines, p.graphics)
+            val plan = SmartPlanner.parse(placed.toString(), lines, p.graphics, asked = true)
             if (plan.graphics.isNotEmpty()) {
-                p = p.copy(graphics = (p.graphics + plan.graphics.map { it.copy(auto = false) }).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
+                p = p.copy(graphics = (p.graphics.filter { it.id !in plan.replaced } + plan.graphics.map { it.copy(auto = false) }).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
                 plan.graphics.groupBy { it.type }.forEach { (type, gs) ->
                     note(when (type) { GraphicType.LIST -> "List"; GraphicType.QUOTE -> "Quote"; else -> if (gs.size == 1) "1 pop-up" else "${gs.size} pop-ups" })
                 }
@@ -461,7 +493,9 @@ Rules:
         // The model named edits but none could be made: say so rather than "Done".
         val tried = answer.lineSequence().map { it.trim() }.filter { '|' in it }
             .count { it.substringBefore('|').trim('-', '*', '`', ' ') !in setOf("say", "brief") }
-        if (changes.isEmpty() && tried > 0) return Outcome(p, "I couldn't make that change. Try saying it another way.", changes)
+        if (changes.isEmpty() && tried > 0) {
+            return Outcome(p, "I couldn't fit that in, so nothing changed and it didn't use up a request. Try another moment, or remove what's on screen there first.", changes, failed = true)
+        }
         val say = said(answer) ?: if (changes.isEmpty()) "I couldn't find anything to change for that. Try saying it another way." else "Done."
         return Outcome(p, say, changes)
     }
@@ -482,6 +516,9 @@ Rules:
     )
     private val REMOVE_NAMES = mapOf(
         "popups" to "pop-ups", "text" to "text", "zooms" to "zooms", "broll" to "B-roll", "hook" to "hook title",
-        "color" to "colour", "emoji" to "emoji", "intro" to "opening screen", "outro" to "ending screen",
+        "color" to "colour", "emoji" to "emoji", "intro" to "opening screen", "outro" to "ending screen", "badge" to "corner icon",
     )
+
+    /** The longest handle that still sits neatly in a corner. */
+    private const val MAX_BADGE_TEXT = 22
 }

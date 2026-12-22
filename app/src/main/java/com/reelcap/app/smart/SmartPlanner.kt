@@ -21,7 +21,8 @@ object SmartPlanner {
         val text: String get() = words.joinToString(" ") { it.text.trim() }
     }
 
-    data class Plan(val graphics: List<Graphic>, val zooms: List<Zoom>)
+    /** [replaced]: ids of graphics already on screen that a new one takes the place of. */
+    data class Plan(val graphics: List<Graphic>, val zooms: List<Zoom>, val replaced: Set<String> = emptySet())
 
     /**
      * Icon names the model may pick, a spread over every kind of reel; drawn by TopicIcons
@@ -36,6 +37,7 @@ object SmartPlanner {
         "hammer", "sprout", "paw-print", "baby", "heart", "gem", "hand-heart", "trophy", "medal", "bike",
         "target", "clock", "calendar", "timer", "trending-up", "piggy-bank", "landmark", "bitcoin",
         "flame", "zap", "star", "smile", "triangle-alert", "lock", "gift", "sun",
+        "cpu", "globe", "message-circle", "crown", "tv", "badge-check",
     )
 
     const val MAX_LINES = 99
@@ -58,15 +60,19 @@ object SmartPlanner {
 
     private const val GAP_MS = 2600L
     private const val HOOK_MS = 2600L
+    /** The longest a pop-up the person asked for waits for room after its words. */
+    private const val MAX_WAIT_MS = 3000L
     /** Longest label and list item or notification that still reads at a glance. */
     private const val MAX_LABEL = 26
     private const val MAX_ITEM = 24
 
     /**
      * Turns the model's reply into graphics and zooms. [taken] are graphics that stay (numbers,
-     * the user's own); new pop-ups keep clear of them and of each other.
+     * the user's own); new pop-ups keep clear of them and of each other. With [asked] the person asked
+     * for these themselves, so they are not dropped for lack of room: a pop-up already there gives way,
+     * or the new one comes a moment later.
      */
-    fun parse(reply: String, lines: List<Line>, taken: List<Graphic> = emptyList()): Plan {
+    fun parse(reply: String, lines: List<Line>, taken: List<Graphic> = emptyList(), asked: Boolean = false): Plan {
         val byIndex = lines.associateBy { it.index }
         val graphics = mutableListOf<Graphic>()
         val zooms = mutableListOf<Zoom>()
@@ -79,6 +85,22 @@ object SmartPlanner {
             return all.none { at < it.atMs + it.durationMs + 300 && it.atMs < at + dur + 300 } &&
                 graphics.none { kotlin.math.abs(it.atMs - at) < GAP_MS }
         }
+        val replaced = mutableSetOf<String>()
+        fun spot(at: Long, dur: Long): Long? {
+            if (free(at, dur)) return at
+            if (!asked) return null
+            fun clash(g: Graphic) = at < g.atMs + g.durationMs + 300 && g.atMs < at + dur + 300
+            val roomInAnswer = graphics.none { clash(it) || kotlin.math.abs(it.atMs - at) < GAP_MS }
+            val there = taken.filter { it.id !in replaced && clash(it) }
+            // One topic pop-up takes the place of another.
+            if (roomInAnswer && there.all { it.type == GraphicType.TOPIC }) { replaced += there.map { it.id }; return at }
+            val end = lines.last().endMs
+            (taken + graphics).flatMap { listOf(it.atMs + it.durationMs + 300, it.atMs + GAP_MS) }
+                .filter { it > at && it - at <= MAX_WAIT_MS && it < end }.sorted().firstOrNull { free(it, dur) }?.let { return it }
+            // No room nearby: what the app placed by itself makes way, what the person added stays.
+            if (roomInAnswer && there.all { it.auto || it.type == GraphicType.TOPIC }) { replaced += there.map { it.id }; return at }
+            return null
+        }
         for (raw in reply.lineSequence()) {
             val parts = raw.trim().split('|').map { it.trim() }
             if (parts.size < 2) continue
@@ -86,14 +108,16 @@ object SmartPlanner {
             when (parts[0]) {
                 "pop", "burst" -> {
                     // Too long to read in a pop-up: better no pop-up than a cut-off one.
-                    val label = parts.getOrNull(2)?.takeIf { it.length in 2..MAX_LABEL } ?: continue
-                    val icon = parts.getOrNull(3)?.takeIf { it in ICONS } ?: TopicDetector.lookup(label)?.second ?: "lightbulb"
+                    val given = parts.getOrNull(2).orEmpty()
+                    val named = parts.getOrNull(3)?.lowercase()?.takeIf { it in ICONS }
+                    val label = given.takeIf { it.length in 2..MAX_LABEL }
+                        ?: (if (asked) shorten(given, MAX_LABEL).ifEmpty { named?.substringBefore('-')?.replaceFirstChar { it.uppercase() } } else null) ?: continue
+                    val icon = named ?: given.lowercase().takeIf { it in ICONS } ?: TopicDetector.lookup(label)?.second ?: "lightbulb"
                     val burst = parts[0] == "burst" && bursts == 0
                     val notes = if (burst) parts.getOrNull(4).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..MAX_ITEM }.distinctBy { it.lowercase() }.take(4) else emptyList()
                     val isBurst = burst && notes.size >= 3
                     val dur = if (isBurst) 2800L else 2000L
-                    val at = (anchor(line, label) - 80).coerceAtLeast(0)
-                    if (!free(at, dur)) continue
+                    val at = spot((anchor(line, label) - 80).coerceAtLeast(0), dur) ?: continue
                     graphics += Graphic(
                         id = id(), type = GraphicType.TOPIC, atMs = at, durationMs = dur,
                         label = label, suffix = icon, design = if (isBurst) cluster else single,
@@ -105,17 +129,16 @@ object SmartPlanner {
                     if (quotes > 0) continue
                     val text = parts.getOrNull(2)?.takeIf { it.length >= 6 } ?: continue
                     val dur = (900L + text.split(' ').size * 260L).coerceIn(2400, 4200)
-                    val at = line.startMs
-                    if (!free(at, dur)) continue
+                    val at = spot(line.startMs, dur) ?: continue
                     graphics += Graphic(id(), GraphicType.QUOTE, at, dur, label = text.trimEnd('.'))
                     quotes++
                 }
                 "list" -> {
-                    val items = parts.getOrNull(2).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..MAX_ITEM }.distinctBy { it.lowercase() }.take(5)
-                    if (items.size < 3) continue
+                    val items = parts.getOrNull(2).orEmpty().split(';').map { it.trim() }.map { if (asked) shorten(it, MAX_ITEM) else it }
+                        .filter { it.length in 2..MAX_ITEM }.distinctBy { it.lowercase() }.take(5)
+                    if (items.size < (if (asked) 2 else 3)) continue
                     val dur = 1400L + items.size * 650L
-                    val at = line.startMs
-                    if (!free(at, dur)) continue
+                    val at = spot(line.startMs, dur) ?: continue
                     graphics += Graphic(id(), GraphicType.LIST, at, dur, label = items.joinToString("\n"))
                 }
                 "cta" -> {
@@ -143,8 +166,12 @@ object SmartPlanner {
                 }
             }
         }
-        return Plan(graphics.sortedBy { it.atMs }, zooms.sortedBy { it.atMs })
+        return Plan(graphics.sortedBy { it.atMs }, zooms.sortedBy { it.atMs }, replaced)
     }
+
+    /** [s] cut at a word so it fits [max] letters; empty when not even the first word fits. */
+    private fun shorten(s: String, max: Int): String =
+        if (s.length <= max) s.takeIf { it.length >= 2 }.orEmpty() else s.take(max + 1).substringBeforeLast(' ', "").trimEnd(',', ' ', '-')
 
     /** Start of the word in [line] that best matches the label, so the pop-up lands as it's said. */
     private fun anchor(line: Line, label: String): Long {

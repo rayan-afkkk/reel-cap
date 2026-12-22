@@ -168,7 +168,30 @@ data class Effects(
     /** Where the speaker's head usually is, top and bottom, as fractions of the frame height; -1 when not known. */
     val headTop: Float = -1f,
     val headBottom: Float = -1f,
+    /** A small icon or handle that stays in one corner through the whole video, when the person asks for one. */
+    val badge: CornerBadge? = null,
 )
+
+enum class Corner(val label: String) {
+    TOP_LEFT("top left"), TOP_RIGHT("top right"), BOTTOM_LEFT("bottom left"), BOTTOM_RIGHT("bottom right");
+
+    val left: Boolean get() = this == TOP_LEFT || this == BOTTOM_LEFT
+    val top: Boolean get() = this == TOP_LEFT || this == TOP_RIGHT
+
+    companion object {
+        /** "top-right", "Bottom Left", "left"…; null when it names no corner. */
+        fun parse(text: String): Corner? {
+            val t = text.lowercase()
+            if (listOf("top", "bottom", "left", "right").none { it in t }) return null
+            val top = "bottom" !in t
+            return if ("left" in t) (if (top) TOP_LEFT else BOTTOM_LEFT) else (if (top) TOP_RIGHT else BOTTOM_RIGHT)
+        }
+    }
+}
+
+/** [icon] is a TopicIcons name, [text] a short handle; at least one is set. [bg] is white when null. */
+@Serializable
+data class CornerBadge(val icon: String = "", val text: String = "", val corner: Corner = Corner.TOP_RIGHT, val bg: Int? = null)
 
 /**
  * Where the speaker's face is through the video, for camera follow: face centres as fractions of the

@@ -327,7 +327,7 @@ private fun Intro(name: String, reading: Float?, brief: String, prompts: Int, ha
         VSpacer(6.dp)
         listOf(
             Lucide.Captions to "Caption style, size and position",
-            Lucide.Type to "Titles, pop-ups, lists and quotes",
+            Lucide.Type to "Titles, pop-ups, lists and a corner icon",
             Lucide.Scissors to "Pauses, cuts and zooms",
             Lucide.Palette to "Colour, and opening and ending screens",
         ).forEach { (icon, label) ->

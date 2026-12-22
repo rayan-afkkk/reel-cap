@@ -307,6 +307,12 @@ if [ -f test.mp4 ]; then
   shot 85_chat_thinking 4
   sleep 40; shot 86_chat_answer 0  # reading the video, then thinking
   launch --ez debug_chat_models true; shot 87_chat_models 2
+  back; sleep 1
+  launch --es debug_chat "'Add a claude icon at the corner of the whole video'"
+  sleep 40; shot 88_chat_badge 0
+  back; sleep 2; shot 88b_badge_editor 2
+  launch --es debug_chat "'Add a bot pop-up when I say captions'"
+  sleep 35; shot 88c_chat_popup 0
   back; sleep 1; back; sleep 1
 
   # ---------------------------------------------------------------- a video with music is refused

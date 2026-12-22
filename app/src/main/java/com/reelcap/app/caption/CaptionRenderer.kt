@@ -85,6 +85,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
             canvas.drawRect(0f, height - bar, width.toFloat(), height.toFloat(), barPaint)
         }
         if (effects.progressBar && timeline.durationMs > 0) drawProgress(canvas, width, height, timeMs, timeline.durationMs, style)
+        effects.badge?.let { drawBadge(canvas, width, height, it, effects.cinemaBars) }
         if (timeline.graphics.isNotEmpty()) graphicRenderer.draw(canvas, width, height, timeMs, timeline.graphics, style, effects) else graphicRenderer.clear()
         // A big-word slam takes the caption's place while it's on screen.
         val slam = timeline.motion?.slamAt(timeMs)
@@ -609,6 +610,46 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         canvas.drawRect(0f, 0f, w.toFloat(), barH, boxPaint)
         boxPaint.color = style.highlightColor
         canvas.drawRect(0f, 0f, w * clamp01(t.toFloat() / total), barH, boxPaint)
+    }
+
+    private val badgeIcon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    /** The icon or handle that stays in a corner, clear of where Reels, TikTok and Shorts put their buttons. */
+    private fun drawBadge(canvas: Canvas, w: Int, h: Int, b: com.reelcap.app.data.CornerBadge, bars: Boolean) {
+        val u = min(w.toFloat(), h * 9 / 16f) / 100f
+        val ph = 12f * u
+        val bg = b.bg ?: Color.WHITE
+        val ink = if (com.reelcap.app.data.CardColors.light(bg)) 0xFF111114.toInt() else Color.WHITE
+        val icon = if (b.icon.isEmpty()) 0f else 6.8f * u
+        fill.typeface = fonts.label
+        fill.textSize = 4.6f * u
+        fill.textAlign = Paint.Align.LEFT
+        fill.clearShadowLayer()
+        val tw = if (b.text.isEmpty()) 0f else fill.measureText(b.text)
+        val side = if (tw == 0f) (ph - icon) / 2 else 3.6f * u
+        val gap = if (icon > 0f && tw > 0f) 2.2f * u else 0f
+        val pw = side * 2 + icon + gap + tw
+        val tall = h > w
+        val l = if (b.corner.left) 5f * u else w - 5f * u - pw
+        val t = if (b.corner.top) h * (if (bars) 0.105f else if (tall) 0.075f else 0.05f) else h * (if (tall) 0.86f else if (bars) 0.895f else 0.95f) - ph
+        boxPaint.color = bg
+        boxPaint.setShadowLayer(2.4f * u, 0f, 0.8f * u, 0x40000000)
+        rect.set(l, t, l + pw, t + ph)
+        canvas.drawRoundRect(rect, ph / 2, ph / 2, boxPaint)
+        boxPaint.clearShadowLayer()
+        if (icon > 0f) {
+            badgeIcon.color = ink
+            badgeIcon.strokeWidth = 0.62f * u
+            TopicIcons.draw(canvas, b.icon, l + side + icon / 2, t + ph / 2, icon, badgeIcon)
+        }
+        if (tw > 0f) {
+            fill.color = ink
+            canvas.drawText(b.text, l + side + icon + gap, t + ph / 2 + fill.textSize * 0.35f, fill)
+        }
     }
 
     private fun drawHook(canvas: Canvas, w: Int, h: Int, t: Long, effects: Effects) {

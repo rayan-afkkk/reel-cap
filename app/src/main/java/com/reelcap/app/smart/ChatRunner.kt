@@ -103,7 +103,10 @@ class ChatRunner @Inject constructor(
             val answer = reply.text
             val took = SystemClock.elapsedRealtime() - started
             val outcome = ChatPlanner.apply(answer, project, lines)
-            store.updateOne(projectId, req.id) { it.copy(state = ChatState.DONE, answer = answer, reply = outcome.say, changes = outcome.changes, tookMs = took, thought = reply.thought.take(2000)) }
+            // Nothing it tried could be done: the request is given back.
+            val refund = outcome.failed && req.counted
+            if (refund) quota.giveBack(projectId)
+            store.updateOne(projectId, req.id) { it.copy(state = ChatState.DONE, counted = it.counted && !refund, answer = answer, reply = outcome.say, changes = outcome.changes, tookMs = took, thought = reply.thought.take(2000)) }
             // With the editor closed, the edit goes straight into the saved project.
             store.whileClosed(projectId) {
                 if (store.requests(projectId).value.firstOrNull { it.id == req.id }?.applied == false) {
@@ -112,7 +115,7 @@ class ChatRunner @Inject constructor(
                     store.updateOne(projectId, req.id) { it.copy(applied = true, changes = changes) }
                 }
             }
-            Analytics.event("chat_edit", if (outcome.changes.isEmpty()) "talk" else "edit")
+            Analytics.event("chat_edit", if (outcome.failed) "failed" else if (outcome.changes.isEmpty()) "talk" else "edit")
             Analytics.timing("Chat edit", took)
             if (!store.isVisible(projectId)) notifyDone(projectId, outcome.say)
         } catch (e: CancellationException) {
