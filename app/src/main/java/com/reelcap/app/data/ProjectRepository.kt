@@ -34,6 +34,10 @@ class ProjectRepository @Inject constructor(
     // instead of making the whole project unreadable.
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false; coerceInputValues = true }
     private val writeLock = Mutex()
+    /** Held across a whole [update], so two of them at once can't undo each other. */
+    private val updateLock = Mutex()
+    /** Projects deleted in this run: a late save from a worker or an editor must not bring one back. */
+    private val deleted = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     private val _projects = MutableStateFlow<List<Project>?>(null)
     /** All projects, newest first. Null until the first load completes. */
@@ -102,13 +106,18 @@ class ProjectRepository @Inject constructor(
             val f = File(d, "project.json")
             if (!f.exists()) null else runCatching { json.decodeFromString(Project.serializer(), f.readText()) }.getOrNull()
         }.orEmpty()
-        _projects.value = list.sortedByDescending { it.updatedAt }
+        // A project made or saved while this was reading wins over the copy just read.
+        _projects.update { newer ->
+            val fresh = newer.orEmpty()
+            val ids = fresh.map { it.id }.toSet()
+            (fresh + list.filterNot { it.id in ids || it.id in deleted }).sortedByDescending { it.updatedAt }
+        }
     }
 
     fun get(id: String): Project? = _projects.value?.firstOrNull { it.id == id }
 
     suspend fun load(id: String): Project? = withContext(Dispatchers.IO) {
-        get(id) ?: runCatching {
+        if (id in deleted) null else get(id) ?: runCatching {
             json.decodeFromString(Project.serializer(), File(dir(id), "project.json").readText())
         }.getOrNull()
     }
@@ -116,10 +125,13 @@ class ProjectRepository @Inject constructor(
     suspend fun save(project: Project, touch: Boolean = true): Project = withContext(Dispatchers.IO) {
         val p = if (touch) project.copy(updatedAt = System.currentTimeMillis()) else project
         writeLock.withLock {
+            if (p.id in deleted) return@withContext p
             try {
                 val d = dir(p.id).apply { mkdirs() }
                 val tmp = File(d, "project.json.tmp")
-                tmp.writeText(json.encodeToString(Project.serializer(), p))
+                val bytes = json.encodeToString(Project.serializer(), p).toByteArray()
+                // On disk for real before it takes the old file's place, so a flat battery can't leave an empty project.
+                tmp.outputStream().use { out -> out.write(bytes); out.flush(); runCatching { out.fd.sync() } }
                 if (!tmp.renameTo(File(d, "project.json"))) {
                     File(d, "project.json").writeText(tmp.readText())
                     tmp.delete()
@@ -129,9 +141,9 @@ class ProjectRepository @Inject constructor(
                 com.reelcap.app.analytics.Analytics.error(e, "save project")
                 warnSaveFailed(e)
             }
-        }
-        _projects.update { list ->
-            ((list ?: emptyList()).filterNot { it.id == p.id } + p).sortedByDescending { it.updatedAt }
+            _projects.update { list ->
+                ((list ?: emptyList()).filterNot { it.id == p.id } + p).sortedByDescending { it.updatedAt }
+            }
         }
         p
     }
@@ -149,18 +161,24 @@ class ProjectRepository @Inject constructor(
         }
     }
 
-    suspend fun update(id: String, transform: (Project) -> Project): Project? {
-        val current = load(id) ?: return null
-        return save(transform(current))
+    suspend fun update(id: String, touch: Boolean = true, transform: (Project) -> Project): Project? = updateLock.withLock {
+        val current = load(id) ?: return@withLock null
+        val next = transform(current)
+        if (next == current) current else save(next, touch)
     }
 
     suspend fun delete(id: String) = withContext(Dispatchers.IO) {
-        dir(id).deleteRecursively()
-        _projects.update { it?.filterNot { p -> p.id == id } }
+        writeLock.withLock {
+            deleted += id
+            dir(id).deleteRecursively()
+            _projects.update { it?.filterNot { p -> p.id == id } }
+        }
+        Unit
     }
 
     /** Re-inserts a project deleted moments ago (undo). Media is gone, so it is only kept in memory until saved. */
     suspend fun restore(project: Project, files: Map<String, ByteArray>) = withContext(Dispatchers.IO) {
+        deleted -= project.id
         val d = dir(project.id).apply { mkdirs() }
         try {
             files.forEach { (name, bytes) -> File(d, name).writeBytes(bytes) }
@@ -208,7 +226,9 @@ class ProjectRepository @Inject constructor(
         checkCanImport(uri, size)
         val d = dir(id).apply { mkdirs() }
         val now = System.currentTimeMillis()
-        val template = Templates.byId(settings.defaultTemplateId) ?: Templates.all.first()
+        // What a new video starts with can be set over the air; otherwise the person's own settings decide.
+        val start = com.reelcap.app.update.Live.current.newVideo
+        val template = Templates.byId(start.template) ?: Templates.byId(settings.defaultTemplateId) ?: Templates.all.first()
         val project = Project(
             id = id,
             name = fileName.substringBeforeLast('.').take(40).ifBlank { "New reel" },
@@ -220,8 +240,9 @@ class ProjectRepository @Inject constructor(
             style = template.style,
             language = settings.language,
             script = settings.script,
-            cutSilences = settings.cutSilences,
-            autoZoom = settings.autoZoom,
+            cutSilences = start.cutPauses ?: settings.cutSilences,
+            autoZoom = start.autoZoom ?: settings.autoZoom,
+            autoGraphics = start.popUps ?: true,
             export = ExportSettings(resolution = settings.defaultResolution, fps = settings.defaultFps),
             fileName = fileName,
             sizeBytes = size,
@@ -231,7 +252,7 @@ class ProjectRepository @Inject constructor(
     }
 
     /**
-     * Stops before any copying when a video can't work: longer than [MAX_VIDEO_MS] (captioning that much
+     * Stops before any copying when a video can't work: longer than [maxVideoMs] (captioning that much
      * would run out of memory after a long wait) or bigger than the free space.
      */
     private fun checkCanImport(uri: Uri, size: Long) {
@@ -244,10 +265,10 @@ class ProjectRepository @Inject constructor(
                 runCatching { r.release() }
             }
         }.getOrNull()
-        if (durationMs != null && durationMs > MAX_VIDEO_MS) {
+        if (durationMs != null && durationMs > maxVideoMs) {
             throw UserFacingException(
                 "This video is ${durationMs / 60_000} minutes long. Edio is made for short videos: pick one up to " +
-                    "${MAX_VIDEO_MS / 60_000} minutes, or trim it in your gallery first.",
+                    "${maxVideoMs / 60_000} minutes, or trim it in your gallery first.",
             )
         }
         val need = size + 200L * 1024 * 1024 // the copy, plus room for its sound and thumbnails
@@ -300,7 +321,10 @@ class ProjectRepository @Inject constructor(
                     thumbFile(id).outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
                 }
             }
-            save(p.copy(durationMs = duration, width = w, height = h, rotation = rot, sizeBytes = target.length()).withDerived())
+            if (duration <= 0 || w <= 0 || h <= 0) throw UserFacingException("This file isn't a video Edio can read. Try a different video.")
+            // Onto the latest version: the language or template may have been changed while the video was copying.
+            update(id) { it.copy(durationMs = duration, width = w, height = h, rotation = rot, sizeBytes = target.length()).withDerived() }
+                ?: throw UserFacingException("This project was deleted.")
         } finally {
             retriever.release()
         }
@@ -322,6 +346,7 @@ class ProjectRepository @Inject constructor(
 
     companion object {
         /** Longest video Edio takes. Reels are short; captioning an hour of audio would run out of memory. */
-        const val MAX_VIDEO_MS = 15 * 60_000L
+        /** The longest video Edio takes (15 minutes unless changed over the air). */
+        val maxVideoMs: Long get() = com.reelcap.app.update.Live.current.limits.maxVideoMs
     }
 }

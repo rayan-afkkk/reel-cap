@@ -36,7 +36,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -219,10 +219,10 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
                 SRow(Lucide.Star, "Rate Edio") { openStore(context) }
                 SRow(Lucide.Mail, "Help & feedback") {
                     runCatching {
-                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${BillingConfig.SUPPORT_EMAIL}?subject=" + Uri.encode("Edio ${BuildConfig.VERSION_NAME} feedback"))))
+                        context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${com.reelcap.app.update.Live.current.links.email}?subject=" + Uri.encode("Edio ${BuildConfig.VERSION_NAME} feedback"))))
                     }.onFailure {
                         // No email app on this phone: show the address instead.
-                        android.widget.Toast.makeText(context, "Email us at ${BillingConfig.SUPPORT_EMAIL}", android.widget.Toast.LENGTH_LONG).show()
+                        android.widget.Toast.makeText(context, com.reelcap.app.update.LiveWords.of("Email us at ${com.reelcap.app.update.Live.current.links.email}"), android.widget.Toast.LENGTH_LONG).show()
                     }
                 }
                 SRow(Lucide.RotateCcw, "Restore purchases", last = true, onClick = vm::restore)

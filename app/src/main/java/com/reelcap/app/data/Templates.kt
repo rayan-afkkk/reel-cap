@@ -60,11 +60,16 @@ object Templates {
     /** Templates delivered over the air (see [com.reelcap.app.update.Live]), after the built-in ones. */
     @Volatile private var live: List<CaptionTemplate> = emptyList()
 
-    fun setLive(templates: List<CaptionTemplate>) {
+    /** Ids taken out of the lists over the air. Videos already using one keep it. */
+    @Volatile private var hidden: Set<String> = emptySet()
+
+    fun setLive(templates: List<CaptionTemplate>, hide: Set<String> = emptySet()) {
         live = templates.distinctBy { it.id }.filter { t -> builtIn.none { it.id == t.id } }
+        hidden = hide
     }
 
-    val all: List<CaptionTemplate> get() = builtIn + live
+    /** What people can pick from. Never empty: hiding everything is taken as a mistake. */
+    val all: List<CaptionTemplate> get() = (builtIn + live).let { l -> l.filterNot { it.id in hidden }.ifEmpty { l } }
 
-    fun byId(id: String?): CaptionTemplate? = all.firstOrNull { it.id == id }
+    fun byId(id: String?): CaptionTemplate? = (builtIn + live).firstOrNull { it.id == id }
 }

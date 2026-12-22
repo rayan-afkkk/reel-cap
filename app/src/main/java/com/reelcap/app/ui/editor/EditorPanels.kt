@@ -20,7 +20,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
+import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -223,7 +223,7 @@ fun ZoomPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismiss
  */
 @Composable
 fun SoundsPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismiss: () -> Unit) {
-    var chosen by remember { mutableStateOf(com.reelcap.app.data.SoundEffects.all.first().id) }
+    var chosen by remember { mutableStateOf(com.reelcap.app.data.SoundEffects.offered.first().id) }
     RCBottomSheet(onDismiss = onDismiss) {
         SheetTitle("Sounds") {
             Text("Add at playhead", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale { vm.addSoundAtPlayhead(chosen) }.padding(10.dp))
@@ -237,7 +237,7 @@ fun SoundsPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismi
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            com.reelcap.app.data.SoundEffects.all.forEach { e ->
+            com.reelcap.app.data.SoundEffects.offered.forEach { e ->
                 val sel = e.id == chosen
                 Row(
                     Modifier.clip(RCShapes.Pill)

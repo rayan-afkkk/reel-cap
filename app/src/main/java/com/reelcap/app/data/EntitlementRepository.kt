@@ -122,9 +122,13 @@ class EntitlementRepository @Inject constructor(
         _hasAi.value = aiPaid.value || free || debugUnlocked
     }
 
-    private fun setAi(value: Boolean) {
+    /** [proof] is Google's signed receipt; the chat shows it to Edio's server, which checks it really was bought. */
+    private fun setAi(value: Boolean, proof: Purchase? = null) {
         aiPaid.value = value
-        aiPrefs.edit().putBoolean("active", value).apply()
+        aiPrefs.edit().putBoolean("active", value).apply {
+            if (!value) { remove("receipt"); remove("signature") }
+            else if (proof != null) { putString("receipt", proof.originalJson); putString("signature", proof.signature) }
+        }.apply()
         publish()
     }
 
@@ -186,13 +190,13 @@ class EntitlementRepository @Inject constructor(
     suspend fun refreshPurchases(): Boolean? {
         if (!connect()) return null
         val subs = queryPurchases(ProductType.SUBS) ?: return null
-        val all = subs
+        val all = subs.filter { PurchaseProof.isGenuine(it.originalJson, it.signature) }
         all.forEach { acknowledge(it) }
         val bought = all.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }
         val ai = bought.any { p -> BillingConfig.AI_ID in p.products }
         val pro = ai || bought.any { p -> BillingConfig.SUBSCRIPTION_ID in p.products }
         proSubToken = subs.firstOrNull { p -> p.purchaseState == Purchase.PurchaseState.PURCHASED && BillingConfig.SUBSCRIPTION_ID in p.products }?.purchaseToken
-        setAi(ai)
+        setAi(ai, bought.firstOrNull { p -> BillingConfig.AI_ID in p.products })
         setPro(pro || debugUnlocked)
         return pro
     }
@@ -316,16 +320,18 @@ class EntitlementRepository @Inject constructor(
     override fun onPurchasesUpdated(result: BillingResult, purchases: MutableList<Purchase>?) {
         when (result.responseCode) {
             BillingClient.BillingResponseCode.OK -> scope.launch {
+                val purchases = purchases?.filter { PurchaseProof.isGenuine(it.originalJson, it.signature) }
                 purchases?.forEach { acknowledge(it) }
                 val active = purchases?.any { it.purchaseState == Purchase.PurchaseState.PURCHASED } == true
                 if (active) setPro(true)
-                if (purchases?.any { it.purchaseState == Purchase.PurchaseState.PURCHASED && BillingConfig.AI_ID in it.products } == true) setAi(true)
+                if (purchases?.any { it.purchaseState == Purchase.PurchaseState.PURCHASED && BillingConfig.AI_ID in it.products } == true) setAi(true, purchases.first { BillingConfig.AI_ID in it.products })
                 com.reelcap.app.analytics.Analytics.event(if (active) "purchase_done" else "purchase_pending", lastPlan)
                 _events.value = if (active) PurchaseEvent.Success else PurchaseEvent.Error("Your purchase is pending. Pro unlocks once it completes.")
             }
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> scope.launch {
-                refreshPurchases()
-                _events.value = PurchaseEvent.Success
+                // Already bought: only say so once Google Play confirms it, otherwise nothing would unlock.
+                _events.value = if (refreshPurchases() == true) PurchaseEvent.Success
+                else PurchaseEvent.Error("Google Play says you already have this plan, but Edio couldn't load it. Check your connection, then tap Restore.")
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> {
                 com.reelcap.app.analytics.Analytics.event("purchase_cancel", lastPlan)

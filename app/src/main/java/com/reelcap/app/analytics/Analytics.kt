@@ -75,7 +75,7 @@ object Analytics {
                     dirty = true
                 }
                 writeNow()
-                Cloud.capture("app_crash", mapOf("screen" to currentScreen, "error" to e.javaClass.simpleName, "message" to e.message.orEmpty().take(140), "at" to e.stackTrace.firstOrNull { it.className.startsWith("com.reelcap") }?.let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }))
+                Cloud.capture("app_crash", mapOf("screen" to currentScreen, "error" to e.javaClass.simpleName, "message" to e.message.orEmpty().take(140), "at" to e.stackTrace.firstOrNull { f -> listOf("java.", "javax.", "android.", "dalvik.", "libcore.", "com.android.").none { f.className.startsWith(it) } }?.let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }))
                 Cloud.persistNow()
             }
             previous?.uncaughtException(t, e)
@@ -186,7 +186,7 @@ object Analytics {
                 "where" to where,
                 "error" to e.javaClass.simpleName,
                 "message" to e.message.orEmpty().take(140),
-                "at" to e.stackTrace.firstOrNull { it.className.startsWith("com.reelcap") }?.let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" },
+                "at" to e.stackTrace.firstOrNull { f -> listOf("java.", "javax.", "android.", "dalvik.", "libcore.", "com.android.").none { f.className.startsWith(it) } }?.let { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" },
             ),
         )
     }

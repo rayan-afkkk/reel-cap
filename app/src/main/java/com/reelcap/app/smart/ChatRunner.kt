@@ -40,14 +40,22 @@ class ChatRunner @Inject constructor(
 
     /** Starts answering whatever is waiting for [projectId], unless that's already happening. */
     fun kick(projectId: String) {
-        if (jobs[projectId]?.isActive == true) return
-        jobs[projectId] = scope.launch {
-            while (true) {
-                val req = store.requests(projectId).value.firstOrNull { it.state == ChatState.WAITING || it.state == ChatState.RUNNING } ?: break
-                answer(projectId, req)
+        synchronized(jobs) {
+            if (jobs[projectId]?.isActive == true) return
+            val job = scope.launch {
+                while (true) {
+                    val req = next(projectId) ?: break
+                    answer(projectId, req)
+                }
             }
+            jobs[projectId] = job
+            // A message sent in the moment this was finishing would otherwise wait for the next one.
+            job.invokeOnCompletion { e -> if (e == null && next(projectId) != null) kick(projectId) }
         }
     }
+
+    private fun next(projectId: String): ChatRequest? =
+        store.requests(projectId).value.firstOrNull { it.state == ChatState.WAITING || it.state == ChatState.RUNNING }
 
     /** Stops the answer in progress and everything waiting; prompts that got no answer are given back. */
     suspend fun stop(projectId: String) {
@@ -135,8 +143,8 @@ class ChatRunner @Inject constructor(
         val name = projects.load(projectId)?.name ?: "Your reel"
         val n = NotificationCompat.Builder(context, ReelCapApp.CHANNEL_READY)
             .branded(context)
-            .setContentTitle("Your edit is ready")
-            .setContentText("$name: $say")
+            .setContentTitle(com.reelcap.app.update.LiveWords.of("Your edit is ready"))
+            .setContentText(com.reelcap.app.update.LiveWords.of("$name: $say"))
             .setStyle(NotificationCompat.BigTextStyle().bigText("$name: $say"))
             .setContentIntent(openIntent(projectId))
             .setAutoCancel(true)

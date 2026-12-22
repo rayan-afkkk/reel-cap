@@ -40,7 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.reelcap.app.ui.components.glass
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
+import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlin.math.roundToInt
@@ -263,12 +263,23 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     LaunchedEffect(state.selectedCard) { cardLengthOpen = false; cardColorOpen = false }
 
     LaunchedEffect(vm) {
-        while (true) withFrameMillis {
+        // Every frame while it plays; a slow look now and then while it doesn't, so a paused editor lets the phone rest.
+        while (true) {
+            if (vm.moving) withFrameMillis { } else kotlinx.coroutines.delay(40)
             position = vm.editedPosition()
             vm.syncBRoll(position)
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.pause(); vm.flush() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.pullExportSettings() }
+    val gone by vm.gone.collectAsStateWithLifecycle()
+    LaunchedEffect(gone) {
+        if (gone) {
+            android.widget.Toast.makeText(context, com.reelcap.app.update.LiveWords.of("This project isn't on your phone anymore."), android.widget.Toast.LENGTH_SHORT).show()
+            kotlinx.coroutines.delay(600) // let the screen finish sliding in, or going back is ignored
+            onBack()
+        }
+    }
     // While the editor is on screen, a finished chat answer shows here instead of as a notification.
     androidx.lifecycle.compose.LifecycleStartEffect(vm) {
         vm.setEditorVisible(true)
@@ -309,7 +320,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                     "Export",
                     style = RCType.Button.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = RC.OnInk,
                     modifier = Modifier.shadow(10.dp, RCShapes.Pill, ambientColor = RC.Accent, spotColor = RC.Accent).clip(RCShapes.Pill).background(RC.Accent)
-                        .pressScale(enabled = project != null) { vm.pause(); vm.flush(); onExport(vm.id) }
+                        .pressScale(enabled = project != null) { vm.pause(); vm.flushThen { onExport(vm.id) } }
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                 )
             }
@@ -500,8 +511,9 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 val liveUi = com.reelcap.app.update.Live.current.ui
                                 val simpleSet = liveUi.simpleTools.mapNotNull { n -> Panel.entries.firstOrNull { com.reelcap.app.ui.update.toolKey(it.name) == com.reelcap.app.ui.update.toolKey(n) } }
                                     .toSet().ifEmpty { SimplePanels }
+                                val hidden = liveUi.hideTools.map { com.reelcap.app.ui.update.toolKey(it) }.toSet()
                                 com.reelcap.app.ui.update.orderedByLive(Panel.entries, liveUi.toolOrder) { it.name }
-                                    .filter { (!simple || it in simpleSet) && (it != Panel.Chat || (com.reelcap.app.update.Live.current.ai.on && com.reelcap.app.update.Live.current.ai.safeEndpoint != null)) }.forEach { p ->
+                                    .filter { (!simple || it in simpleSet) && com.reelcap.app.ui.update.toolKey(it.name) !in hidden && (it != Panel.Chat || (com.reelcap.app.update.Live.current.ai.on && com.reelcap.app.update.Live.current.ai.safeEndpoint != null)) }.forEach { p ->
                                     ToolItem(p.icon, if (p == Panel.Chat) com.reelcap.app.update.Live.current.ai.safeName.substringAfterLast(' ') else p.label, active = panel == p, enabled = project != null, width = ToolWidth) {
                                         haptic.tick(); vm.pause()
                                         com.reelcap.app.analytics.Analytics.event("tool_open", p.name)
@@ -533,6 +545,24 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     // -------------------------------------------------------------------- dialogs
     val ideasOpen by vm.brollIdeasOpen.collectAsStateWithLifecycle()
     if (project != null && ideasOpen) BRollIdeasSheet(vm, brollThumbs)
+    LaunchedEffect(vm) {
+        // Screenshot runs open a tool by its name, however the toolbar is ordered or scrolled.
+        com.reelcap.app.ui.navigation.DebugNav.panel.collect { name ->
+            if (name == null) return@collect
+            com.reelcap.app.ui.navigation.DebugNav.panel.value = null
+            val key = com.reelcap.app.ui.update.toolKey(name)
+            chatOpen = false; addingText = false
+            when (val p = Panel.entries.firstOrNull { com.reelcap.app.ui.update.toolKey(it.name) == key }) {
+                null -> panel = null
+                Panel.Text -> { panel = null; addingText = true }
+                Panel.Chat -> { panel = null; chatOpen = true }
+                Panel.Split -> { panel = null; vm.splitAtPlayhead() }
+                Panel.Speed -> { panel = null; vm.selectClipAt(vm.editedPosition()); speedOpen = true }
+                Panel.AddClip -> Unit
+                else -> panel = p
+            }
+        }
+    }
     LaunchedEffect(vm) {
         com.reelcap.app.ui.navigation.DebugNav.closeIdeas.collect { c ->
             if (c) { com.reelcap.app.ui.navigation.DebugNav.closeIdeas.value = false; vm.closeBRollIdeas(); if (panel == Panel.Brief) panel = null }

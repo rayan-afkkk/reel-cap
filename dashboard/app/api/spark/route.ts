@@ -1,3 +1,4 @@
+import { createHash, createPublicKey, verify } from "node:crypto";
 import { NextResponse } from "next/server";
 
 /**
@@ -9,7 +10,30 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 type Msg = { user: boolean; text: string };
-type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string; thinking?: string };
+type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string; thinking?: string; purchase?: { receipt?: string; signature?: string } };
+
+/**
+ * The AI plan's receipt, checked against Google Play's signature. Only when PLAY_LICENSE_KEY is set in
+ * Vercel (Play Console → Monetise with Play → Monetisation setup; it is a public key). Returns an id for
+ * the purchase, null when it isn't genuine, or undefined when the check is off.
+ */
+function buyer(p: Body["purchase"]): string | null | undefined {
+  const key = process.env.PLAY_LICENSE_KEY?.trim();
+  if (!key) return undefined;
+  try {
+    const receipt = String(p?.receipt ?? "");
+    const signature = String(p?.signature ?? "");
+    if (!receipt || !signature || receipt.length > 4000) return null;
+    const pub = createPublicKey({ key: Buffer.from(key, "base64"), format: "der", type: "spki" });
+    if (!verify("RSA-SHA1", Buffer.from(receipt), pub, Buffer.from(signature, "base64"))) return null;
+    const r = JSON.parse(receipt) as { packageName?: string; productId?: string; productIds?: string[]; purchaseToken?: string };
+    const ids = r.productIds ?? (r.productId ? [r.productId] : []);
+    if (r.packageName !== "com.reelcap.app" || !ids.includes("edio_ai") || !r.purchaseToken) return null;
+    return createHash("sha256").update(r.purchaseToken).digest("hex").slice(0, 32);
+  } catch {
+    return null;
+  }
+}
 
 const MODELS = (process.env.GEMINI_MODELS || "gemini-3.1-flash-lite,gemini-3.5-flash-lite")
   .split(",").map((m) => m.trim()).filter(Boolean);
@@ -61,8 +85,11 @@ export async function POST(req: Request) {
   const thinking = typeof body.thinking === "string" && LEVELS.includes(body.thinking) ? body.thinking : null;
   const budget = thinking ? { minimal: 512, low: 2048, medium: 6144, high: 12288 }[thinking]! : 0;
 
+  const bought = buyer(body.purchase);
+  if (bought === null) return fail(402, "Spark comes with the AI plan. If you have it, open Settings and tap Restore purchases.");
+
   const day = new Date().toISOString().slice(0, 10);
-  const counts = await count([`spark:${day}:all`, `spark:${day}:${install}`]);
+  const counts = await count([`spark:${day}:all`, `spark:${day}:${bought ?? install}`]);
   if (counts) {
     if (counts[0] > ALL_PER_DAY) return fail(429, "Spark is very busy today. Try again tomorrow.");
     if (counts[1] > PER_INSTALL_PER_DAY) return fail(429, "That's a lot of requests today. Try again tomorrow.");

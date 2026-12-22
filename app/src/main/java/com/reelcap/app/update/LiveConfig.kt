@@ -41,7 +41,59 @@ data class LiveConfig(
     val freeAccess: FreeAccess = FreeAccess(),
     val ai: Ai = Ai(),
     val free: Free = Free(),
+    val limits: Limits = Limits(),
+    val links: Links = Links(),
+    val onboarding: Onboarding = Onboarding(),
+    val newVideo: NewVideo = NewVideo(),
+    /** Replaces the privacy policy and terms in the app. Null keeps the built-in text. */
+    val legal: Legal? = null,
+    /** SHA-256 of the certificates a real Edio is signed with. Empty skips that check (see AppGuard). */
+    val signers: List<String> = emptyList(),
 ) {
+    /** How long a video may be, and how big an export. */
+    @Serializable
+    data class Limits(val maxVideoMinutes: Int = 15, val export4k: Boolean = true, val export60: Boolean = true) {
+        val maxVideoMs: Long get() = maxVideoMinutes.coerceIn(1, 30) * 60_000L
+    }
+
+    /** Addresses the app uses. Null keeps the built-in one, so a moved file never needs a new version. */
+    @Serializable
+    data class Links(
+        val supportEmail: String? = null,
+        /** The voice files Remove music downloads once (a .tar.bz2 with the same two files inside). */
+        val voiceSetup: String? = null,
+        /** Folder the caption engine files are downloaded from; the file name is added to it. */
+        val captionSetup: String? = null,
+    ) {
+        val email: String get() = supportEmail?.trim()?.takeIf { EMAIL.matches(it) } ?: com.reelcap.app.data.BillingConfig.SUPPORT_EMAIL
+        val safeVoiceSetup: String? get() = https(voiceSetup)
+        val safeCaptionSetup: String? get() = https(captionSetup)?.trimEnd('/')
+    }
+
+    /** The first-run screens: ones to leave out by name, and whether the plans come up at the end. */
+    @Serializable
+    data class Onboarding(val skip: List<String> = emptyList(), val showPlans: Boolean = true) {
+        fun shows(step: String): Boolean = skip.none { it.trim().equals(step, true) }
+    }
+
+    /** What a new video starts with. Null leaves it to the person's own settings (or the built-in choice). */
+    @Serializable
+    data class NewVideo(
+        val template: String? = null,
+        val cutPauses: Boolean? = null,
+        val autoZoom: Boolean? = null,
+        val popUps: Boolean? = null,
+    )
+
+    @Serializable
+    data class Legal(val updated: String = "", val privacy: List<Section> = emptyList(), val terms: List<Section> = emptyList()) {
+        @Serializable
+        data class Section(val title: String, val body: String)
+
+        /** A half-finished file must not leave people without a policy. */
+        fun usable(list: List<Section>): List<Section>? = list.filter { it.title.isNotBlank() && it.body.isNotBlank() }.takeIf { it.size >= 5 }
+    }
+
     /**
      * The chat that edits by request, on the AI plan. [model] is the Gemini model behind [name],
      * reached through [endpoint] (Edio's Vercel site, which holds the key); [on] false hides it
@@ -125,6 +177,12 @@ data class LiveConfig(
         val accentDark: String? = null,
         /** Replacement words for the keys listed in ota/README.md, e.g. "home.title". */
         val text: Map<String, String> = emptyMap(),
+        /** Any other words in the app: what it says now → what it should say. See [LiveWords]. */
+        val words: Map<String, String> = emptyMap(),
+        /** Editor tools, caption templates (by id) and sounds that are taken away for now. */
+        val hideTools: List<String> = emptyList(),
+        val hideTemplates: List<String> = emptyList(),
+        val hideSounds: List<String> = emptyList(),
         /** Editor tools in this order (names like "Captions", "Style"); tools left out follow in their usual order. */
         val toolOrder: List<String> = emptyList(),
         /** Tools shown in the simple editor. Empty keeps the built-in set. */
@@ -169,7 +227,22 @@ data class LiveConfig(
          */
         val pro: List<String>? = null,
         val ai: List<String>? = null,
-    )
+        /** Plans shown, in this order. Empty shows all of them in the usual order. */
+        val plans: List<String> = emptyList(),
+        /** Seconds before the close button appears on the plans after onboarding (0 to 10). */
+        val closeSeconds: Int = 5,
+        /** https picture on the paywall instead of the built-in one. */
+        val imageUrl: String? = null,
+    ) {
+        val closeMs: Long get() = closeSeconds.coerceIn(0, 10) * 1000L
+        val safeImage: String? get() = imageUrl?.trim()?.takeIf { it.startsWith("https://") && it.length < 300 }
+
+        /** [items] with only the plans listed in [plans], in that order; all of them if none of the names match. */
+        fun <T> arrange(items: List<T>, name: (T) -> String): List<T> {
+            if (plans.isEmpty()) return items
+            return plans.mapNotNull { p -> items.firstOrNull { name(it).equals(p.trim(), true) } }.distinct().ifEmpty { items }
+        }
+    }
 
     @Serializable
     data class Flags(
@@ -180,6 +253,8 @@ data class LiveConfig(
         val updatePrompts: Boolean = true,
         /** Off stops sending anonymous usage to the dashboard (events wait on the phone). */
         val cloudAnalytics: Boolean = true,
+        /** Off lets copies of the app that were changed and re-signed run (see [com.reelcap.app.guard.AppGuard]). */
+        val guard: Boolean = true,
     )
 
     @Serializable
@@ -233,6 +308,8 @@ data class LiveConfig(
     }
 }
 
+private val EMAIL = Regex("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}")
+private fun https(url: String?): String? = url?.trim()?.takeIf { it.startsWith("https://") && it.length in 12..300 }
 private val DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
 internal fun liveToday(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
 
@@ -301,7 +378,8 @@ object Live {
     private fun apply(c: LiveConfig) {
         if (c.schema > SUPPORTED_SCHEMA) return // A newer format than this build understands: keep what we have.
         _config.value = c
-        com.reelcap.app.data.Templates.setLive(c.templates.mapNotNull { runCatching { it.toTemplate() }.getOrNull() })
+        LiveWords.set(c.ui.words)
+        com.reelcap.app.data.Templates.setLive(c.templates.mapNotNull { runCatching { it.toTemplate() }.getOrNull() }, c.ui.hideTemplates.map { it.trim().lowercase() }.toSet())
     }
 
     /** For tests and screenshot runs. */

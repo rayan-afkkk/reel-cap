@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -72,12 +71,12 @@ fun AppAlert(
     if (visible) BackHandler(onBack = onDismiss)
     AnimatedVisibility(state, enter = fadeIn(tween(200)), exit = fadeOut(tween(160))) {
         Box(
-            Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (android.os.Build.VERSION.SDK_INT >= 31) 0.28f else 0.5f))
+            Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (android.os.Build.VERSION.SDK_INT >= 31) 0.4f else 0.5f))
                 .clickable(remember { MutableInteractionSource() }, indication = null) { },
             contentAlignment = Alignment.Center,
         ) {
             run {
-                val card = if (RC.dark) Color(0xF02A2624) else Color(0xF5F6F3EF)
+                val card = if (RC.dark) Color(0xFF1D1D20) else Color.White // solid: not every screen behind it is blurred
                 val hairline = if (RC.dark) Color.White.copy(alpha = 0.13f) else Color.Black.copy(alpha = 0.12f)
                 Column(
                     Modifier.animateEnterExit(

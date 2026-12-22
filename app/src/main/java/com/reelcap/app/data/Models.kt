@@ -74,6 +74,12 @@ object SoundEffects {
         Effect("glitch", "Glitch"),
     )
 
+    /** The ones people can pick (some may be taken away over the air). */
+    val offered: List<Effect> get() {
+        val hide = com.reelcap.app.update.Live.current.ui.hideSounds.map { it.trim().lowercase() }
+        return if (hide.isEmpty()) all else all.filterNot { it.id in hide }.ifEmpty { all }
+    }
+
     fun label(id: String) = all.firstOrNull { it.id == id }?.label ?: id.replaceFirstChar { it.uppercase() }
     fun asset(id: String) = "sfx/$id.m4a"
 }

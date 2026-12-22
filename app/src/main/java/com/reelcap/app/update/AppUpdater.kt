@@ -209,7 +209,10 @@ object AppUpdater {
             val m = playManager ?: return
             m.appUpdateInfo.addOnSuccessListener { info ->
                 val type = if (s.required && info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) AppUpdateType.IMMEDIATE else AppUpdateType.FLEXIBLE
-                if (type == AppUpdateType.FLEXIBLE) m.registerListener(playListener)
+                if (type == AppUpdateType.FLEXIBLE) {
+                    m.unregisterListener(playListener) // once, however often Update is tapped
+                    m.registerListener(playListener)
+                }
                 runCatching {
                     m.startUpdateFlowForResult(info, activity, AppUpdateOptions.newBuilder(type).build(), REQUEST_CODE)
                 }.onFailure { _state.value = UpdateState.Failed("Couldn't start the update.") }

@@ -162,6 +162,10 @@ class EditorViewModel @Inject constructor(
     val message: StateFlow<String?> = _message.asStateFlow()
     fun clearMessage() { _message.value = null }
 
+    /** The project no longer exists (deleted, or opened from an old notification): the screen closes. */
+    private val _gone = MutableStateFlow(false)
+    val gone: StateFlow<Boolean> = _gone.asStateFlow()
+
     /** An added clip had music, which Edio took out: the editor shows a pop-up saying so. */
     private val _musicRemovedNotice = MutableStateFlow(false)
     val musicRemovedNotice: StateFlow<Boolean> = _musicRemovedNotice.asStateFlow()
@@ -228,7 +232,7 @@ class EditorViewModel @Inject constructor(
         viewModelScope.launch {
             // Before loading, so a chat answer finishing in the background waits for this editor to apply it.
             chatStore.attach(id)
-            var p = repo.load(id) ?: return@launch
+            var p = repo.load(id) ?: run { _gone.value = true; return@launch }
             val needsGraphics = p.autoGraphics && (!p.graphicsDetected || !p.topicsDetected)
             if (needsGraphics) {
                 // Projects made before motion graphics (or topic pop-ups) existed: detect once on open.
@@ -281,6 +285,9 @@ class EditorViewModel @Inject constructor(
             if (wasCard) { cardJob?.cancel(); player.play() }
         }
     }
+
+    /** Something is moving on the preview, so the screen needs every frame. */
+    val moving: Boolean get() = _playing.value || player.isPlaying || cardJob?.isActive == true
 
     fun togglePlay() { if (_playing.value) pause() else play() }
 
@@ -363,8 +370,11 @@ class EditorViewModel @Inject constructor(
 
     private fun apply(p: Project, pushHistory: Boolean = true, save: Boolean = true) {
         val old = _state.value.project
-        if (pushHistory && old != null) {
-            undo.addLast(old)
+        // A drag that was cut short (a call, the app switcher) is one step back together with this edit.
+        val before = liveBase ?: old
+        if (pushHistory && before != null) {
+            liveBase = null
+            undo.addLast(before)
             if (undo.size > 100) undo.removeFirst()
             redo.clear()
         }
@@ -381,6 +391,12 @@ class EditorViewModel @Inject constructor(
             selectedCard = _state.value.selectedCard?.takeIf { (it == INTRO && p.intro != null) || (it == OUTRO && p.outro != null) },
         )
         loadBRollThumbs(p)
+        // The screen being shown was removed or made shorter: go on from the video instead of a time that's gone.
+        val card = cardAt
+        if (card != null && !map.onCard(card)) {
+            cardAt = null
+            if (cardJob?.isActive == true) { cardJob?.cancel(); cardJob = null; _playing.value = false }
+        }
         updatePlaylist(p, position?.let { map.toEdited(it) })
         applyAudio(p.audio)
         if (save) scheduleSave(p)
@@ -398,11 +414,30 @@ class EditorViewModel @Inject constructor(
 
     /** Writes any pending autosave immediately (e.g. on back). */
     fun flush() {
+        commitLive()
         val p = _state.value.project ?: return
         if (saveJob?.isActive == true) {
             saveJob?.cancel()
-            viewModelScope.launch { repo.save(p) }
+            // In the app's scope: leaving the editor must not cancel the save.
+            flushJob = appScope.launch { repo.save(p) }
         }
+    }
+
+    private var flushJob: Job? = null
+
+    /** Saves, waits for it, then goes on (the export screen reads the project from storage). */
+    fun flushThen(next: () -> Unit) {
+        flush()
+        viewModelScope.launch { flushJob?.join(); next() }
+    }
+
+    /** Back from the export screen: its choices (quality, frame, voice) belong to the open project too. */
+    fun pullExportSettings() {
+        val p = _state.value.project ?: return
+        if (addJob?.isActive == true || saveJob?.isActive == true || flushJob?.isActive == true) return
+        val saved = repo.get(id) ?: return
+        val next = p.copy(export = saved.export, audio = saved.audio, status = saved.status, lastExportUri = saved.lastExportUri)
+        if (next != p) apply(next, pushHistory = false, save = false)
     }
 
     private inline fun edit(transform: (Project) -> Project) {
@@ -412,15 +447,28 @@ class EditorViewModel @Inject constructor(
     }
 
     fun undo() {
+        commitLive()
         val prev = undo.removeLastOrNull() ?: return
-        _state.value.project?.let { redo.addLast(it) }
-        apply(prev, pushHistory = false)
+        val now = _state.value.project
+        now?.let { redo.addLast(it) }
+        apply(prev.keeping(now), pushHistory = false)
     }
+
+    /** What isn't an edit stays as it is through undo and redo: the found face, export choices, what was seen. */
+    private fun Project.keeping(now: Project?): Project = if (now == null) this else copy(
+        track = now.track ?: track,
+        briefSeen = now.briefSeen,
+        brollPrompted = now.brollPrompted,
+        export = now.export,
+        status = now.status,
+        lastExportUri = now.lastExportUri,
+    )
 
     fun redo() {
         val next = redo.removeLastOrNull() ?: return
-        _state.value.project?.let { undo.addLast(it) }
-        apply(next, pushHistory = false)
+        val now = _state.value.project
+        now?.let { undo.addLast(it) }
+        apply(next.keeping(now), pushHistory = false)
     }
 
     /** Only one thing is selected at a time; the bottom toolbar switches to its actions. */
@@ -642,8 +690,9 @@ class EditorViewModel @Inject constructor(
                 }
                 launch(Dispatchers.IO) { AudioAnalysis.readFloats(repo.waveformFile(id))?.let { _waveform.value = it } }
                 launch(Dispatchers.IO) { loadFilmstrip(next) }
+                if (!result.captioned) _message.value = "Clip added, but its captions couldn't be made. Add them from the Captions tool."
                 if (result.musicRemoved) _musicRemovedNotice.value = true
-                else _message.value = "Clip added at the end. Long press it on the timeline to move it."
+                else if (result.captioned) _message.value = "Clip added at the end. Long press it on the timeline to move it."
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // Stopped part way: the video may already be the joined one, so take the saved project.
                 viewModelScope.launch { repo.load(id)?.let { saved -> playlistKey = null; apply(saved, pushHistory = false, save = false) } }
@@ -733,13 +782,15 @@ class EditorViewModel @Inject constructor(
 
     /** Watches the playhead while the video plays and fires each sound effect it passes. */
     private fun startSoundCues() = viewModelScope.launch {
-        // Load the sounds in use up front, so the first one isn't late.
-        _state.value.project?.sfx?.map { it.kind }?.distinct()?.forEach { soundId(it) }
         var prev = -1L
+        var loadedFor: List<com.reelcap.app.data.SoundCue>? = null
         while (true) {
-            delay(25)
             val cues = _state.value.project?.sfx
-            if (cues.isNullOrEmpty() || !player.isPlaying || cardAt != null) { prev = -1L; continue }
+            // Load the sounds in use up front, so the first one isn't late.
+            if (cues != null && cues !== loadedFor) { loadedFor = cues; cues.map { it.kind }.distinct().forEach { soundId(it) } }
+            // Nothing to play: look again now and then instead of forty times a second.
+            if (cues.isNullOrEmpty() || !player.isPlaying || cardAt != null) { prev = -1L; delay(if (cues.isNullOrEmpty()) 500 else 60); continue }
+            delay(25)
             val src = _state.value.timeMap.toSource(editedPosition())
             // Only small steps forward: a seek or a jump over a cut doesn't fire what it skipped.
             if (prev >= 0 && src > prev && src - prev < 400) {

@@ -93,4 +93,48 @@ class LiveConfigTest {
         assertTrue(b.activeNow(1))
         assertFalse(LiveConfig.Banner("", "T").activeNow(1))
     }
+
+    @Test fun limitsLinksAndOnboardingStaySafe() {
+        val c = parse("""{"limits":{"maxVideoMinutes":900,"export4k":false},"links":{"supportEmail":"nope","voiceSetup":"http://x.com/a","captionSetup":"https://x.com/m/"},"onboarding":{"skip":["spark"]}}""")
+        assertEquals(30 * 60_000L, c.limits.maxVideoMs)
+        assertFalse(c.limits.export4k)
+        assertEquals(com.reelcap.app.data.BillingConfig.SUPPORT_EMAIL, c.links.email)
+        assertNull(c.links.safeVoiceSetup)
+        assertEquals("https://x.com/m", c.links.safeCaptionSetup)
+        assertFalse(c.onboarding.shows("Spark"))
+        assertTrue(c.onboarding.shows("Goal"))
+        assertEquals(15 * 60_000L, LiveConfig().limits.maxVideoMs)
+    }
+
+    @Test fun paywallPlansCanBeOrderedButNeverEmpty() {
+        val all = listOf("YEARLY", "MONTHLY", "AI")
+        assertEquals(listOf("AI", "MONTHLY"), LiveConfig.PaywallUi(plans = listOf("ai", "Monthly", "ai")).arrange(all) { it })
+        assertEquals(all, LiveConfig.PaywallUi(plans = listOf("weekly")).arrange(all) { it })
+        assertEquals(all, LiveConfig.PaywallUi().arrange(all) { it })
+        assertEquals(10_000L, LiveConfig.PaywallUi(closeSeconds = 99).closeMs)
+    }
+
+    @Test fun halfWrittenLegalTextIsIgnored() {
+        val s = LiveConfig.Legal.Section("a", "b")
+        assertNull(LiveConfig.Legal().usable(List(3) { s }))
+        assertNull(LiveConfig.Legal().usable(List(6) { s.copy(body = " ") }))
+        assertEquals(6, LiveConfig.Legal().usable(List(6) { s })!!.size)
+    }
+
+    @Test fun anyWordsCanBeReplacedKeepingNumbers() {
+        val w = mapOf("Export video" to "Save it", "# of # free videos left this week" to "# free edits left (of #)", "Hi" to "Yo #1")
+        assertEquals("Save it", LiveWords.swap(w, "Export video"))
+        assertEquals("2 free edits left (of 3)", LiveWords.swap(w, "2 of 3 free videos left this week"))
+        assertEquals("Export", LiveWords.swap(w, "Export"))
+        assertEquals("7 days", LiveWords.swap(w, "7 days"))
+        assertEquals("Yo #1", LiveWords.swap(w, "Hi"))
+    }
+
+    @Test fun guardOnlyBlocksWhenARealFingerprintIsListed() {
+        val a = "ab".repeat(32); val b = "cd".repeat(32)
+        assertTrue(com.reelcap.app.guard.AppGuard.allowed(emptyList(), listOf(b)))
+        assertTrue(com.reelcap.app.guard.AppGuard.allowed(listOf("not a fingerprint"), listOf(b)))
+        assertTrue(com.reelcap.app.guard.AppGuard.allowed(listOf(a.uppercase().chunked(2).joinToString(":")), listOf(a)))
+        assertFalse(com.reelcap.app.guard.AppGuard.allowed(listOf(a), listOf(b)))
+    }
 }

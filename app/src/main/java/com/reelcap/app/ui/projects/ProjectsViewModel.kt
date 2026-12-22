@@ -62,9 +62,14 @@ class ProjectsViewModel @Inject constructor(
     fun requestDelete(id: String) = pendingDelete.update { it + id }
     fun undoDelete(id: String) = pendingDelete.update { it - id }
     fun commitDelete(id: String) = viewModelScope.launch {
-        WorkManager.getInstance(context).cancelUniqueWork(ProcessingWorker.workName(id))
+        stopWork(id)
         repo.delete(id)
         pendingDelete.update { it - id }
+    }
+
+    private fun stopWork(id: String) = WorkManager.getInstance(context).run {
+        cancelUniqueWork(ProcessingWorker.workName(id))
+        cancelUniqueWork(com.reelcap.app.work.MusicRemovalWorker.workName(id))
     }
 
     fun rename(id: String, name: String) = viewModelScope.launch { repo.rename(id, name) }
@@ -72,8 +77,10 @@ class ProjectsViewModel @Inject constructor(
 
     fun retryIfFailed(project: Project) {
         if (project.stage == Stage.FAILED && !project.musicBlocked) {
-            viewModelScope.launch { repo.update(project.id) { it.copy(stage = Stage.PROCESSING, errorMessage = null) } }
-            ProcessingWorker.enqueue(context, project.id, restart = true)
+            appScope.launch {
+                repo.update(project.id) { it.copy(stage = Stage.PROCESSING, errorMessage = null) }
+                ProcessingWorker.enqueue(context, project.id, restart = true)
+            }
         }
     }
 
@@ -81,7 +88,7 @@ class ProjectsViewModel @Inject constructor(
         // Anything still pending when the screen goes away is deleted for real.
         val pending = pendingDelete.value
         if (pending.isNotEmpty()) {
-            appScope.launch { pending.forEach { repo.delete(it) } }
+            appScope.launch { pending.forEach { stopWork(it); repo.delete(it) } }
         }
         super.onCleared()
     }

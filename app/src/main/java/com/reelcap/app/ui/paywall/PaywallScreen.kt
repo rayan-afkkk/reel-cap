@@ -30,7 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,7 +104,7 @@ private fun Modifier.hardShadow(color: Color, dx: Dp, dy: Dp, radius: Dp) = draw
 @Composable
 fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Long = 0) {
     val vm: PaywallViewModel = hiltViewModel()
-    val products by vm.products.collectAsStateWithLifecycle()
+    val loaded by vm.products.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
     val event by vm.events.collectAsStateWithLifecycle()
     val restoring by vm.restoring.collectAsStateWithLifecycle()
@@ -128,6 +128,11 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
     val badgePlan = livePlan ?: Plan.YEARLY
     val badgeText = liveUi.ui.paywall.badge?.trim()?.take(18) ?: "Save most"
     LaunchedEffect(livePlan) { if (livePlan != null) vm.select(livePlan) }
+    val products = loaded.copy(offers = liveUi.ui.paywall.arrange(loaded.offers) { it.plan.name })
+    // The picked plan may not be on sale in this country, or not at all yet: pick one that is.
+    LaunchedEffect(products.offers, selected) {
+        if (products.offers.isNotEmpty() && products.offers.none { it.plan == selected }) vm.select(products.offers.first().plan)
+    }
 
     Box(Modifier.fillMaxSize().background(PW.bg)) {
         TopGlow(Modifier.fillMaxWidth().height(560.dp))
@@ -178,7 +183,13 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
                 }
                 VSpacer(10.dp)
             }
-            BeforeAfter(Modifier.fillMaxWidth().height(if (reason != null) 190.dp else 232.dp))
+            // A picture sent over the air takes the place of the built-in one.
+            val picture = liveUi.ui.paywall.safeImage
+            if (picture == null) BeforeAfter(Modifier.fillMaxWidth().height(if (reason != null) 190.dp else 232.dp))
+            else coil.compose.AsyncImage(
+                model = picture, contentDescription = null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().height(if (reason != null) 190.dp else 232.dp).clip(RoundedCornerShape(20.dp)).background(PW.chip),
+            )
             VSpacer(14.dp)
             ProPill(Modifier.align(Alignment.CenterHorizontally))
             VSpacer(10.dp)

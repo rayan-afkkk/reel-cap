@@ -30,6 +30,14 @@ clear_anr() {
     sleep 1
   fi
 }
+# How smoothly the app drew since the last reset: "FRAMES <what> total/janky/percentiles" (this emulator
+# draws in software, so compare screens and runs with each other, not with a real phone).
+frames_start() { adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true; }
+frames() {
+  adb shell dumpsys gfxinfo "$PKG" 2>/dev/null | tr -d '\r' | awk -v n="$1" '
+    /Total frames rendered:/ && !t {t=$4} /Janky frames:/ && !j {j=$3" "$4} /50th percentile:/ && !a {a=$3} /90th percentile:/ && !b {b=$3} /95th percentile:/ && !c {c=$3}
+    END {print "FRAMES " n ": " t " frames, janky " j ", 50th " a ", 90th " b ", 95th " c}'
+}
 shot() { sleep "${2:-0}"; clear_anr; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
 launch() { adb shell am start -n "$ACT" "$@" >/dev/null; }
 tap() { adb shell input tap "$1" "$2"; }
@@ -115,7 +123,10 @@ if [ -f test.mp4 ]; then
   launch --ez debug_close_ideas true; shot 12_editor 2
   # Every tool from here on (the screenshots below tap tools by position).
   launch --ez debug_simple false; sleep 1.5
+  frames_start; sleep 4; frames "editor paused"
+  frames_start
   tap $((W / 2)) $((H * 30 / 100)); shot 13_editor_playing 2.2
+  sleep 3; frames "editor playing"
   tap $((W / 2)) $((H * 30 / 100)); sleep 1
 
   # B-roll: a clip at the current playhead, then a photo a few seconds later.
@@ -126,51 +137,47 @@ if [ -f test.mp4 ]; then
   # Auto B-roll: the app picks the spots.
   adb shell "run-as $PKG sh -c 'cp files/inbox/photo.jpg files/inbox/photo2.jpg; cp files/inbox/broll.mp4 files/inbox/broll2.mp4'"
   launch --es debug_auto_broll "$INBOX/photo2.jpg,$INBOX/broll2.mp4"; shot 13e_auto_broll 6
-  TOOL_Y=$((H - NAV - $(dp 42)))
-  # Toolbar scrolls sideways: 60dp per tool at the app's 0.9 UI scale, 4dp padding, 15 tools.
-  # 0 brief, 1 AI chat, 2 looks, 3 captions, 4 style, 5 position, 6 text, 7 graphics, 8 b-roll, 9 color, 10 zoom, 11 trim, 12 effects, 13 split, 14 speed.
-  SW=$(( W * 1600 / (DPI * 9) ))   # screen width in the app's dp
-  tool() {
-    local cx=$(( 34 + 60 * $1 )) off=0
-    if [ $(( cx + 30 )) -gt "$SW" ]; then
-      # Two slow swipes so the toolbar always ends fully scrolled to the end.
-      adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 400; sleep 0.6
-      adb shell input swipe $((W * 85 / 100)) "$TOOL_Y" $((W * 10 / 100)) "$TOOL_Y" 400; sleep 1
-      off=$(( 968 - SW ))
-    fi
-    tap $(( (cx - off) * 9 * DPI / 1600 )) "$TOOL_Y"
-  }
+  # Opens an editor tool by its name, wherever it is in the toolbar ("none" closes the open one).
+  tool() { launch --es debug_panel "$1"; }
+  closetool() { launch --es debug_panel none; sleep 1; }
   launch --es debug_clear 1; sleep 1
   shot 12b_toolbar 1
-  tool 0; shot 12c_brief_full 3; back; sleep 1
-  tool 1; shot 13b_ai_chat 3; back; sleep 1
-  tool 2; shot 13c_looks_sheet 3; back; sleep 1
-  tool 8; shot 13d_broll_sheet 3; back; sleep 1
+  frames_start
+  for _ in 1 2 3; do
+    adb shell input swipe $((W * 80 / 100)) $((H * 62 / 100)) $((W * 20 / 100)) $((H * 62 / 100)) 300
+    adb shell input swipe $((W * 20 / 100)) $((H * 62 / 100)) $((W * 80 / 100)) $((H * 62 / 100)) 300
+  done
+  frames "timeline scrub"
+  tool Brief; shot 12c_brief_full 3; closetool
+  tool Chat; shot 13b_ai_chat 3; closetool
+  tool Looks; shot 13c_looks_sheet 3; closetool
+  tool BRoll; shot 13d_broll_sheet 3; closetool
   # Motion graphics detected from speech: jump to each and capture it.
   for gi in 0 1 2 3 4 5 6 7; do launch --ei debug_graphic $gi; shot 13g_graphic_$gi 3; done
   launch --es debug_clear 1; sleep 1
-  tool 7; shot 13h_graphics_sheet 3; back; sleep 1
-  tool 4; shot 14_style_sheet 3; back; sleep 1
-  tool 3; shot 15_captions_sheet 3; back; sleep 1
-  tool 11; shot 16_trim_sheet 3; back; sleep 1
-  tool 12; shot 17_effects_sheet 3; back; sleep 1
+  tool Graphics; shot 13h_graphics_sheet 3; closetool
+  tool Style; shot 14_style_sheet 3; closetool
+  tool Captions; shot 15_captions_sheet 3; closetool
+  tool Zoom; shot 15b_zoom_sheet 3; closetool
+  tool Trim; shot 16_trim_sheet 3; closetool
+  tool Effects; shot 17_effects_sheet 3; closetool
   # Manual editing: split at the playhead, then a clip's speeds.
-  tool 13; shot 17m_clip_split 2; launch --es debug_clear 1; sleep 1
-  tool 14; shot 17n_clip_speed 2; launch --es debug_clear 1; sleep 1
-  tool 15; shot 17t_sounds_sheet 3; back; sleep 1
+  tool Split; shot 17m_clip_split 2; launch --es debug_clear 1; sleep 1
+  tool Speed; shot 17n_clip_speed 2; launch --es debug_clear 1; sleep 1
+  tool Sounds; shot 17t_sounds_sheet 3; closetool
   # Caption placement: all captions at once, then just one, then back to normal.
-  tool 5; shot 17p_position 3
+  tool Position; shot 17p_position 3
   launch --es debug_place all:0.5,0.3,1.15; shot 17q_position_all 2
   launch --es debug_place one:0.32,0.8,0.85; shot 17r_position_one 2
   back; sleep 1; shot 17s_position_after 1
   launch --es debug_place reset; sleep 1
-  tool 6; shot 17b_text_dialog 2; back; sleep 1
+  tool Text; shot 17b_text_dialog 2; closetool
   launch --es debug_text "'Save this for later'"; shot 17c_text_overlay 3
   launch --es debug_clear 1; sleep 1
   # The sheets above can leave the editor: open it again for the grade shots and the clean export.
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
   launch --es debug_grade golden; sleep 1
-  tool 9; shot 17d_color_sheet 3; back; sleep 1
+  tool Color; shot 17d_color_sheet 3; closetool
   launch --es debug_grade noir; shot 17e_color_noir 2
   launch --es debug_grade none; sleep 1
   # Export the speaker edit itself (B-roll and the test text overlay off).
@@ -181,7 +188,7 @@ if [ -f test.mp4 ]; then
   launch --ez debug_follow true; sleep 2; shot 17g_follow_running 0
   for _ in $(seq 1 40); do adb logcat -d -s EdioFollow:* | grep -q "found" && break; sleep 3; done
   timeout 20 adb logcat -d -s EdioFollow:* -v raw | sed 's/^/FOLLOW /'
-  tool 12; shot 17h_effects_follow 3; back; sleep 1
+  tool Effects; shot 17h_effects_follow 3; closetool
 
   # ---------------------------------------------------------------- home with a project
   back; sleep 1.5; back; sleep 1.5
@@ -190,6 +197,10 @@ if [ -f test.mp4 ]; then
 
   # ---------------------------------------------------------------- export
   launch --es debug_open export; shot 20_export 5
+  # Back pressed twice in a hurry must stop at Home, never on an empty screen.
+  back; back; sleep 2; shot 20b_double_back 1
+  if adb shell pidof "$PKG" >/dev/null; then echo "double back: app still open"; else echo "double back: app closed"; launch; sleep 5; fi
+  launch --es debug_open export; sleep 5
   tap $((W / 2)) $((H - NAV - $(dp 40)))
   shot 21_exporting 6
   for _ in $(seq 1 40); do
@@ -241,11 +252,11 @@ if [ -f test.mp4 ]; then
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; shot 44_dark_editor 2
   launch --es debug_add_graphic QUOTE:2; shot 45_dark_editor_graphic 3
   launch --es debug_clear 1; sleep 1
-  tool 4; shot 46_dark_style 3; back; sleep 1
-  tool 9; shot 47_dark_color 3; back; sleep 1
-  tool 12; shot 48_dark_effects 3; back; sleep 1
-  tool 0; shot 48b_dark_brief 3; back; sleep 1
-  tool 1; shot 48c_dark_chat 3; back; sleep 1
+  tool Style; shot 46_dark_style 3; closetool
+  tool Color; shot 47_dark_color 3; closetool
+  tool Effects; shot 48_dark_effects 3; closetool
+  tool Brief; shot 48b_dark_brief 3; closetool
+  tool Chat; shot 48c_dark_chat 3; closetool
   launch --es debug_open export; shot 49_dark_export 5
   launch --ez debug_dark false; sleep 1
 
@@ -303,9 +314,25 @@ if [ -f "$PREVIEW_APK" ]; then
   pstart --ei debug_step 7; shot 91_preview_onboarding 3
   pstart --ez debug_onboarding_done true --es debug_model tiny --es debug_consent allow --es debug_paywall open; shot 92_preview_paywall 5
   if adb shell pidof "$PPKG" >/dev/null; then echo "preview build: running"; else echo "preview build: NOT RUNNING"; fi
+  # A whole run in the shrunk build (import, captions, editor): what R8 breaks only shows up when it's used.
+  adb shell input keyevent 4; sleep 1
+  VID=$(adb shell content query --uri content://media/external/video/media --projection _id 2>/dev/null | grep -o '_id=[0-9]*' | tail -1 | cut -d= -f2)
+  if [ -n "$VID" ]; then
+    V="content://media/external/video/media/$VID"
+    adb shell am start -n "$PPKG/com.reelcap.app.MainActivity" -a android.intent.action.SEND -d "$V" -t video/mp4 \
+      --grant-read-uri-permission --eu android.intent.extra.STREAM "$V" | sed 's/^/PREVIEW /'
+    shot 93_preview_import 8
+    shot 94_preview_processing 75
+    pstart --es debug_open editor; shot 95_preview_editor 8
+    pstart --ez debug_close_ideas true; sleep 1; pstart --es debug_panel Style; shot 96_preview_style 3
+  fi
   timeout 20 adb logcat -d -b crash > "$OUT/preview-crash-log.txt" || true
+  echo "CRASHES preview: $(grep -c 'FATAL EXCEPTION\|Fatal signal' "$OUT/preview-crash-log.txt" || true)"
+  sed 's/^/CRASH preview /' "$OUT/preview-crash-log.txt" | head -120
 fi
 
 timeout 20 adb logcat -d -b crash > "$OUT/crash-log.txt" || true
+echo "CRASHES debug: $(grep -c 'FATAL EXCEPTION\|Fatal signal' "$OUT/crash-log.txt" || true)"
+sed 's/^/CRASH /' "$OUT/crash-log.txt" | head -120
 timeout 20 adb logcat -d -t 3000 > "$OUT/logcat.txt" || true
 echo "done: $(ls "$OUT" | wc -l) files"

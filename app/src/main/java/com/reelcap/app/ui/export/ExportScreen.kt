@@ -34,7 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -166,6 +166,7 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
     val p = state.project
     val context = LocalContext.current
     val startExport = rememberExportStarter(vm)
+    val limits = com.reelcap.app.update.Live.current.limits
     Column(Modifier.fillMaxSize()) {
         SubHeader("Export", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -186,13 +187,13 @@ private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit)
                 SectionLabel("RESOLUTION", Modifier.padding(horizontal = 22.dp))
                 VSpacer(10.dp)
                 PillSegmented(
-                    Resolution.entries.toList(), p.export.resolution, vm::setResolution,
+                    Resolution.entries.filter { it != Resolution.P2160 || limits.export4k || p.export.resolution == it }, p.export.resolution, vm::setResolution,
                     Modifier.padding(horizontal = 22.dp), label = { it.label },
                 )
                 VSpacer(20.dp)
                 SectionLabel("FRAME RATE", Modifier.padding(horizontal = 22.dp))
                 VSpacer(10.dp)
-                PillSegmented(listOf(24, 30, 60), p.export.fps, vm::setFps, Modifier.padding(horizontal = 22.dp), label = { "$it fps" })
+                PillSegmented(listOf(24, 30, 60).filter { it != 60 || limits.export60 || p.export.fps == 60 }, p.export.fps, vm::setFps, Modifier.padding(horizontal = 22.dp), label = { "$it fps" })
                 VSpacer(18.dp)
                 ListRow(
                     Lucide.Crop, if (p.isLandscape) "Crop to 9:16" else "Fill 9:16 frame",
@@ -336,7 +337,7 @@ private fun share(context: Context, uri: Uri, packages: List<String>?) {
                 context.startActivity(intent(pkg)); return
             } catch (_: ActivityNotFoundException) { }
         }
-        android.widget.Toast.makeText(context, "App not installed. Opening the share menu.", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(context, com.reelcap.app.update.LiveWords.of("App not installed. Opening the share menu."), android.widget.Toast.LENGTH_SHORT).show()
     }
     context.startActivity(Intent.createChooser(intent(null), "Share reel"))
 }

@@ -27,7 +27,7 @@ class ChatException(message: String) : Exception(message)
  * transcript and a line describing the edit.
  */
 @Singleton
-class GeminiEngine @Inject constructor(@ApplicationContext context: Context) {
+class GeminiEngine @Inject constructor(@ApplicationContext private val context: Context) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -57,6 +57,12 @@ class GeminiEngine @Inject constructor(@ApplicationContext context: Context) {
             // The model thinks the request through before it answers (set over the air).
             put("thinking", thinking ?: ai.safeThinking)
             put("install", install)
+            // Google's signed receipt for the AI plan, so the endpoint can turn away anyone who hasn't bought it.
+            context.getSharedPreferences("ai_plan", Context.MODE_PRIVATE).let { p ->
+                val receipt = p.getString("receipt", null)
+                val signature = p.getString("signature", null)
+                if (receipt != null && signature != null) put("purchase", buildJsonObject { put("receipt", receipt); put("signature", signature) })
+            }
             put("messages", buildJsonArray { messages.forEach { m -> addJsonObject { put("user", m.fromUser); put("text", m.text) } } })
         }.toString()
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {

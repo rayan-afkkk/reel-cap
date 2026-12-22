@@ -23,7 +23,18 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `tuning.updateCheckHours` | How often the app looks for a new version (1 to 72). |
 | `templates` | Extra caption templates. Each one is `{ "id", "name", "category", "style": { ...CaptionStyle... }, "sample", "description" }`. |
 | `announcement` | A card on Home until the person closes it: `{ "id", "title", "message", "from": "2026-12-20", "until": "2026-12-31" }`. Use a new `id` for each message. |
-
+| `limits.maxVideoMinutes` | Longest video people can import (1 to 30, default 15). Longer ones can run out of memory on small phones. Builds 154+. |
+| `limits.export4k` / `limits.export60` | `false` hides 4K or 60 fps on the export screen. Builds 154+. |
+| `links.supportEmail` | The address behind "Send feedback". Builds 154+. |
+| `links.voiceSetup` / `links.captionSetup` | New https home for the Remove music files / the caption engine files, if the usual one ever disappears. `captionSetup` is a folder; the file name is added to it. Builds 154+. |
+| `onboarding.skip` | First-run pages to leave out: Welcome, Make, Platforms, Captions, Speak, Cuts, Time, Graphics, BRoll, Editor, Goal, Spark, Building. Builds 154+. |
+| `onboarding.showPlans` | `false` skips the plans at the end of onboarding. Builds 154+. |
+| `newVideo.*` | What new videos start with: `template` (a template id), `cutPauses`, `autoZoom`, `popUps` (true or false). `null` leaves it to the person's settings. Builds 154+. |
+| `legal` | New privacy policy and terms: `{ "updated": "1 March 2027", "privacy": [{ "title", "body" }], "terms": [...] }`. Send the full text; fewer than 5 sections is ignored. Keep `dashboard/app/legal/legal.json` the same. Builds 154+. |
+| `signers` | SHA-256 fingerprints a real Edio is signed with (see "Copied apps" below). `[]` skips the check. Builds 154+. |
+| `flags.guard` | `false` switches off the check for changed copies of the app. Builds 154+. |
+| `ui.words` | **Any other words in the app.** The key is exactly what the app says now, the value is what it should say: `{ "Export video": "Save video" }`. Write numbers as `#`: `{ "# of # free videos left this week": "# free edits left" }`. Works on screens, pop-ups and notifications. Avoid single everyday words, since a caption with only that word would change on screen too. Up to 300 characters. Builds 154+. |
+| `ui.hideTools` / `ui.hideTemplates` / `ui.hideSounds` | Takes away editor tools (same names as `toolOrder`, plus Looks, AddClip, Split, Speed, Sounds), caption templates (by id) or sounds (by id: whoosh, swoosh, pop, click, tap, camera, impact, riser, typing, paper, glitch). Builds 154+. |
 | `ui.accent` / `ui.accentDark` | Brand color as `"#RRGGBB"` for light / dark mode. Buttons, tints and highlights follow it. `null` keeps Edio red. |
 | `ui.text` | Replace words. Keys: `home.title`, `templates.title`, `projects.title`, `paywall.headline`, `paywall.button`, `paywall.subline`, and in builds 128+ `chat.empty.title`, `chat.empty.body`, `chat.placeholder`, `chat.disclaimer`, `chat.model.about`, `brief.title`, `brief.subtitle`, and in builds 142+ `consent.title` and `consent.body` (the usage consent pop-up). Max 140 characters each. |
 | `ui.toolOrder` | Editor tools in this order, e.g. `["Captions", "B-roll", "Style"]`. Tools: Brief, Smart, Captions, Style, Position, Text, Graphics, B-roll, Color, Zoom, Trim, Effects. Ones you leave out follow in their usual order. |
@@ -32,6 +43,25 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ui.paywall.highlight` | Plan picked when the paywall opens: `"monthly"`, `"yearly"` or `"ai"`. |
 | `ui.paywall.badge` | Badge on that plan, e.g. `"Most loved"`. `""` hides it. |
 | `ui.paywall.pro` / `ui.paywall.ai` | The "What you get" list on the paywall for the Pro plans / the AI plan: up to 6 lines, 60 characters each. `{free}`, `{videos}`, `{prompts}` and `{name}` are filled in. `null` keeps the built-in lines. Builds 121 and newer. |
+| `ui.paywall.plans` | Which plans show, in this order: `["ai", "yearly", "monthly"]`. `[]` shows all. Builds 154+. |
+| `ui.paywall.closeSeconds` | Wait before the close button after onboarding (0 to 10, default 5). Builds 154+. |
+| `ui.paywall.imageUrl` | https picture at the top of the paywall. `null` keeps the built-in one. Builds 154+. |
+
+## Copied apps
+
+`signers` makes Edio refuse to run when someone changes the app and signs it again. To switch it on:
+
+1. Play Console, your app, **Test and release > App integrity > App signing**. Copy the **SHA-256** under *App signing key certificate*.
+2. Put it in `signers`, e.g. `["AB:CD:…"]`. If you use internal app sharing, add that certificate's SHA-256 as well, or those installs stop.
+3. If anything goes wrong, set `signers` back to `[]` and people are let in again the next time they open the app.
+
+## Paid checks
+
+The licensing key (Play Console, **Monetise with Play > Monetisation setup > Licensing**) is public. Two places use it:
+
+- `playLicenseKey` in `gradle.properties`: the app then ignores purchases Google Play didn't sign.
+- `PLAY_LICENSE_KEY` in Vercel: Spark then only answers people whose AI plan receipt is genuine. Builds before 154 don't send a receipt,
+  so set it once everyone who has the AI plan is on 154 or newer (raise `minVersionCode` first). Test builds can't use Spark after that.
 
 ## Free access (skip the paywall)
 
@@ -64,7 +94,8 @@ Example look change:
 }
 ```
 
-What can't change over the air: new screens, new buttons and layout. Those ship in a new version, which people get from the update popup.
+What can't change over the air: new screens, new buttons, layout and bug fixes in code. Google Play doesn't allow apps to
+download new code, so those ship in a new version, which people get from the update popup.
 
 ## App updates
 

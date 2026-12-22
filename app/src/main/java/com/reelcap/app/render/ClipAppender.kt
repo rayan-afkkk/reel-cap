@@ -41,8 +41,21 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Puts [from] in place of [to] without ever being without a video: the old file is only removed once
+ * the new one is in. False (and nothing changed) if the phone wouldn't move it.
+ */
+internal fun swapFile(from: File, to: File): Boolean {
+    if (from.renameTo(to)) return true
+    val backup = File(to.parentFile, to.name + ".old").apply { delete() }
+    if (!to.renameTo(backup)) return false
+    if (from.renameTo(to)) { backup.delete(); return true }
+    backup.renameTo(to)
+    return false
+}
+
 /** A clip that was added, and whether its music had to be taken out first. */
-data class AppendResult(val project: Project, val musicRemoved: Boolean)
+data class AppendResult(val project: Project, val musicRemoved: Boolean, val captioned: Boolean = true)
 
 /**
  * Adds another video to the end of a project. A clip with music has the music taken out first (the
@@ -69,11 +82,20 @@ class ClipAppender @Inject constructor(
             // 1. Copy the clip in.
             onProgress(0f, "Adding your clip")
             withContext(Dispatchers.IO) {
+                // The clip, then both videos joined, sit next to the original while this runs.
+                val clipBytes = runCatching { context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }.getOrNull()?.coerceAtLeast(0) ?: 0L
+                val need = clipBytes * 2 + repo.sourceFile(id).length() + 100L * 1024 * 1024
+                if (dir.usableSpace in 1 until need) {
+                    throw UserFacingException("Your phone needs about ${com.reelcap.app.util.Format.bytes(need)} free to add this clip. Free up some space and try again.")
+                }
                 context.contentResolver.openInputStream(uri)?.use { input -> added.outputStream().use { input.copyTo(it, 1 shl 16) } }
                     ?: throw UserFacingException("Edio couldn't open this video. Pick it again from your gallery.")
             }
             val addedMs = durationOf(added)
             if (addedMs < 500) throw UserFacingException("This clip is too short to add.")
+            if (p0.durationMs + addedMs > ProjectRepository.maxVideoMs) {
+                throw UserFacingException("With this clip the video would be over ${ProjectRepository.maxVideoMs / 60_000} minutes, the longest Edio can edit. Pick a shorter one.")
+            }
 
             // 2. Its sound: Edio only edits voice, so music in the clip is taken out (the voice stays).
             onProgress(0.05f, "Checking the sound")
@@ -101,18 +123,17 @@ class ClipAppender @Inject constructor(
             onProgress(joinFrom, "Joining the videos")
             join(repo.sourceFile(id), clip, joined, p0) { f -> onProgress(joinFrom + f * (0.6f - joinFrom), "Joining the videos") }
             val source = repo.sourceFile(id)
-            withContext(Dispatchers.IO) {
-                if (!joined.renameTo(source)) {
-                    source.delete()
-                    if (!joined.renameTo(source)) throw UserFacingException("Couldn't save the video.")
-                }
+            val (newMs, w, h) = metadataOf(joined)
+            val offset = p0.durationMs
+            val end = maxOf(newMs, offset + addedMs)
+            // From here the video has the new clip in it, so the project says so in the same breath (Cancel
+            // can't come between the two): if captioning stops or fails, the clip is still there without captions.
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                if (!swapFile(joined, source)) throw UserFacingException("Couldn't save the video.")
+                repo.update(id) { withClip(it, offset, end, w, h, source.length()) }
             }
-            val (newMs, w, h) = metadataOf(source)
-            // The joined file is upright: say so now, so the project matches its video even if this stops here.
-            repo.update(id) { it.copy(width = w, height = h, rotation = 0, sizeBytes = source.length(), track = null, effects = it.effects.copy(follow = false)) }
 
             // 4. The sound of the whole video, with the new clip's after the old (which keeps its timing).
-            val offset = p0.durationMs
             val rate = AudioDecoder.SAMPLE_RATE
             val oldPcm = AudioAnalysis.readFloats(repo.pcmFile(id)) ?: AudioDecoder.decode(source)
             val pcm = FloatArray(((offset + addedMs) * rate / 1000).toInt())
@@ -124,42 +145,37 @@ class ClipAppender @Inject constructor(
 
             // 5. Captions for the new part only.
             val s = settings.current()
+            var captioned = true
             val words = if (newPcm.size < rate / 2) emptyList() else {
                 onProgress(0.62f, "Writing captions")
-                val model = models.awaitReady(s.model)
-                whisper.transcribe(newPcm, model, p0.language, p0.script) { f -> onProgress(0.62f + f * 0.33f, "Writing captions") }
-                    .words.map { it.copy(startMs = it.startMs + offset, endMs = it.endMs + offset) }
+                try {
+                    val model = models.awaitReady(s.model)
+                    whisper.transcribe(newPcm, model, p0.language, p0.script) { f -> onProgress(0.62f + f * 0.33f, "Writing captions") }
+                        .words.map { it.copy(startMs = it.startMs + offset, endMs = it.endMs + offset) }
+                } catch (e: com.reelcap.app.whisper.TranscriptionException) {
+                    // The clip itself is in: keep it, and say the captions are missing.
+                    com.reelcap.app.analytics.Analytics.error(e, "clip captions")
+                    captioned = false
+                    emptyList()
+                }
             }
             onProgress(0.96f, "Finishing")
-            val latest = repo.load(id) ?: p0
+            val latest = repo.load(id) ?: throw UserFacingException("This project was deleted.")
             val keyed = AudioAnalysis.annotateRms(pcm, words)
             val groups = EmphasisDetector.markKeys(CaptionGrouper.group(keyed, latest.style.wordsPerLine))
             val newWords = groups.flatMap { it.words }
             val allWords = latest.groups.flatMap { it.words } + newWords
-            val end = maxOf(newMs, offset + addedMs)
             val next = latest.copy(
-                durationMs = end,
-                width = w, height = h, rotation = 0,
-                sizeBytes = source.length(),
                 words = latest.words + newWords,
                 groups = (latest.groups + groups).sortedBy { it.startMs },
                 silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, allWords, tight = latest.tightPacing),
                 zooms = if (latest.autoZoom) (latest.zooms + EmphasisDetector.autoZooms(groups)).sortedBy { it.atMs } else latest.zooms,
                 graphics = if (latest.autoGraphics) (latest.graphics + GraphicDetector.detectAll(newWords)).sortedBy { it.atMs } else latest.graphics,
-                // The video's end now is the new clip's end; the new clip is a clip of its own and plays last.
-                trim = latest.trim?.let { t -> if (t.endMs >= offset - 50) t.copy(endMs = end) else Segment(t.startMs, end) }
-                    ?.takeUnless { it.startMs <= 0 },
-                splits = (latest.splits + offset + listOfNotNull(latest.trim?.takeIf { it.endMs < offset - 50 }?.endMs)).distinct().sorted(),
-                removed = latest.removed + listOfNotNull(latest.trim?.takeIf { it.endMs < offset - 50 }?.let { Segment(it.endMs, offset) }),
-                order = if (latest.order.isEmpty()) emptyList() else latest.orderedClips().map { it.startMs } + offset,
-                // The face positions were found in the old video; camera follow looks again when turned on.
-                track = null,
-                effects = latest.effects.copy(follow = false),
             ).withDerived()
             repo.save(next)
             onProgress(1f, "Clip added")
             com.reelcap.app.analytics.Analytics.event("clip_added", "${addedMs / 1000}s")
-            AppendResult(next, musicRemoved)
+            AppendResult(next, musicRemoved, captioned)
         } catch (e: CancellationException) {
             throw e
         } finally {
@@ -168,6 +184,22 @@ class ClipAppender @Inject constructor(
             cleaned.delete()
         }
     }
+
+    /** [p] with the joined video: longer, and the added part a clip of its own that plays last. */
+    private fun withClip(p: Project, offset: Long, end: Long, w: Int, h: Int, bytes: Long): Project = p.copy(
+        durationMs = end,
+        width = w, height = h, rotation = 0,
+        sizeBytes = bytes,
+        // The video's end now is the new clip's end.
+        trim = p.trim?.let { t -> if (t.endMs >= offset - 50) t.copy(endMs = end) else Segment(t.startMs, end) }
+            ?.takeUnless { it.startMs <= 0 },
+        splits = (p.splits + offset + listOfNotNull(p.trim?.takeIf { it.endMs < offset - 50 }?.endMs)).distinct().sorted(),
+        removed = p.removed + listOfNotNull(p.trim?.takeIf { it.endMs < offset - 50 }?.let { Segment(it.endMs, offset) }),
+        order = if (p.order.isEmpty()) emptyList() else p.orderedClips().map { it.startMs } + offset,
+        // The face positions were found in the old video; camera follow looks again when turned on.
+        track = null,
+        effects = p.effects.copy(follow = false),
+    ).withDerived()
 
     private suspend fun join(first: File, second: File, out: File, p: Project, onProgress: (Float) -> Unit) = withContext(Dispatchers.Main) {
         // The first video's frame, upright, at most 1080 on its short side.

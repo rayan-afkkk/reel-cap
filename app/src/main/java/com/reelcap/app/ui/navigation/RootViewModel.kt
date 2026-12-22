@@ -64,6 +64,8 @@ object DebugNav {
     /** A request to send to the editor chat, and whether to open its model menu (screenshot runs). */
     val chat = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     val chatModels = kotlinx.coroutines.flow.MutableStateFlow(false)
+    /** Editor tool to open, by name; any other word closes the open one (screenshot runs). */
+    val panel = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 }
 
 @HiltViewModel
@@ -78,11 +80,14 @@ class RootViewModel @Inject constructor(
     /** The plans show once, right after onboarding; closing them goes on with the free plan. */
     private val introPaywall = kotlinx.coroutines.flow.MutableStateFlow(false)
 
+    /** The plans are up over the app, so other pop-ups wait. */
+    val plansOpen = kotlinx.coroutines.flow.MutableStateFlow(false)
+
     val gate: StateFlow<Gate> = combine(settings.settings, entitlements.isPro, entitlements.resolved, introPaywall) { s, pro, resolved, intro ->
         when {
             !s.loaded || !resolved -> Gate.Loading
             !s.onboardingDone -> Gate.Onboarding
-            intro && !pro -> Gate.Paywall
+            intro && !pro && com.reelcap.app.update.Live.current.onboarding.showPlans -> Gate.Paywall
             else -> Gate.Main
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Gate.Loading)
@@ -148,5 +153,6 @@ class RootViewModel @Inject constructor(
     suspend fun latestProjectId(): String? =
         projects.projects.first { it != null }?.maxByOrNull { it.updatedAt }?.id
 
-    fun isReady(id: String): Boolean = projects.get(id)?.stage == com.reelcap.app.data.Stage.READY
+    /** Where to open [id]: true for the editor, false while it's still being made, null if it's gone. */
+    suspend fun isReady(id: String): Boolean? = projects.load(id)?.let { it.stage == com.reelcap.app.data.Stage.READY }
 }

@@ -41,3 +41,6 @@ target_link_libraries(reelcap_whisper PRIVATE whisper ${LOG_LIB} android)
 
 # Keep ggml's symbols private to the JNI library.
 target_link_options(reelcap_whisper PRIVATE -Wl,--exclude-libs,ALL)
+# Only the JNI entry points stay visible: whisper and ggml functions are hidden from anyone listing the library.
+target_link_options(reelcap_whisper PRIVATE -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map)
+set_target_properties(reelcap_whisper PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/exports.map)

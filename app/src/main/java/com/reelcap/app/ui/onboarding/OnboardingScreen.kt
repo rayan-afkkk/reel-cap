@@ -36,7 +36,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -135,7 +135,9 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     var goals by rememberSaveable { mutableStateOf(setOf<Int>()) }
     // The Spark page only shows while the AI plan is on (it can be switched off over the air).
     val ai = com.reelcap.app.update.Live.current.ai
-    val steps = remember { Step.entries.filter { it != Step.Spark || ai.on } }
+    val steps = remember { Step.entries.filter { (it != Step.Spark || ai.on) && com.reelcap.app.update.Live.current.onboarding.shows(it.name) }
+        // Never without an end: the last page is what closes onboarding.
+        .let { l -> if (Step.Result in l) l else l + Step.Result } }
     val step = steps[stepIdx.coerceIn(0, steps.lastIndex)]
 
     fun go(delta: Int) {

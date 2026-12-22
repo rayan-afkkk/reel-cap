@@ -84,12 +84,18 @@ fun ReelCapRoot(launchRequests: StateFlow<LaunchRequest?>, onLaunchHandled: () -
                 when (g) {
                     Gate.Loading -> Box(Modifier.fillMaxSize().background(RC.Bg))
                     Gate.Onboarding -> { TrackScreen("Onboarding"); OnboardingScreen(onFinish = vm::finishOnboarding) }
-                    Gate.Paywall -> { TrackScreen("Paywall"); PaywallScreen(onClose = vm::closeIntroPaywall, closeAfterMs = 5000) }
+                    Gate.Paywall -> { TrackScreen("Paywall"); PaywallScreen(onClose = vm::closeIntroPaywall, closeAfterMs = com.reelcap.app.update.Live.current.ui.paywall.closeMs) }
                     Gate.Main -> MainNav(vm, launchRequests, onLaunchHandled)
                 }
             }
-            com.reelcap.app.ui.update.UpdateOverlay(optionalPrompts = gate == Gate.Main)
-            UsageConsent(active = gate == Gate.Main)
+            // One pop-up at a time: the usage question first, updates after it, and neither over the plans.
+            val plansOpen by vm.plansOpen.collectAsStateWithLifecycle()
+            val asked by com.reelcap.app.analytics.CloudAnalytics.asked.collectAsStateWithLifecycle()
+            val live by com.reelcap.app.update.Live.config.collectAsStateWithLifecycle()
+            val free = gate == Gate.Main && !plansOpen
+            com.reelcap.app.ui.update.UpdateOverlay(optionalPrompts = free && asked)
+            com.reelcap.app.guard.ChangedAppScreen()
+            UsageConsent(active = free && com.reelcap.app.update.AppUpdater.versionCode >= live.minVersionCode)
         }
     }
 }
@@ -122,6 +128,7 @@ private fun UsageConsent(active: Boolean) {
 @Composable
 private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>, onLaunchHandled: () -> Unit) {
     val nav = rememberNavController()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var pendingTemplate by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
@@ -133,6 +140,7 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
     // The plans over everything; a reason says the week's free videos are used up.
     var paywallOpen by rememberSaveable { mutableStateOf(false) }
     var paywallReason by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(paywallOpen) { vm.plansOpen.value = paywallOpen }
     val openPaywall: (String?) -> Unit = { reason -> paywallReason = reason; paywallOpen = true }
     val pick: (String?) -> Unit = { template ->
         val blocked = vm.blockedReason()
@@ -163,7 +171,20 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
     val request by launchRequests.collectAsStateWithLifecycle()
     LaunchedEffect(request) {
         when (val r = request) {
-            is LaunchRequest.OpenProject -> nav.navigate(if (vm.isReady(r.id)) Routes.editor(r.id) else Routes.new(r.id))
+            is LaunchRequest.OpenProject -> {
+                val ready = vm.isReady(r.id)
+                val here = nav.currentBackStackEntry
+                // Already looking at it (also while it exports): a second editor on the same project would fight the first.
+                val open = here?.arguments?.getString("id") == r.id && (here.destination.route != Routes.NEW || ready != true)
+                when {
+                    ready == null -> android.widget.Toast.makeText(context, com.reelcap.app.update.LiveWords.of("This project isn't on your phone anymore."), android.widget.Toast.LENGTH_SHORT).show()
+                    open -> Unit
+                    else -> nav.navigate(if (ready) Routes.editor(r.id) else Routes.new(r.id)) {
+                        // An export under way keeps going under the new screen; anything else is closed.
+                        if (here?.destination?.route != Routes.EXPORT) popUpTo(Routes.TABS)
+                    }
+                }
+            }
             is LaunchRequest.ImportVideo -> vm.blockedReason()?.let { openPaywall(it) } ?: vm.createProject(r.uri, null) { id -> nav.navigate(Routes.new(id)) }
             is LaunchRequest.OpenLatest -> vm.latestProjectId()?.let { id ->
                 nav.navigate(
@@ -194,6 +215,16 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
     }
 }
 
+/** One tap, one step: a second tap while the screen is still moving is ignored, and Home can't be closed by it. */
+private fun NavHostController.back() {
+    if (currentBackStackEntry?.lifecycle?.currentState == androidx.lifecycle.Lifecycle.State.RESUMED && previousBackStackEntry != null) popBackStack()
+}
+
+/** Opens a screen once, however fast its button is tapped. */
+private fun NavHostController.open(route: String, options: androidx.navigation.NavOptionsBuilder.() -> Unit = {}) {
+    if (currentBackStackEntry?.lifecycle?.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) navigate(route, options)
+}
+
 @Composable
 private fun AppNavHost(nav: NavHostController) {
     val slide = with(LocalDensity.current) { 24.dp.roundToPx() }
@@ -211,29 +242,29 @@ private fun AppNavHost(nav: NavHostController) {
     ) {
         composable(Routes.TABS) {
             TabsScreen(
-                onOpenProject = { p -> nav.navigate(if (p.stage == com.reelcap.app.data.Stage.READY) Routes.editor(p.id) else Routes.new(p.id)) },
-                onOpenLegal = { doc -> nav.navigate(Routes.legal(doc)) },
+                onOpenProject = { p -> nav.open(if (p.stage == com.reelcap.app.data.Stage.READY) Routes.editor(p.id) else Routes.new(p.id)) },
+                onOpenLegal = { doc -> nav.open(Routes.legal(doc)) },
             )
         }
         composable(Routes.NEW, arguments = idArg) {
             TrackScreen("Making a reel")
             NewProjectScreen(
-                onBack = { nav.popBackStack() },
-                onOpenEditor = { id -> nav.navigate(Routes.editor(id)) { popUpTo(Routes.TABS) } },
+                onBack = { nav.back() },
+                onOpenEditor = { id -> nav.open(Routes.editor(id)) { popUpTo(Routes.TABS) } },
             )
         }
         composable(Routes.EDITOR, arguments = idArg) {
             TrackScreen("Editor")
-            EditorScreen(onBack = { nav.popBackStack() }, onExport = { id -> nav.navigate(Routes.export(id)) })
+            EditorScreen(onBack = { nav.back() }, onExport = { id -> nav.open(Routes.export(id)) })
         }
         composable(Routes.EXPORT, arguments = idArg) {
             TrackScreen("Export")
-            ExportScreen(onBack = { nav.popBackStack() }, onHome = { nav.popBackStack(Routes.TABS, inclusive = false) })
+            ExportScreen(onBack = { nav.back() }, onHome = { nav.popBackStack(Routes.TABS, inclusive = false) })
         }
         composable(Routes.LEGAL, arguments = listOf(navArgument("doc") { type = NavType.StringType })) { entry ->
             val doc = runCatching { com.reelcap.app.ui.settings.LegalDoc.valueOf(entry.arguments?.getString("doc").orEmpty()) }.getOrDefault(com.reelcap.app.ui.settings.LegalDoc.Privacy)
             TrackScreen(doc.title)
-            com.reelcap.app.ui.settings.LegalScreen(doc, onBack = { nav.popBackStack() })
+            com.reelcap.app.ui.settings.LegalScreen(doc, onBack = { nav.back() })
         }
     }
 }

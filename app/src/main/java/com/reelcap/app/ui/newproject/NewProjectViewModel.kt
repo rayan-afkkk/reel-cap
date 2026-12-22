@@ -70,7 +70,8 @@ class NewProjectViewModel @Inject constructor(
     ) { project, infos, s, modelStates, removals ->
         val info = infos.firstOrNull()
         val removal = removals.firstOrNull()
-        val removing = removal?.state == WorkInfo.State.RUNNING || removal?.state == WorkInfo.State.ENQUEUED
+        // After the music is out the project moves on to captions; a finished removal must not hide that.
+        val removing = removal?.state == WorkInfo.State.RUNNING || removal?.state == WorkInfo.State.ENQUEUED || removal?.state == WorkInfo.State.BLOCKED
         val running = info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED
         val step = info?.progress?.getInt(ProcessingWorker.KEY_STEP, 0) ?: 0
         val progress = info?.progress?.getFloat(ProcessingWorker.KEY_PROGRESS, 0f) ?: 0f
@@ -108,21 +109,24 @@ class NewProjectViewModel @Inject constructor(
     fun thumb(): File = repo.thumbFile(id)
 
     private fun restartTranscription() {
-        viewModelScope.launch { repo.update(id) { it.copy(stage = Stage.PROCESSING, errorMessage = null) } }
-        ProcessingWorker.enqueue(context, id, restart = true)
+        // Saved first, then started: the other way round, the worker's own save could be overwritten.
+        appScope.launch {
+            repo.update(id) { it.copy(stage = Stage.PROCESSING, errorMessage = null) }
+            ProcessingWorker.enqueue(context, id, restart = true)
+        }
     }
 
     fun setLanguage(language: Language) = viewModelScope.launch {
         val p = repo.load(id) ?: return@launch
         if (p.language == language) return@launch
-        repo.save(p.copy(language = language))
+        repo.update(id) { it.copy(language = language) }
         restartTranscription()
     }
 
     fun setScript(script: ScriptMode) = viewModelScope.launch {
         val p = repo.load(id) ?: return@launch
         if (p.script == script) return@launch
-        repo.save(p.copy(script = script))
+        repo.update(id) { it.copy(script = script) }
         restartTranscription()
     }
 
@@ -161,6 +165,8 @@ class NewProjectViewModel @Inject constructor(
 
     /** Throws this project away (a video Edio can't edit). */
     fun discard() {
+        workManager.cancelUniqueWork(ProcessingWorker.workName(id))
+        workManager.cancelUniqueWork(MusicRemovalWorker.workName(id))
         appScope.launch { repo.delete(id) }
     }
 }

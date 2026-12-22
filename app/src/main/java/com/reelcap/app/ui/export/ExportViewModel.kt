@@ -60,9 +60,9 @@ class ExportViewModel @Inject constructor(
 
     private fun change(transform: (Project) -> Project) {
         val p = _state.value.project ?: return
-        val next = transform(p)
-        publish(next)
-        viewModelScope.launch { repo.save(next, touch = false) }
+        publish(transform(p))
+        // Onto the latest saved version, so a chat answer that lands meanwhile isn't overwritten.
+        viewModelScope.launch { repo.update(id, touch = false, transform)?.let { if (_state.value.phase is ExportPhase.Setup) publish(it) } }
     }
 
     fun setResolution(r: Resolution) = change { it.copy(export = it.export.copy(resolution = r)) }

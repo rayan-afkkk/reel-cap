@@ -20,11 +20,14 @@ class ReelCapApp : Application(), Configuration.Provider {
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
+    private val guardScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default + com.reelcap.app.analytics.Analytics.coroutineErrors)
+
     override fun onCreate() {
         super.onCreate()
         com.reelcap.app.analytics.Analytics.init(this)
         com.reelcap.app.update.Live.init(this)
         com.reelcap.app.update.AppUpdater.init(this)
+        com.reelcap.app.guard.AppGuard.init(this, guardScope)
         androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
             override fun onStart(owner: androidx.lifecycle.LifecycleOwner) {
                 com.reelcap.app.analytics.Analytics.onForeground()
@@ -48,6 +51,9 @@ class ReelCapApp : Application(), Configuration.Provider {
         Thread {
             java.io.File(filesDir, "models").listFiles { f -> f.name.startsWith("smart-edit") }?.forEach { it.delete() }
             java.io.File(cacheDir, "smart").deleteRecursively()
+            // Half-made exports from a run that was closed midway can be as big as the video itself.
+            val dayAgo = System.currentTimeMillis() - 24 * 60 * 60_000L
+            java.io.File(cacheDir, "export").listFiles { f -> f.lastModified() < dayAgo }?.forEach { it.deleteRecursively() }
         }.start()
     }
 

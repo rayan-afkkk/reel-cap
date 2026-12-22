@@ -29,13 +29,18 @@ object VoiceModels {
     suspend fun ensure(context: Context, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         if (isReady(context)) { onProgress(1f); return@withContext }
         val dir = dir(context).apply { mkdirs() }
+        // The download and what it unpacks to.
+        if (dir.usableSpace in 1 until 150L * 1024 * 1024) {
+            throw com.reelcap.app.data.UserFacingException("Your phone needs about 150 MB free to remove music. Free up some space and try again.")
+        }
         val archive = File(context.cacheDir, "voice-models.tar.bz2")
+        val url = com.reelcap.app.update.Live.current.links.safeVoiceSetup ?: URL_ARCHIVE
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+        }
         try {
-            val conn = (URL(URL_ARCHIVE).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 20_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
-            }
             val code = conn.responseCode
             if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code")
             val total = conn.contentLengthLong.takeIf { it > 0 } ?: ARCHIVE_BYTES
@@ -51,6 +56,7 @@ object VoiceModels {
                         done += r
                         onProgress((done.toFloat() / total * 0.9f).coerceAtMost(0.9f))
                     }
+                    if (conn.contentLengthLong > 0 && done < conn.contentLengthLong) throw IOException("Setup download was cut off")
                 }
             }
             TarArchiveInputStream(BZip2CompressorInputStream(archive.inputStream().buffered())).use { tar ->
@@ -66,6 +72,7 @@ object VoiceModels {
             if (!isReady(context)) throw IOException("Setup files were incomplete")
             onProgress(1f)
         } finally {
+            conn.disconnect()
             archive.delete()
         }
     }

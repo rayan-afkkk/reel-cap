@@ -35,7 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
+import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -471,7 +471,7 @@ private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Bool
                 }
                 VSpacer(8.dp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (r.tookMs > 0) Text(formatTook(r.tookMs), style = RCType.Meta.copy(fontSize = 11.5.sp), color = RC.TextTertiary)
+                    if (r.tookMs > 0 && r.thought.isBlank()) Text(formatTook(r.tookMs), style = RCType.Meta.copy(fontSize = 11.5.sp), color = RC.TextTertiary)
                     Box(Modifier.weight(1f))
                     if (canUndo) Row(
                         Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, RC.Border, RoundedCornerShape(8.dp))

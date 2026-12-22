@@ -132,7 +132,7 @@ fun EditorTimeline(
     val hapticsOn = com.reelcap.app.ui.components.LocalHapticsEnabled.current
     fun lift() { if (hapticsOn) feedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
     var scrubbing by remember { mutableStateOf(false) }
-    val textMeasurer = rememberTextMeasurer()
+    val textMeasurer = rememberTextMeasurer(cacheSize = 96) // every label on screen, so playing doesn't measure text again each frame
     val labelStyle = remember(RC.dark) { TextStyle(fontFamily = Geist, fontWeight = FontWeight.Medium, fontSize = 11.sp, color = RC.TextPrimary) }
 
     val stateRef by rememberUpdatedState(state)

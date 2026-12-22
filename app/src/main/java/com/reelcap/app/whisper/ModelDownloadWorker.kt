@@ -43,8 +43,8 @@ class ModelDownloadWorker @AssistedInject constructor(
     private fun foreground(percent: Int, indeterminate: Boolean): ForegroundInfo {
         val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_DOWNLOADS)
             .branded(applicationContext)
-            .setContentTitle("Setting up Edio")
-            .setContentText("Caption quality: ${model.label} · ${model.sizeLabel}")
+            .setContentTitle(com.reelcap.app.update.LiveWords.of("Setting up Edio"))
+            .setContentText(com.reelcap.app.update.LiveWords.of("Caption quality: ${model.label} · ${model.sizeLabel}"))
             .setProgress(100, percent, indeterminate)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -65,7 +65,7 @@ class ModelDownloadWorker @AssistedInject constructor(
             if (free < model.approxBytes - existing + 32L * 1024 * 1024) {
                 return@withContext Result.failure(workDataOf(KEY_ERROR to noSpaceMessage()))
             }
-            val conn = (URL(model.url).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(com.reelcap.app.update.Live.current.links.safeCaptionSetup?.let { "$it/${model.fileName}" } ?: model.url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 20_000
                 readTimeout = 30_000
                 instanceFollowRedirects = true

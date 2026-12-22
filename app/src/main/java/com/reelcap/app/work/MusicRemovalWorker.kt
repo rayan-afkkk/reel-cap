@@ -67,8 +67,8 @@ class MusicRemovalWorker @AssistedInject constructor(
         )
         val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_PROCESSING)
             .branded(applicationContext)
-            .setContentTitle("Removing the music")
-            .setContentText(text)
+            .setContentTitle(com.reelcap.app.update.LiveWords.of("Removing the music"))
+            .setContentText(com.reelcap.app.update.LiveWords.of(text))
             .setProgress(100, percent, false)
             .setContentIntent(open)
             .setOngoing(true)
@@ -122,10 +122,7 @@ class MusicRemovalWorker @AssistedInject constructor(
             status = "Saving your video"
             p = 0.85f
             AudioReplacer.replace(source, voice, VoiceIsolator.SAMPLE_RATE, tmp) { f -> p = 0.85f + f * 0.15f }
-            if (!tmp.renameTo(source)) {
-                source.delete()
-                if (!tmp.renameTo(source)) return@withContext failure("Couldn't save the video.")
-            }
+            if (!com.reelcap.app.render.swapFile(tmp, source)) return@withContext failure("Couldn't save the video. Free up some space and try again.")
             // Old sound caches belong to the music version.
             projects.pcmFile(projectId).delete()
             projects.waveformFile(projectId).delete()
@@ -152,7 +149,9 @@ class MusicRemovalWorker @AssistedInject constructor(
                 when {
                     com.reelcap.app.data.UserErrors.isNoSpace(e) -> "Your phone is out of storage. Free up some space and try again."
                     e is OutOfMemoryError -> "This video is too long for your phone's memory. Try a shorter clip."
-                    e is java.io.IOException -> "Couldn't finish the one-time setup. Check your internet and try again."
+                    // Only the one-time setup needs the internet; anything after it is about the video itself.
+                    e is java.io.IOException && !VoiceModels.isReady(applicationContext) -> "Couldn't finish the one-time setup. Check your internet and try again."
+                    e is com.reelcap.app.data.UserFacingException -> e.message ?: "Couldn't remove the music from this video."
                     else -> "Couldn't remove the music from this video."
                 },
             )

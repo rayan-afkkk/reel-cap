@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -102,9 +104,13 @@ fun LegalScreen(doc: LegalDoc, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding()) {
         SubHeader(doc.title, onBack)
         Column(Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
-            Text("Last updated $UPDATED", style = RCType.Meta, color = RC.TextTertiary)
+            // Newer text sent over the air replaces the built-in one, once it is complete.
+            val live by com.reelcap.app.update.Live.config.collectAsStateWithLifecycle()
+            val sent = live.legal?.let { l -> l.usable(if (doc == LegalDoc.Privacy) l.privacy else l.terms) }?.map { it.title to it.body }
+            val updated = live.legal?.updated?.trim()?.takeIf { sent != null && it.isNotEmpty() } ?: UPDATED
+            Text("Last updated $updated", style = RCType.Meta, color = RC.TextTertiary)
             VSpacer(14.dp)
-            (if (doc == LegalDoc.Privacy) privacy else terms).forEach { (h, body) ->
+            (sent ?: if (doc == LegalDoc.Privacy) privacy else terms).forEach { (h, body) ->
                 Text(h, style = RCType.CardTitle.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold))
                 VSpacer(4.dp)
                 Text(body, style = RCType.Body.copy(lineHeight = 21.sp), color = RC.TextOnCard)

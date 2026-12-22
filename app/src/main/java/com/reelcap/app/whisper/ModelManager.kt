@@ -42,7 +42,8 @@ class ModelManager @Inject constructor(
                 workManager.getWorkInfosForUniqueWorkFlow(workName(model)).collect { infos ->
                     val info = infos.firstOrNull() ?: return@collect
                     when (info.state) {
-                        WorkInfo.State.FAILED -> setState(model, ModelState.Failed(info.outputData.getString(ModelDownloadWorker.KEY_ERROR) ?: "Setup failed. Check your connection and try again."))
+                        // A failure from an earlier day is still listed; a good file on the phone wins over it.
+                        WorkInfo.State.FAILED -> if (diskState(model) is ModelState.Ready) setState(model, diskState(model)) else setState(model, ModelState.Failed(info.outputData.getString(ModelDownloadWorker.KEY_ERROR) ?: "Setup failed. Check your connection and try again."))
                         WorkInfo.State.CANCELLED -> setState(model, diskState(model))
                         WorkInfo.State.SUCCEEDED -> setState(model, diskState(model))
                         WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> if (diskState(model) !is ModelState.Ready) {

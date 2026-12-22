@@ -5,6 +5,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -16,10 +17,13 @@ import java.nio.ByteOrder
 /** Writes a copy of a video with its sound replaced: the picture is copied as is, the new sound is encoded to AAC. */
 object AudioReplacer {
     suspend fun replace(video: File, pcm: FloatArray, sampleRate: Int, out: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        val extractor = MediaExtractor().apply { setDataSource(video.absolutePath) }
-        val muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-        val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+        val extractor = MediaExtractor()
+        var muxerRef: MediaMuxer? = null
+        var encoderRef: MediaCodec? = null
         try {
+            extractor.setDataSource(video.absolutePath)
+            val muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also { muxerRef = it }
+            val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).also { encoderRef = it }
             // Picture track: copied untouched, keeping its rotation.
             val videoTrack = (0 until extractor.trackCount).firstOrNull {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
@@ -82,12 +86,22 @@ object AudioReplacer {
             muxer.start()
 
             extractor.selectTrack(videoTrack)
-            val buf = ByteBuffer.allocate(vFormat.takeIf { it.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE) }?.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)?.coerceAtLeast(1 shl 20) ?: (4 shl 20))
+            var buf = ByteBuffer.allocate(vFormat.takeIf { it.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE) }?.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)?.coerceAtLeast(1 shl 20) ?: (4 shl 20))
             val vInfo = MediaCodec.BufferInfo()
             val durationUs = if (vFormat.containsKey(MediaFormat.KEY_DURATION)) vFormat.getLong(MediaFormat.KEY_DURATION) else 0L
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val size = extractor.readSampleData(buf, 0)
+                // Some phones record key frames bigger than the file says (4K, high bitrate): make room and read again.
+                if (Build.VERSION.SDK_INT >= 28 && extractor.sampleSize > buf.capacity()) {
+                    buf = ByteBuffer.allocate((extractor.sampleSize + 4096).coerceAtMost(64L shl 20).toInt())
+                }
+                val size = try {
+                    extractor.readSampleData(buf, 0)
+                } catch (e: IllegalArgumentException) {
+                    if (buf.capacity() >= 64 shl 20) throw e
+                    buf = ByteBuffer.allocate(buf.capacity() * 2)
+                    continue
+                }
                 if (size < 0) break
                 val keyFrame = extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
                 vInfo.set(0, size, extractor.sampleTime, if (keyFrame) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
@@ -102,9 +116,9 @@ object AudioReplacer {
             muxer.stop()
             onProgress(1f)
         } finally {
-            runCatching { encoder.stop() }
-            encoder.release()
-            runCatching { muxer.release() }
+            runCatching { encoderRef?.stop() }
+            runCatching { encoderRef?.release() }
+            runCatching { muxerRef?.release() }
             extractor.release()
         }
     }

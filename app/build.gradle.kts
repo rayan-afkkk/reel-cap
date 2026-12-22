@@ -39,6 +39,8 @@ android {
         val posthogHost = System.getenv("POSTHOG_HOST")?.takeIf { it.isNotBlank() } ?: (project.findProperty("posthogHost") as String?) ?: "https://us.i.posthog.com"
         buildConfigField("String", "POSTHOG_KEY", "\"${posthogKey.trim()}\"")
         buildConfigField("String", "POSTHOG_HOST", "\"${posthogHost.trim()}\"")
+        // Google Play's public licensing key: checks that a purchase was really signed by Play (see PurchaseProof).
+        buildConfigField("String", "PLAY_LICENSE_KEY", "\"${(project.findProperty("playLicenseKey") as String?).orEmpty().trim()}\"")
         // CI screenshot builds must not send anything.
         buildConfigField("boolean", "CLOUD_ANALYTICS_OFF", (System.getenv("NO_CLOUD_ANALYTICS") == "1").toString())
 
@@ -84,7 +86,8 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // The store build is also stripped of logs and names that would help someone take it apart.
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro", "proguard-release.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             // Native crash reports in Play Console show function names (the symbols ride inside the AAB).
             ndk { debugSymbolLevel = "SYMBOL_TABLE" }
@@ -97,6 +100,8 @@ android {
             versionNameSuffix = "-preview"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
+            // Same shrinking and renaming as the store build, but it keeps its logs for test runs.
+            setProguardFiles(listOf(getDefaultProguardFile("proguard-android-optimize.txt"), file("proguard-rules.pro")))
             buildConfigField("boolean", "TEST_TOOLS", "true")
         }
     }

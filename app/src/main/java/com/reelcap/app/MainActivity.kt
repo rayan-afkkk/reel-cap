@@ -67,7 +67,15 @@ class MainActivity : ComponentActivity() {
                 }
             }.collect { com.reelcap.app.ui.theme.RC.dark = it }
         }
-        handleIntent(intent)
+        // A new launch acts on what opened it. Coming back (rotation, theme change, the recents list) must not:
+        // a shared video would be imported a second time.
+        val fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (savedInstanceState == null && !fromRecents) handleIntent(intent)
+        else savedInstanceState?.let { s ->
+            // Something still waiting to open (say, behind onboarding) carries on.
+            launchRequests.value = s.getString(PENDING_PROJECT)?.let { LaunchRequest.OpenProject(it) }
+                ?: s.getString(PENDING_VIDEO)?.let { LaunchRequest.ImportVideo(Uri.parse(it)) }
+        }
         setContent {
             val dark = com.reelcap.app.ui.theme.RC.dark
             androidx.compose.runtime.LaunchedEffect(dark) {
@@ -110,8 +118,26 @@ class MainActivity : ComponentActivity() {
         com.reelcap.app.update.AppUpdater.onResume(this)
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        when (val r = launchRequests.value) {
+            is LaunchRequest.OpenProject -> outState.putString(PENDING_PROJECT, r.id)
+            is LaunchRequest.ImportVideo -> outState.putString(PENDING_VIDEO, r.uri.toString())
+            else -> Unit
+        }
+    }
+
+    override fun onDestroy() {
+        frameThread?.quitSafely()
+        frameThread = null
+        super.onDestroy()
+    }
+
+    private var frameThread: android.os.HandlerThread? = null
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleIntent(intent)
     }
 
@@ -149,6 +175,7 @@ class MainActivity : ComponentActivity() {
         // "open" shows the plans, "limit" as when the week's free videos are used up.
         intent.getStringExtra("debug_paywall")?.let { DebugNav.paywall.value = it }
         intent.getStringExtra("debug_tab")?.let { name -> Tab.entries.firstOrNull { it.name.equals(name, true) }?.let { DebugNav.tab.value = it } }
+        intent.getStringExtra("debug_panel")?.let { DebugNav.panel.value = it }
         intent.getStringExtra("debug_broll")?.let { DebugNav.broll.value = Uri.parse(it) }
         if (intent.hasExtra("debug_step")) DebugNav.onboardingStep.value = intent.getIntExtra("debug_step", 0)
         if (intent.hasExtra("debug_dark")) DebugNav.dark.value = intent.getBooleanExtra("debug_dark", false)
@@ -196,6 +223,7 @@ class MainActivity : ComponentActivity() {
                         text = mapOf("home.title" to "Your edits", "paywall.headline" to "Go viral without the grind", "paywall.subline" to "Unlimited reels, no watermark, all on your phone."),
                         toolOrder = listOf("Captions", "B-roll", "Style"),
                         banners = listOf(com.reelcap.app.update.LiveConfig.Banner("debug", "Music removal is here", "Clean up any clip and keep just your voice.", link = "https://example.com", button = "See how")),
+                        words = mapOf("Tap + and pick a talking video. Captions, cuts and graphics are done for you." to "Any words in the app can change like this, without a new version."),
                         paywall = com.reelcap.app.update.LiveConfig.PaywallUi(highlight = "monthly", badge = "Most loved"),
                     ),
                 ),
@@ -216,7 +244,7 @@ class MainActivity : ComponentActivity() {
 
     /** Counts every drawn frame (and the slow ones) for the current screen in usage insights. */
     private fun watchFrames() {
-        val thread = android.os.HandlerThread("frames").apply { start() }
+        val thread = android.os.HandlerThread("frames").apply { start() }.also { frameThread = it }
         @Suppress("DEPRECATION")
         val hz = (if (Build.VERSION.SDK_INT >= 30) display?.refreshRate else windowManager.defaultDisplay.refreshRate)?.takeIf { it > 1f } ?: 60f
         val budgetMs = 1000f / hz
@@ -229,5 +257,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_PROJECT_ID = "project_id"
+        private const val PENDING_PROJECT = "pending_project"
+        private const val PENDING_VIDEO = "pending_video"
     }
 }

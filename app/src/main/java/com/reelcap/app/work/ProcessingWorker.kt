@@ -69,8 +69,8 @@ class ProcessingWorker @AssistedInject constructor(
         )
         val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_PROCESSING)
             .branded(applicationContext)
-            .setContentTitle("Captioning your video")
-            .setContentText(text)
+            .setContentTitle(com.reelcap.app.update.LiveWords.of("Captioning your video"))
+            .setContentText(com.reelcap.app.update.LiveWords.of(text))
             .setProgress(100, percent, false)
             .setContentIntent(open)
             .setOngoing(true)
@@ -110,7 +110,7 @@ class ProcessingWorker @AssistedInject constructor(
                 }
             }
             var project = projects.importMedia(projectId) { p -> lastProgress = p * 0.4f }
-            projects.save(project.copy(stage = Stage.PROCESSING, errorMessage = null))
+            project = projects.update(projectId) { it.copy(stage = Stage.PROCESSING, errorMessage = null) } ?: return@withContext Result.failure()
             if (project.removeMusic && !project.musicRemoved) {
                 // "Remove music" from the + menu: the music comes out first, then this worker runs again.
                 MusicRemovalWorker.enqueue(applicationContext, projectId)
@@ -160,7 +160,8 @@ class ProcessingWorker @AssistedInject constructor(
             // 2. Silences + key words
             publish(2, 0f, "Detecting silences and key words", force = true)
             val annotated = AudioAnalysis.annotateRms(pcm, words)
-            project = projects.load(projectId)?.copy(detectedLanguage = project.detectedLanguage) ?: project
+            // Deleted while it was being captioned: nothing left to finish.
+            project = projects.load(projectId)?.copy(detectedLanguage = project.detectedLanguage) ?: return@withContext Result.failure()
             val groups = EmphasisDetector.markKeys(CaptionGrouper.group(annotated, project.style.wordsPerLine))
             val keyed = groups.flatMap { it.words }
             val silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, keyed, tight = project.tightPacing)
@@ -170,8 +171,10 @@ class ProcessingWorker @AssistedInject constructor(
 
             // 3. Template
             publish(3, 0.5f, "Applying caption template", force = true)
-            projects.save(
-                project.copy(
+            val spoken = project.detectedLanguage
+            projects.update(projectId) { latest ->
+                latest.copy(
+                    detectedLanguage = spoken,
                     words = keyed,
                     groups = groups,
                     silences = silences,
@@ -182,7 +185,7 @@ class ProcessingWorker @AssistedInject constructor(
                     stage = Stage.READY,
                     errorMessage = if (words.isEmpty()) "No speech found. You can still add captions by hand." else null,
                 ).withDerived()
-            )
+            }
             publish(3, 1f, "Your reel is ready", force = true)
             com.reelcap.app.analytics.Analytics.timing("Captioning a video", android.os.SystemClock.elapsedRealtime() - started)
             com.reelcap.app.analytics.Analytics.event("captions_made", "${project.detectedLanguage ?: project.language.name} · ${project.script.name}")
@@ -242,8 +245,8 @@ class ProcessingWorker @AssistedInject constructor(
         val thumb = com.reelcap.app.notify.notificationThumb(projects.thumbFile(projectId))
         val n = NotificationCompat.Builder(applicationContext, ReelCapApp.CHANNEL_READY)
             .branded(applicationContext)
-            .setContentTitle("Your reel is ready to edit")
-            .setContentText("$name is captioned, cut and ready. Tap to open.")
+            .setContentTitle(com.reelcap.app.update.LiveWords.of("Your reel is ready to edit"))
+            .setContentText(com.reelcap.app.update.LiveWords.of("$name is captioned, cut and ready. Tap to open."))
             .setContentIntent(open)
             .setAutoCancel(true)
             .apply {

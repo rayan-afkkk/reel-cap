@@ -26,22 +26,31 @@ data class Transcript(val words: List<Word>, val language: String)
 @Singleton
 class WhisperEngine @Inject constructor() {
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "whisper").apply { priority = Thread.MAX_PRIORITY } }
-    private var handle = 0L
+    @Volatile private var handle = 0L
     private var loadedPath: String? = null
 
     private val threads: Int = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 8)
 
+    /** The job on the whisper thread right now, so cancelling one that is still waiting can't stop another. */
+    private val running = java.util.concurrent.atomic.AtomicReference<Any?>(null)
+
     private suspend fun <T> onWhisperThread(block: () -> T): T = suspendCancellableCoroutine { cont ->
-        val future = executor.submit {
+        val token = Any()
+        val future = executor.submit(Runnable {
+            if (!cont.isActive) return@Runnable
+            running.set(token)
             try {
-                cont.resume(block())
+                val result = block()
+                if (cont.isActive) cont.resume(result)
             } catch (t: Throwable) {
                 if (cont.isActive) cont.resumeWithException(t)
+            } finally {
+                running.compareAndSet(token, null)
             }
-        }
+        })
         cont.invokeOnCancellation {
             val h = handle
-            if (h != 0L) WhisperLib.nativeAbort(h)
+            if (h != 0L && running.get() === token) WhisperLib.nativeAbort(h)
             future.cancel(false)
         }
     }

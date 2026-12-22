@@ -1,13 +1,17 @@
 # JNI bridge: native code looks these up by name.
--keep class com.reelcap.app.whisper.WhisperLib { *; }
+-keep class com.reelcap.app.whisper.WhisperLib { native <methods>; }
 -keep interface com.reelcap.app.whisper.WhisperLib$ProgressListener { *; }
 -keepclasseswithmembernames class * { native <methods>; }
 
-# kotlinx.serialization
+# kotlinx.serialization brings its own rules; these only quiet it. Saved names (projects, live config)
+# are fixed when the app is compiled, so classes can be renamed safely.
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**
--keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
--keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
--keep,includedescriptorclasses class com.reelcap.app.**$$serializer { *; }
--keepclassmembers class com.reelcap.app.** { *** Companion; }
--keepclasseswithmembers class com.reelcap.app.** { kotlinx.serialization.KSerializer serializer(...); }
+
+# Everything that can be renamed goes into one flat package, so the app's structure isn't readable.
+-repackageclasses ""
+-allowaccessmodification
+
+# Crash reports keep line numbers (the mapping inside the AAB turns them back into real names); file names don't ship.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute ""

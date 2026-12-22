@@ -7,7 +7,9 @@
     "cameraFollow": true,
     "brollIdeas": true,
     "keepOffFace": true,
-    "updatePrompts": true
+    "updatePrompts": true,
+    "cloudAnalytics": true,
+    "guard": true
   },
   "ai": {
     "on": true,
@@ -16,7 +18,9 @@
     "videosPerMonth": 30,
     "promptsPerVideo": 10,
     "beta": true,
-    "endpoint": "https://reel-cap-dashboard.vercel.app/api/spark"
+    "endpoint": "https://reel-cap-dashboard.vercel.app/api/spark",
+    "thinking": "high",
+    "rules": []
   },
   "free": {
     "videosPerWeek": 3
@@ -37,8 +41,17 @@
     "banners": [],
     "paywall": {
       "highlight": null,
-      "badge": null
-    }
+      "badge": null,
+      "pro": null,
+      "ai": null,
+      "plans": [],
+      "closeSeconds": 5,
+      "imageUrl": null
+    },
+    "words": {},
+    "hideTools": [],
+    "hideTemplates": [],
+    "hideSounds": []
   },
   "analytics": {
     "key": "phc_uCd4LinjQUfHmjRMguHF7ztzVHquiAt7E3dT4DPyUPKH",
@@ -48,5 +61,27 @@
     "on": true,
     "maxVersionCode": 102,
     "until": null
-  }
+  },
+  "signers": [],
+  "limits": {
+    "maxVideoMinutes": 15,
+    "export4k": true,
+    "export60": true
+  },
+  "links": {
+    "supportEmail": null,
+    "voiceSetup": null,
+    "captionSetup": null
+  },
+  "onboarding": {
+    "skip": [],
+    "showPlans": true
+  },
+  "newVideo": {
+    "template": null,
+    "cutPauses": null,
+    "autoZoom": null,
+    "popUps": null
+  },
+  "legal": null
 }
