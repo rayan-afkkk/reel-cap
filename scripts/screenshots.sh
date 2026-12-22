@@ -65,6 +65,7 @@ launch --ei debug_step 2; shot 03_onboarding_captions 2
 shot 03a_onboarding_captions2 5
 frames_start; sleep 3; frames "onboarding captions"
 launch --ei debug_step 3; shot 03b_onboarding_language 2
+tap_text "Another language"; shot 03b2_onboarding_languages 1.5
 launch --ei debug_step 4; shot 03h_onboarding_chat 3.2
 shot 03i_onboarding_chat2 2.5
 frames_start; sleep 3; frames "onboarding chat"
@@ -108,7 +109,7 @@ launch --es debug_live_ui off; sleep 1
 launch --es debug_tab settings; shot 08_settings 3
 # Every choice in Settings: open it, change it, see the change.
 tap_text "Change"; shot 08g_settings_style 3; tap_text "Karaoke" || back; sleep 1.5; shot 08g2_settings_style_set 1
-tap_text "Change"; sleep 4; tap_text "Bold Pop" || back; sleep 1.5
+tap_text "Change"; sleep 4; tap_text "One Word" || back; sleep 1.5
 tap_text "Language"; shot 08h_settings_language 1.5; tap_text "Hindi" || back; sleep 1
 tap_text "Caption letters"; shot 08i_settings_letters 1.5; tap_text "Original" || back; sleep 1
 tap_text "Caption letters"; sleep 1.5; tap_text "A to Z" || back; sleep 1

@@ -10,6 +10,8 @@ object PopupSpot {
     /** Half of a usual pop-up, and the gap that holds one comfortably. */
     private const val HALF = 0.09f
     private const val ROOMY = 0.2f
+    /** The measured face ends just above the chin: stay clear of it by this much of the head's height. */
+    private const val CHIN = 0.12f
     /** Smaller than this and its text gets hard to read. */
     private const val MIN_FIT = 0.7f
 
@@ -49,7 +51,7 @@ object PopupSpot {
         var to = SAFE_BOTTOM
         if (captionY >= y) to = minOf(to, captionY - CAPTION_HALF) else from = maxOf(from, captionY + CAPTION_HALF)
         if (headTop >= 0f && headBottom > headTop) {
-            if (headBottom <= y) from = maxOf(from, headBottom) else if (headTop >= y) to = minOf(to, headTop)
+            if (headBottom <= y) from = maxOf(from, headBottom + (headBottom - headTop) * CHIN) else if (headTop >= y) to = minOf(to, headTop)
         }
         return from to to
     }

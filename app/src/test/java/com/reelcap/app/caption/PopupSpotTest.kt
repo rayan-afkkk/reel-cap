@@ -29,8 +29,8 @@ class PopupSpotTest {
 
     @Test fun aTallPopUpFitsBetweenChinAndCaptions() {
         val (y, k) = PopupSpot.fit(0.525f, 0.05f, 0.22f, captions, 0.12f, 0.4f)
-        assertTrue("$k", k in 0.9f..0.95f)
-        assertEquals(0.4f, y - 0.05f * k, 0.002f)
+        assertTrue("$k", k in 0.78f..0.82f)
+        assertEquals(0.4336f, y - 0.05f * k, 0.002f)
         assertEquals(0.65f, y + 0.22f * k, 0.002f)
     }
 

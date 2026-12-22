@@ -1,7 +1,7 @@
 # Edio – Google Play store listing
 
 Everything to paste into Play Console → **Grow users → Store presence → Main store listing**.
-Images are in this folder (`feature-graphic.png`, `phone-1.png` … `phone-6.png`) and the icon is `../play-store-icon-512.png`.
+Images are in this folder (`feature-graphic.png`, `phone-1.png` … `phone-8.png`) and the icon is `../play-store-icon-512.png`.
 
 ---
 
@@ -125,12 +125,13 @@ Category: **Utility, Productivity, Communication or Other**. Answer **No** to vi
 
 ## Screenshots (upload in this order)
 
-1. `phone-1.png` — Just ask. Edio edits it. (Edio Spark chat, real request)
-2. `phone-2.png` — Say it once. It's on screen. (zoom + chart made by Spark)
-3. `phone-3.png` — Captions that hit every word.
-4. `phone-4.png` — See every edit. Keep what you like. (Edit summary)
-5. `phone-5.png` — Want control? It's all yours. (full editor)
-6. `phone-6.png` — Smarter AI is on the way. (model list)
-7. `phone-7.png` — No watermark. Up to 4K.
+1. `phone-1.png` — Talk. We do the editing.
+2. `phone-2.png` — Just tell the AI (Edio Spark chat, real request)
+3. `phone-3.png` — Captions with real style (Templates)
+4. `phone-4.png` — Say a number, get a chart
+5. `phone-5.png` — A full editor underneath
+6. `phone-6.png` — Pauses out. Zooms in.
+7. `phone-7.png` — Music out. Voice stays.
+8. `phone-8.png` — No watermark. Up to 4K.
 
 Feature graphic: `feature-graphic.png` (1024×500).
