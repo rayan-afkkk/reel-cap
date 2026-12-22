@@ -30,9 +30,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.reelcap.app.ui.components.Text
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -115,7 +115,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
     BlurredBackdrop(if (hasThumb) vm.thumb() else null, Modifier.fillMaxSize(), veil = 0.55f)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).glass(CircleShape).pressScale(scaleTo = 0.9f, onClick = onBack), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(44.dp).pressScale(scaleTo = 0.9f, onClick = onBack).glass(CircleShape), contentAlignment = Alignment.Center) {
                 LIcon(Lucide.ChevronLeft, "Back", size = 22.dp)
             }
             Text(
@@ -135,8 +135,8 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                 Box {
                     Thumbnail(
                         if (hasThumb) vm.thumb() else null,
-                        Modifier.size(width = 132.dp, height = 228.dp).shadow(18.dp, RoundedCornerShape(18.dp)),
-                        RoundedCornerShape(18.dp),
+                        Modifier.size(width = 132.dp, height = 228.dp).shadow(18.dp, SmoothCorners(18.dp)),
+                        SmoothCorners(18.dp),
                     )
                     if (!state.done && !state.failed) Box(
                         Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp).glassDark(RCShapes.Pill).padding(horizontal = 12.dp, vertical = 5.dp),
@@ -328,7 +328,7 @@ fun ModelDownloadCard(model: WhisperModel, state: ModelState, onSelect: (Whisper
 @Composable
 private fun MusicBlockedCard(stillMusic: Boolean, error: String?, onRemove: () -> Unit, onPickAnother: () -> Unit, canRemove: Boolean = true) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(RC.Danger.copy(alpha = 0.1f)).padding(14.dp),
+        Modifier.fillMaxWidth().clip(SmoothCorners(16.dp)).background(RC.Danger.copy(alpha = 0.1f)).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(36.dp).clip(CircleShape).background(RC.Danger.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {

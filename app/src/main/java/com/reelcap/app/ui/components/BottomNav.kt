@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -38,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reelcap.app.ui.icons.LIcon
+import com.reelcap.app.ui.theme.SmoothCorners
 import com.reelcap.app.ui.icons.Lucide
 import com.reelcap.app.ui.icons.LucideIcon
 import com.reelcap.app.ui.theme.RC
@@ -58,7 +58,7 @@ enum class Tab(val label: String, val icon: LucideIcon) {
 /** Space a scrolling tab screen leaves at the bottom so its last item clears the floating nav. */
 val NavBarClearance = 104.dp
 
-private val NavShape = RoundedCornerShape(34.dp)
+private val NavShape = SmoothCorners(34.dp)
 
 /** Floating frosted-glass tab bar. Content scrolls underneath and shows through, blurred. */
 @Composable

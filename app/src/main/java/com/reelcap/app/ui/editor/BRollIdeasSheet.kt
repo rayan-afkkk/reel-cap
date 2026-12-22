@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import com.reelcap.app.ui.components.Text
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,7 +68,7 @@ fun BRollIdeasSheet(vm: EditorViewModel, thumbs: Map<String, ImageBitmap>) {
     RCBottomSheet(onDismiss = vm::closeBRollIdeas) {
         Column(Modifier.padding(horizontal = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(RC.AccentTint), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(42.dp).clip(SmoothCorners(13.dp)).background(RC.AccentTint), contentAlignment = Alignment.Center) {
                     LIcon(Lucide.Film, null, tint = RC.Accent, size = 21.dp, strokeWidth = 2.2f)
                 }
                 Box(Modifier.width(12.dp))
@@ -102,9 +102,9 @@ fun BRollIdeasSheet(vm: EditorViewModel, thumbs: Map<String, ImageBitmap>) {
         VSpacer(12.dp)
         val count = filled.size
         Box(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(52.dp).clip(RCShapes.Pill)
-                .background(if (count > 0) RC.Accent else RC.TextPrimary)
-                .pressScale(onClick = vm::closeBRollIdeas),
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().height(52.dp)
+                .pressScale(onClick = vm::closeBRollIdeas).clip(RCShapes.Pill)
+                .background(if (count > 0) RC.Accent else RC.TextPrimary),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -118,10 +118,10 @@ fun BRollIdeasSheet(vm: EditorViewModel, thumbs: Map<String, ImageBitmap>) {
 
 @Composable
 private fun IdeaCard(idea: BRollIdea, thumb: ImageBitmap?, done: Boolean, busy: Boolean, onPreview: () -> Unit, onPick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = SmoothCorners(18.dp)
     Row(
-        Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(shape).background(if (done) RC.AccentTint else RC.Surface)
-            .pressScale(scaleTo = 0.99f, onClick = onPreview).padding(12.dp),
+        Modifier.padding(bottom = 10.dp).fillMaxWidth()
+            .pressScale(scaleTo = 0.99f, onClick = onPreview).clip(shape).background(if (done) RC.AccentTint else RC.Surface).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -143,9 +143,9 @@ private fun IdeaCard(idea: BRollIdea, thumb: ImageBitmap?, done: Boolean, busy: 
         }
         Box(Modifier.width(12.dp))
         Box(
-            Modifier.size(width = 58.dp, height = 72.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (thumb != null) Color.Black else RC.Card)
-                .pressScale(enabled = !busy, scaleTo = 0.94f, onClick = onPick),
+            Modifier.size(width = 58.dp, height = 72.dp)
+                .pressScale(enabled = !busy, scaleTo = 0.94f, onClick = onPick).clip(SmoothCorners(12.dp))
+                .background(if (thumb != null) Color.Black else RC.Card),
             contentAlignment = Alignment.Center,
         ) {
             when {

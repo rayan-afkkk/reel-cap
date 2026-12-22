@@ -7,7 +7,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +28,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -55,8 +53,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -66,15 +62,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.reelcap.app.BuildConfig
+import com.reelcap.app.ui.theme.SmoothCorners
 import com.reelcap.app.R
 import com.reelcap.app.data.Plan
 import com.reelcap.app.data.PlanOffer
 import com.reelcap.app.data.PurchaseEvent
 import com.reelcap.app.ui.components.ButtonKind
+import com.reelcap.app.ui.components.DarkBehindBars
 import com.reelcap.app.ui.components.ErrorSheet
 import com.reelcap.app.ui.components.PrimaryButton
 import com.reelcap.app.ui.components.Shimmer
@@ -150,7 +147,7 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
         val body = 74.dp + (if (reason != null) 20.dp else 0.dp) + (PlanHeight + PlanGap) * 3 + 38.dp
         val hero = (maxHeight - dock - body + HeroOverlap).coerceIn(190.dp, 440.dp)
         val pastHero by remember(hero) { derivedStateOf { scroll.value > with(density) { (hero - 130.dp).toPx() } } }
-        LightBars(onPicture = !pastHero && legal == null)
+        DarkBehindBars(status = !pastHero && legal == null)
 
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             Box(Modifier.fillMaxWidth()) {
@@ -170,7 +167,7 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
                     VSpacer(16.dp)
                     when {
                         loaded.loading -> repeat(3) {
-                            Shimmer(Modifier.fillMaxWidth().height(PlanHeight), RoundedCornerShape(16.dp))
+                            Shimmer(Modifier.fillMaxWidth().height(PlanHeight), SmoothCorners(16.dp))
                             VSpacer(PlanGap)
                         }
                         offers.isEmpty() -> Unavailable(loaded.error, vm::retry)
@@ -233,7 +230,7 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
                 Box(
                     Modifier.fillMaxWidth().graphicsLayer { alpha = if (enabled) 1f else 0.4f }
                         .pressScale(scaleTo = 0.98f, enabled = enabled) { activity?.let(vm::purchase) }
-                        .height(54.dp).clip(RoundedCornerShape(16.dp)).background(RC.Accent),
+                        .height(54.dp).clip(SmoothCorners(16.dp)).background(RC.Accent),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -268,16 +265,6 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
     restoreMessage?.let { ErrorSheet("Nothing to restore", it, onDismiss = vm::clearRestoreMessage, icon = Lucide.RotateCcw) }
 }
 
-/** White status bar icons while the dark picture is behind them, the theme's own after that. */
-@Composable
-private fun LightBars(onPicture: Boolean) {
-    val view = LocalView.current
-    val window = (LocalContext.current as? Activity)?.window ?: return
-    val dark = RC.dark
-    LaunchedEffect(onPicture, dark) { WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !onPicture && !dark }
-    DisposableEffect(dark) { onDispose { WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !dark } }
-}
-
 /** A finished reel, fading into the page. A picture sent over the air takes its place. */
 @Composable
 private fun Hero(liveImage: String?, height: Dp) {
@@ -285,7 +272,7 @@ private fun Hero(liveImage: String?, height: Dp) {
         if (liveImage != null) {
             coil.compose.AsyncImage(liveImage, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
-            Image(painterResource(R.drawable.speaker), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.35f))
+            coil.compose.AsyncImage(R.drawable.man_a, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = BiasAlignment(0f, -0.52f))
         }
         val bg = RC.Bg
         Canvas(Modifier.fillMaxSize()) {
@@ -355,7 +342,7 @@ private fun ctaLabel(offer: PlanOffer?): String = when {
 @Composable
 private fun PlanCard(offer: PlanOffer, selected: Boolean, badge: String?, onClick: () -> Unit) {
     val haptic = rememberHaptic()
-    val shape = RoundedCornerShape(16.dp)
+    val shape = SmoothCorners(16.dp)
     val line by animateColorAsState(if (selected) RC.Accent else RC.Border, tween(160), label = "line")
     val ring by animateColorAsState(if (selected) RC.Accent else RC.TextTertiary, tween(160), label = "ring")
     val note = offer.trialLabel ?: when (offer.plan) {
@@ -364,10 +351,10 @@ private fun PlanCard(offer: PlanOffer, selected: Boolean, badge: String?, onClic
         Plan.MONTHLY -> "Billed monthly"
     }
     Row(
-        Modifier.fillMaxWidth().height(PlanHeight).clip(shape).background(RC.Bg)
+        Modifier.fillMaxWidth().height(PlanHeight)
+            .pressScale(scaleTo = 0.985f, role = Role.RadioButton) { haptic.tick(); onClick() }.clip(shape).background(RC.Bg)
             .border(if (selected) 2.dp else 1.dp, line, shape)
             .semantics { this.selected = selected }
-            .pressScale(scaleTo = 0.985f, role = Role.RadioButton) { haptic.tick(); onClick() }
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -396,7 +383,7 @@ private fun PlanCard(offer: PlanOffer, selected: Boolean, badge: String?, onClic
 
 @Composable
 private fun Unavailable(error: String?, onRetry: () -> Unit) {
-    Column(Modifier.fillMaxWidth().border(1.dp, RC.Border, RoundedCornerShape(16.dp)).padding(18.dp)) {
+    Column(Modifier.fillMaxWidth().border(1.dp, RC.Border, SmoothCorners(16.dp)).padding(18.dp)) {
         Text("Plans unavailable", style = RCType.BodyRow.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)
         VSpacer(4.dp)
         Text(error ?: "Plans could not be loaded.", style = RCType.Body, color = RC.TextSecondary)
@@ -452,12 +439,12 @@ private fun Ticks(live: List<String>?, builtIn: List<String>) {
 /** What asking for an edit looks like. */
 @Composable
 private fun ChatSample() {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(RC.Surface).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().clip(SmoothCorners(18.dp)).background(RC.Surface).padding(14.dp)) {
         val style = RCType.Body.copy(fontSize = 14.5.sp, lineHeight = 20.sp)
         Text(
             "Make the captions bigger and add a hook", style = style.copy(fontWeight = FontWeight.Medium), color = RC.OnInk,
             modifier = Modifier.align(Alignment.End).widthIn(max = 250.dp)
-                .clip(RoundedCornerShape(15.dp, 15.dp, 4.dp, 15.dp)).background(RC.TextPrimary).padding(horizontal = 13.dp, vertical = 9.dp),
+                .clip(SmoothCorners(15.dp, 15.dp, 4.dp, 15.dp)).background(RC.TextPrimary).padding(horizontal = 13.dp, vertical = 9.dp),
         )
         VSpacer(12.dp)
         Text("Done. Bigger captions, and your video now opens with a hook.", style = style.copy(fontWeight = FontWeight.SemiBold), color = RC.TextPrimary)

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +20,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.reelcap.app.ui.icons.LIcon
+import com.reelcap.app.ui.theme.SmoothCorners
 import com.reelcap.app.ui.icons.Lucide
 import com.reelcap.app.ui.icons.LucideIcon
 import com.reelcap.app.ui.theme.RC
@@ -49,8 +49,8 @@ fun HeaderIconButton(icon: LucideIcon, contentDescription: String, onClick: () -
     Box(
         Modifier
             .size(RCDimens.MinTouch)
-            .clip(RoundedCornerShape(12.dp))
-            .pressScale(scaleTo = 0.9f, ripple = true, onClick = onClick),
+            .pressScale(scaleTo = 0.9f, onClick = onClick)
+            .clip(SmoothCorners(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
         LIcon(icon, contentDescription, tint = tint, size = 24.dp)
@@ -90,7 +90,7 @@ fun BackButton(onBack: () -> Unit, icon: LucideIcon = Lucide.ChevronLeft, descri
         Box(
             Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(SmoothCorners(12.dp))
                 .background(RC.Surface),
             contentAlignment = Alignment.Center,
         ) { LIcon(icon, description, size = 20.dp) }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.reelcap.app.ui.icons.LIcon
+import com.reelcap.app.ui.theme.SmoothCorners
 import com.reelcap.app.ui.icons.LucideIcon
 import com.reelcap.app.ui.theme.Geist
 import com.reelcap.app.ui.theme.RC
@@ -60,7 +60,7 @@ fun Modifier.glassDark(shape: Shape): Modifier =
 @Composable
 fun GlassTag(text: String, modifier: Modifier = Modifier, icon: LucideIcon? = null) {
     Row(
-        modifier.height(24.dp).glassDark(RoundedCornerShape(12.dp)).padding(horizontal = 9.dp),
+        modifier.height(24.dp).glassDark(SmoothCorners(12.dp)).padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -73,8 +73,8 @@ fun GlassTag(text: String, modifier: Modifier = Modifier, icon: LucideIcon? = nu
 
 /** The Edio wordmark: a red "e" (like the icon) followed by "dio". */
 @Composable
-fun Wordmark(modifier: Modifier = Modifier, size: TextUnit = 24.sp) {
-    val style = TextStyle(fontFamily = Geist, fontWeight = FontWeight.Black, fontSize = size, letterSpacing = (-0.04).em, color = RC.TextPrimary)
+fun Wordmark(modifier: Modifier = Modifier, size: TextUnit = 24.sp, color: Color = RC.TextPrimary) {
+    val style = TextStyle(fontFamily = Geist, fontWeight = FontWeight.Black, fontSize = size, letterSpacing = (-0.04).em, color = color)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Text("e", style = style.copy(color = RC.Accent))
         Text("dio", style = style)

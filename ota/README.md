@@ -21,7 +21,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `tuning.musicThreshold` | Music check: how sure (0.15 to 0.8) a second must be to count as music. Higher blocks fewer videos. |
 | `tuning.musicMinShare` | Music check: share of the video (0.01 to 0.5) that must be music before it is blocked. |
 | `tuning.updateCheckHours` | How often the app looks for a new version (1 to 72). |
-| `templates` | Extra caption templates. Each one is `{ "id", "name", "category", "style": { ...CaptionStyle... }, "sample", "description" }`. |
+| `templates` | Extra caption styles, see "New caption styles" below. |
 | `announcement` | A card on Home until the person closes it: `{ "id", "title", "message", "from": "2026-12-20", "until": "2026-12-31" }`. Use a new `id` for each message. |
 | `limits.maxVideoMinutes` | Longest video people can import (1 to 30, default 15). Longer ones can run out of memory on small phones. Builds 154+. |
 | `limits.export4k` / `limits.export60` | `false` hides 4K or 60 fps on the export screen. Builds 154+. |
@@ -46,6 +46,46 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ui.paywall.plans` | Which plans show, in this order: `["ai", "yearly", "monthly"]`. `[]` shows all. Builds 154+. |
 | `ui.paywall.closeSeconds` | Wait before the close button after onboarding (0 to 10, default 5). Builds 154+. |
 | `ui.paywall.imageUrl` | https picture at the top of the paywall. `null` keeps the built-in one. Builds 154+. |
+
+## New caption styles
+
+Add as many as you like to `templates`. In builds 158+ they show up in Templates and in the editor's Style tool; older builds show
+them in Templates only, drawn with the plain `type`.
+
+```json
+{
+  "id": "ice", "name": "Ice", "category": "VIRAL",
+  "sample": "New styles arrive like this", "description": "Icy letters that glow",
+  "style": {
+    "type": "BOLD_POP", "font": "BEBAS", "size": "L", "highlightColor": "#7FE7FF", "textColor": "#FFFFFF",
+    "wordsPerLine": 3, "uppercase": true, "animation": "POP", "position": "LOWER_THIRD",
+    "look": { "word": "color", "outline": 0.07, "outlineColor": "#0B2A4A", "highlightTo": "#2F8CFF", "glow": 0.3, "lean": 0.18, "pop": 1.15 }
+  }
+}
+```
+
+- `category`: VIRAL, PODCAST, MINIMAL, KARAOKE. `font`: GEIST_BLACK, MONTSERRAT, ANTON, BEBAS, POPPINS, INTER. `size`: S, M, L, XL.
+- `type`: BOLD_POP, KARAOKE, MINIMAL, OUTLINE, BOX, GLOW. `animation`: POP, BOUNCE, FADE, SLIDE, TYPEWRITER. `position`: TOP, MIDDLE, LOWER_THIRD.
+- Colours are `"#RRGGBB"` or `"#AARRGGBB"` in builds 158+. **Older builds can't read those**, and would ignore the whole live file: until
+  `minVersionCode` is 158 or more, write colours as numbers (`"#7FE7FF"` is `-8394753`).
+
+`look` (all optional, sizes are parts of the text size):
+
+| Knob | What it does |
+| --- | --- |
+| `word` | The word being said: `color`, `fill` (sweeps), `box`, `marker`, `underline` or `none`. |
+| `outline`, `outlineColor` | Line around the letters (0 to 0.2). |
+| `shadowX`, `shadowY`, `shadowColor` | A hard copy of the text behind it. |
+| `soft` | Soft dark shadow. |
+| `glow` | Light around the spoken word. |
+| `highlightTo` | The highlight fades into this colour. |
+| `colors` | Words take turns with these colours (up to 8). |
+| `others` | How visible the other words are (0.15 to 1). |
+| `panel`, `corner` | A plate behind the caption, and how round it and the word box are. |
+| `spacing`, `tilt`, `lean`, `pop` | Letter spacing, turn in degrees, slant, size of the spoken word. |
+| `enter` | How words arrive: `none`, `rise`, `drop` or `pop`. |
+
+Still needs a new version: new fonts, and movements that aren't in these lists.
 
 ## Copied apps
 

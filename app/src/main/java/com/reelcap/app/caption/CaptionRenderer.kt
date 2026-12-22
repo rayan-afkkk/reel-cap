@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import com.reelcap.app.data.CaptionAnimation
 import com.reelcap.app.data.CaptionFont
+import com.reelcap.app.data.CaptionLook
 import com.reelcap.app.data.CaptionStyle
 import com.reelcap.app.data.CaptionStyleType
 import com.reelcap.app.data.Effects
@@ -210,6 +211,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val maxWidth = w * (0.86f - 2f * kotlin.math.abs(place.x - 0.5f)).coerceAtLeast(0.4f)
         val space = textSize * 0.3f
         fill.textSize = textSize
+        fill.letterSpacing = style.look?.safe()?.spacing ?: 0f
         val measured = group.words.map { word ->
             val tf = fonts.forText(style.font, word.text)
             fill.typeface = tf
@@ -251,6 +253,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
             // Keep boxes in word order so indices match the group's words.
             boxes += if (urdu) lineBoxes.reversed() else lineBoxes
         }
+        fill.letterSpacing = 0f
         val result = Layout(boxes, textSize, top, top + blockHeight, fm.ascent, fm.descent, (left + right) / 2f, left, right)
         layoutCache[key] = result
         return result
@@ -285,12 +288,23 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val hl = style.highlightColor
         val textColor = style.textColor
         val strokeWidth = textSize * 0.075f
+        val look = lookOf(style)
+        if (look != null) {
+            if (look.tilt != 0f) canvas.rotate(look.tilt, cx, cy)
+            look.panel?.let { c ->
+                val pad = textSize * 0.34f
+                rect.set(lay.left - pad, lay.top - pad * 0.7f, lay.right + pad, lay.bottom + pad * 0.7f)
+                boxPaint.color = withAlpha(c, alpha)
+                canvas.drawRoundRect(rect, textSize * look.corner, textSize * look.corner, boxPaint)
+            }
+        }
 
         // Per-word scale; neighbours on the same line are pushed apart so scaled words never overlap.
         val scales = FloatArray(lay.words.size) { i ->
             val word = group.words[i]
             val lt = (t - word.startMs).coerceAtLeast(0)
             when {
+                look != null -> if (i == current) 1f + (look.pop - 1f) * springIn(lt) else 1f
                 style.type == CaptionStyleType.MINIMAL -> 1f
                 i == current -> 1f + ((if (word.isKey) 1.16f else 1.07f) - 1f) * springIn(lt)
                 word.isKey -> 1.08f
@@ -310,7 +324,8 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         }
 
         // Box style: sliding highlight box behind the current word.
-        if (style.type == CaptionStyleType.BOX && current >= 0) {
+        val boxed = if (look != null) look.word == CaptionLook.BOX else style.type == CaptionStyleType.BOX
+        if (boxed && current >= 0) {
             val box = lay.words[current]
             wordRect(box, lay, rect)
             rect.offset(shifts[current], 0f)
@@ -321,8 +336,8 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
                 prevRect.offset(shifts[current - 1], 0f)
                 rect.set(lerp(prevRect.left, rect.left, k), lerp(prevRect.top, rect.top, k), lerp(prevRect.right, rect.right, k), lerp(prevRect.bottom, rect.bottom, k))
             }
-            boxPaint.color = withAlpha(hl, alpha)
-            val r = textSize * 0.22f
+            boxPaint.color = withAlpha(look?.colors?.takeIf { it.isNotEmpty() }?.let { it[current % it.size] } ?: hl, alpha)
+            val r = textSize * (look?.corner ?: 0.22f)
             canvas.drawRoundRect(rect, r, r, boxPaint)
         }
 
@@ -347,7 +362,8 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
             canvas.translate(shifts[i], 0f)
             canvas.scale(wordScale, wordScale, wx, box.baseline - textSize * 0.35f)
 
-            when (style.type) {
+            if (look != null) drawLookWord(canvas, box, lay, look, word, i, current, t, wordAlpha, hl, textColor)
+            else when (style.type) {
                 CaptionStyleType.BOLD_POP -> {
                     val c = if (isCurrent || word.isKey) hl else textColor
                     drawStroked(canvas, box, c, wordAlpha, strokeWidth, textSize)
@@ -428,6 +444,107 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
             }
         }
         canvas.restore()
+    }
+
+    private var lookFrom: CaptionLook? = null
+    private var lookSafe: CaptionLook? = null
+
+    /** The style's recipe with its values kept in range (worked out once, not every frame). */
+    private fun lookOf(style: CaptionStyle): CaptionLook? {
+        if (style.look !== lookFrom) { lookFrom = style.look; lookSafe = style.look?.safe() }
+        return lookSafe
+    }
+
+    /** One word drawn by a [CaptionLook]. */
+    private fun drawLookWord(
+        canvas: Canvas, box: WordBox, lay: Layout, look: CaptionLook, word: RenderWord, i: Int, current: Int, t: Long, alphaIn: Float, hlIn: Int, textColor: Int,
+    ) {
+        val size = lay.textSize
+        val isCurrent = i == current
+        val lt = t - word.startMs
+        var alpha = alphaIn * if (isCurrent || current < 0) 1f else look.others
+        if (look.enter == "rise" || look.enter == "drop" || look.enter == "pop") {
+            if (lt < 0) return
+            val k = easeOutCubic(lt / 200f)
+            alpha *= clamp01(lt / 110f)
+            when (look.enter) {
+                "rise" -> canvas.translate(0f, (1f - k) * size * 0.55f)
+                "drop" -> canvas.translate(0f, (k - 1f) * size * 0.55f)
+                else -> popCurve(lt).let { canvas.scale(it, it, box.x + box.width / 2f, box.baseline - size * 0.35f) }
+            }
+        }
+        val hl = if (look.colors.isEmpty()) hlIn else look.colors[i % look.colors.size]
+
+        // The swipe or line behind the word, growing as it's said.
+        if (isCurrent && (look.word == CaptionLook.MARKER || look.word == CaptionLook.UNDERLINE)) {
+            val k = easeOutCubic(lt / 170f)
+            val pad = size * 0.12f
+            val marker = look.word == CaptionLook.MARKER
+            val top = box.baseline + if (marker) lay.ascent * 0.76f else size * 0.12f
+            val bottom = box.baseline + size * if (marker) 0.16f else 0.23f
+            rect.set(box.x - pad, top, box.x - pad + (box.width + pad * 2) * k, bottom)
+            boxPaint.color = withAlpha(hl, alpha)
+            val r = size * if (marker) min(look.corner, 0.12f) else 0.055f
+            canvas.save()
+            if (marker) canvas.skew(-0.08f, 0f).also { canvas.translate(0.08f * box.baseline, 0f) }
+            canvas.drawRoundRect(rect, r, r, boxPaint)
+            canvas.restore()
+        }
+
+        val lit = when (look.word) {
+            CaptionLook.FILL -> i < current
+            CaptionLook.COLOR -> isCurrent || word.isKey
+            CaptionLook.BOX, CaptionLook.MARKER -> !isCurrent && word.isKey
+            CaptionLook.UNDERLINE, CaptionLook.NONE -> word.isKey
+            else -> isCurrent || word.isKey
+        }
+        val onBox = isCurrent && (look.word == CaptionLook.BOX || look.word == CaptionLook.MARKER)
+        val color = when { onBox -> contrastOn(hl); lit -> hl; else -> textColor }
+
+        fill.letterSpacing = look.spacing
+        stroke.letterSpacing = look.spacing
+        fill.textSkewX = -look.lean
+        stroke.textSkewX = -look.lean
+        val outlined = look.outline > 0f && !onBox
+        if (outlined) stroke.strokeWidth = size * look.outline * 2f
+        if ((look.shadowX != 0f || look.shadowY != 0f) && !onBox) {
+            val sx = box.x + size * look.shadowX
+            val sy = box.baseline + size * look.shadowY
+            if (outlined) { stroke.color = withAlpha(look.shadowColor, alpha); canvas.drawText(box.text, sx, sy, stroke) }
+            fill.color = withAlpha(look.shadowColor, alpha)
+            canvas.drawText(box.text, sx, sy, fill)
+        }
+        if (outlined) {
+            stroke.color = withAlpha(look.outlineColor, alpha)
+            if (look.soft > 0f) stroke.setShadowLayer(size * look.soft, 0f, size * 0.05f, withAlpha(Color.BLACK, 0.5f * alpha))
+            canvas.drawText(box.text, box.x, box.baseline, stroke)
+            stroke.clearShadowLayer()
+        } else if (look.soft > 0f && !onBox) {
+            fill.setShadowLayer(size * look.soft, 0f, size * 0.04f, withAlpha(Color.BLACK, 0.6f * alpha))
+        }
+        fill.color = withAlpha(color, alpha)
+        if (look.glow > 0f && isCurrent && !onBox) {
+            fill.setShadowLayer(size * look.glow, 0f, 0f, withAlpha(color, 0.95f * alpha))
+            canvas.drawText(box.text, box.x, box.baseline, fill)
+        }
+        val to = look.highlightTo
+        if (lit && to != null) fill.shader = android.graphics.LinearGradient(0f, box.baseline + lay.ascent * 0.72f, 0f, box.baseline, color or OPAQUE, to or OPAQUE, android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawText(box.text, box.x, box.baseline, fill)
+        fill.shader = null
+        if (look.word == CaptionLook.FILL && isCurrent) {
+            val p = clamp01(lt.toFloat() / (word.endMs - word.startMs).coerceAtLeast(1))
+            canvas.save()
+            canvas.clipRect(box.x, box.baseline + lay.ascent, box.x + box.width * p, box.baseline + lay.descent)
+            fill.clearShadowLayer()
+            fill.color = withAlpha(hl, alpha)
+            canvas.drawText(box.text, box.x, box.baseline, fill)
+            canvas.restore()
+        }
+        fill.clearShadowLayer()
+        fill.letterSpacing = 0f
+        stroke.letterSpacing = 0f
+        fill.textSkewX = 0f
+        stroke.textSkewX = 0f
     }
 
     /**
@@ -530,6 +647,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
 
     companion object {
         const val FADE_MS = 600L
+        private const val OPAQUE = 0xFF000000.toInt()
 
         /** Scale spring for "pop": 0.6 → ~1.07 → 1.0 in ~250 ms. */
         fun popCurve(tMs: Long): Float {

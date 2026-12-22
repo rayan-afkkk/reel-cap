@@ -45,6 +45,12 @@ object ChatPlanner {
         "outline_pop" to "hollow outline words",
         "typewriter" to "words typed out as spoken",
         "top_hook" to "captions at the top",
+        "marker" to "marker pen highlight behind the word",
+        "comic" to "tilted comic type with a red shadow",
+        "sunset" to "yellow to red gradient words",
+        "clean_bar" to "words on a dark plate",
+        "reveal" to "words rise in and get underlined",
+        "colour_pop" to "every word in another colour",
     )
 
     private val FILTERS = ColorFilterKind.entries.map { it.name.lowercase() }

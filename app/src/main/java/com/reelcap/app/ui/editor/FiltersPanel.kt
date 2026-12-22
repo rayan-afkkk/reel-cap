@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reelcap.app.ui.components.Text
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,7 +68,7 @@ fun FiltersPanel(grade: ColorGrade, vm: EditorViewModel, onDismiss: () -> Unit) 
             if (!grade.isIdentity) {
                 Text(
                     "Reset", style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = RC.Accent,
-                    modifier = Modifier.clip(RCShapes.Pill).pressScale { vm.setGrade(ColorGrade()) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.pressScale { vm.setGrade(ColorGrade()) }.clip(RCShapes.Pill).padding(horizontal = 10.dp, vertical = 6.dp),
                 )
             }
         }
@@ -82,8 +82,8 @@ fun FiltersPanel(grade: ColorGrade, vm: EditorViewModel, onDismiss: () -> Unit) 
                     label,
                     style = RCType.NavLabel.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
                     color = if (tab == i) RC.TextPrimary else RC.TextSecondary,
-                    modifier = Modifier.clip(RCShapes.Pill).background(if (tab == i) RC.Bg else androidx.compose.ui.graphics.Color.Transparent)
-                        .pressScale { tab = i }.padding(horizontal = 18.dp, vertical = 7.dp),
+                    modifier = Modifier
+                        .pressScale { tab = i }.clip(RCShapes.Pill).background(if (tab == i) RC.Bg else androidx.compose.ui.graphics.Color.Transparent).padding(horizontal = 18.dp, vertical = 7.dp),
                 )
             }
         }
@@ -115,7 +115,7 @@ fun FiltersPanel(grade: ColorGrade, vm: EditorViewModel, onDismiss: () -> Unit) 
 
 @Composable
 private fun FilterTile(kind: ColorFilterKind, thumb: ImageBitmap?, selected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = SmoothCorners(14.dp)
     val filter = remember(kind) {
         if (kind == ColorFilterKind.NONE) null
         else ColorFilter.colorMatrix(ColorMatrix(ColorMath.forAndroid(ColorMath.preset(kind))))
@@ -126,7 +126,7 @@ private fun FilterTile(kind: ColorFilterKind, thumb: ImageBitmap?, selected: Boo
                 .then(if (selected) Modifier.border(2.5.dp, RC.Accent, shape) else Modifier),
         ) {
             if (thumb != null) {
-                Image(thumb, null, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize().padding(if (selected) 2.5.dp else 0.dp).clip(RoundedCornerShape(12.dp)))
+                Image(thumb, null, contentScale = ContentScale.Crop, colorFilter = filter, modifier = Modifier.fillMaxSize().padding(if (selected) 2.5.dp else 0.dp).clip(SmoothCorners(12.dp)))
             }
         }
         VSpacer(6.dp)

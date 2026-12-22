@@ -111,7 +111,7 @@ private fun CaptionLine(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.clip(RCShapes.Pill).background(if (selected) RC.AccentCircle else RC.SurfaceRaised).pressScale(onClick = onSeek).padding(horizontal = 8.dp, vertical = 5.dp),
+            Modifier.pressScale(onClick = onSeek).clip(RCShapes.Pill).background(if (selected) RC.AccentCircle else RC.SurfaceRaised).padding(horizontal = 8.dp, vertical = 5.dp),
         ) { Text(timeLabel, style = RCType.NavLabel, color = if (selected) RC.AccentSoft else RC.TextSecondary) }
         Box(Modifier.width(10.dp))
         BasicTextField(
@@ -204,8 +204,8 @@ fun ZoomPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismiss
                     listOf(1.1f, 1.15f, 1.25f).forEach { s ->
                         val sel = kotlin.math.abs(z.scale - s) < 0.01f
                         Box(
-                            Modifier.padding(horizontal = 3.dp).clip(RCShapes.Pill).background(if (sel) RC.TextPrimary else RC.SurfaceRaised)
-                                .pressScale { vm.setZoomScale(z.id, s) }.padding(horizontal = 9.dp, vertical = 6.dp),
+                            Modifier.padding(horizontal = 3.dp)
+                                .pressScale { vm.setZoomScale(z.id, s) }.clip(RCShapes.Pill).background(if (sel) RC.TextPrimary else RC.SurfaceRaised).padding(horizontal = 9.dp, vertical = 6.dp),
                         ) { Text("${(s * 100).toInt()}", style = RCType.NavLabel, color = if (sel) RC.Bg else RC.TextSecondary) }
                     }
                     HeaderIconButton(Lucide.Trash2, "Remove zoom", { vm.removeZoom(z.id) }, tint = RC.Danger)
@@ -240,9 +240,9 @@ fun SoundsPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismi
             com.reelcap.app.data.SoundEffects.offered.forEach { e ->
                 val sel = e.id == chosen
                 Row(
-                    Modifier.clip(RCShapes.Pill)
+                    Modifier
+                        .pressScale { chosen = e.id; vm.playSound(e.id) }.clip(RCShapes.Pill)
                         .background(if (sel) RC.TextPrimary else RC.SurfaceRaised)
-                        .pressScale { chosen = e.id; vm.playSound(e.id) }
                         .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -264,8 +264,8 @@ fun SoundsPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismi
                     listOf(0.4f to "Soft", 0.7f to "Mid", 1f to "Loud").forEach { (v, label) ->
                         val sel = kotlin.math.abs(c.volume - v) < 0.01f
                         Box(
-                            Modifier.padding(horizontal = 3.dp).clip(RCShapes.Pill).background(if (sel) RC.TextPrimary else RC.SurfaceRaised)
-                                .pressScale { vm.setSoundVolume(c.id, v); vm.playSound(c.kind, v) }.padding(horizontal = 9.dp, vertical = 6.dp),
+                            Modifier.padding(horizontal = 3.dp)
+                                .pressScale { vm.setSoundVolume(c.id, v); vm.playSound(c.kind, v) }.clip(RCShapes.Pill).background(if (sel) RC.TextPrimary else RC.SurfaceRaised).padding(horizontal = 9.dp, vertical = 6.dp),
                         ) { Text(label, style = RCType.NavLabel, color = if (sel) RC.Bg else RC.TextSecondary) }
                     }
                     HeaderIconButton(Lucide.Trash2, "Remove sound", { vm.removeSound(c.id) }, tint = RC.Danger)
@@ -300,8 +300,8 @@ fun BRollPanel(
         )
         VSpacer(12.dp)
         if (com.reelcap.app.update.Live.current.flags.brollIdeas) Row(
-            Modifier.padding(horizontal = 22.dp).fillMaxWidth().clip(RCShapes.Card).background(RC.AccentTint)
-                .pressScale(scaleTo = 0.98f) { vm.openBRollIdeas() }.padding(14.dp),
+            Modifier.padding(horizontal = 22.dp).fillMaxWidth()
+                .pressScale(scaleTo = 0.98f) { vm.openBRollIdeas() }.clip(RCShapes.Card).background(RC.AccentTint).padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             com.reelcap.app.ui.icons.LIcon(Lucide.Sparkles, null, tint = RC.Accent, size = 20.dp)
@@ -398,8 +398,8 @@ private fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, o
         options.forEach { o ->
             val on = o == selected
             Box(
-                Modifier.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
-                    .pressScale { onPick(o) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                Modifier
+                    .pressScale { onPick(o) }.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised).padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label(o), style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary) }
         }
@@ -466,8 +466,8 @@ fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onD
         ) {
             GraphicType.entries.forEach { t ->
                 Row(
-                    Modifier.clip(RCShapes.Pill).background(RC.SurfaceRaised)
-                        .pressScale { vm.addGraphicAtPlayhead(t) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier
+                        .pressScale { vm.addGraphicAtPlayhead(t) }.clip(RCShapes.Pill).background(RC.SurfaceRaised).padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     com.reelcap.app.ui.icons.LIcon(t.icon(), null, tint = RC.TextPrimary, size = 15.dp)
@@ -517,8 +517,8 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                 GraphicType.entries.forEach { t ->
                     val on = t == g.type
                     Box(
-                        Modifier.clip(RCShapes.Pill).background(if (on) RC.TextPrimary else RC.SurfaceRaised)
-                            .pressScale { vm.updateGraphic(g.id) { it.copy(type = t, suffix = if (t == GraphicType.PERCENT) "%" else it.suffix.takeIf { s -> s != "%" } ?: "") } }
+                        Modifier
+                            .pressScale { vm.updateGraphic(g.id) { it.copy(type = t, suffix = if (t == GraphicType.PERCENT) "%" else it.suffix.takeIf { s -> s != "%" } ?: "") } }.clip(RCShapes.Pill).background(if (on) RC.TextPrimary else RC.SurfaceRaised)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     ) { Text(t.label, style = RCType.NavLabel, color = if (on) RC.OnInk else RC.TextSecondary) }
                 }
@@ -583,8 +583,8 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                     com.reelcap.app.caption.TopicIcons.all.forEach { (key, icon) ->
                         val on = key == g.suffix
                         Box(
-                            Modifier.size(40.dp).clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
-                                .pressScale { vm.updateGraphic(g.id) { it.copy(suffix = key) } },
+                            Modifier.size(40.dp)
+                                .pressScale { vm.updateGraphic(g.id) { it.copy(suffix = key) } }.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised),
                             contentAlignment = Alignment.Center,
                         ) { com.reelcap.app.ui.icons.LIcon(icon, key, tint = if (on) Color.White else RC.TextPrimary, size = 20.dp) }
                     }

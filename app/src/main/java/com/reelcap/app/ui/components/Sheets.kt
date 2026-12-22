@@ -190,7 +190,7 @@ private fun DockedSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.
         Box(Modifier.fillMaxWidth().padding(top = 6.dp, end = 10.dp)) {
             Box(Modifier.align(Alignment.TopCenter).size(width = 36.dp, height = 4.dp).clip(RCShapes.Pill).background(RC.TextPrimary.copy(alpha = 0.18f)))
             Box(
-                Modifier.align(Alignment.TopEnd).padding(top = 4.dp).size(36.dp).clip(CircleShape).background(RC.TextPrimary).pressScale(scaleTo = 0.9f, onClick = onDismiss),
+                Modifier.align(Alignment.TopEnd).padding(top = 4.dp).size(36.dp).pressScale(scaleTo = 0.9f, onClick = onDismiss).clip(CircleShape).background(RC.TextPrimary),
                 contentAlignment = Alignment.Center,
             ) { LIcon(Lucide.Check, "Done", tint = RC.OnInk, size = 18.dp, strokeWidth = 2.6f) }
         }

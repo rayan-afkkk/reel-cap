@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -19,6 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.reelcap.app.ui.theme.RC
+import com.reelcap.app.ui.theme.SmoothCorners
 
 /** Frame-synced looping clock in ms (0 until [periodMs]). Pauses when [running] is false. */
 @Composable
@@ -34,22 +34,3 @@ fun rememberLoopClock(periodMs: Long, running: Boolean = true): State<Long> {
     return time
 }
 
-/** 9:16 phone mockup with a soft warm "video" gradient. */
-@Composable
-fun PhoneFrame(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    val shape = RoundedCornerShape(28.dp)
-    Box(
-        modifier
-            .aspectRatio(9f / 16f)
-            .clip(shape)
-            .background(
-                Brush.radialGradient(
-                    listOf(Color(0xFF4A3426), Color(0xFF241A15), RC.VideoBg),
-                    radius = 900f,
-                )
-            )
-            .border(1.5.dp, RC.Border, shape),
-        contentAlignment = Alignment.Center,
-        content = content,
-    )
-}

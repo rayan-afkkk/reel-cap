@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.reelcap.app.ui.components.RCSwitch
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +35,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
@@ -260,7 +260,7 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
     message?.let { ErrorSheet("Restore purchases", it, onDismiss = vm::clearMessage, icon = Lucide.RotateCcw) }
 }
 
-private val GroupShape = RoundedCornerShape(20.dp)
+private val GroupShape = SmoothCorners(20.dp)
 
 @Composable
 private fun GroupLabel(text: String) {
@@ -284,7 +284,7 @@ private fun Divider() {
 
 @Composable
 private fun IconTile(icon: com.reelcap.app.ui.icons.LucideIcon) {
-    Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(RC.Surface), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(30.dp).clip(SmoothCorners(9.dp)).background(RC.Surface), contentAlignment = Alignment.Center) {
         LIcon(icon, null, tint = RC.TextPrimary, size = 16.dp, strokeWidth = 2f)
     }
 }
@@ -352,15 +352,15 @@ private fun ProCard(isPro: Boolean, freeAccess: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .pressScale(onClick = onClick)
             .shadow(14.dp, GroupShape, ambientColor = RC.Accent, spotColor = RC.Accent)
             .clip(GroupShape)
             .background(Brush.linearGradient(listOf(Color(0xFFE8412C), Color(0xFFC42614))))
-            .pressScale(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(13.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(SmoothCorners(13.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
             LIcon(Lucide.Crown, null, tint = Color.White, size = 22.dp, strokeWidth = 2f)
         }
         Column(Modifier.weight(1f)) {
@@ -419,10 +419,10 @@ private fun ModelSheet(selected: WhisperModel, states: Map<WhisperModel, ModelSt
                 Modifier
                     .padding(horizontal = 22.dp, vertical = 5.dp)
                     .fillMaxWidth()
+                    .pressScale(scaleTo = 0.98f) { vm.setModel(m) }
                     .clip(RCShapes.Card)
                     .background(if (isSel) RC.AccentTint else RC.SurfaceRaised)
                     .border(if (isSel) 1.5.dp else 1.dp, if (isSel) RC.Accent else RC.Border, RCShapes.Card)
-                    .pressScale(scaleTo = 0.98f) { vm.setModel(m) }
                     .padding(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -133,7 +133,7 @@ private fun CreateMenu(open: Boolean, onEdit: () -> Unit, onRemoveMusic: () -> U
             Modifier.navigationBarsPadding().padding(bottom = 4.dp + 68.dp + 10.dp),
             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
         ) {
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+            val shape = com.reelcap.app.ui.theme.SmoothCorners(24.dp)
             Column(
                 Modifier.width(300.dp)
                     .shadow(24.dp, shape, ambientColor = RC.TextPrimary.copy(alpha = 0.18f), spotColor = RC.TextPrimary.copy(alpha = 0.25f))
@@ -159,7 +159,7 @@ private fun CreateMenu(open: Boolean, onEdit: () -> Unit, onRemoveMusic: () -> U
 private fun CreateOption(icon: com.reelcap.app.ui.icons.LucideIcon, title: String, subtitle: String, onClick: () -> Unit) {
     val haptic = com.reelcap.app.ui.components.rememberHaptic()
     Row(
-        Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth().clip(com.reelcap.app.ui.theme.SmoothCorners(16.dp))
             .clickable { haptic.tick(); onClick() }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

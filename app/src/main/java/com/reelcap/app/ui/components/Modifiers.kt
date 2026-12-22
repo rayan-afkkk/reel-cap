@@ -32,7 +32,7 @@ fun Modifier.pressScale(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         if (pressed && enabled) scaleTo else 1f,
-        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        spring(dampingRatio = 0.72f, stiffness = 700f),
         label = "press",
     )
     this

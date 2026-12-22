@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reelcap.app.ui.components.Text
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -187,12 +188,12 @@ private fun SliderRow(
 /** A tiny frame with a bar where the captions would sit. */
 @Composable
 private fun SpotTile(spot: Spot, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = SmoothCorners(12.dp)
     Column(
-        modifier.clip(shape)
+        modifier
+            .pressScale(enabled = enabled, onClick = onClick).clip(shape)
             .background(if (selected) RC.AccentTint else RC.SurfaceRaised)
             .border(1.5.dp, if (selected) RC.Accent else RC.Border, shape)
-            .pressScale(enabled = enabled, onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

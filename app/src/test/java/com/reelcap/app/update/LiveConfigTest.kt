@@ -44,6 +44,25 @@ class LiveConfigTest {
         assertNull(parse("""{"templates":[{"id":"","name":"x","style":{}}]}""").templates.single().toTemplate())
     }
 
+    @Test fun aNewCaptionLookCanArriveOverTheAir() {
+        val style = parse(
+            """{"templates":[{"id":"ice","name":"Ice","style":{"highlightColor":"#7FE7FF","textColor":-1,
+               "look":{"word":" Marker ","outline":9,"tilt":40,"outlineColor":"#0B2A4A","highlightTo":"nonsense","colors":["#FF0000",-16776961],"newKnob":1}}}]}""",
+        ).templates.single().toTemplate()!!.style
+        assertEquals(0xFF7FE7FF.toInt(), style.highlightColor)
+        assertEquals(-1, style.textColor)
+        val look = style.look!!.safe()
+        assertEquals("marker", look.word)
+        assertEquals(0.2f, look.outline) // kept in range
+        assertEquals(15f, look.tilt)
+        assertEquals(0xFF0B2A4A.toInt(), look.outlineColor)
+        assertEquals(-1, look.highlightTo) // a colour that makes no sense is white, not a crash
+        assertEquals(listOf(0xFFFF0000.toInt(), 0xFF0000FF.toInt()), look.colors)
+        // Saved in a project and read back the same.
+        val back = json.decodeFromString(com.reelcap.app.data.CaptionStyle.serializer(), json.encodeToString(com.reelcap.app.data.CaptionStyle.serializer(), style.copy(look = look)))
+        assertEquals(look, back.look)
+    }
+
     @Test fun announcementRespectsDatesAndVersions() {
         val a = LiveConfig.Announcement("a", "Hi", until = "2000-01-01")
         assertFalse(a.activeNow(10))

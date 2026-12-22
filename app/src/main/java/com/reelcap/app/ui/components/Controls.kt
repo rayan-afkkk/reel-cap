@@ -165,10 +165,10 @@ fun PrimaryButton(
     Row(
         modifier
             .fillMaxWidth()
+            .pressScale(enabled = enabled && !loading, onClick = onClick)
             .clip(RCShapes.Button)
             .background(bg.copy(alpha = bg.alpha * alpha))
             .then(if (kind == ButtonKind.Surface) Modifier.border(1.dp, RC.Border, RCShapes.Button) else Modifier)
-            .pressScale(enabled = enabled && !loading, onClick = onClick)
             .padding(vertical = 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -203,11 +203,11 @@ fun RCChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
     Box(
         modifier
             .height(38.dp)
+            .pressScale(scaleTo = 0.94f) { haptic.tick(); onClick() }
             .clip(RCShapes.Pill)
             .background(bg)
             .border(1.dp, if (selected) Color.Transparent else RC.Border, RCShapes.Pill)
             .semantics { this.selected = selected }
-            .pressScale(scaleTo = 0.94f) { haptic.tick(); onClick() }
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {

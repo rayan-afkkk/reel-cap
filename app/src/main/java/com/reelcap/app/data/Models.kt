@@ -126,8 +126,8 @@ enum class CaptionAnimation(val label: String) {
 data class CaptionStyle(
     val type: CaptionStyleType = CaptionStyleType.BOLD_POP,
     val font: CaptionFont = CaptionFont.GEIST_BLACK,
-    val highlightColor: Int = 0xFFFF8A63.toInt(),
-    val textColor: Int = 0xFFFFFFFF.toInt(),
+    @Serializable(with = ColorInt::class) val highlightColor: Int = 0xFFFF8A63.toInt(),
+    @Serializable(with = ColorInt::class) val textColor: Int = 0xFFFFFFFF.toInt(),
     val size: CaptionSize = CaptionSize.M,
     val position: CaptionPosition = CaptionPosition.LOWER_THIRD,
     val wordsPerLine: Int = 3,
@@ -136,6 +136,8 @@ data class CaptionStyle(
     val templateId: String? = null,
     /** Free placement for all captions (dragged on the preview); null uses [position]. */
     val place: CaptionPlace? = null,
+    /** A recipe for how the words are drawn, instead of [type]. New ones can arrive over the air. */
+    val look: CaptionLook? = null,
 ) {
     /** Where every caption sits unless one was moved on its own. */
     val basePlace: CaptionPlace get() = place ?: CaptionPlace(y = position.yFraction)

@@ -21,10 +21,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.reelcap.app.ui.components.Text
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -86,10 +87,23 @@ fun CaptionStyleSheet(
             CaptionStyleType.entries.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                     row.forEach { type ->
-                        StyleTile(type, style, renderer, selected = style.type == type, modifier = Modifier.weight(1f)) {
-                            haptic.tick(); onChange(style.copy(type = type))
+                        StyleTile(type.label, style.copy(type = type, look = null), renderer, selected = style.look == null && style.type == type, modifier = Modifier.weight(1f)) {
+                            haptic.tick(); onChange(style.copy(type = type, look = null))
                         }
                     }
+                }
+            }
+            // Drawn from a recipe: the built-in ones, then any that arrived over the air.
+            val looks = remember(com.reelcap.app.update.Live.config.collectAsState().value) { com.reelcap.app.data.Templates.all.filter { it.style.look != null } }
+            looks.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+                    row.forEach { t ->
+                        val picked = style.copy(type = t.style.type, look = t.style.look, highlightColor = t.style.highlightColor, textColor = t.style.textColor)
+                        StyleTile(t.name, picked, renderer, selected = style.look == t.style.look, modifier = Modifier.weight(1f)) {
+                            haptic.tick(); onChange(picked)
+                        }
+                    }
+                    repeat(3 - row.size) { Box(Modifier.weight(1f)) }
                 }
             }
             VSpacer(8.dp)
@@ -100,8 +114,8 @@ fun CaptionStyleSheet(
                     val ring by animateDpAsState(if (selected) 3.dp else 0.dp, spring(0.55f, Spring.StiffnessMedium), label = "ring")
                     Box(
                         Modifier.size(36.dp).semantics { contentDescription = "Highlight color" }
-                            .border(ring, RC.TextPrimary, CircleShape).padding(ring + 2.dp).clip(CircleShape).background(Color(argb))
-                            .pressScale(scaleTo = 0.9f) { haptic.tick(); onChange(style.copy(highlightColor = argb)) },
+                            .pressScale(scaleTo = 0.9f) { haptic.tick(); onChange(style.copy(highlightColor = argb, look = style.look?.copy(colors = emptyList()))) }
+                            .border(ring, RC.TextPrimary, CircleShape).padding(ring + 2.dp).clip(CircleShape).background(Color(argb)),
                     )
                 }
             }
@@ -159,30 +173,30 @@ private fun LivePreview(style: CaptionStyle, sampleText: String, renderer: Capti
 }
 
 @Composable
-private fun StyleTile(type: CaptionStyleType, base: CaptionStyle, renderer: CaptionRenderer, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun StyleTile(label: String, base: CaptionStyle, renderer: CaptionRenderer, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val border by animateColorAsState(if (selected) RC.Accent else RC.Border, label = "tileBorder")
     val timeline = remember { CaptionTimeline(listOf(RenderGroup("tile", 0, 2000, listOf(RenderWord("WOW", 0, 2000, false)))), emptyList(), 2000) }
     Column(
         modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(RC.SurfaceRaised)
-            .border(if (selected) 1.5.dp else 1.dp, border, RoundedCornerShape(14.dp))
             .pressScale(onClick = onClick)
+            .clip(SmoothCorners(14.dp))
+            .background(RC.SurfaceRaised)
+            .border(if (selected) 1.5.dp else 1.dp, border, SmoothCorners(14.dp))
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(RoundedCornerShape(10.dp)).background(RC.VideoBg)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.3f).clip(SmoothCorners(10.dp)).background(RC.VideoBg)) {
             Canvas(Modifier.fillMaxSize()) {
                 drawIntoCanvas {
                     renderer.draw(
                         it.nativeCanvas, size.width.toInt(), size.height.toInt(), 1200, timeline,
-                        base.copy(type = type, position = CaptionPosition.MIDDLE, size = CaptionSize.XL, animation = CaptionAnimation.FADE),
+                        base.copy(position = CaptionPosition.MIDDLE, place = null, size = CaptionSize.XL, animation = CaptionAnimation.FADE),
                     )
                 }
             }
         }
         VSpacer(6.dp)
-        Text(type.label, style = RCType.NavLabel, color = if (selected) RC.TextPrimary else RC.TextSecondary)
+        Text(label, style = RCType.NavLabel, color = if (selected) RC.TextPrimary else RC.TextSecondary, maxLines = 1)
     }
 }
 

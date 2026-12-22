@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.reelcap.app.ui.components.Text
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -106,7 +107,7 @@ fun BriefSheet(
             Section("Captions") {
                 BriefLine(Lucide.Captions, "Captions", "${project.groups.size} lines, key words highlighted", removed = false) {
                     Row(
-                        Modifier.clip(RoundedCornerShape(8.dp)).pressScale(scaleTo = 0.94f, onClick = onOpenStyle).padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
+                        Modifier.pressScale(scaleTo = 0.94f, onClick = onOpenStyle).clip(RoundedCornerShape(8.dp)).padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Style", style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = RC.TextSecondary)
@@ -135,9 +136,9 @@ fun BriefSheet(
             }
             if (simple) {
                 Row(
-                    Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .border(1.dp, RC.Border, RoundedCornerShape(14.dp))
-                        .pressScale(onClick = onShowAllTools).padding(horizontal = 14.dp, vertical = 12.dp),
+                    Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+                        .pressScale(onClick = onShowAllTools).clip(SmoothCorners(14.dp))
+                        .border(1.dp, RC.Border, SmoothCorners(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     LIcon(Lucide.SlidersHorizontal, null, size = 18.dp, tint = RC.TextSecondary)
@@ -158,7 +159,7 @@ fun BriefSheet(
 private fun StatStrip(project: Project) {
     val cuts = project.keepSegments.zipWithNext().count { (a, b) -> b.startMs > a.endMs }
     val saved = (project.durationMs - project.videoEditedMs).coerceAtLeast(0)
-    val shape = RoundedCornerShape(14.dp)
+    val shape = SmoothCorners(14.dp)
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(shape).border(1.dp, RC.Border, shape).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -187,8 +188,8 @@ private fun Section(title: String, content: @Composable () -> Unit) {
         modifier = Modifier.padding(start = 22.dp, bottom = 6.dp),
     )
     Column(
-        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(RC.Card)
-            .border(1.dp, RC.Border, RoundedCornerShape(16.dp)),
+        Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(SmoothCorners(16.dp)).background(RC.Card)
+            .border(1.dp, RC.Border, SmoothCorners(16.dp)),
     ) { content() }
     VSpacer(18.dp)
 }

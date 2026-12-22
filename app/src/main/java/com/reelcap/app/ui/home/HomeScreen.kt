@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reelcap.app.ui.components.Text
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,7 +87,7 @@ fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, on
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Wordmark(Modifier.weight(1f), size = 26.sp)
                     Box(
-                        Modifier.size(44.dp).clip(CircleShape).background(RC.Surface).pressScale(scaleTo = 0.9f, ripple = true) { showActivity = true },
+                        Modifier.size(44.dp).pressScale(scaleTo = 0.9f) { showActivity = true }.clip(CircleShape).background(RC.Surface),
                         contentAlignment = Alignment.Center,
                     ) {
                         LIcon(Lucide.Bell, "Activity", size = 20.dp)
@@ -109,7 +110,7 @@ fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, on
             }
         }
         when {
-            state.loading -> items(4) { Shimmer(Modifier.fillMaxWidth().aspectRatio(0.64f), RoundedCornerShape(18.dp)) }
+            state.loading -> items(4) { Shimmer(Modifier.fillMaxWidth().aspectRatio(0.64f), SmoothCorners(18.dp)) }
             state.all.isEmpty() -> {
                 item(span = { GridItemSpan(2) }, key = "dash1") {
                     DashedActionCard("Caption your first reel", "Pick a talking video from your gallery", onClick = { pick(null) }, modifier = Modifier.padding(top = 6.dp))
@@ -161,7 +162,7 @@ private fun FreePlanCard(modifier: Modifier = Modifier) {
     val open = com.reelcap.app.ui.navigation.LocalOpenPaywall.current
     val perWeek = com.reelcap.app.update.Live.current.free.perWeek
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(RC.Surface).pressScale(scaleTo = 0.98f, onClick = open)
+        modifier.fillMaxWidth().pressScale(scaleTo = 0.98f, onClick = open).clip(SmoothCorners(16.dp)).background(RC.Surface)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

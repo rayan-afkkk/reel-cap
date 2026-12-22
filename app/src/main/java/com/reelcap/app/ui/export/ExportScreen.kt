@@ -316,7 +316,7 @@ private fun Done(project: Project?, uri: Uri?, onHome: () -> Unit) {
 @Composable
 private fun ShareTile(icon: LucideIcon, label: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.height(84.dp).glass(RCShapes.Card, strong = true, elevation = 4.dp).pressScale(onClick = onClick).padding(12.dp),
+        modifier.height(84.dp).pressScale(onClick = onClick).glass(RCShapes.Card, strong = true, elevation = 4.dp).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         LIcon(icon, null, size = 24.dp)

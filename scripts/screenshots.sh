@@ -47,22 +47,28 @@ project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json
 
 # ---------------------------------------------------------------- onboarding
 launch; shot 01_onboarding_welcome 12
-launch --ei debug_step 1; shot 02_onboarding_question 2
-launch --ei debug_step 3; shot 03_onboarding_captions 2.5
-launch --ei debug_step 4; shot 03b_onboarding_language 2
-launch --ei debug_step 5; shot 03c_onboarding_cuts 3
-launch --ei debug_step 7; shot 03d_onboarding_graphics 2.5
-launch --ei debug_step 8; shot 03e_onboarding_broll 3.5
-launch --ei debug_step 9; shot 03g_onboarding_editor 3.2
-launch --ei debug_step 11; shot 03h_onboarding_spark 4.6
-launch --ei debug_step 12; shot 03f_onboarding_building 2.5
+launch --ei debug_step 0; shot 01b_onboarding_welcome2 4.6
+launch --ei debug_step 1; shot 02_onboarding_make 2
+launch --ei debug_step 2; shot 03_onboarding_captions 2
+shot 03a_onboarding_captions2 5
+frames_start; sleep 3; frames "onboarding captions"
+launch --ei debug_step 3; shot 03b_onboarding_language 2
+launch --ei debug_step 4; shot 03h_onboarding_chat 3.2
+shot 03i_onboarding_chat2 2.5
+frames_start; sleep 3; frames "onboarding chat"
+launch --ei debug_step 5; shot 03c_onboarding_cuts 2.6
+launch --ei debug_step 6; shot 03j_onboarding_platforms 2
+launch --ei debug_step 7; shot 03d_onboarding_popups 3
+launch --ei debug_step 8; shot 03e_onboarding_broll 2.2
+launch --ei debug_step 9; shot 03k_onboarding_time 2
+launch --ei debug_step 10; shot 03g_onboarding_editor 3
+launch --ei debug_step 11; shot 03l_onboarding_goal 2
+launch --ei debug_step 12; shot 03f_onboarding_building 1.6
 sleep 3; shot 04_onboarding_result 2
 # Onboarding in dark.
-launch --ez debug_dark true --ei debug_step 0; shot 50_dark_onboarding_welcome 4
-launch --ei debug_step 1; shot 51_dark_onboarding_question 2
-launch --ei debug_step 4; shot 52_dark_onboarding_language 2
-launch --ei debug_step 7; shot 53_dark_onboarding_graphics 2.5
-launch --ei debug_step 11; shot 53b_dark_onboarding_spark 4.6
+launch --ez debug_dark true --ei debug_step 1; shot 51_dark_onboarding_question 4
+launch --ei debug_step 3; shot 52_dark_onboarding_language 2
+launch --ei debug_step 12; shot 53_dark_onboarding_building 1.6
 launch --ei debug_step 13; shot 54_dark_onboarding_result 3
 launch --ez debug_dark false; sleep 1
 
@@ -83,6 +89,9 @@ launch --ez debug_unlock true; shot 06_home_empty 6
 launch --ez debug_create_menu true; shot 06b_create_menu 1.5
 back; sleep 1
 launch --es debug_tab templates; shot 07_templates 5
+launch --es debug_live_ui demo; sleep 1; for _ in 1 2 3 4; do adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 25 / 100)) 300; sleep 0.5; done; shot 07b_templates_new 2
+frames_start; adb shell input swipe $((W / 2)) $((H * 30 / 100)) $((W / 2)) $((H * 75 / 100)) 400; sleep 2; frames "templates scroll"
+launch --es debug_live_ui off; sleep 1
 launch --es debug_tab settings; shot 08_settings 3
 
 # ---------------------------------------------------------------- over-the-air: announcement, update popup, settings row, forced update

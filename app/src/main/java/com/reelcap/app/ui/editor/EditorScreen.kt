@@ -34,11 +34,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.reelcap.app.ui.components.glass
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.material3.CircularProgressIndicator
 import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
@@ -94,7 +94,7 @@ import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
 import com.reelcap.app.util.Format
 
-private val SheetTop = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+private val SheetTop = SmoothCorners(topStart = 24.dp, topEnd = 24.dp)
 /** Main tools scroll sideways; about 6.5 fit so the cut-off one hints there is more. */
 private val ToolWidth = 60.dp
 
@@ -145,8 +145,8 @@ private fun SpeedChips(speeds: List<Float>, current: Float, label: (Float) -> St
                 label(sp),
                 style = RCType.Button.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
                 color = if (on) RC.OnInk else RC.TextPrimary,
-                modifier = Modifier.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.Surface)
-                    .pressScale(scaleTo = 0.92f) { onPick(sp) }
+                modifier = Modifier
+                    .pressScale(scaleTo = 0.92f) { onPick(sp) }.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.Surface)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             )
         }
@@ -164,11 +164,11 @@ private fun CardSwatches(current: Int, onPick: (Int?) -> Unit) {
         com.reelcap.app.data.CardColors.SWATCHES.forEachIndexed { i, (_, argb) ->
             val on = current == argb
             Box(
-                Modifier.size(34.dp).clip(CircleShape)
+                Modifier.size(34.dp)
+                    .pressScale(scaleTo = 0.9f) { onPick(if (i == 0) null else argb) }.clip(CircleShape)
                     .border(if (on) 2.dp else 1.dp, if (on) RC.Accent else RC.Border, CircleShape)
                     .padding(if (on) 4.dp else 0.dp).clip(CircleShape)
-                    .background(androidx.compose.ui.graphics.Color(argb))
-                    .pressScale(scaleTo = 0.9f) { onPick(if (i == 0) null else argb) },
+                    .background(androidx.compose.ui.graphics.Color(argb)),
             )
         }
     }
@@ -306,11 +306,11 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
-                    Modifier.size(44.dp).glass(CircleShape).pressScale(scaleTo = 0.9f, onClick = leave),
+                    Modifier.size(44.dp).pressScale(scaleTo = 0.9f, onClick = leave).glass(CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { LIcon(Lucide.X, "Close", size = 20.dp) }
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().glass(RCShapes.Pill).pressScale(enabled = project != null) { renaming = true }.padding(horizontal = 14.dp),
+                    Modifier.weight(1f).fillMaxHeight().pressScale(enabled = project != null) { renaming = true }.glass(RCShapes.Pill).padding(horizontal = 14.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(project?.name ?: "", style = RCType.BodyRow.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -319,8 +319,8 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 Text(
                     "Export",
                     style = RCType.Button.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = androidx.compose.ui.graphics.Color.White,
-                    modifier = Modifier.shadow(10.dp, RCShapes.Pill, ambientColor = RC.Accent, spotColor = RC.Accent).clip(RCShapes.Pill).background(RC.Accent)
-                        .pressScale(enabled = project != null) { vm.pause(); vm.flushThen { onExport(vm.id) } }
+                    modifier = Modifier
+                        .pressScale(enabled = project != null) { vm.pause(); vm.flushThen { onExport(vm.id) } }.shadow(10.dp, RCShapes.Pill, ambientColor = RC.Accent, spotColor = RC.Accent).clip(RCShapes.Pill).background(RC.Accent)
                         .padding(horizontal = 18.dp, vertical = 12.dp),
                 )
             }
@@ -353,7 +353,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                     Text(" / " + Format.clock(state.timeMap.editedDurationMs), style = RCType.Meta, color = RC.TextSecondary)
                 }
                 Box(
-                    Modifier.size(38.dp).clip(CircleShape).background(RC.TextPrimary).pressScale(scaleTo = 0.9f) { haptic.tick(); vm.togglePlay() },
+                    Modifier.size(38.dp).pressScale(scaleTo = 0.9f) { haptic.tick(); vm.togglePlay() }.clip(CircleShape).background(RC.TextPrimary),
                     contentAlignment = Alignment.Center,
                 ) { LIcon(if (playing) Lucide.Pause else Lucide.Play, if (playing) "Pause" else "Play", tint = RC.OnInk, size = 18.dp, strokeWidth = 2.4f) }
                 Box(Modifier.width(6.dp))
@@ -690,7 +690,7 @@ private fun Preview(
     LaunchedEffect(vm) { vm.snaps.collect { if (it > 0) snapHaptic.tick() } }
 
     Box(
-        Modifier.size(fw, fh).shadow(18.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).background(androidx.compose.ui.graphics.Color.Black)
+        Modifier.size(fw, fh).shadow(18.dp, SmoothCorners(14.dp)).clip(SmoothCorners(14.dp)).background(androidx.compose.ui.graphics.Color.Black)
             .pointerInput(vm) { previewGestures(vm, onTap, onDoubleTap) },
         contentAlignment = Alignment.Center,
     ) {
@@ -1140,7 +1140,7 @@ private fun AddingClipDialog(progress: Float, status: String, onCancel: () -> Un
                 "Cancel",
                 style = RCType.Button,
                 color = RC.TextPrimary,
-                modifier = Modifier.align(Alignment.End).clip(RCShapes.Pill).background(RC.Surface).pressScale(onClick = onCancel).padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier.align(Alignment.End).pressScale(onClick = onCancel).clip(RCShapes.Pill).background(RC.Surface).padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
     }

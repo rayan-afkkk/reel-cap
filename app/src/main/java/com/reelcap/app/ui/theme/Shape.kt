@@ -5,13 +5,13 @@ import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
 object RCShapes {
-    val BigCard = RoundedCornerShape(22.dp)
-    val Card = RoundedCornerShape(16.dp)
-    val SmallCard = RoundedCornerShape(14.dp)
-    val Button = RoundedCornerShape(14.dp)
-    val Tile = RoundedCornerShape(12.dp)
+    val BigCard = SmoothCorners(24.dp)
+    val Card = SmoothCorners(18.dp)
+    val SmallCard = SmoothCorners(16.dp)
+    val Button = SmoothCorners(16.dp)
+    val Tile = SmoothCorners(13.dp)
     val Pill = RoundedCornerShape(999.dp)
-    val Sheet = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+    val Sheet = SmoothCorners(topStart = 28.dp, topEnd = 28.dp)
 }
 
 object RCDimens {
@@ -22,7 +22,7 @@ object RCDimens {
 }
 
 val RCMaterialShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
+    extraSmall = SmoothCorners(10.dp),
     small = RCShapes.Tile,
     medium = RCShapes.Card,
     large = RCShapes.BigCard,

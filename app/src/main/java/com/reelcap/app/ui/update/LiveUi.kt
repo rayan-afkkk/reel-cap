@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reelcap.app.ui.components.Text
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -78,7 +78,7 @@ fun LiveBanners(modifier: Modifier = Modifier) {
                 if (img != null) {
                     AsyncImage(
                         model = img, contentDescription = null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(14.dp)).background(RC.SurfaceRaised),
+                        modifier = Modifier.size(64.dp).clip(SmoothCorners(14.dp)).background(RC.SurfaceRaised),
                     )
                 } else {
                     Box(Modifier.size(40.dp).clip(CircleShape).background(RC.AccentTint), contentAlignment = Alignment.Center) {

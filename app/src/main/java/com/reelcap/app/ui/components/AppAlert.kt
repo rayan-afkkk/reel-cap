@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -34,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import com.reelcap.app.ui.icons.LucideIcon
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -82,7 +82,7 @@ fun AppAlert(
                     Modifier.animateEnterExit(
                         enter = scaleIn(spring(dampingRatio = 0.78f, stiffness = 520f), initialScale = 1.14f),
                         exit = scaleOut(tween(160), targetScale = 0.94f),
-                    ).width(284.dp).shadow(30.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp)).background(card),
+                    ).width(284.dp).shadow(30.dp, SmoothCorners(16.dp)).clip(SmoothCorners(16.dp)).background(card),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {

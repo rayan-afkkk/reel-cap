@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import com.reelcap.app.ui.components.Text
+import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -138,7 +139,7 @@ fun ChatScreen(vm: EditorViewModel, onClose: () -> Unit) {
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                 // The model in use; tap for the list, like a chat app's model menu.
                 Row(
-                    Modifier.clip(RoundedCornerShape(10.dp)).pressScale(scaleTo = 0.96f) { haptic.tick(); models = !models }
+                    Modifier.pressScale(scaleTo = 0.96f) { haptic.tick(); models = !models }.clip(SmoothCorners(10.dp))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -197,7 +198,7 @@ fun ChatScreen(vm: EditorViewModel, onClose: () -> Unit) {
 
 @Composable
 private fun IconButton(icon: LucideIcon, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(44.dp).clip(CircleShape).pressScale(scaleTo = 0.9f, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).pressScale(scaleTo = 0.9f, onClick = onClick).clip(CircleShape), contentAlignment = Alignment.Center) {
         LIcon(icon, label, tint = RC.TextPrimary, size = 22.dp)
     }
 }
@@ -229,7 +230,7 @@ private fun Allowance(left: Int, total: Int, why: String?, allowed: Boolean) {
 @Composable
 private fun ModelMenu(open: Boolean, name: String, upcoming: List<com.reelcap.app.update.LiveConfig.Ai.Upcoming>, onClose: () -> Unit) {
     androidx.compose.animation.AnimatedVisibility(open, enter = androidx.compose.animation.fadeIn(tween(150)), exit = androidx.compose.animation.fadeOut(tween(150))) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (RC.dark) 0.5f else 0.18f)).pressScale(scaleTo = 1f, onClick = onClose))
+        Box(Modifier.fillMaxSize().pressScale(scaleTo = 1f, onClick = onClose).background(Color.Black.copy(alpha = if (RC.dark) 0.5f else 0.18f)))
     }
     androidx.compose.animation.AnimatedVisibility(
         open,
@@ -237,7 +238,7 @@ private fun ModelMenu(open: Boolean, name: String, upcoming: List<com.reelcap.ap
         exit = androidx.compose.animation.fadeOut(tween(120)),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
     ) {
-        val shape = RoundedCornerShape(18.dp)
+        val shape = SmoothCorners(18.dp)
         Column(
             Modifier.fillMaxWidth().graphicsLayer { shadowElevation = 24f; this.shape = shape; clip = true }
                 .background(if (RC.dark) RC.SurfaceRaised else RC.Bg).border(1.dp, RC.Border, shape).padding(vertical = 6.dp),
@@ -299,7 +300,7 @@ private fun Intro(name: String, reading: Float?, brief: String, prompts: Int, ha
         )
         VSpacer(22.dp)
         // What it knows about this video.
-        val shape = RoundedCornerShape(16.dp)
+        val shape = SmoothCorners(16.dp)
         Column(Modifier.fillMaxWidth().clip(shape).background(RC.Surface).border(1.dp, RC.Border, shape).padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LIcon(Lucide.Film, null, tint = RC.TextSecondary, size = 15.dp)
@@ -341,7 +342,7 @@ private fun Intro(name: String, reading: Float?, brief: String, prompts: Int, ha
 
 @Composable
 private fun Composer(text: String, onText: (String) -> Unit, model: String, busy: Boolean, enabled: Boolean, onSend: () -> Unit, onStop: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = SmoothCorners(22.dp)
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
             .clip(shape).background(RC.Surface).border(1.dp, RC.Border, shape)
@@ -368,8 +369,8 @@ private fun Composer(text: String, onText: (String) -> Unit, model: String, busy
         val stop = !canSend && busy
         val bg by androidx.compose.animation.animateColorAsState(if (canSend || stop) RC.TextPrimary else RC.SurfaceRaised, tween(160), label = "send")
         Box(
-            Modifier.size(36.dp).clip(CircleShape).background(bg)
-                .pressScale(scaleTo = 0.9f, enabled = canSend || stop) { if (canSend) onSend() else onStop() },
+            Modifier.size(36.dp)
+                .pressScale(scaleTo = 0.9f, enabled = canSend || stop) { if (canSend) onSend() else onStop() }.clip(CircleShape).background(bg),
             contentAlignment = Alignment.Center,
         ) {
             LIcon(
@@ -384,8 +385,8 @@ private fun Composer(text: String, onText: (String) -> Unit, model: String, busy
 @Composable
 private fun Upsell(name: String, videos: Int, prompts: Int, offer: com.reelcap.app.data.AiOffer?, error: String?, onBuy: () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(22.dp)).background(RC.Surface)
-            .border(1.dp, RC.Border, RoundedCornerShape(22.dp)).padding(18.dp),
+        Modifier.fillMaxWidth().padding(12.dp).clip(SmoothCorners(22.dp)).background(RC.Surface)
+            .border(1.dp, RC.Border, SmoothCorners(22.dp)).padding(18.dp),
     ) {
         Text("$name comes with Pro + AI", style = RCType.Body.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp), color = RC.TextPrimary)
         VSpacer(6.dp)
@@ -426,8 +427,8 @@ private fun UserMessage(text: String, at: Long) {
         Text(
             text, style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 21.sp), color = RC.TextPrimary,
             modifier = Modifier.widthIn(max = 290.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(RC.Surface).border(1.dp, RC.Border, RoundedCornerShape(18.dp))
+                .clip(SmoothCorners(18.dp))
+                .background(RC.Surface).border(1.dp, RC.Border, SmoothCorners(18.dp))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         )
         if (at > 0) Text(remember(at) { clock(at) }, style = RCType.Meta.copy(fontSize = 10.5.sp), color = RC.TextTertiary, modifier = Modifier.padding(top = 4.dp, end = 4.dp))
@@ -455,7 +456,7 @@ private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Bool
                 Text(r.reply, style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = RC.TextPrimary)
                 if (r.changes.isNotEmpty()) {
                     VSpacer(12.dp)
-                    val shape = RoundedCornerShape(14.dp)
+                    val shape = SmoothCorners(14.dp)
                     Column(Modifier.fillMaxWidth().clip(shape).background(RC.Surface).border(1.dp, RC.Border, shape).padding(vertical = 6.dp)) {
                         r.changes.forEachIndexed { i, c ->
                             if (i > 0) Box(Modifier.padding(start = 40.dp).fillMaxWidth().height(1.dp).background(RC.Divider))
@@ -474,8 +475,8 @@ private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Bool
                     if (r.tookMs > 0 && r.thought.isBlank()) Text(formatTook(r.tookMs), style = RCType.Meta.copy(fontSize = 11.5.sp), color = RC.TextTertiary)
                     Box(Modifier.weight(1f))
                     if (canUndo) Row(
-                        Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, RC.Border, RoundedCornerShape(8.dp))
-                            .pressScale(onClick = onUndo).padding(horizontal = 9.dp, vertical = 5.dp),
+                        Modifier
+                            .pressScale(onClick = onUndo).clip(RoundedCornerShape(8.dp)).border(1.dp, RC.Border, RoundedCornerShape(8.dp)).padding(horizontal = 9.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         LIcon(Lucide.Undo2, null, tint = RC.TextPrimary, size = 14.dp)
@@ -485,7 +486,7 @@ private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Bool
                 }
             }
             ChatState.FAILED -> Row(
-                Modifier.clip(RoundedCornerShape(12.dp)).background(RC.Danger.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 9.dp),
+                Modifier.clip(SmoothCorners(12.dp)).background(RC.Danger.copy(alpha = 0.08f)).padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LIcon(Lucide.TriangleAlert, null, tint = RC.Danger, size = 15.dp)
@@ -532,7 +533,7 @@ private fun ThoughtFold(thought: String, tookMs: Long) {
     val secs = (tookMs / 1000).coerceAtLeast(1)
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.clip(RoundedCornerShape(8.dp)).pressScale(onClick = { open = !open }).padding(vertical = 3.dp),
+            Modifier.pressScale(onClick = { open = !open }).clip(RoundedCornerShape(8.dp)).padding(vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LIcon(Lucide.Brain, null, tint = RC.TextTertiary, size = 14.dp)

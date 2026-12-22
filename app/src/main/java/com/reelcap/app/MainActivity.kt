@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
             }
+            com.reelcap.app.ui.components.BarIcons()
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                 ReelCapTheme {
                     ReelCapRoot(launchRequests = launchRequests, onLaunchHandled = { launchRequests.value = null })
@@ -226,6 +227,13 @@ class MainActivity : ComponentActivity() {
                         words = mapOf("Tap + and pick a talking video. Captions, cuts and graphics are done for you." to "Any words in the app can change like this, without a new version."),
                         paywall = com.reelcap.app.update.LiveConfig.PaywallUi(highlight = "monthly", badge = "Most loved"),
                     ),
+                    // A caption style no build knows, the way it would arrive in live.json.
+                    templates = if (mode == "off") emptyList() else runCatching {
+                        kotlinx.serialization.json.Json.decodeFromString(
+                            com.reelcap.app.update.LiveConfig.serializer(),
+                            """{"templates":[{"id":"ice","name":"Ice","style":{"font":"BEBAS","highlightColor":"#7FE7FF","size":"L","look":{"word":"color","outline":0.07,"outlineColor":"#0B2A4A","highlightTo":"#2F8CFF","glow":0.3,"lean":0.18,"pop":1.15}},"sample":"New styles arrive like this","description":"Sent over the air"}]}""",
+                        ).templates
+                    }.getOrDefault(emptyList()),
                 ),
             )
         }

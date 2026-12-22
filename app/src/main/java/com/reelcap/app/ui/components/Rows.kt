@@ -106,9 +106,9 @@ fun DashedActionCard(title: String, subtitle: String, onClick: () -> Unit, modif
     Row(
         modifier
             .fillMaxWidth()
+            .pressScale(onClick = onClick)
             .clip(RCShapes.BigCard)
             .dashedBorder(RC.DashedBorder, 22.dp, 1.5.dp)
-            .pressScale(onClick = onClick)
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
