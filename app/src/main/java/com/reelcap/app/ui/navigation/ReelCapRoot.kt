@@ -196,7 +196,10 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
                         "new" -> Routes.new(id)
                         else -> Routes.editor(id)
                     },
-                )
+                ) {
+                    // One editor per project: a second one on top would leave chat edits to the hidden one.
+                    if (r.target == "editor") popUpTo(Routes.TABS)
+                }
             }
             null -> return@LaunchedEffect
         }

@@ -56,6 +56,28 @@ scroll_down() { adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $(
 swipe_left() { adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 100)) $((H / 2)) 220; }
 project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json 2>/dev/null'" 2>/dev/null; }
 
+# ONLY=chat: just the AI chat's edits, seen on the video, then the shrunk build further down.
+ONLY=${ONLY:-}
+if [ "$ONLY" = chat ]; then
+  launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
+  adb push test.mp4 /data/local/tmp/test.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/test.mp4
+  adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/test.mp4 files/inbox/'"
+  adb push test.mp4 /sdcard/Movies/test.mp4 >/dev/null
+  adb shell content call --uri content://media --method scan_file --arg /sdcard/Movies/test.mp4 >/dev/null 2>&1 || true
+  launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/test.mp4"
+  for _ in $(seq 1 60); do project_json | grep -q '"stage":"READY"' && { echo "processing ready"; break; }; sleep 5; done
+  launch --es debug_open editor; sleep 6; launch --ez debug_close_ideas true; sleep 1
+  # Open the same project again, as the full run does: the edits must still reach the editor on screen.
+  launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
+  n=0
+  for q in "Add an ending screen that says Follow for part two and make it blue" "Add a claude icon at the corner of the whole video" \
+      "Make the captions yellow Karaoke style" "Add a bot pop-up when I say captions" "Remove the corner icon"; do
+    n=$((n + 1)); launch --es debug_chat "'$q'"
+    sleep 35; shot "88q${n}_chat" 0; back; shot "88q${n}_editor" 3
+    echo "CHAT $n badge $(project_json | grep -o '"badge":{[^}]*}' | head -1) outro $(project_json | grep -o '"outro":{[^}]*}' | head -1)"
+  done
+fi
+if [ -z "$ONLY" ]; then
 # ---------------------------------------------------------------- onboarding
 launch; shot 01_onboarding_welcome 12
 launch --ei debug_step 0; shot 01b_onboarding_welcome2 4.6
@@ -373,6 +395,8 @@ else
   echo "no test.mp4, skipping project screens"
 fi
 
+fi # ONLY
+
 # ---------------------------------------------------------------- optimised preview build smoke test
 # R8-shrunk build: make sure it starts and gets through onboarding to the plans without crashing.
 PREVIEW_APK=app/build/outputs/apk/preview/app-preview.apk
@@ -393,7 +417,12 @@ if [ -f "$PREVIEW_APK" ]; then
     adb shell am start -n "$PPKG/com.reelcap.app.MainActivity" -a android.intent.action.SEND -d "$V" -t video/mp4 \
       --grant-read-uri-permission --eu android.intent.extra.STREAM "$V" | sed 's/^/PREVIEW /'
     shot 93_preview_import 8
-    shot 94_preview_processing 75
+    # Its button reads "Open in editor" once the captions are done: opening sooner would show none.
+    for _ in $(seq 1 24); do
+      sleep 8; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1
+      adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "Your reel is ready" && { echo "PREVIEW captions ready"; break; }
+    done
+    shot 94_preview_processing 0
     pstart --es debug_open editor; shot 95_preview_editor 8
     pstart --ez debug_close_ideas true; sleep 1; pstart --es debug_panel Style; shot 96_preview_style 3
   fi

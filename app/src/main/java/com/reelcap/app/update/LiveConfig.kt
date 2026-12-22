@@ -115,7 +115,7 @@ data class LiveConfig(
         /** How hard the model thinks before answering: off, minimal, low, medium or high. */
         val thinking: String = "high",
         /** Extra rules added to the chat's instructions (up to 12, 240 characters each). */
-        val rules: List<String> = emptyList(),
+        val rules: List<String> = DEFAULT_RULES,
         /** Models shown under the live one in the chat's model menu, locked until they ship. */
         val upcoming: List<Upcoming> = DEFAULT_UPCOMING,
     ) {
@@ -136,6 +136,9 @@ data class LiveConfig(
         companion object {
             private val MODEL = Regex("[a-z0-9][a-z0-9.\\-]{2,60}")
             private val THINKING = setOf("off", "minimal", "low", "medium", "high")
+            val DEFAULT_RULES = listOf(
+                "Output lines only for the newest request. Everything in Current edit is already done: never output it again, and never mention earlier requests in say.",
+            )
             val DEFAULT_UPCOMING = listOf(
                 Upcoming("Edio Spark Pro", "Plans the whole edit, scene by scene"),
                 Upcoming("Edio Vision", "Sees your video, not just your words"),

@@ -4,9 +4,13 @@ on:
   push:
     branches: ["**"]
   workflow_dispatch:
+    inputs:
+      only:
+        description: "chat = only the AI chat edits and the shrunk build (about 20 minutes); empty = everything"
+        default: ""
 
 concurrency:
-  group: screenshots-${{ github.sha }}
+  group: screenshots-${{ github.sha }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -58,6 +62,8 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: Run app on emulator and capture screens
+        env:
+          ONLY: ${{ inputs.only }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34

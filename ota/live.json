@@ -20,7 +20,9 @@
     "beta": true,
     "endpoint": "https://reel-cap-dashboard.vercel.app/api/spark",
     "thinking": "high",
-    "rules": []
+    "rules": [
+      "Output lines only for the newest request. Everything in Current edit is already done: never output it again, and never mention earlier requests in say."
+    ]
   },
   "free": {
     "videosPerWeek": 3
