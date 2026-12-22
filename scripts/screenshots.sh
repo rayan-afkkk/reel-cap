@@ -48,6 +48,7 @@ project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json
 # ---------------------------------------------------------------- onboarding
 launch; shot 01_onboarding_welcome 12
 launch --ei debug_step 0; shot 01b_onboarding_welcome2 4.6
+shot 01c_onboarding_welcome3 1.5
 launch --ei debug_step 1; shot 02_onboarding_make 2
 launch --ei debug_step 2; shot 03_onboarding_captions 2
 shot 03a_onboarding_captions2 5
@@ -76,6 +77,7 @@ launch --ez debug_dark false; sleep 1
 launch --ez debug_onboarding_done true --es debug_model tiny --es debug_consent allow --es debug_paywall open; shot 05_paywall 12
 adb shell input swipe 540 1500 540 700 500; shot 05d_paywall_details 2
 adb shell input swipe 540 1500 540 500 500; shot 05e_paywall_compare 2
+for _ in 1 2 3; do adb shell input swipe 540 600 540 1500 250; sleep 0.4; done
 launch --ez debug_dark true --es debug_paywall open; shot 55_dark_paywall 3
 launch --ez debug_dark false; sleep 1
 launch --es debug_live_ui demo --es debug_paywall open; shot 05b_paywall_live_ui 3
@@ -89,7 +91,7 @@ launch --ez debug_unlock true; shot 06_home_empty 6
 launch --ez debug_create_menu true; shot 06b_create_menu 1.5
 back; sleep 1
 launch --es debug_tab templates; shot 07_templates 5
-launch --es debug_live_ui demo; sleep 1; for _ in 1 2 3 4; do adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 25 / 100)) 300; sleep 0.5; done; shot 07b_templates_new 2
+launch --es debug_live_ui demo; sleep 1; for _ in 1 2 3 4 5 6 7 8; do adb shell input swipe $((W / 2)) $((H * 80 / 100)) $((W / 2)) $((H * 25 / 100)) 300; sleep 0.5; done; shot 07b_templates_new 2
 frames_start; adb shell input swipe $((W / 2)) $((H * 30 / 100)) $((W / 2)) $((H * 75 / 100)) 400; sleep 2; frames "templates scroll"
 launch --es debug_live_ui off; sleep 1
 launch --es debug_tab settings; shot 08_settings 3

@@ -115,13 +115,12 @@ internal fun PreloadPhotos() {
     }
 }
 
-/** How far down the picture its face is. */
-internal fun faceAt(@DrawableRes res: Int) = when (res) {
-    R.drawable.man_a -> 0.33f
-    R.drawable.man_b -> 0.32f
-    R.drawable.man_c -> 0.21f
-    R.drawable.man_d -> 0.26f
-    else -> 0.28f
+/** How far down the picture the hair (or hat) starts. */
+internal fun headAt(@DrawableRes res: Int) = when (res) {
+    R.drawable.man_a -> 0.18f
+    R.drawable.man_b -> 0.14f
+    R.drawable.man_d -> 0.16f
+    else -> 0.115f
 }
 
 /** A person, as wide as the screen and never zoomed in further than that. */
@@ -168,11 +167,13 @@ internal fun AppearText(text: String, style: TextStyle, index: Int) {
 
 private class Caption(val style: CaptionStyle, val timeline: CaptionTimeline)
 
-/** [text] said at [per] ms a word, with `*` before the words that matter. */
-private fun caption(text: String, style: CaptionStyle, id: String, per: Long = 330, startMs: Long = 0, scale: Float = 1f): Caption {
-    val words = text.split(" ").mapIndexed { i, w ->
+/** [text] said at [per] ms a word, with `*` before the words that matter. The last words stay until [holdMs]. */
+private fun caption(text: String, style: CaptionStyle, id: String, per: Long = 330, startMs: Long = 0, scale: Float = 1f, holdMs: Long = 0): Caption {
+    val said = text.split(" ")
+    val words = said.mapIndexed { i, w ->
         val t = w.removePrefix("*")
-        RenderWord(if (style.uppercase) t.uppercase() else t, startMs + i * per, startMs + (i + 1) * per, w.startsWith("*"))
+        val end = startMs + (i + 1) * per
+        RenderWord(if (style.uppercase) t.uppercase() else t, startMs + i * per, if (i == said.lastIndex) maxOf(end, holdMs) else end, w.startsWith("*"))
     }
     val groups = words.chunked(style.wordsPerLine.coerceIn(1, 4)).mapIndexed { i, ws -> RenderGroup("$id$i", ws.first().startMs, ws.last().endMs, ws) }
     return Caption(style.copy(place = CaptionPlace(0.5f, 0.5f, scale)), CaptionTimeline(groups, emptyList(), words.last().endMs + 400))
@@ -204,9 +205,9 @@ internal fun WelcomeStep(renderer: CaptionRenderer, ai: Boolean) {
     val people = listOf(R.drawable.man_a, R.drawable.man_d, R.drawable.man_b)
     val captions = remember {
         listOf(
-            caption("start *before you feel *ready", look("sunset"), "w0", startMs = 900),
-            caption("yaar ye *trick *kamaal hai", look("hormozi"), "w1", startMs = 900),
-            caption("this *part really matters", look("marker"), "w2", startMs = 900),
+            caption("start *before you feel *ready", look("sunset"), "w0", startMs = 650, holdMs = 3450),
+            caption("yaar ye *trick *kamaal hai", look("hormozi"), "w1", startMs = 650, holdMs = 3450),
+            caption("this *part really matters", look("marker"), "w2", per = 420, startMs = 650, holdMs = 3450),
         )
     }
     fun shown(i: Int, t: Long): Float {

@@ -159,6 +159,11 @@ private fun Detail(label: String, value: String) {
     }
 }
 
+private val previewPeople = listOf(
+    com.reelcap.app.R.drawable.man_a, com.reelcap.app.R.drawable.man_b, com.reelcap.app.R.drawable.man_c,
+    com.reelcap.app.R.drawable.man_d, com.reelcap.app.R.drawable.man_f, com.reelcap.app.R.drawable.man_e,
+)
+
 /** Live looping preview drawn with the real caption renderer. */
 @Composable
 fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height: Dp, modifier: Modifier = Modifier, style: CaptionStyle = template.style) {
@@ -180,9 +185,11 @@ fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height
             .background(RC.VideoBg)
             .border(1.dp, RC.Border, RCShapes.BigCard),
     ) {
-        androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(com.reelcap.app.R.drawable.speaker), null,
-            Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+        val man = remember(template.id) { previewPeople[Templates.all.indexOfFirst { it.id == template.id }.coerceAtLeast(0) % previewPeople.size] }
+        coil.compose.AsyncImage(
+            man, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            // Captions at the top need the person lower down.
+            alignment = androidx.compose.ui.BiasAlignment(0f, if (style.basePlace.y < 0.4f) -1f else -0.75f),
         )
         Canvas(Modifier.fillMaxSize()) {
             // A light shade under the words keeps every style readable on the photo.

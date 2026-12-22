@@ -20,6 +20,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -239,7 +242,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         OptionRow(o, i in platforms, multi = true) { platforms = if (i in platforms) platforms - i else platforms + i }
                     }
                 }
-                Step.Speak -> SheetStep(R.drawable.man_f, "What language do you speak in your videos?", "Your captions will match.") {
+                Step.Speak -> SheetStep(R.drawable.man_d, "What language do you speak in your videos?", "Your captions will match.") {
                     speakOpts.forEachIndexed { i, o -> OptionRow(o, speak == i, multi = false) { speak = i; if (i == 0 || i == 3) autoNext() } }
                     if (speak == 1 || speak == 2) {
                         VSpacer(6.dp)
@@ -282,24 +285,22 @@ fun OnboardingScreen(onFinish: () -> Unit) {
             }
         }
 
-        // Back and progress, over the picture that every page starts with.
-        Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            val showBack = stepIdx > 0 && step != Step.Building && step != Step.Result
-            Box(
-                Modifier.size(42.dp).graphicsLayer { alpha = if (showBack) 1f else 0f }
-                    .pressScale(enabled = showBack, scaleTo = 0.9f) { go(-1) }.clip(CircleShape).background(Color.Black.copy(alpha = 0.38f)),
-                contentAlignment = Alignment.Center,
-            ) { LIcon(Lucide.ChevronLeft, "Back", tint = Color.White, size = 21.dp) }
-            Box(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                if (step == Step.Welcome) Wordmark(Modifier.align(Alignment.Center), size = 22.sp, color = Color.White)
-                else {
-                    val p by animateFloatAsState(stepIdx / steps.lastIndex.toFloat(), tween(450, easing = FastOutSlowInEasing), label = "progress")
-                    Box(Modifier.fillMaxWidth().height(5.dp).clip(RCShapes.Pill).background(Color.White.copy(alpha = 0.35f))) {
-                        Box(Modifier.fillMaxWidth(p).height(5.dp).clip(RCShapes.Pill).background(RC.Accent))
-                    }
+        // A thin progress line right under the clock, like a story, with the back button below it.
+        if (step == Step.Welcome) {
+            Box(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp), contentAlignment = Alignment.Center) { Wordmark(size = 22.sp, color = Color.White) }
+        } else {
+            val p by animateFloatAsState(stepIdx / steps.lastIndex.toFloat(), tween(450, easing = FastOutSlowInEasing), label = "progress")
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp)) {
+                VSpacer(8.dp)
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RCShapes.Pill).background(Color.White.copy(alpha = 0.38f))) {
+                    Box(Modifier.fillMaxWidth(p).height(4.dp).clip(RCShapes.Pill).background(RC.Accent))
                 }
+                VSpacer(12.dp)
+                if (step != Step.Building && step != Step.Result) Box(
+                    Modifier.size(42.dp).pressScale(scaleTo = 0.9f) { go(-1) }.clip(CircleShape).background(Color.Black.copy(alpha = 0.38f)),
+                    contentAlignment = Alignment.Center,
+                ) { LIcon(Lucide.ChevronLeft, "Back", tint = Color.White, size = 21.dp) }
             }
-            Box(Modifier.size(42.dp))
         }
 
         if (step != Step.Building) {
@@ -343,10 +344,12 @@ private fun isMetered(context: Context): Boolean =
 private fun SheetStep(photo: Int, title: String, sub: String?, content: @Composable ColumnScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Night)) {
         // Shorter phones give the questions more of the screen.
-        val top = (maxHeight * 0.27f).coerceIn(150.dp, 280.dp)
-        val face = maxWidth * (1700f / 900f) * faceAt(photo)
+        val top = (maxHeight * 0.31f).coerceIn(160.dp, 320.dp)
+        val head = maxWidth * (1700f / 900f) * headAt(photo)
+        // The hair starts under the progress line, so nothing is drawn across a face.
+        val clear = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 24.dp
         Box(Modifier.fillMaxWidth().height(top + 30.dp).clipToBounds()) {
-            Photo(photo, Modifier.graphicsLayer { translationY = (top * 0.68f - face).toPx().coerceAtMost(0f) })
+            Photo(photo, Modifier.graphicsLayer { translationY = (clear - head).toPx().coerceAtMost(0f) })
             Box(Modifier.fillMaxWidth().height(110.dp).background(Brush.verticalGradient(listOf(Night.copy(alpha = 0.5f), Color.Transparent))))
         }
         Column(

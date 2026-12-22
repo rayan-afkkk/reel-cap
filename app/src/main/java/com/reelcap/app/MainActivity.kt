@@ -110,7 +110,11 @@ class MainActivity : ComponentActivity() {
         provider.view.animate().alpha(0f)
             .setStartDelay(if (rect != null) 80 else 0)
             .setDuration(if (rect != null) 140 else 280)
-            .withEndAction { provider.remove() }
+            .withEndAction {
+                provider.remove()
+                // Removing it sets the bar icons back to the theme's, whatever is on screen.
+                com.reelcap.app.ui.components.refreshBarIcons()
+            }
             .start()
     }
 
