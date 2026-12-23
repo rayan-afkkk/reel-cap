@@ -69,7 +69,7 @@ fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modif
     val place by animateFloatAsState(selected.ordinal.toFloat(), spring(dampingRatio = 0.82f, stiffness = 420f), label = "navSpot")
     // Lists fade out behind the bar, so no half-cut line of text shows under it.
     val ground = RC.Bg
-    val fade = remember(ground) { Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.5f to ground.copy(alpha = 0.9f), 0.75f to ground) }
+    val fade = remember(ground) { Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.3f to ground.copy(alpha = 0.92f), 0.42f to ground) }
     Box(modifier.fillMaxWidth().background(fade).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = NavBarGap)) {
         BoxWithConstraints(
             Modifier

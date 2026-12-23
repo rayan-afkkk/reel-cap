@@ -171,7 +171,8 @@ if [ "$ONLY" = home ]; then
   launch --es debug_tab settings; shot h09_settings_pro 3; tap_text "Usage"; shot h10_usage_pro 2.5; scroll_down 40; shot h10b_usage_end 1.5; back; sleep 1
   launch --es debug_tab projects; shot h11_projects 2; launch --es debug_tab templates; shot h12_templates 3
   launch --ez debug_create_menu true; shot h13_create_menu 1.5; back; sleep 1
-  launch --es debug_paywall open; sleep 3; scroll_down 15; shot h14_paywall_ai 1.5; back; sleep 1
+  adb shell "run-as $PKG sh -c 'cd files/projects && for n in 2 3; do cp -r $ID copy-\$n; sed -i s/$ID/copy-\$n/ copy-\$n/project.json; done'"
+  adb shell am force-stop $PKG; sleep 1; launch --ez debug_unlock true --es debug_tab home; shot h14_home_three 6
   launch --ez debug_dark true --es debug_tab home; shot h15_dark_home 3; launch --es debug_tab settings; shot h16_dark_settings 2; tap_text "Usage"; shot h17_dark_usage 2.5; back; sleep 1
   launch --ez debug_dark false --es debug_tab home; sleep 2
   frames_start; for t in templates projects settings home; do launch --es debug_tab $t; sleep 1; done; frames "changing tabs"

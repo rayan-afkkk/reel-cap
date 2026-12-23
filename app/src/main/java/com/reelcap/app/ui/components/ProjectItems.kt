@@ -165,3 +165,36 @@ fun ReelCard(project: Project, thumb: File?, onClick: () -> Unit, modifier: Modi
         Text(Format.relative(project.updatedAt), style = RCType.Meta.copy(fontSize = 12.sp), modifier = Modifier.padding(horizontal = 2.dp))
     }
 }
+
+/** The only reel there is: a wide card, since a single tall one would leave half the row empty. */
+@Composable
+fun ReelWideCard(project: Project, thumb: File?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val busy = project.stage == Stage.IMPORTING || project.stage == Stage.PROCESSING
+    Row(
+        modifier.fillMaxWidth().pressScale(scaleTo = 0.985f, onClick = onClick).clip(SmoothCorners(24.dp)).background(RC.Surface).padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(width = 104.dp, height = 136.dp)) {
+            Thumbnail(thumb, Modifier.matchParentSize(), SmoothCorners(16.dp), contentDescription = project.name)
+            if (project.stage == Stage.READY) GlassTag(Format.duration(project.editedDurationMs), Modifier.align(Alignment.TopStart).padding(7.dp))
+        }
+        Column(Modifier.weight(1f).padding(start = 16.dp, end = 6.dp)) {
+            Text(
+                when { busy -> "Getting it ready"; project.stage == Stage.FAILED -> "Needs attention"; project.status == Status.EXPORTED -> "Exported"; else -> "Draft" },
+                style = RCType.Meta, color = if (project.stage == Stage.FAILED) RC.Danger else RC.TextSecondary,
+            )
+            Spacer(Modifier.size(2.dp))
+            Text(project.name, style = RCType.CardTitle.copy(fontSize = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.size(2.dp))
+            Text("Edited ${Format.relative(project.updatedAt)}", style = RCType.Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.size(12.dp))
+            Row(Modifier.clip(RCShapes.Pill).background(if (RC.dark) RC.SegmentThumb else RC.Card).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (busy) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), color = RC.Accent, strokeWidth = 2.dp, trackColor = RC.Border)
+                    HSpacer(8.dp)
+                }
+                Text(if (busy) "Processing" else "Open", style = RCType.Button.copy(fontSize = 13.sp), color = RC.TextPrimary)
+            }
+        }
+    }
+}

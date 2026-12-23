@@ -142,7 +142,7 @@ fun UsageScreen(onBack: () -> Unit) {
             }
 
             item(key = "videos") {
-                Heading("New videos", if (s.pro) null else "Any 7 days")
+                Heading("New videos", if (s.pro) null else "Every 7 days")
                 Group {
                     if (s.pro) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                         LIcon(Lucide.Clapperboard, null, size = 21.dp, strokeWidth = 1.9f)

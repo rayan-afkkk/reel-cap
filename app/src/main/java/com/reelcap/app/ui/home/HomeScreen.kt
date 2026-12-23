@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
@@ -52,6 +53,7 @@ import com.reelcap.app.data.Templates
 import com.reelcap.app.ui.components.NavBarClearance
 import com.reelcap.app.ui.components.RCBottomSheet
 import com.reelcap.app.ui.components.ReelCard
+import com.reelcap.app.ui.components.ReelWideCard
 import com.reelcap.app.ui.components.Shimmer
 import com.reelcap.app.ui.components.Text
 import com.reelcap.app.ui.components.VSpacer
@@ -92,6 +94,9 @@ fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, on
     val busy = state.all.filter { it.stage == Stage.IMPORTING || it.stage == Stage.PROCESSING }
     val look = remember(settings.defaultTemplateId, live) { Templates.byId(settings.defaultTemplateId) ?: Templates.all.first() }
 
+    // Full rows only, so there is never half an empty one.
+    val shown = minOf(state.all.size / 2 * 2, SHOWN).coerceAtLeast(1)
+
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize().statusBarsPadding(),
@@ -126,11 +131,13 @@ fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, on
             item(span = { GridItemSpan(2) }, key = "reels") {
                 SectionHeader(
                     com.reelcap.app.ui.update.liveText("home.title", "Your reels"),
-                    if (state.all.isEmpty()) null else if (state.all.size > SHOWN) "See all ${state.all.size}" else "See all", onOpenProjects,
+                    if (state.all.isEmpty()) null else if (state.all.size > shown) "See all ${state.all.size}" else "See all", onOpenProjects,
                 )
             }
             if (state.loading) items(2) { Shimmer(Modifier.fillMaxWidth().aspectRatio(0.72f), SmoothCorners(20.dp)) }
-            else itemsIndexed(state.all.take(SHOWN), key = { _, p -> p.id }) { i, p ->
+            else if (state.all.size == 1) state.all.first().let { p ->
+                item(span = { GridItemSpan(2) }, key = p.id) { ReelWideCard(p, vm.thumb(p.id), onClick = { onOpenProject(p) }) }
+            } else itemsIndexed(state.all.take(shown), key = { _, p -> p.id }) { i, p ->
                 ReelCard(p, vm.thumb(p.id), onClick = { onOpenProject(p) }, modifier = Modifier.staggeredAppear(i, p.id))
             }
         }
@@ -208,8 +215,8 @@ private fun NewReelCard(look: CaptionTemplate, renderer: CaptionRenderer, onNew:
     val plans = LocalOpenPaywall.current
     val perWeek = Live.current.free.perWeek
     Column(Modifier.fillMaxWidth().clip(SmoothCorners(28.dp)).background(if (RC.dark) Color(0xFF1C1815) else Ink)) {
-        Box(Modifier.fillMaxWidth().height(208.dp).pressScale(scaleTo = 0.985f, onClick = onNew)) {
-            // Taller than the card, so it runs off its lower edge like a phone standing behind it.
+        Box(Modifier.fillMaxWidth().height(208.dp).clipToBounds().pressScale(scaleTo = 0.985f, onClick = onNew)) {
+            // Taller than its room, so it runs off the lower edge like a phone standing behind it.
             Box(Modifier.align(Alignment.TopEnd).padding(end = 18.dp).offset(y = 26.dp).requiredHeight(218.dp).width(122.dp).graphicsLayer { rotationZ = 4f }) {
                 TemplatePreview(look, renderer, height = 218.dp, shape = SmoothCorners(22.dp))
             }
