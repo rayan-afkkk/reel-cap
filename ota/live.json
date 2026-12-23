@@ -8,6 +8,7 @@
     "brollIdeas": true,
     "keepOffFace": true,
     "scenes": true,
+    "drawnScenes": true,
     "updatePrompts": true,
     "cloudAnalytics": true,
     "guard": true

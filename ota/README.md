@@ -17,7 +17,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ai.rules` | Extra rules added to Spark's instructions, e.g. `["Always answer in English."]`. Up to 12, 240 characters each. Builds 128+. |
 | `ai.upcoming` | Models shown locked under Spark in the chat's model menu: `[{ "name": "Edio Vision", "about": "Sees your video", "note": "March 2027" }]`. `note` is the badge (default "Coming soon"). Up to 4. `[]` hides them. Builds 128+. |
 | `free.videosPerWeek` | How many new videos a week the free plan allows (default 3). Pro has no limit. `0` means every new video needs Pro. |
-| `flags.*` | Kill switches. Set one to `false` to hide that feature everywhere: `musicRemoval`, `cameraFollow`, `brollIdeas`, `keepOffFace`, `scenes` (full-screen scenes the app adds by itself), `updatePrompts` (the "new version" popup). `smartEdit: false` hides Smart edit and Chat in builds 95 and older (newer builds don't have them). |
+| `flags.*` | Kill switches. Set one to `false` to hide that feature everywhere: `musicRemoval`, `cameraFollow`, `brollIdeas`, `keepOffFace`, `scenes` (full-screen scenes the app adds by itself), `drawnScenes` (brand new scenes Spark draws when asked; how it draws them is in `dashboard/app/api/spark/scene.ts` and changes without an app update), `updatePrompts` (the "new version" popup). `smartEdit: false` hides Smart edit and Chat in builds 95 and older (newer builds don't have them). |
 | `tuning.musicThreshold` | Music check: how sure (0.15 to 0.8) a second must be to count as music. Higher blocks fewer videos. |
 | `tuning.musicMinShare` | Music check: share of the video (0.01 to 0.5) that must be music before it is blocked. |
 | `tuning.updateCheckHours` | How often the app looks for a new version (1 to 72). |

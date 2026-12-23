@@ -67,7 +67,7 @@ class CaptionTimeline(
         out.scale *= z
         // A zoom only adds room around the shift, so the picture still covers the frame.
         // The speaker shrinking into a scene's card takes over from every other move.
-        if (speakerScenes.isNotEmpty()) sceneAt(t)?.takeIf { Scenes.keepsSpeaker(it.g) }?.let { Scenes.aim(out, frame, Scenes.card(it, t)) }
+        if (speakerScenes.isNotEmpty()) sceneAt(t)?.takeIf { Scenes.keepsSpeaker(it.g) }?.let { Scenes.aim(out, frame, Scenes.card(it, t), Scenes.cardRect(it.g, frame.aspect)) }
     }
 
     /** Group visible at [t]: the group whose span contains t, lingering up to 300 ms into gaps. */
@@ -115,11 +115,15 @@ class CaptionTimeline(
             return if (t < 0.5f) 4 * t * t * t else 1 - Math.pow((-2.0 * t + 2), 3.0).toFloat() / 2
         }
 
+        /** Width over height of the picture [p] makes. */
+        fun aspect(p: com.reelcap.app.data.Project): Float =
+            if (p.fillsVertical) 9f / 16f else p.displayWidth.coerceAtLeast(1).toFloat() / p.displayHeight.coerceAtLeast(1)
+
         /** Everything drawn over [p]'s video, on the edited timeline [map]. */
         fun of(p: com.reelcap.app.data.Project, map: TimeMap): CaptionTimeline {
             val e = p.effects
             val head = if (e.headTop >= 0f && e.headBottom > e.headTop) (e.headTop + e.headBottom) / 2f else SceneFrame().headY
-            val aspect = if (p.fillsVertical) 9f / 16f else p.displayWidth.coerceAtLeast(1).toFloat() / p.displayHeight.coerceAtLeast(1)
+            val aspect = aspect(p)
             return build(
                 p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics,
                 punchCuts = e.punchCuts, viral = e.viral, intro = p.intro, outro = p.outro, frame = SceneFrame(aspect, head),

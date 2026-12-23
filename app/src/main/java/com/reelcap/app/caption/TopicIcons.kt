@@ -45,6 +45,8 @@ object TopicIcons {
     private val byName = all.toMap()
     private val cache = HashMap<String, List<Path>>()
 
+    fun has(name: String) = name in byName
+
     private fun paths(name: String): List<Path> = cache.getOrPut(name) {
         val icon = byName[name] ?: Lucide.Lightbulb
         icon.paths.mapNotNull { runCatching { PathParser.createPathFromPathData(it) }.getOrNull() }

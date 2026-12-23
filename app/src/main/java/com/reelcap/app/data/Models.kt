@@ -304,6 +304,8 @@ object SceneKind {
     const val WITH_YOU = 6
     /** What's being talked about: the icon named in [Graphic.suffix] drawing itself, huge, with label under it. */
     const val ICON = 7
+    /** Drawn from scratch by Spark for this one moment: [Graphic.art] is the drawing, label its name. Not in the list to pick from. */
+    const val DRAWN = 8
 }
 
 /** Colour theme for all motion graphics in a project. */
@@ -342,6 +344,8 @@ data class Graphic(
     val live: PopupDesign? = null,
     /** Background of a scene; null follows the project look. */
     val tint: Int? = null,
+    /** A scene Spark drew itself, see [com.reelcap.app.caption.SceneArt]. */
+    val art: String? = null,
 ) {
     val isScene: Boolean get() = type == GraphicType.SCENE
 }

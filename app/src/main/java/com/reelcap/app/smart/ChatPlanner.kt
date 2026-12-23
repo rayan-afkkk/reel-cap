@@ -19,6 +19,7 @@ import com.reelcap.app.data.Zoom
 import com.reelcap.app.data.TitleCard
 import com.reelcap.app.data.Templates
 import com.reelcap.app.caption.GraphicDetector
+import com.reelcap.app.caption.SceneArt
 import com.reelcap.app.caption.TopicDetector
 import com.reelcap.app.data.SceneKind
 import com.reelcap.app.data.withCaptionStyle
@@ -97,6 +98,9 @@ scene|LINE|KIND|...        the WHOLE screen turns into an animated scene for 2 o
                            list|Title|A;B;C; versus|A;B|AmountA;AmountB (two sides, amounts optional); quote|Text|Name;
                            icon|Name|ICON (what the speaker talks about as a big animated icon with its name: a food, place, app, animal, feeling);
                            you|Title|A;B;C (the speaker shrinks into a card with the title and up to 3 points beside them; points optional)
+scene|LINE|draw|What to show|Name   a brand new full-screen screen that you draw yourself, from scratch, at that line. What to show: one or two sentences saying
+                           what the picture is, what moves in it and how it ends: any object, place, app screen or little story (a rocket taking off, a map with a
+                           route, a battery draining, a door opening, a phone filling with orders, the speaker inside a laptop on a call). Name: 1 to 3 words
 scenecolor|COLOUR          background colour of the scenes, or auto
 intro|Title|Subtitle|COLOUR  an opening title screen that plays BEFORE the video starts (adds 2 seconds; subtitle and colour optional)
 outro|Title|Subtitle|COLOUR  an ending screen that plays AFTER the video ends (same options)
@@ -123,6 +127,7 @@ Rules:
 - To change the colour of the opening or ending screen use cardcolor. To change its words send intro or outro again (its colour stays). "Screen", "end card" or "ending" in a request usually means these.
 - Choose from everything the video is about: things, places, names, feelings, comparisons, quotes and lists, not only amounts. At most one in three pop-ups or scenes is about a number, unless they ask for numbers.
 - Scenes work because they are rare: one or two for a general wish, at the strongest lines and well apart, and not on the first line. "Full screen", "motion graphics" or "make me small with text beside me" in a request means scene. Its points are things the speaker says; leave them out rather than making some up.
+- When they ask for a new screen, an animation of a thing or place, or something the other scenes can't show, use scene with draw. For a general wish with a scene, choose draw for the strongest picture in the words. At most two drawn ones in an answer. To change a drawn scene send draw again on its line, saying only what to change. No people, faces or animals in them.
 - For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line. Only add a badge when the user asks for one, never for a general wish, and leave its Text out unless they gave the words.
 - Edio has icons, not brand logos. When the user names a brand (Claude, YouTube, Instagram), use the icon that fits best and tell them in say that Edio doesn't have that logo, so this is a similar icon.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
@@ -173,6 +178,11 @@ Rules:
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; no scenes; 1 text; 1 zoom.",
                     "show the price full screen",
                     "say|The price now fills the whole screen when you say it.\nscene|3|number|$200|for the winner\nend",
+                ),
+                Triple(
+                    "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 scene; 1 text; 1 zoom.",
+                    "make a cool screen when I say the cheap one was the best",
+                    "say|I'm drawing three cameras on a podium, with the cheap one jumping to first place as you say it.\nscene|2|draw|A winners' podium with a camera on each step. The small cheap camera starts on the lowest step and jumps up to first place as best is said, then a gold badge pops onto it|Cheap one wins\nend",
                 ),
                 Triple(
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; no corner badge.",
@@ -243,7 +253,7 @@ Rules:
     )
 
     /** The server refuses longer instructions. */
-    const val MAX_SYSTEM = 8800
+    const val MAX_SYSTEM = 12_000
 
     private fun ask(edit: String, text: String) = "Current edit: $edit\nRequest: $text"
 
@@ -264,9 +274,59 @@ Rules:
             (c.ink?.let { ", ${colourName(it)} words" } ?: "") + ")"
         val badge = e.badge?.let { b -> "corner badge ${listOf(b.icon.ifEmpty { "no icon" }, b.text).filter { it.isNotEmpty() }.joinToString(" ")} (${b.corner.label})" } ?: "no corner badge"
         return "captions $caption, size ${p.style.size.label}; colour ${p.grade.filter.label}; effects ${on.joinToString(", ").ifEmpty { "none" }}; " +
-            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(pops, "pop-up")}; ${n(scenes, "scene")}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
+            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(pops, "pop-up")}; ${n(scenes, "scene")}${drawn(p)}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
             "${card(p.intro, "opening screen")}; ${card(p.outro, "ending screen")}."
     }
+
+    /** Which scenes Spark drew, so "make the rocket blue" finds the line it is on. */
+    private fun drawn(p: Project): String {
+        val mine = p.graphics.filter { it.isScene && it.art != null }
+        if (mine.isEmpty()) return ""
+        val lines = SmartPlanner.lines(p.groups.flatMap { it.words })
+        return mine.joinToString(", ", " (drawn: ", ")") { g -> "\"${g.label}\"" + (lines.lastOrNull { it.startMs <= g.atMs + 50 }?.let { " on line ${it.index}" } ?: "") }
+    }
+
+    /** One new screen an answer asks for: its [raw] line, and what the drawing is made from. */
+    data class Drawing(
+        val raw: String, val name: String, val show: String,
+        /** What is said from there, and "ms word" for each word from the start of the scene. */
+        val line: String, val words: String, val lengthMs: Long,
+        val width: Int, val height: Int, val accent: String,
+        /** The scene already there, when this changes it. */
+        val current: String?,
+    )
+
+    /** The new screens [answer] asks for, two at most. */
+    fun drawings(answer: String, project: Project, lines: List<SmartPlanner.Line>): List<Drawing> = answer.lines().mapNotNull { raw ->
+        val a = raw.trim().trimStart('-', '*', '`', ' ').split('|').map { it.trim() }
+        if (a[0] != "scene" || !a.getOrNull(2).equals("draw", true)) return@mapNotNull null
+        val line = a[1].toIntOrNull()?.let { n -> lines.firstOrNull { it.index == n } } ?: return@mapNotNull null
+        val show = a.getOrNull(3)?.takeIf { it.length >= 3 } ?: return@mapNotNull null
+        val map = project.timeMap()
+        val start = map.toEdited(line.startMs)
+        val length = (map.toEdited(line.endMs) - start + 500).coerceIn(2800, 4800)
+        // The words as they fall in the finished video, with the ones cut out left out.
+        val said = lines.flatMap { it.words }.filter { it.startMs >= line.startMs && map.isKept(it.startMs, it.endMs) }
+            .map { map.toEdited(it.startMs) - start to it.text.trim() }.takeWhile { it.first < length - 300 }
+        val aspect = com.reelcap.app.caption.CaptionTimeline.aspect(project)
+        val end = line.startMs + length
+        Drawing(
+            raw, a.getOrNull(4).orEmpty().ifBlank { show.split(' ').take(3).joinToString(" ") }.take(28), show, line.text,
+            said.joinToString(", ") { "${it.first} ${it.second}" }, length,
+            if (aspect <= 1f) 360 else (360 * aspect).toInt(), if (aspect <= 1f) (360 / aspect).toInt() else 360,
+            CardColors.hex(project.style.highlightColor),
+            project.graphics.firstOrNull { it.isScene && it.art != null && it.atMs < end && line.startMs < it.atMs + it.durationMs }?.art,
+        )
+    }.take(2)
+
+    /** [answer] with [d] drawn as [art], or without it, and saying so, when it couldn't be. */
+    fun drawn(answer: String, d: Drawing, art: String?): String = answer.lines().mapNotNull { l ->
+        when {
+            l == d.raw -> if (art == null) null else "scene|${l.split('|')[1].trim()}|drawn|${d.name}|$art"
+            art == null && l.trim().startsWith("say|") -> "$l (I couldn't draw the new screen this time. Ask me for it again.)"
+            else -> l
+        }
+    }.joinToString("\n")
 
     /** The worked examples, then the numbered transcript: what the model reads first for a video. */
     fun memory(lines: List<SmartPlanner.Line>, budget: Int = 13_500): List<Message> = buildList {
@@ -487,7 +547,7 @@ Rules:
                     val end = g.atMs + g.durationMs
                     // A scene that would be on at the same time is the one being changed.
                     p = p.copy(graphics = p.graphics.filterNot { it.isScene && it.atMs < end && g.atMs < it.atMs + it.durationMs }).placed(g)
-                    note("Full-screen scene")
+                    note(if (g.art != null) "New scene: ${g.label}" else "Full-screen scene")
                 }
                 "scenecolor", "scenecolour" -> {
                     val tint = CardColors.parse(arg)
@@ -601,6 +661,9 @@ Rules:
                 // It arrives as the thing is named, when it is named on that line.
                 val word = line.words.firstOrNull { w -> w.text.lowercase().trim { !it.isLetterOrDigit() }.let { it.length > 2 && t.lowercase().contains(it) } }
                 base.copy(design = SceneKind.ICON, atMs = ((word?.startMs ?: line.startMs) - 200).coerceAtLeast(0), label = t, suffix = name, durationMs = 2500)
+            }
+            "drawn" -> SceneArt.of(at(2))?.let { art ->
+                base.copy(design = SceneKind.DRAWN, label = at(1).take(28), art = at(2), durationMs = art.lengthMs)
             }
             "you", "me" -> {
                 val points = list(at(2), 3)

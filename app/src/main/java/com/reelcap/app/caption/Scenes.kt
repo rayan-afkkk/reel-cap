@@ -52,9 +52,16 @@ object Scenes {
     }
 
     /** Whether [g] keeps the speaker on screen, in a card. */
-    fun keepsSpeaker(g: Graphic) = g.isScene && kind(g) == SceneKind.WITH_YOU
+    fun keepsSpeaker(g: Graphic) = g.isScene && (kind(g) == SceneKind.WITH_YOU || art(g)?.you != null)
 
-    fun kind(g: Graphic): Int = g.design.takeIf { it in g.type.designs.indices } ?: SceneKind.WORDS
+    /** The drawing of a scene Spark drew itself. */
+    fun art(g: Graphic): SceneArt? = if (g.design == SceneKind.DRAWN) g.art?.let { SceneArt.of(it) } else null
+
+    fun kind(g: Graphic): Int = when {
+        // A drawing that can't be read shows its name in big words instead.
+        g.design == SceneKind.DRAWN -> if (art(g) != null) SceneKind.DRAWN else SceneKind.WORDS
+        else -> g.design.takeIf { it in g.type.designs.indices } ?: SceneKind.WORDS
+    }
 
     /** Where the speaker's card sits: under the words on a tall frame, beside them on a wide one. */
     fun cardRect(aspect: Float): SceneRect = when {
@@ -64,9 +71,11 @@ object Scenes {
         else -> SceneRect(0.53f, 0.10f, 0.95f, 0.90f)
     }
 
+    /** The speaker's card in scene [g]: where the drawing leaves a window, or the usual place. */
+    fun cardRect(g: Graphic, aspect: Float): SceneRect = art(g)?.window(aspect) ?: cardRect(aspect)
+
     /** The card at [k] on its way from the whole frame. */
-    fun cardAt(aspect: Float, k: Float): SceneRect {
-        val c = cardRect(aspect)
+    fun cardAt(aspect: Float, k: Float, c: SceneRect = cardRect(aspect)): SceneRect {
         fun mix(a: Float, b: Float) = a + (b - a) * k
         return SceneRect(mix(FULL.l, c.l), mix(FULL.t, c.t), mix(FULL.r, c.r), mix(FULL.b, c.b))
     }
@@ -75,9 +84,8 @@ object Scenes {
      * Moves [cam] from where it is to the framing that puts the face in the card, [k] of the way.
      * The picture scales around ([PIVOT_X], [PIVOT_Y]) like every other camera move, and always covers the card.
      */
-    fun aim(cam: Camera, frame: SceneFrame, k: Float) {
+    fun aim(cam: Camera, frame: SceneFrame, k: Float, c: SceneRect = cardRect(frame.aspect)) {
         if (k <= 0f) return
-        val c = cardRect(frame.aspect)
         // A hair bigger than the card, so rounding never shows an edge.
         val s = maxOf(c.w, c.h) * 1.015f
         // The face a little above the middle of the card, then held inside what the picture can cover.

@@ -201,6 +201,7 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("debug_add_graphic")?.let { DebugNav.addGraphic.value = it }
         if (intent.hasExtra("debug_clear_broll")) DebugNav.clearBroll.value = true
         if (intent.hasExtra("debug_follow")) DebugNav.follow.value = true
+        if (intent.hasExtra("debug_seek")) DebugNav.seek.value = intent.getIntExtra("debug_seek", 0)
         intent.getStringExtra("debug_place")?.let { DebugNav.place.value = it }
         if (intent.hasExtra("debug_remove_music")) DebugNav.removeMusic.value = true
         if (intent.hasExtra("debug_simple")) {

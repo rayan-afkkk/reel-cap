@@ -97,12 +97,12 @@ fun Graphic.sceneSummary(): String = when (Scenes.kind(this)) {
 }
 
 @Composable
-fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDismiss: () -> Unit) {
+fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDraw: (String) -> Unit, onDismiss: () -> Unit) {
     val scenes = project.graphics.filter { it.isScene }
     // One picked: the sheet is all about that scene, so its words are in reach without scrolling.
     scenes.firstOrNull { it.id == state.selectedGraphicId }?.let { g ->
         RCBottomSheet(onDismiss = onDismiss) {
-            SheetTitle(GraphicType.SCENE.designs[Scenes.kind(g)] + " scene") {
+            SheetTitle(if (g.art != null) g.label.ifBlank { "Drawn scene" } else GraphicType.SCENE.designs[Scenes.kind(g)] + " scene") {
                 HeaderIconButton(Lucide.Trash2, "Remove scene", { vm.removeGraphic(g.id) }, tint = RC.Danger)
             }
             Row(
@@ -131,6 +131,13 @@ fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDis
                 VSpacer(14.dp)
                 ScenePicker(project, vm)
                 VSpacer(6.dp)
+                val live = com.reelcap.app.update.Live.current
+                if (live.ai.on && live.flags.drawnScenes) {
+                    ListRow(
+                        Lucide.Sparkles, "Draw a new one", subtitle = "Describe any screen and ${live.ai.safeName} draws it for this moment",
+                        trailing = RowTrailing.Chevron, onClick = { onDraw(vm.drawRequest()) },
+                    )
+                }
                 if (com.reelcap.app.update.Live.current.flags.scenes) {
                     ListRow(
                         Lucide.WandSparkles, "Add them for me", subtitle = "At your strongest lines, topics, quotes and numbers",
@@ -208,7 +215,7 @@ private fun SceneRow(g: Graphic, timeMap: TimeMap, vm: EditorViewModel) {
             Column(Modifier.weight(1f)) {
                 Text(g.sceneSummary(), style = RCType.BodyRow, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(
-                    (if (cut) "In a cut part · " else Format.clock(timeMap.toEdited(g.atMs)) + " · ") + GraphicType.SCENE.designs[kind] + if (g.auto) " · Added for you" else "",
+                    (if (cut) "In a cut part · " else Format.clock(timeMap.toEdited(g.atMs)) + " · ") + (if (g.art != null) "Drawn for you" else GraphicType.SCENE.designs[kind]) + if (g.auto) " · Added for you" else "",
                     style = RCType.Meta, maxLines = 1,
                 )
             }
@@ -261,23 +268,27 @@ private fun SceneFields(g: Graphic, vm: EditorViewModel) {
                 VSpacer(10.dp)
                 IconPicker(g.suffix) { key -> edit { it.copy(suffix = key) } }
             }
+            SceneKind.DRAWN -> DrawnFields(g, edit)
             else -> GraphicField("Words", g.label, Modifier.fillMaxWidth(), maxLen = 90, multiLine = true) { v -> edit { it.copy(label = v.trim()) } }
         }
-        VSpacer(12.dp)
-        Text("Background", style = RCType.Meta, color = RC.TextTertiary)
-        VSpacer(6.dp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val auto = g.tint == null
-            Box(
-                Modifier.pressScale { edit { it.copy(tint = null) } }.clip(RCShapes.Pill).background(if (auto) RC.Accent else RC.SurfaceRaised).padding(horizontal = 14.dp, vertical = 8.dp),
-            ) { Text("Auto", style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (auto) Color.White else RC.TextPrimary) }
-            CardColors.SWATCHES.forEach { (_, argb) ->
-                val on = g.tint == argb
+        // A drawing has its own colours.
+        if (kind != SceneKind.DRAWN) {
+            VSpacer(12.dp)
+            Text("Background", style = RCType.Meta, color = RC.TextTertiary)
+            VSpacer(6.dp)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val auto = g.tint == null
                 Box(
-                    Modifier.size(32.dp).pressScale(scaleTo = 0.9f) { edit { it.copy(tint = argb) } }.clip(CircleShape)
-                        .border(if (on) 2.dp else 1.dp, if (on) RC.Accent else RC.Border, CircleShape)
-                        .padding(if (on) 4.dp else 0.dp).clip(CircleShape).background(Color(argb)),
-                )
+                    Modifier.pressScale { edit { it.copy(tint = null) } }.clip(RCShapes.Pill).background(if (auto) RC.Accent else RC.SurfaceRaised).padding(horizontal = 14.dp, vertical = 8.dp),
+                ) { Text("Auto", style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (auto) Color.White else RC.TextPrimary) }
+                CardColors.SWATCHES.forEach { (_, argb) ->
+                    val on = g.tint == argb
+                    Box(
+                        Modifier.size(32.dp).pressScale(scaleTo = 0.9f) { edit { it.copy(tint = argb) } }.clip(CircleShape)
+                            .border(if (on) 2.dp else 1.dp, if (on) RC.Accent else RC.Border, CircleShape)
+                            .padding(if (on) 4.dp else 0.dp).clip(CircleShape).background(Color(argb)),
+                    )
+                }
             }
         }
         VSpacer(12.dp)
@@ -294,6 +305,21 @@ private fun SceneFields(g: Graphic, vm: EditorViewModel) {
             PrimaryButton("Preview", { vm.playGraphic(g) }, Modifier.weight(1f), kind = ButtonKind.Cream)
         }
     }
+}
+
+/** The words on a scene Spark drew; anything else about it is changed by asking. */
+@Composable
+private fun DrawnFields(g: Graphic, edit: ((Graphic) -> Graphic) -> Unit) {
+    val art = g.art ?: return
+    val words = remember(art) { com.reelcap.app.caption.SceneArt.texts(art) }
+    words.take(8).forEachIndexed { i, w ->
+        if (w.isBlank()) return@forEachIndexed
+        GraphicField("Words", w, Modifier.fillMaxWidth(), maxLen = 40) { v ->
+            if (v.isNotBlank()) edit { it.copy(art = it.art?.let { a -> com.reelcap.app.caption.SceneArt.withText(a, i, v.trim()) }) }
+        }
+        VSpacer(10.dp)
+    }
+    Text("To change the picture or its colours, ask for it in ${com.reelcap.app.update.Live.current.ai.safeName}.", style = RCType.Meta)
 }
 
 /** The amount fields of a scene: one or two numbers, with what goes before and after them. */
@@ -326,5 +352,6 @@ fun sceneIcon(kind: Int) = when (kind) {
     SceneKind.QUOTE -> Lucide.MessageSquare
     SceneKind.WITH_YOU -> Lucide.ScanFace
     SceneKind.ICON -> Lucide.Lightbulb
+    SceneKind.DRAWN -> Lucide.Sparkles
     else -> Lucide.Type
 }

@@ -52,6 +52,7 @@ object DebugNav {
     val clearBroll = kotlinx.coroutines.flow.MutableStateFlow(false)
     val follow = kotlinx.coroutines.flow.MutableStateFlow(false)
     /** "all:x,y,scale", "one:x,y,scale" or "reset": caption placement (screenshot runs). */
+    val seek = kotlinx.coroutines.flow.MutableStateFlow<Int?>(null)
     val place = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** Taps "Remove music" on a blocked import (screenshot runs). */
     val removeMusic = kotlinx.coroutines.flow.MutableStateFlow(false)

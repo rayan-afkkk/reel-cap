@@ -381,4 +381,27 @@ class ChatPlannerTest {
         assertEquals(listOf("x"), out.graphics.map { it.id })
         assertFalse(out.autoScenes)
     }
+
+    @Test fun aNewScreenIsDrawnAndPlaced() {
+        val project = project()
+        val lines = SmartPlanner.lines(project.groups.flatMap { it.words })
+        val n = lines.first().index
+        val answer = "say|Drawing it now.\nscene|$n|draw|A rocket leaving the ground|Rocket\nend"
+        val d = ChatPlanner.drawings(answer, project, lines).single()
+        assertEquals("Rocket", d.name)
+        assertTrue(d.words, d.words.startsWith("0 "))
+        assertTrue(d.lengthMs in 2800..4800)
+        val svg = "<svg viewBox=\"0 0 360 640\" length=\"3300\"><rect width=\"90\" height=\"90\"/></svg>"
+        val done = ChatPlanner.drawn(answer, d, svg)
+        val out = ChatPlanner.apply(done, project, lines)
+        val g = out.project.graphics.single { it.art != null }
+        assertEquals(svg, g.art); assertEquals("Rocket", g.label); assertEquals(3300L, g.durationMs)
+        assertEquals(listOf("New scene: Rocket"), out.changes)
+        // Asking again on that line changes the drawing that is there.
+        assertEquals(svg, ChatPlanner.drawings(answer, out.project, lines).single().current)
+        assertTrue(ChatPlanner.describe(out.project), "drawn: \"Rocket\" on line $n" in ChatPlanner.describe(out.project))
+        // When it couldn't be drawn, the rest still happens and it says so.
+        val without = ChatPlanner.drawn(answer, d, null)
+        assertTrue("scene|" !in without && "couldn't draw" in without)
+    }
 }

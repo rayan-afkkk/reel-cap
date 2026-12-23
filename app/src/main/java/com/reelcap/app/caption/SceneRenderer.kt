@@ -81,6 +81,10 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         colours(g, kind, style, look)
         if (wide) box.set(w * 0.10f, h * 0.12f, w * 0.90f, h * 0.80f) else box.set(w * 0.08f, h * 0.13f, w * 0.92f, h * 0.75f)
 
+        if (kind == SceneKind.DRAWN) {
+            Scenes.art(g)?.let { drawn(c, it, r, t, k, caption) }
+            return
+        }
         if (kind == SceneKind.WITH_YOU) {
             withYou(c, g, Scenes.card(r, t), style, caption?.takeUnless { r.spoken }, t)
             return
@@ -106,6 +110,84 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         c.restore()
         if (caption != null && !r.spoken) captionLine(c, caption, t, if (wide) h * 0.89f else h * 0.815f, if (kind == SceneKind.VERSUS) onHot else ink, k)
         c.restore()
+    }
+
+    // ------------------------------------------------------------------ drawn by Spark
+
+    private val artist = ArtRenderer(fonts)
+
+    /** A scene Spark drew: its background fills the frame, the drawing sits in the middle of it. */
+    private fun drawn(c: Canvas, art: SceneArt, r: RenderGraphic, t: Long, k: Float, caption: RenderGroup?) {
+        val you = art.you
+        val fit = min(w / art.width, h / art.height)
+        val ox = (w - art.width * fit) / 2f; val oy = (h - art.height * fit) / 2f
+        val leaving = r.endMs - t < t - r.startMs
+        fun picture(alpha: Float, behind: Boolean?) {
+            c.save()
+            c.translate(ox, oy)
+            c.scale(fit, fit)
+            artist.draw(c, art, lt, alpha, behind)
+            c.restore()
+        }
+        c.save()
+        if (you == null) {
+            if (k < 1f) opening(c, when (art.enter) { "circle" -> SceneKind.NUMBER; "doors" -> SceneKind.QUOTE; else -> SceneKind.WORDS }, k, leaving)
+            sheet(c, art)
+            val push = (1.04f - 0.04f * k) * (1f + 0.025f * clamp01((t - r.startMs) / (r.endMs - r.startMs).toFloat()))
+            c.save()
+            c.scale(push, push, w / 2f, h / 2f)
+            picture(1f, null)
+            c.restore()
+        } else {
+            // The speaker shrinks into the window; everything drawn before it stays behind them.
+            val m = Scenes.card(r, t)
+            if (m <= 0.001f) { c.restore(); return }
+            val card = Scenes.cardAt(w / h, m, Scenes.cardRect(r.g, w / h))
+            rect.set(card.l * w, card.t * h, card.r * w, card.b * h)
+            val rad = you.radius * fit * m
+            val shown = clamp01((m - 0.35f) / 0.5f)
+            c.save()
+            path.reset()
+            path.addRoundRect(rect, rad, rad, Path.Direction.CW)
+            c.clipOutPath(path)
+            sheet(c, art)
+            picture(shown, true)
+            c.restore()
+            picture(shown, false)
+        }
+        // On a plate of its own, since anything can be behind it.
+        if (caption != null && !r.spoken) {
+            val y = if (wide) h * 0.89f else h * 0.82f
+            val a = clamp01(k * 2f - 1f)
+            val lineW = captionWidth(caption, box.width())
+            fill.shader = null; fill.color = withAlpha(INK, 0.62f * a)
+            rect.set(w / 2f - lineW / 2 - 3.2f * u, y - 6.4f * u, w / 2f + lineW / 2 + 3.2f * u, y + 3f * u)
+            c.drawRoundRect(rect, 3f * u, 3f * u, fill)
+            captionLine(c, caption, t, y, Color.WHITE, a)
+        }
+        c.restore()
+    }
+
+    private var sheetFor: SceneArt? = null
+    private var sheetH = 0f
+    private var sheetShader: LinearGradient? = null
+
+    private fun sheet(c: Canvas, art: SceneArt) {
+        if (sheetFor !== art || sheetH != h) {
+            sheetFor = art; sheetH = h
+            sheetShader = LinearGradient(0f, 0f, 0f, h, art.bg or OPAQUE, art.bg2 or OPAQUE, Shader.TileMode.CLAMP)
+        }
+        fill.shader = sheetShader; fill.color = Color.BLACK
+        c.drawRect(0f, 0f, w, h, fill)
+        fill.shader = null
+    }
+
+    /** How wide [captionLine] sets [g] in [room]. */
+    private fun captionWidth(g: RenderGroup, room: Float): Float {
+        text.letterSpacing = 0f; text.textSize = 5.4f * u
+        var full = 5.4f * u * 0.28f * (g.words.size - 1)
+        for (word in g.words) { text.typeface = small(word.text); full += text.measureText(word.text) }
+        return min(full, room)
     }
 
     // ------------------------------------------------------------------ looks

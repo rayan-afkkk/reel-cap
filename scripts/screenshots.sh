@@ -113,7 +113,29 @@ if [ "$ONLY" = scenes ]; then
   for _ in 1 2 3 4; do adb shell input swipe $((W / 2)) $((H * 90 / 100)) $((W / 2)) $((H * 68 / 100)) 300; sleep 0.5; tap_text "Coffee" && break; done
   shot 73_scene_fields 3
   adb shell input swipe $((W / 2)) $((H * 88 / 100)) $((W / 2)) $((H * 66 / 100)) 300; shot 73b_scene_fields 1.5
-  launch --es debug_panel none; sleep 1
+  launch --es debug_panel none; sleep 1; launch --es debug_clear 1; sleep 1
+  # Brand new screens, drawn by the AI through the chat: one plain, one with the speaker inside it, then one changed.
+  n=0
+  for q in "Draw a new full-screen scene of a coffee cup being filled when I say every morning starts with coffee" \
+      "Draw a new full-screen scene of me inside an old TV when I talk about my mother" \
+      "Make the background of the coffee scene dark green"; do
+    n=$((n + 1)); launch --es debug_chat "'$q'"; sleep 14; shot 76q${n}_drawing 0
+    for _ in $(seq 1 12); do sleep 5; [ "$(project_json | grep -o '"art":"' | wc -l)" -ge $((n > 2 ? 2 : n)) ] && [ "$(project_json | grep -o '"art":"[^>]*>' | sort | cksum)" != "$LAST" ] && break; done
+    LAST=$(project_json | grep -o '"art":"[^>]*>' | sort | cksum)
+    sleep 3; shot 76q${n}_answer 0; back; shot 76q${n}_editor 2
+    echo "DRAWN $n: $(project_json | grep -o '"art":"' | wc -l) scenes"
+  done
+  project_json | python3 -c '
+import sys, json
+gs = [g for g in json.load(sys.stdin)["graphics"] if g.get("art")]
+for g in gs: print("ART", g["atMs"], g["durationMs"], g["label"], len(g["art"]), g["art"][:90])
+open("drawn_at.txt", "w").write(" ".join(str(g["atMs"]) for g in gs))' || true
+  for at in $(cat drawn_at.txt 2>/dev/null); do
+    for d in 150 450 1000 1900 2700; do launch --ei debug_seek $((at + d)); shot "77_${at}_at$d" 1.5; done
+  done
+  launch --es debug_panel Scenes; shot 78_scenes_with_drawn 3
+  for _ in 1 2 3 4; do adb shell input swipe $((W / 2)) $((H * 90 / 100)) $((W / 2)) $((H * 68 / 100)) 300; sleep 0.5; tap_text "Drawn for you" && break; done
+  shot 78b_drawn_fields 3; launch --es debug_panel none; sleep 1
   launch --ez debug_dark true; sleep 2; launch --es debug_panel Scenes; shot 74_dark_scenes 3
   launch --es debug_panel none; launch --ez debug_dark false; sleep 1
   echo "SCENES saved: $(project_json | grep -o '{[^{}]*"type":"SCENE"[^{}]*}' | cut -c1-300 | tr '\n' ' ')"

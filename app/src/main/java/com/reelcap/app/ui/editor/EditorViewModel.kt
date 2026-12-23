@@ -1127,6 +1127,14 @@ class EditorViewModel @Inject constructor(
         playGraphic(scene)
     }
 
+    /** The start of a chat request for a new screen at the playhead, naming the words said there. */
+    fun drawRequest(): String {
+        val at = _state.value.timeMap.toSource(editedPosition())
+        val words = _state.value.project?.groups?.flatMap { it.words }.orEmpty()
+        val near = words.dropWhile { it.endMs < at }.take(5).ifEmpty { words.takeLast(5) }.joinToString(" ") { it.text.trim() }.trim(' ', ',', '.', '!', '?')
+        return if (near.isEmpty()) "Draw a new full-screen scene of " else "Draw a new full-screen scene when I say \"$near\": "
+    }
+
     /** Plays [g] from just before it starts. */
     fun playGraphic(g: Graphic) {
         pause()

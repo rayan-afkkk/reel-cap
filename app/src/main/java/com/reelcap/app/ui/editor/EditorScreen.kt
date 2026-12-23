@@ -254,6 +254,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
     var editingGroup by remember { mutableStateOf<String?>(null) }
     var addingText by remember { mutableStateOf(false) }
     var chatOpen by rememberSaveable { mutableStateOf(false) }
+    var chatDraft by rememberSaveable { mutableStateOf("") }
     var speedOpen by remember { mutableStateOf(false) }
     LaunchedEffect(state.selectedClip == null) { if (state.selectedClip == null) speedOpen = false }
     var popSpeedOpen by remember { mutableStateOf(false) }
@@ -385,7 +386,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             Panel.BRoll -> BRollPanel(state, brollThumbs, vm, onAdd = addBRoll, onAuto = autoBRoll) { panel = null }
                             Panel.Trim -> TrimPanel(project, vm.silenceThreshold, vm) { panel = null }
                             Panel.Graphics -> GraphicsPanel(project, state, vm) { panel = null }
-                            Panel.Scenes -> ScenesPanel(project, state, vm) { panel = null }
+                            Panel.Scenes -> ScenesPanel(project, state, vm, onDraw = { panel = null; chatDraft = it; chatOpen = true }) { panel = null }
                             Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Sounds -> SoundsPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
@@ -586,6 +587,11 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             }
         }
         launch {
+            com.reelcap.app.ui.navigation.DebugNav.seek.collect { ms ->
+                if (ms != null) { com.reelcap.app.ui.navigation.DebugNav.seek.value = null; vm.pause(); vm.seekEdited(ms.toLong()) }
+            }
+        }
+        launch {
             com.reelcap.app.ui.navigation.DebugNav.place.collect { spec ->
                 if (spec != null) { com.reelcap.app.ui.navigation.DebugNav.place.value = null; vm.debugPlace(spec) }
             }
@@ -622,7 +628,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
         }
     }
     if (project != null) {
-        if (chatOpen) ChatScreen(vm) { chatOpen = false }
+        if (chatOpen) ChatScreen(vm, chatDraft) { chatOpen = false; chatDraft = "" }
         // An added clip had music: say it was taken out, as a proper pop-up.
         val musicNotice by vm.musicRemovedNotice.collectAsStateWithLifecycle()
         com.reelcap.app.ui.components.AppAlert(

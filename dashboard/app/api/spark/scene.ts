@@ -24,7 +24,7 @@ Think like a top motion designer for viral reels: ONE clear idea, a big central 
 Answer with only one <svg> drawing, no other words. It is SVG with a few extra attributes for motion.
 <svg viewBox="0 0 W H" bg="#101014" bg2="#1E1B3A" enter="up" length="3200"> bg to bg2 is the background, top to bottom (bg2 optional). enter is how the scene opens: up, circle or doors. length in ms.
 Elements: rect (x y width height rx), circle, ellipse, line, polyline, polygon, path, text (x y font-size text-anchor), g (transform="translate(x,y) rotate(d) scale(s)"), and
-<icon name="rocket" x="180" y="260" size="120" stroke="#FFF" stroke-width="8"/> a line icon centred on x,y. Names: lightbulb, wallet, briefcase, rocket, users, store, shopping-bag, smartphone, laptop, code, bot, gamepad-2, camera, mic, film, pen-tool, palette, coffee, utensils, chef-hat, cake, pizza, salad, dumbbell, footprints, moon, stethoscope, brain, sparkles, scissors, shirt, book-open, graduation-cap, languages, flask-conical, plane, map-pin, waves, tent, mountain, car, house, hammer, sprout, paw-print, baby, heart, gem, hand-heart, trophy, medal, bike, target, clock, calendar, timer, trending-up, piggy-bank, landmark, bitcoin, flame, zap, star, smile, triangle-alert, lock, gift, sun, cpu, globe, message-circle, crown, tv, badge-check
+<icon name="rocket" x="180" y="260" size="120" stroke="#FFF" stroke-width="8"/> a line icon centred on x,y. Names: lightbulb, wallet, briefcase, rocket, users, store, shopping-bag, smartphone, laptop, code, coffee, utensils, plane, car, dumbbell, leaf, house, heart, target, clock, calendar, book-open, graduation-cap, trophy, trending-up, flame, triangle-alert, lock, brain, gift, building-2, mountain, camera, sparkles, palette, scissors, globe, moon, sun, cpu, bot, film, tv, mic, headphones, smile, zap, star, bell, timer, crown, mail, gamepad-2, paw-print, baby, shirt, map-pin, map, bike, medal, chef-hat, pizza, cake, soup, apple, salad, bed, stethoscope, pill, pen-tool, paintbrush, hammer, flower-2, tree-pine, sprout, waves, tent, shield, landmark, piggy-bank, bitcoin, message-circle, flask-conical, languages, hand-heart, footprints, gem, shopping-cart, key, volleyball, train-front, droplets, badge-check
 <you x="60" y="260" width="240" height="240" rx="24"/> a window where the speaker's own video shows. At most one, at least 200 wide. Only when it helps the idea.
 Paint: fill, stroke, stroke-width, stroke-linecap, opacity. A fill can fade: fill="#FF7A45,#C2185B" (top to bottom). shadow="12" gives a soft shadow.
 Text: font="heavy" (default), "medium", "light" or "tall" (narrow, for numbers and shouting). One text element per line, no tspan. A letter is about 0.6 of the font size wide (tall 0.42), so check it fits.
@@ -32,7 +32,7 @@ Motion, on any element or g, times in ms from the start of the scene:
 in="pop|rise|drop|left|right|fade|growx|growy|draw|type" at="600" dur="500"   how and when it arrives. draw traces the outline of a shape or icon; type types a text; growx and growy stretch bars from their left or bottom.
 out="fade|pop|rise|drop|left|right" until="2000"   when it leaves, to swap one thing for another.
 move="dx,dy" turn="deg" zoom="1.4" from="1200" over="900"   glides there later (move a cursor, launch a rocket, tip a scale). origin="x,y" is the point it turns or zooms around, otherwise its own middle.
-levely="0.1" (or levelx) with from and over: a bar drops to that share of its height (or width), from its bottom (or left). recolor="#E5401F" with from and over: its fill turns into that colour.
+levely="0.1" (or levelx) with from and over: a shape or g shrinks to that share of its height (or width), towards its bottom (or left). recolor="#E5401F" with from and over: its fill turns into that colour.
 loop="float|pulse|spin|sway|blink|shake"   keeps it alive.
 <text count="0,50" before="$" after="K" from="500" over="900" .../>   a number counting up.
 
@@ -47,6 +47,9 @@ Rules:
 - Backgrounds are often bright or light, not always dark. Choose what suits the subject.
 - Things obey gravity and touch where they should: a cup under the pour, a pan hanging from its beam, paper going INTO the bin (draw the bin after it). When a beam tips, the heavy side goes down; turn is clockwise, so a negative turn lowers the left side.
 - No people, faces, hands or animals, no musical notes or instruments, no real brand logos or names.
+- A door, lid or book cover opens by getting narrower: levelx="0.25" on its group, with what is behind it drawn first. Never turn it round.
+- Something happens from the first second: the picture is already moving, filling, travelling or building up before the key word, then the key moment lands on it.
+- Every picture gets its own backdrop: a horizon, floor, desk, sky, water, pattern of small shapes or plain colour. Not a big circle behind the subject every time.
 - 14 to 45 elements, each shape drawn with care: real proportions, rounded corners, highlights, small details. Write compact numbers. Never copy the earlier drawings: every subject gets its own picture, layout and colours.`;
 
 const EXAMPLES: { ask: DrawRequest; svg: string }[] = [
@@ -177,7 +180,7 @@ export function drawMessages(r: DrawRequest): { user: boolean; text: string }[] 
 export const DRAW_CHECK =
   "Now look at your drawing like a strict art director, going through the coordinates. Does the main picture clearly look like the thing, big, centred and in real proportions? " +
   "Do the pieces touch where they should and does the motion make physical sense? Is every text inside its card and the canvas, readable against what is right behind it, and not covering the main picture or another text? " +
-  "Does it move from start to end, with the key moment on its word? Any word, number or name the speaker didn't say? " +
+  "Does it move from start to end, with the key moment on its word? Any word, number or name the speaker didn't say? Is anything standing still for more than a second at the start? " +
   "Fix everything that is off, add depth and detail where it looks plain, and answer with only the final <svg>.";
 
 /** Just the drawing, on one line and without "|", which the app splits its commands on. Null when it isn't whole. */

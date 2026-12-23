@@ -17,6 +17,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -86,6 +89,30 @@ class ChatRunner @Inject constructor(
         }
     }
 
+    /** [answer] with every new screen it asks for drawn. When that was all it did and none could be, it fails. */
+    private suspend fun draw(projectId: String, req: ChatRequest, answer: String, project: com.reelcap.app.data.Project, lines: List<SmartPlanner.Line>): String {
+        val wanted = ChatPlanner.drawings(answer, project, lines)
+        if (wanted.isEmpty()) return answer
+        store.setProgress(req.id, DRAWING)
+        val arts = coroutineScope {
+            wanted.map { d ->
+                async {
+                    if (!Live.current.flags.drawnScenes) return@async null
+                    try {
+                        engine.draw(d).takeIf { com.reelcap.app.caption.SceneArt.of(it) != null }
+                    } catch (e: ChatException) {
+                        android.util.Log.w("EdioChat", "Drawing failed: ${e.message}")
+                        null
+                    }
+                }
+            }.awaitAll()
+        }
+        Analytics.event("scene_drawn", "${arts.count { it != null }} of ${wanted.size}")
+        val others = answer.lines().count { l -> '|' in l && l.trim().substringBefore('|') !in setOf("say", "brief") } - wanted.size
+        if (others <= 0 && arts.all { it == null }) throw ChatException("I couldn't draw that screen just now, so it didn't use up a request. Try again in a minute.")
+        return wanted.zip(arts).fold(answer) { a, (d, art) -> ChatPlanner.drawn(a, d, art) }
+    }
+
     private suspend fun answer(projectId: String, req: ChatRequest) {
         val started = SystemClock.elapsedRealtime()
         store.updateOne(projectId, req.id) { it.copy(state = ChatState.RUNNING) }
@@ -100,7 +127,7 @@ class ChatRunner @Inject constructor(
                 .filter { it.state == ChatState.DONE && it.reply.isNotEmpty() }
                 .map { ChatPlanner.Turn(it.text, it.reply) }
             val reply = engine.reply(ChatPlanner.memory(lines) + ChatPlanner.turn(req.text, project, history, brief))
-            val answer = reply.text
+            val answer = draw(projectId, req, reply.text, project, lines)
             val took = SystemClock.elapsedRealtime() - started
             val outcome = ChatPlanner.apply(answer, project, lines)
             // Nothing it tried could be done: the request is given back.
@@ -153,5 +180,10 @@ class ChatRunner @Inject constructor(
             .setAutoCancel(true)
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(7001 + (projectId.hashCode() and 0xFFF), n) }
+    }
+
+    companion object {
+        /** The progress of an answer whose new screens are being drawn. */
+        const val DRAWING = 0.8f
     }
 }

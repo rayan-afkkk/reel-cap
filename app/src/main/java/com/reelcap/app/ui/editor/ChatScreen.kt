@@ -77,7 +77,7 @@ import com.reelcap.app.ui.theme.RCType
  * requests left on this video are always in view under the title.
  */
 @Composable
-fun ChatScreen(vm: EditorViewModel, onClose: () -> Unit) {
+fun ChatScreen(vm: EditorViewModel, draft: String = "", onClose: () -> Unit) {
     val requests by vm.chat.collectAsStateWithLifecycle()
     val progress by vm.chatProgress.collectAsStateWithLifecycle()
     val undoable by vm.chatUndoable.collectAsStateWithLifecycle()
@@ -89,7 +89,7 @@ fun ChatScreen(vm: EditorViewModel, onClose: () -> Unit) {
     val ai = com.reelcap.app.update.Live.current.ai
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     val haptic = rememberHaptic()
-    var input by rememberSaveable { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf(draft) }
     val busy = requests.any { it.state == ChatState.WAITING || it.state == ChatState.RUNNING }
     val list = rememberLazyListState()
     LaunchedEffect(requests.size, requests.lastOrNull()?.state) {
@@ -328,6 +328,7 @@ private fun Intro(name: String, reading: Float?, brief: String, prompts: Int, ha
         listOf(
             Lucide.Captions to "Caption style, size and position",
             Lucide.Type to "Titles, pop-ups, lists and a corner icon",
+            Lucide.Fullscreen to "Full-screen scenes, drawn new for your video",
             Lucide.Scissors to "Pauses, cuts and zooms",
             Lucide.Palette to "Colour, and opening and ending screens",
         ).forEach { (icon, label) ->
@@ -444,7 +445,9 @@ private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Bool
         when (r.state) {
             ChatState.WAITING -> Thinking("Queued", null)
             ChatState.RUNNING -> {
-                Thinking(if ((progress ?: 0f) < 0.15f) "Reading your video" else "Thinking it through", r.id, checkAfter = if ((progress ?: 0f) < 0.15f) 0 else 7)
+                val at = progress ?: 0f
+                val drawing = at >= com.reelcap.app.smart.ChatRunner.DRAWING
+                Thinking(if (drawing) "Drawing your scene" else if (at < 0.15f) "Reading your video" else "Thinking it through", r.id, checkAfter = if (drawing || at < 0.15f) 0 else 7)
                 VSpacer(4.dp)
                 Text("You can close the chat and keep editing.", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
             }
