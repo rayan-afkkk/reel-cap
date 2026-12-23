@@ -4,8 +4,8 @@ export function posthogConfigured(): boolean {
   return Boolean(process.env.POSTHOG_PROJECT_ID && process.env.POSTHOG_PERSONAL_API_KEY);
 }
 
-/** Runs one HogQL query through PostHog's query API. Results are cached for 10 minutes. */
-export async function hogql(query: string): Promise<unknown[][]> {
+/** Runs one HogQL query through PostHog's query API. Results are kept for [seconds], 10 minutes unless told otherwise. */
+export async function hogql(query: string, seconds = 600): Promise<unknown[][]> {
   const host = (process.env.POSTHOG_HOST || "https://us.posthog.com").replace(/\/+$/, "");
   const res = await fetch(`${host}/api/projects/${process.env.POSTHOG_PROJECT_ID}/query/`, {
     method: "POST",
@@ -14,7 +14,7 @@ export async function hogql(query: string): Promise<unknown[][]> {
       Authorization: `Bearer ${process.env.POSTHOG_PERSONAL_API_KEY}`,
     },
     body: JSON.stringify({ query: { kind: "HogQLQuery", query }, name: "edio-dashboard" }),
-    next: { revalidate: 600 },
+    next: { revalidate: seconds },
   });
   if (!res.ok) {
     let detail = "";

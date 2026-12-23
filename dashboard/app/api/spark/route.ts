@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { Meter, type Usage } from "@/lib/spend";
 import { DRAW_CHECK, DRAW_SYSTEM, drawMessages, drawing, type DrawRequest } from "./scene";
 
 /**
@@ -107,9 +108,13 @@ export async function POST(req: Request) {
   }
 
   type Part = { text?: string; thought?: boolean };
-  type Reply = { candidates?: { content?: { parts?: Part[] } }[]; usageMetadata?: { thoughtsTokenCount?: number } };
+  type Reply = { candidates?: { content?: { parts?: Part[] } }[]; usageMetadata?: Usage };
   type Content = { role: string; parts: { text: string }[] };
   const history: Content[] = messages.map((m) => ({ role: m.user ? "user" : "model", parts: [{ text: String(m.text).slice(0, 20000) }] }));
+
+  // Saved once the answer is on its way, also when a later step fails: Google charges for it all the same.
+  const meter = new Meter(model, draw ? "scene" : "chat");
+  after(() => meter.save());
 
   const ask = (contents: Content[], think: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
@@ -141,6 +146,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Spark couldn't answer right now. Try again in a minute.", detail }, { status: 502 });
     }
     const data = (await res.json()) as Reply;
+    meter.add(data.usageMetadata);
     const parts = data.candidates?.[0]?.content?.parts ?? [];
     return {
       // Only the answer goes to the person; the thoughts come back as a short summary.

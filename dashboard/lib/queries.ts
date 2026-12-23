@@ -1,5 +1,6 @@
 import "server-only";
 import { hogql } from "./posthog";
+import { SPEND_EVENT } from "./spend";
 import type { BuildFilter, CrashRow, DashboardData, Day, FreeStats, Item, Kpis, LagRow, Panel, Range, Retention, SparkStats, TaskRow } from "./types";
 
 /** Events the app sends for bookkeeping; everything else counts as "a feature was used". */
@@ -51,7 +52,8 @@ async function panel<T>(fn: () => Promise<T>): Promise<Panel<T>> {
 }
 
 export async function loadDashboard(range: Range, build: BuildFilter): Promise<DashboardData> {
-  const b = build === "store" ? "and properties.build = 'release'" : "";
+  // The server's own notes on what the AI costs aren't a person using the app.
+  const b = `and event != '${SPEND_EVENT}'${build === "store" ? " and properties.build = 'release'" : ""}`;
   const since = `timestamp >= now() - interval ${range} day`;
   const firstOpen = "toString(properties.first_open) in ('true', '1')";
 
