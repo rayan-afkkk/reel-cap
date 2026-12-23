@@ -277,7 +277,7 @@ enum class GraphicType(val label: String, val designs: List<String>) {
      * A full-screen scene: the picture becomes an animated scene for a moment while the voice goes on.
      * What each design reads is listed in [SceneKind].
      */
-    SCENE("Scene", listOf("Big words", "Number", "Chart", "List", "Versus", "Quote", "With you")),
+    SCENE("Scene", listOf("Big words", "Number", "Chart", "List", "Versus", "Quote", "With you", "Topic")),
     ;
 
     /** Shows its text as typed (not forced to capitals) and allows longer text. */
@@ -302,6 +302,8 @@ object SceneKind {
     const val QUOTE = 5
     /** The speaker shrinks into a card, next to the title (prefix) and points (label, one per line). */
     const val WITH_YOU = 6
+    /** What's being talked about: the icon named in [Graphic.suffix] drawing itself, huge, with label under it. */
+    const val ICON = 7
 }
 
 /** Colour theme for all motion graphics in a project. */

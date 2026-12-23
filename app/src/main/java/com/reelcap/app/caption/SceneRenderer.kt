@@ -100,6 +100,7 @@ class SceneRenderer(private val fonts: CaptionFonts) {
             SceneKind.LIST -> list(c, g, style)
             SceneKind.VERSUS -> versus(c, g, k)
             SceneKind.QUOTE -> quote(c, g)
+            SceneKind.ICON -> icon(c, g, style)
             else -> words(c, g, style)
         }
         c.restore()
@@ -119,6 +120,8 @@ class SceneRenderer(private val fonts: CaptionFonts) {
             GraphicLook.AUTO -> when (kind) {
                 SceneKind.WORDS -> accent
                 SceneKind.LIST, SceneKind.QUOTE -> PAPER
+                // Topics come more than once in a video: they take turns between the two.
+                SceneKind.ICON -> if (g.label.sumOf { it.code } % 2 == 0) accent else PAPER
                 else -> NIGHT
             }
         }
@@ -150,7 +153,7 @@ class SceneRenderer(private val fonts: CaptionFonts) {
     private fun opening(c: Canvas, kind: Int, k: Float, leaving: Boolean) {
         path.reset()
         when (kind) {
-            SceneKind.NUMBER -> path.addCircle(w / 2f, h * 0.44f, hypot(w, h) * 0.62f * k, Path.Direction.CW)
+            SceneKind.NUMBER, SceneKind.ICON -> path.addCircle(w / 2f, h * 0.44f, hypot(w, h) * 0.62f * k, Path.Direction.CW)
             SceneKind.QUOTE -> {
                 path.addRect(0f, 0f, w, h * 0.5f * k + 0.5f, Path.Direction.CW)
                 path.addRect(0f, h - h * 0.5f * k, w, h, Path.Direction.CW)
@@ -184,7 +187,7 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         val k = 1f - (1f - clamp01((lt - start) / COUNT_MS)).pow(4)
         val from = g.fromValue ?: 0.0
         val now = if (k >= 1f) g.value else from + (g.value - from) * k
-        val shown = GraphicDetector.format(if (g.value % 1.0 == 0.0 && from % 1.0 == 0.0) now.roundToLongSafe().toDouble() else now, g.prefix, suffix)
+        val shown = counting(if (g.value % 1.0 == 0.0 && from % 1.0 == 0.0) now.roundToLongSafe().toDouble() else now, end, g.prefix, suffix)
         val ring = suffix.trim() == "%" && g.value in 0.0..100.0
         val cx = w / 2f
         val below = listOfNotNull(unit, g.label.trim().takeIf { it.isNotEmpty() }).joinToString(" ")
@@ -203,7 +206,7 @@ class SceneRenderer(private val fonts: CaptionFonts) {
 
         // As wide as the frame allows, without growing taller than half of it.
         val room = if (ring) 54 * u else box.width()
-        val w100 = digitsWidth(end, 100f)
+        val w100 = widest(from, g.value, end, g.prefix, suffix)
         val size = min(room / w100 * 100f, if (ring) 26 * u else if (wide) 44 * u else 58 * u)
         val land = lt - start - COUNT_MS * 0.62f
         val hit = if (land > 0f) 1f + 0.05f * exp(-land / 130f) else 1f
@@ -242,6 +245,44 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         text.style = Paint.Style.FILL
     }
 
+    /** What's being talked about: its icon draws itself line by line, then its name rises in under it. */
+    private fun icon(c: Canvas, g: Graphic, style: CaptionStyle) {
+        val name = g.suffix.trim().ifEmpty { "lightbulb" }
+        val words = g.label.split(' ').filter { it.isNotBlank() }.map { if (style.uppercase) it.uppercase() else it }
+        val p = if (words.isEmpty()) null else poster(words, box.width() * 0.94f, 40 * u, 25 * u, 2, even = true)
+        val size = (if (wide) 44 else 54) * u
+        val gap = 11 * u
+        val top = box.centerY() - (size + (p?.let { it.height + gap } ?: 0f)) / 2
+        val cx = w / 2f
+        val cy = top + size / 2
+        line.shader = null
+        // The same icon, huge and barely there, turning slowly behind.
+        c.save()
+        c.rotate(-10f + lt * 0.0022f, cx, cy)
+        line.strokeWidth = 0.5f * u
+        line.color = withAlpha(ink, 0.10f * easeOutCubic(lt / 600f))
+        TopicIcons.draw(c, name, cx, cy, size * 2.9f, line)
+        c.restore()
+        val k = clamp01((lt - 160f) / 900f)
+        val land = lt - 1060f
+        // Two rings open as the last line closes.
+        if (land in 0f..900f) for (i in 0..1) {
+            val r = clamp01((land - i * 140f) / 700f)
+            if (r <= 0f || r >= 1f) continue
+            line.strokeWidth = 0.7f * u
+            line.color = withAlpha(hot, 0.5f * (1f - r))
+            c.drawCircle(cx, cy, size * (0.62f + 0.42f * easeOutCubic(r)), line)
+        }
+        val pop = if (land > 0f) 1f + 0.06f * exp(-land / 150f) else 0.94f + 0.06f * easeOutCubic(k)
+        c.save()
+        c.scale(pop, pop, cx, cy)
+        line.strokeWidth = 3.6f * u
+        line.color = hot
+        TopicIcons.drawPart(c, name, cx, cy, size, line, CaptionTimeline.easeInOut(k))
+        c.restore()
+        if (p != null) drawPoster(c, p, cx, top + size + gap, -1, center = true) { i -> 420f + i * 110f }
+    }
+
     /** A line that draws itself from the first amount to the second, with the number riding on it. */
     private fun chart(c: Canvas, g: Graphic) {
         val from = g.fromValue ?: 0.0
@@ -256,8 +297,8 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         if (g.label.isNotBlank()) label(c, g.label.uppercase(), box.left, titleTop + 5 * u, 5.4f * u, withAlpha(ink, 0.62f * inK), room = box.width())
         val end = GraphicDetector.format(g.value, g.prefix, g.suffix)
         val now = if (k >= 1f) g.value else from + (g.value - from) * k
-        val shown = GraphicDetector.format(if (g.value % 1.0 == 0.0 && from % 1.0 == 0.0) now.roundToLongSafe().toDouble() else now, g.prefix, g.suffix)
-        val size = min(box.width() * 0.92f / digitsWidth(end, 100f) * 100f, if (wide) 24 * u else 30 * u)
+        val shown = counting(if (g.value % 1.0 == 0.0 && from % 1.0 == 0.0) now.roundToLongSafe().toDouble() else now, end, g.prefix, g.suffix)
+        val size = min(box.width() * 0.92f / widest(from, g.value, end, g.prefix, g.suffix) * 100f, if (wide) 24 * u else 30 * u)
         digits(c, shown, box.left, titleTop + 10 * u + size * CAP, size, withAlpha(ink, inK), left = true)
 
         val top = titleTop + 10 * u + size * CAP + 12 * u
@@ -429,8 +470,8 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         val end = GraphicDetector.format(value, g.prefix, g.suffix)
         val k = 1f - (1f - clamp01((lt - at) / 900f)).pow(4)
         val now = if (k >= 1f) value else value * k
-        val shown = GraphicDetector.format(if (value % 1.0 == 0.0) now.roundToLongSafe().toDouble() else now, g.prefix, g.suffix)
-        val size = min(sideBox.width() * 0.9f / digitsWidth(end, 100f) * 100f, min(sideBox.height() * 0.55f, 34 * u))
+        val shown = counting(if (value % 1.0 == 0.0) now.roundToLongSafe().toDouble() else now, end, g.prefix, g.suffix)
+        val size = min(sideBox.width() * 0.9f / widest(0.0, value, end, g.prefix, g.suffix) * 100f, min(sideBox.height() * 0.55f, 34 * u))
         val nameSize = 6.2f * u
         val total = nameSize + 4.5f * u + size * CAP
         val top = sideBox.centerY() - total / 2
@@ -722,6 +763,19 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         return s.sumOf { (if (it.isDigit()) cell else text.measureText(it.toString())).toDouble() }.toFloat()
     }
 
+    /** The amount on its way to [end], without decimals the last one doesn't have ("$42K" before "$50K", not "$42.3K"). */
+    private fun counting(now: Double, end: String, prefix: String, suffix: String): String {
+        val s = GraphicDetector.format(now, prefix, suffix)
+        return if ('.' in end) s else s.replace(DECIMALS, "")
+    }
+
+    /** The widest the amount gets while it counts, at size 100: "$850K" is wider than the "$1M" it ends on. */
+    private fun widest(from: Double, to: Double, end: String, prefix: String, suffix: String): Float {
+        var most = digitsWidth(end, 100f)
+        for (i in 0..12) most = maxOf(most, digitsWidth(counting(from + (to - from) * i / 12.0, end, prefix, suffix), 100f))
+        return most
+    }
+
     private fun digits(c: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, left: Boolean = false) {
         val total = digitsWidth(s, size)
         val cell = text.measureText("0")
@@ -774,6 +828,7 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         /** Stands in for a pale accent on a light background. */
         const val DEEP = 0xFFE5361A.toInt()
         const val COUNT_MS = 1150f
+        val DECIMALS = Regex("\\.\\d+")
         /** Height of a capital, in ems: the number face and the heavy one. */
         const val CAP = 0.86f
         const val CAP_HEAVY = 0.71f

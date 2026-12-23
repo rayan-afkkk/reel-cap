@@ -62,4 +62,34 @@ object TopicIcons {
         paint.strokeWidth = sw
         c.restore()
     }
+
+    private val measure = android.graphics.PathMeasure()
+    private val part = Path()
+
+    /** Like [draw], but only as far as [k] (0..1): every stroke of the icon draws itself, one just after another. */
+    @Synchronized
+    fun drawPart(c: Canvas, name: String, cx: Float, cy: Float, size: Float, paint: Paint, k: Float) {
+        if (k >= 1f) return draw(c, name, cx, cy, size, paint)
+        if (k <= 0f) return
+        val s = size / 24f
+        c.save()
+        c.translate(cx - size / 2f, cy - size / 2f)
+        c.scale(s, s)
+        val sw = paint.strokeWidth
+        paint.strokeWidth = sw / s
+        val all = paths(name)
+        val lag = 0.35f / all.size.coerceAtLeast(1)
+        all.forEachIndexed { i, p ->
+            val own = ((k - i * lag) / 0.65f).coerceIn(0f, 1f)
+            if (own <= 0f) return@forEachIndexed
+            measure.setPath(p, false)
+            do {
+                part.reset()
+                measure.getSegment(0f, measure.length * own, part, true)
+                c.drawPath(part, paint)
+            } while (measure.nextContour())
+        }
+        paint.strokeWidth = sw
+        c.restore()
+    }
 }

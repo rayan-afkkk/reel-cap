@@ -61,12 +61,18 @@ project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json
 ONLY=${ONLY:-}
 if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
-  adb push test.mp4 /data/local/tmp/test.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/test.mp4
+  VIDEO=test.mp4; [ "$ONLY" = scenes ] && VIDEO=talk.mp4
+  adb push $VIDEO /data/local/tmp/test.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/test.mp4
   adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/test.mp4 files/inbox/'"
-  adb push test.mp4 /sdcard/Movies/test.mp4 >/dev/null
+  adb push $VIDEO /sdcard/Movies/test.mp4 >/dev/null
   adb shell content call --uri content://media --method scan_file --arg /sdcard/Movies/test.mp4 >/dev/null 2>&1 || true
   launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/test.mp4"
-  for _ in $(seq 1 60); do project_json | grep -q '"stage":"READY"' && { echo "processing ready"; break; }; sleep 5; done
+  for _ in $(seq 1 60); do
+    project_json | grep -q '"stage":"READY"' && { echo "processing ready"; break; }
+    # The speech model comes from the internet, which sometimes fails here.
+    project_json | grep -q '"stage":"FAILED"' && { echo "processing failed, trying again"; shot 69_failed 0; tap_text "Try again" || tap_text "Retry"; }
+    sleep 5
+  done
   launch --es debug_open editor; sleep 6; launch --ez debug_close_ideas true; sleep 1
   # Open the same project again, as the full run does: the edits must still reach the editor on screen.
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
@@ -81,16 +87,22 @@ if [ "$ONLY" = chat ]; then
   done
 fi
 if [ "$ONLY" = scenes ]; then
+  echo "FOUND $(project_json | grep -o '"type":"[A-Z]*","atMs":[0-9]*,"durationMs":[0-9]*,"value":[0-9.]*\|"label":"[^"]*"\|"design":[0-9]*' | tr '\n' ' ' | cut -c1-3000)"
   auto_scenes() { project_json | grep -o '"type":"SCENE"' | wc -l; }
   echo "SCENES found by the app: $(auto_scenes)"
   launch --es debug_panel Brief; shot 70_brief 3; launch --es debug_panel none; sleep 1
   launch --es debug_panel Scenes; shot 71_scenes_sheet 3; shot 71b_scenes_sheet 1
   adb shell input swipe $((W * 85 / 100)) $((H * 55 / 100)) $((W * 15 / 100)) $((H * 55 / 100)) 300; shot 71c_scenes_more 1.5
   launch --es debug_panel none; sleep 1
+  # What the app picked for this video, by itself.
+  for gi in 0 1 2 3 4 5 6 7 8 9; do launch --ei debug_graphic $gi; shot 71d_auto_$gi 2.5; done
+  launch --es debug_clear 1; sleep 1
+  frames_start; tap $((W / 2)) $((H * 30 / 100)); sleep 4; frames "playing without a scene"; tap $((W / 2)) $((H * 30 / 100)); sleep 1
   # Every scene settled, then frames from inside its way in and out.
   for spec in SCENE:0@90 SCENE:0@200 SCENE:0@1900 SCENE:0@2650 SCENE:1@150 SCENE:1@600 SCENE:1@1900 SCENE:2@200 SCENE:2@900 SCENE:2@2200 \
       SCENE:3@700 SCENE:3@2400 SCENE:4@120 SCENE:4@700 SCENE:4@2000 SCENE:5@600 SCENE:5@2400 \
-      SCENE:6@150 SCENE:6@300 SCENE:6@450 SCENE:6@1800 SCENE:6@3000; do
+      SCENE:6@150 SCENE:6@300 SCENE:6@450 SCENE:6@1800 SCENE:6@3000 \
+      SCENE:7@300 SCENE:7@700 SCENE:7@1150 SCENE:7@2000; do
     n=${spec/:/_}; launch --es debug_add_graphic "$spec"; shot "72_${n/@/_at}" 2.5
   done
   frames_start; tap $((W / 2)) $((H * 30 / 100)); sleep 4; frames "playing a scene with the speaker"; tap $((W / 2)) $((H * 30 / 100)); sleep 1
@@ -99,7 +111,7 @@ if [ "$ONLY" = scenes ]; then
   tap_text "Add them for me"; sleep 2; echo "SCENES after one tap: $(auto_scenes)"
   tap_text "Add them for me"; sleep 2; echo "SCENES after two taps: $(auto_scenes)"
   tap_text "The one thing nobody tells you"; shot 73_scene_fields 3
-  scroll_down 45; shot 73b_scene_fields 1.5
+  adb shell input swipe $((W / 2)) $((H * 88 / 100)) $((W / 2)) $((H * 66 / 100)) 300; shot 73b_scene_fields 1.5
   launch --es debug_panel none; sleep 1
   launch --ez debug_dark true; sleep 2; launch --es debug_panel Scenes; shot 74_dark_scenes 3
   launch --es debug_panel none; launch --ez debug_dark false; sleep 1

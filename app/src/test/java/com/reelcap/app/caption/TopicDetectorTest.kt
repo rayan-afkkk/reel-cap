@@ -56,7 +56,7 @@ class TopicDetectorTest {
 
     @Test
     fun covers_every_kind_of_reel_and_language() {
-        fun first(text: String) = TopicDetector.detect(words(text)).firstOrNull()?.label
+        fun first(text: String) = TopicDetector.detect(words(text)).firstOrNull()?.label?.let { TopicDetector.subject(it) }
         assertEquals("Cooking", first("hoy les enseño mi receta favorita de pollo"))
         assertEquals("Pets", first("this is how I trained my dog to sit"))
         assertEquals("Gaming", first("I finally beat the hardest level in minecraft"))

@@ -113,9 +113,11 @@ object GraphicDetector {
     }
 
     private fun topicNear(words: List<Word>, from: Int, to: Int): String? {
+        fun ends(i: Int) = words[i].text.trim().lastOrNull()?.let { it in ".!?" } == true
         for (d in 0..5) {
             listOf(to + d, from - d).forEach { idx ->
-                if (idx in words.indices) {
+                // Only words of the same sentence say what the number is about.
+                if (idx in words.indices && (if (idx > to) (to until idx).none(::ends) else (idx until from).none(::ends))) {
                     val w = clean(words[idx].text)
                     if (w in topics && w !in currencyWords) return w
                 }
@@ -159,6 +161,9 @@ object GraphicDetector {
     /** Words that start a new clause, so a label stops before them. */
     private val clauseBreaks = setOf("and", "so", "but", "then", "because", "or", "like", "which", "while", "aur", "phir", "lekin")
 
+    /** A label never ends on one of these ("PAID IN"). */
+    private val DANGLING = setOf("in", "on", "at", "of", "for", "to", "a", "an", "the", "with", "by", "per", "my", "your", "our", "is", "was", "from", "over", "under", "every", "each", "that", "this", "i", "we")
+
     private class Cand(val g: Graphic, val prio: Int, val first: Int, val last: Int)
 
     private fun unitAt(words: List<Word>, i: Int): String? = if (i in words.indices) timeUnits[clean(words[i].text)] else null
@@ -180,6 +185,7 @@ object GraphicDetector {
             if (raw.last() in ".,!?;:") break
             j++
         }
+        while (out.isNotEmpty() && out.last() in DANGLING) out.removeAt(out.lastIndex)
         return out.joinToString(" ").uppercase()
     }
 
@@ -218,16 +224,54 @@ object GraphicDetector {
         "likes" to (1 to ""),
     )
 
-    /** Number graphics plus topic pop-ups, fitted around each other; with [scenes], the strongest moments go full screen. */
+    private val NUMBERS = setOf(GraphicType.CHART, GraphicType.COUNTER, GraphicType.PERCENT, GraphicType.SOCIAL, GraphicType.RATING)
+    /** At most one number per this much video, however many are said. */
+    private const val NUMBER_EVERY_MS = 14_000L
+
+    /** How much a number deserves its place: growth and money first, "3 weeks" and "5 tips" last. */
+    private fun worth(g: Graphic): Int = when (g.type) {
+        GraphicType.CHART -> if (g.fromValue != null) 5 else 3
+        GraphicType.SOCIAL -> 4
+        GraphicType.RATING -> 3
+        GraphicType.PERCENT -> 3
+        else -> if (g.prefix.isNotBlank() || g.value >= 1000) 4 else 1
+    }
+
+    /**
+     * What's worth showing, from everything that could be: only the strongest numbers, so a video isn't one
+     * counter after another, and quotes, lists, comparisons and names in the room that leaves.
+     */
+    private fun varied(words: List<Word>): List<Graphic> {
+        val found = detect(words)
+        if (words.isEmpty()) return found
+        val length = words.last().endMs - words.first().startMs
+        val numbers = found.filter { it.type in NUMBERS }.sortedWith(compareByDescending<Graphic> { worth(it) }.thenBy { it.atMs })
+        val most = Math.round(length / NUMBER_EVERY_MS.toDouble()).toInt().coerceAtLeast(1)
+        val moments = MomentDetector.detect(words)
+        fun over(a: Graphic, b: Graphic) = a.atMs < b.atMs + b.durationMs + 200 && b.atMs < a.atMs + a.durationMs + 200
+        val kept = mutableListOf<Graphic>()
+        for (n in numbers) {
+            if (kept.size >= most) break
+            // A small count doesn't push out a quote or a list, and two numbers don't follow each other closely.
+            if (worth(n) < 3 && moments.any { over(it, n) }) continue
+            if (kept.any { kotlin.math.abs(it.atMs - n.atMs) < 5000 }) continue
+            kept += n
+        }
+        val added = moments.filter { m -> kept.none { over(it, m) } }
+        val rest = found.filter { f -> f.type !in NUMBERS && added.none { over(it, f) } }
+        return (kept + added + rest).sortedBy { it.atMs }
+    }
+
+    /** What's said turned into pop-ups of every kind, fitted around each other; with [scenes], the strongest moments go full screen. */
     fun detectAll(words: List<Word>, scenes: Boolean = false, mine: List<Graphic> = emptyList()): List<Graphic> {
-        val main = detect(words).let { if (scenes) SceneFinder.place(words, it, mine) else it }
+        val main = varied(words).let { if (scenes) SceneFinder.place(words, it, mine) else it }
         return (main + TopicDetector.detect(words, main)).sortedBy { it.atMs }
     }
 
     /** What the app adds to [p] by itself for [words], by what's switched on. [mine] are graphics that stay. */
     fun forProject(p: com.reelcap.app.data.Project, words: List<Word>, mine: List<Graphic> = emptyList()): List<Graphic> = when {
         p.autoGraphics -> detectAll(words, p.scenesOn, mine)
-        p.scenesOn -> SceneFinder.place(words, detect(words), mine).filter { it.isScene }
+        p.scenesOn -> SceneFinder.place(words, varied(words), mine).filter { it.isScene }
         else -> emptyList()
     }
 

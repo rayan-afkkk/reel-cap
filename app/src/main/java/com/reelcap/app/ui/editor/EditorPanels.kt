@@ -425,6 +425,24 @@ fun GraphicType.icon() = when (this) {
     GraphicType.SCENE -> Lucide.Fullscreen
 }
 
+/** Every icon a topic can have, in a row to swipe through. */
+@Composable
+internal fun IconPicker(selected: String, onPick: (String) -> Unit) {
+    Column {
+        Text("Icon", style = RCType.Meta, color = RC.TextTertiary)
+        VSpacer(6.dp)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            com.reelcap.app.caption.TopicIcons.all.forEach { (key, icon) ->
+                val on = key == selected
+                Box(
+                    Modifier.size(40.dp).pressScale { onPick(key) }.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised),
+                    contentAlignment = Alignment.Center,
+                ) { com.reelcap.app.ui.icons.LIcon(icon, key, tint = if (on) Color.White else RC.TextPrimary, size = 20.dp) }
+            }
+        }
+    }
+}
+
 /** Pop-ups that show over the video; full-screen scenes have their own sheet. */
 private val PopupTypes = GraphicType.entries - GraphicType.SCENE
 
@@ -450,11 +468,11 @@ fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onD
     RCBottomSheet(onDismiss = onDismiss) {
         SheetTitle("Motion graphics")
         Text(
-            "Animated pop-ups that show up when you mention numbers, growth, percentages, steps or key points.",
+            "Animated pop-ups that show up on what you say: things, places, names, quotes, lists, comparisons and numbers.",
             style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
         )
         VSpacer(4.dp)
-        ListRow(Lucide.WandSparkles, "Auto graphics from speech", subtitle = "Revenue, growth, %, steps and more", trailing = RowTrailing.Toggle(project.autoGraphics, vm::setAutoGraphics))
+        ListRow(Lucide.WandSparkles, "Auto graphics from speech", subtitle = "Topics, names, quotes, lists, numbers and more", trailing = RowTrailing.Toggle(project.autoGraphics, vm::setAutoGraphics))
         Text("Look", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 8.dp))
         com.reelcap.app.ui.components.PillSegmented(
             com.reelcap.app.data.GraphicLook.entries.toList(), project.effects.graphicLook, vm::setGraphicLook,
@@ -595,18 +613,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                 VSpacer(10.dp)
             }
             if (g.type == GraphicType.TOPIC) {
-                Text("Icon", style = RCType.Meta, color = RC.TextTertiary)
-                VSpacer(6.dp)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    com.reelcap.app.caption.TopicIcons.all.forEach { (key, icon) ->
-                        val on = key == g.suffix
-                        Box(
-                            Modifier.size(40.dp)
-                                .pressScale { vm.updateGraphic(g.id) { it.copy(suffix = key) } }.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised),
-                            contentAlignment = Alignment.Center,
-                        ) { com.reelcap.app.ui.icons.LIcon(icon, key, tint = if (on) Color.White else RC.TextPrimary, size = 20.dp) }
-                    }
-                }
+                IconPicker(g.suffix) { key -> vm.updateGraphic(g.id) { it.copy(suffix = key) } }
                 VSpacer(10.dp)
             }
             if (g.type == GraphicType.QUOTE) {

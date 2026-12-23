@@ -18,6 +18,15 @@ ffmpeg -y -loglevel error \
   -c:v libx264 -preset veryfast -c:a aac -b:a 128k -shortest "$OUT"
 echo "made $OUT ($DUR s)"
 
+# The same speaker talking about things rather than numbers, for the scenes the app picks by itself.
+espeak-ng -s 145 -w "$TMP/d.wav" "Last summer I moved to Dubai with my dog. Everything was new, and a little scary. My mother told me, just keep going every day."
+espeak-ng -s 145 -w "$TMP/e.wav" "So every morning I drink coffee and write a plan. All you need is water, protein, and sleep. It's not about motivation, it's about discipline."
+espeak-ng -s 145 -w "$TMP/f.wav" "I use an app called Notion for everything. Now I film my life with a small camera. We made twenty thousand dollars this year. Follow me for more."
+ffmpeg -y -loglevel error -i "$TMP/d.wav" -i "$TMP/e.wav" -i "$TMP/f.wav" -filter_complex "[0:a][1:a][2:a]concat=n=3:v=0:a=1[a]" -map "[a]" "$TMP/talk.wav"
+ffmpeg -y -loglevel error -loop 1 -framerate 30 -i "$(dirname "$0")/speaker.jpg" -i "$TMP/talk.wav" \
+  -vf "scale=768:1365,crop=720:1280:'24+24*sin(2*PI*t/9)':40,format=yuv420p" \
+  -c:v libx264 -preset veryfast -c:a aac -b:a 128k -shortest "$(dirname "$OUT")/talk.mp4"
+
 # B-roll samples: a short muted clip and a photo.
 DIR=$(dirname "$OUT")
 ffmpeg -y -loglevel error -f lavfi -i "gradients=s=1080x1920:c0=0x0f4c5c:c1=0xc6ff3d:c2=0x1a1411:n=3:speed=0.03:r=30" -t 4 \

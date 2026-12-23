@@ -135,13 +135,41 @@ object TopicDetector {
         Niche("Free", "gift", "bonus gift giveaway gratis grátis", listOf(c("You won!", "gift", "1"), c("Code: FREE20", "key"), c("Claim now", "zap"), c("Sent to your inbox", "mail"))),
         Niche("Happy", "smile", "happy happiness grateful gratitude feliz bahagia khush", listOf(c("Best day ever", "sun"), c("Gratitude list", "pen-tool"), c("Smiles: 100", "smile"), c("Love this", "heart"))),
         Niche("Energy", "zap", "energy tired exhausted energía energia", listOf(c("Energy 100%", "zap"), c("Coffee time", "coffee"), c("Power nap 20 min", "moon"), c("Back on track", "badge-check"))),
+        Niche("Email", "mail", "email emails inbox newsletter", listOf(c("New email", "mail", "1"), c("Inbox zero", "badge-check"), c("Reply sent", "message-circle"), c("Newsletter out", "users"))),
+        Niche("Water", "droplets", "water hydration hydrated agua água", listOf(c("Water goal hit", "droplets"), c("Time to drink", "bell", "1"), c("Refill", "timer"), c("Feeling fresh", "smile"))),
+        Niche("Medicine", "pill", "medicine vitamins supplements dawai medicina", listOf(c("Take your vitamins", "pill", "1"), c("Refill ready", "badge-check"), c("Reminder set", "bell"), c("Check-up booked", "calendar"))),
+        Niche("Fruit", "apple", "fruit fruits vegetables fruta frutas buah", listOf(c("Fresh today", "leaf"), c("Snack time", "apple"), c("Added to cart", "shopping-cart", "3"), c("Healthy choice", "badge-check"))),
+        Niche("Train", "train-front", "train trains subway metro tren trem kereta", listOf(c("Train in 4 min", "train-front"), c("Seat reserved", "badge-check"), c("Next stop", "map-pin"), c("Ticket saved", "smartphone"))),
+        Niche("Safety", "shield", "password passwords privacy security scam scams hacked", listOf(c("New sign-in", "triangle-alert", "1"), c("Password changed", "key"), c("Account secured", "shield"), c("Code sent", "message-circle"))),
+        Niche("News", "globe", "news headline headlines noticias notícias berita", listOf(c("Breaking news", "zap", "1"), c("Just in", "bell"), c("Trending now", "flame"), c("Read later", "book-open"))),
+        Niche("Love", "heart", "love relationship relationships amor cinta mohabbat", listOf(c("New message", "message-circle", "1"), c("Good morning", "sun"), c("Dinner at 8", "utensils"), c("Thinking of you", "heart"))),
+        Niche("Fear", "triangle-alert", "fear afraid scared scary miedo medo takut", listOf(c("Deep breath", "leaf"), c("You've got this", "zap"), c("Do it scared", "flame"), c("First step done", "footprints"))),
+        Niche("Weekend", "calendar", "weekend saturday sunday", listOf(c("Plans for Saturday", "calendar"), c("Out of office", "mail"), c("Sleep in", "moon"), c("Friends are in", "users", "3"))),
         Niche("Weather", "sun", "weather summer winter rain sunny verano invierno", listOf(c("Sunny 31°", "sun"), c("Rain at 4pm", "droplets", "1"), c("Feels like 35°", "flame"), c("Clear tonight", "moon"))),
     )
+
+    /**
+     * Words that say more than their topic does, shown as they were said: "Pizza" and "Dubai", not "Pizza"
+     * for a burger or "City". Given in the way they're written.
+     */
+    private val SHOWN: Map<String, String> = (
+        "Pizza Burger Burgers Coffee Tea Chai Espresso Latte Breakfast Lunch Dinner Restaurant Recipe Kitchen Bread Cookies Cake Protein Calories Vegan Keto Fasting " +
+            "Instagram TikTok YouTube Netflix Amazon ChatGPT Figma Minecraft Fortnite Roblox Valorant PlayStation Xbox Nintendo iPhone Android MacBook Laptop Camera Podcast " +
+            "Bitcoin Ethereum Stocks Dividends Mortgage Loan Rent Salary Interview Promotion Boss Meeting Meetings Clients Customers Followers Algorithm Logo Novel Drawing Painting " +
+            "Workout Marathon Muscle Doctor Hospital Therapy Anxiety Stress Burnout Meditation Discipline Motivation Confidence Habits Overthinking Sunscreen Acne Serum Haircut Barber Outfit Outfits Wardrobe Lipstick " +
+            "Exam Exams Homework College University Degree Book Books English Spanish French Arabic Physics Chemistry Biology " +
+            "London Paris Dubai Tokyo Istanbul Karachi Lahore Mumbai Jakarta Flight Flights Vacation Beach Ocean Island Hiking Forest Mountain Mountains " +
+            "Furniture Garden Flowers Dog Dogs Puppy Cat Cats Kitten Baby Mom Dad Kids Marriage Wedding Football Soccer Cricket Basketball Messi Ronaldo Bicycle Giveaway Summer Winter Rain " +
+            "Email Inbox Water Medicine Vitamins Fruit Vegetables Train Subway Password Scam News Love Fear Weekend"
+        ).split(' ').associateBy { it.lowercase() }
 
     private val byLabel: Map<String, Niche> = NICHES.associateBy { it.label }
 
     /** Related notifications for a topic; empty when there are none, so Burst falls back to the single pill. */
-    fun related(label: String): List<Chip> = byLabel[label]?.chips ?: emptyList()
+    fun related(label: String): List<Chip> = topicOf(label)?.chips ?: emptyList()
+
+    /** The topic behind a label: its own name, or a word that belongs to it ("Dubai" is a City). */
+    private fun topicOf(label: String): Niche? = byLabel[label] ?: phrases[label.lowercase()] ?: singles[clean(label)]
 
     /** Notifications saved in a graphic's prefix, one per line as "text|icon|badge" (older projects have these). */
     fun notes(prefix: String): List<Chip> = prefix.lines().mapNotNull { l ->
@@ -187,7 +215,7 @@ object TopicDetector {
     fun detect(words: List<Word>, taken: List<Graphic> = emptyList(), max: Int = 8): List<Graphic> {
         if (words.isEmpty()) return emptyList()
         val out = mutableListOf<Graphic>()
-        val usedLabels = mutableSetOf<String>()
+        val usedLabels = taken.filter { it.type == GraphicType.TOPIC || it.isScene }.mapNotNull { topicOf(it.label)?.label }.toMutableSet()
         val (single, cluster) = family(words.take(40).joinToString(" ") { it.text })
         fun free(at: Long) =
             taken.none { at in (it.atMs - CLEAR_MS) until (it.atMs + it.durationMs + 200) } &&
@@ -199,6 +227,8 @@ object TopicDetector {
             val hit = phrases[pair]?.let { it to 2 } ?: singles[w]?.let { it to 1 }
             if (hit != null) {
                 val (niche, len) = hit
+                // "a trip to Dubai": the thing itself is right behind, and says more than "Travel".
+                if (len == 1 && w !in SHOWN && (i + 1..minOf(i + 4, words.lastIndex)).any { clean(words[it].text) in SHOWN && singles[clean(words[it].text)]?.label !in usedLabels }) { i++; continue }
                 val at = (words[i].startMs - 80).coerceAtLeast(0)
                 // Each topic once per video keeps it from feeling spammy.
                 if (niche.label !in usedLabels && free(at)) {
@@ -209,7 +239,7 @@ object TopicDetector {
                         type = GraphicType.TOPIC,
                         atMs = at,
                         durationMs = if (burst) BURST_MS else SHOW_MS,
-                        label = niche.label,
+                        label = if (len == 1) SHOWN[w] ?: niche.label else niche.label,
                         suffix = niche.icon,
                         design = if (burst) cluster else single,
                     )
@@ -220,6 +250,12 @@ object TopicDetector {
         }
         return out
     }
+
+    /** Whether [label] is a thing you can picture ("Coffee", "Dubai"), rather than a broad subject ("Time"). */
+    fun concrete(label: String): Boolean = SHOWN.values.contains(label) || phrases.values.any { it.label == label && it.words.isEmpty() }
+
+    /** The subject [label] belongs to: "City" for "Dubai". */
+    fun subject(label: String): String? = topicOf(label)?.label
 
     /** Label and icon for a word or phrase someone types in, if we know it. */
     fun lookup(text: String): Pair<String, String>? {

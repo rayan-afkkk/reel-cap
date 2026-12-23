@@ -238,7 +238,7 @@ private fun briefRows(p: Project, state: EditorState, removed: Set<BriefItem>, f
     }
     val popups = p.graphics.count { it.type != GraphicType.TEXT && !it.isScene }
     if (shown(BriefItem.POPUPS, popups > 0)) {
-        rows += BriefRow(BriefItem.POPUPS, Lucide.ChartColumn, Color(0xFFE0A000), "Pop-ups", "$popups animated ${if (popups == 1) "card" else "cards"} for numbers, steps and topics")
+        rows += BriefRow(BriefItem.POPUPS, Lucide.ChartColumn, Color(0xFFE0A000), "Pop-ups", "$popups animated ${if (popups == 1) "card" else "cards"} for the things you talk about")
     }
     val scenes = p.graphics.count { it.isScene }
     if (shown(BriefItem.SCENES, scenes > 0)) {

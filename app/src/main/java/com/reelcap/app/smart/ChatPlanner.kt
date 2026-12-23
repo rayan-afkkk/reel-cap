@@ -95,6 +95,7 @@ heading|LINE|Text          a big section heading, for a new part of the video
 scene|LINE|KIND|...        the WHOLE screen turns into an animated scene for 2 or 3 seconds at that line while the voice goes on. KIND and what follows it:
                            words|Text (a short line in huge words); number|Amount|Words under it; chart|From>To|Title (a line that climbs or falls);
                            list|Title|A;B;C; versus|A;B|AmountA;AmountB (two sides, amounts optional); quote|Text|Name;
+                           icon|Name|ICON (what the speaker talks about as a big animated icon with its name: a food, place, app, animal, feeling);
                            you|Title|A;B;C (the speaker shrinks into a card with the title and up to 3 points beside them; points optional)
 scenecolor|COLOUR          background colour of the scenes, or auto
 intro|Title|Subtitle|COLOUR  an opening title screen that plays BEFORE the video starts (adds 2 seconds; subtitle and colour optional)
@@ -120,6 +121,7 @@ Rules:
 - If they ask for something Edio can't do, say so kindly and make no edit. Edio never adds music, and can't change what the speaker said. Sound effects are added by hand with the Sounds tool.
 - For an opening screen, intro or title screen before the video, use intro, never scene or hook. For an ending or closing screen, use outro. Only add them when the user asks.
 - To change the colour of the opening or ending screen use cardcolor. To change its words send intro or outro again (its colour stays). "Screen", "end card" or "ending" in a request usually means these.
+- Choose from everything the video is about: things, places, names, feelings, comparisons, quotes and lists, not only amounts. At most one in three pop-ups or scenes is about a number, unless they ask for numbers.
 - Scenes work because they are rare: one or two for a general wish, at the strongest lines and well apart, and not on the first line. "Full screen", "motion graphics" or "make me small with text beside me" in a request means scene. Its points are things the speaker says; leave them out rather than making some up.
 - For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line. Only add a badge when the user asks for one, never for a general wish, and leave its Text out unless they gave the words.
 - Edio has icons, not brand logos. When the user names a brand (Claude, YouTube, Instagram), use the icon that fits best and tell them in say that Edio doesn't have that logo, so this is a similar icon.
@@ -593,6 +595,12 @@ Rules:
             }
             "quote" -> at(1).take(160).takeIf { it.length >= 3 }?.let { t ->
                 base.copy(design = SceneKind.QUOTE, label = t, prefix = at(2).take(30), durationMs = maxOf(1900L + t.split(' ').size * 170L, spoken).coerceIn(2400, 5000))
+            }
+            "icon", "topic" -> at(1).take(24).takeIf { it.isNotEmpty() }?.let { t ->
+                val name = at(2).lowercase().takeIf { it in SmartPlanner.ICONS } ?: TopicDetector.lookup(t)?.second ?: "lightbulb"
+                // It arrives as the thing is named, when it is named on that line.
+                val word = line.words.firstOrNull { w -> w.text.lowercase().trim { !it.isLetterOrDigit() }.let { it.length > 2 && t.lowercase().contains(it) } }
+                base.copy(design = SceneKind.ICON, atMs = ((word?.startMs ?: line.startMs) - 200).coerceAtLeast(0), label = t, suffix = name, durationMs = 2500)
             }
             "you", "me" -> {
                 val points = list(at(2), 3)

@@ -7,8 +7,9 @@ import com.reelcap.app.data.Word
 import java.util.UUID
 
 /**
- * Turns the strongest few moments of a video into full-screen scenes: big amounts and growth, a
- * percentage, two things compared, and short punchy sentences. Only a few per video and well apart,
+ * Turns the strongest few moments of a video into full-screen scenes: short punchy sentences and
+ * questions, two things compared, things listed, what somebody said, what the video is talking about,
+ * and big amounts. Different kinds rather than the same one again. Only a few per video and well apart,
  * never over the opening seconds or the ending, because a scene works by being rare.
  */
 object SceneFinder {
@@ -23,6 +24,8 @@ object SceneFinder {
     const val MOST = 6
     private const val SHORTEST_VIDEO_MS = 9000L
 
+    private val NUMBERS = setOf(SceneKind.NUMBER, SceneKind.CHART)
+
     private class Cand(val g: Graphic, val score: Int, /** The pop-up it grows out of. */ val from: String? = null)
 
     /**
@@ -34,18 +37,22 @@ object SceneFinder {
         val last = words.last().endMs
         val length = last - first
         if (length < SHORTEST_VIDEO_MS) return graphics
-        val cands = graphics.filter { it.auto && it.live == null }.mapNotNull { grow(it) } + statements(words)
+        val cands = (graphics.filter { it.auto && it.live == null }.mapNotNull { grow(it) } + statements(words) + topics(words)).toMutableList()
         val max = (length / PER_MS).toInt().coerceIn(1, MOST)
         val chosen = mutableListOf<Cand>()
         val theirs = mine.filter { it.isScene && it.atMs in first..last }
         // Never over a pop-up or text the person placed there themselves.
         fun taken(g: Graphic) = mine.any { !it.isScene && it.atMs < g.atMs + g.durationMs && g.atMs < it.atMs + it.durationMs }
         fun near(a: Graphic, b: Graphic) = a.atMs < b.atMs + b.durationMs + GAP_MS && b.atMs < a.atMs + a.durationMs + GAP_MS
-        for (c in cands.sortedWith(compareByDescending<Cand> { it.score }.thenBy { it.g.atMs })) {
-            if (chosen.size + theirs.size >= max) break
-            if (c.g.atMs < first + OPEN_MS || c.g.atMs + c.g.durationMs > last - CLOSE_MS) continue
-            if (taken(c.g) || (chosen.map { it.g } + theirs).any { near(c.g, it) }) continue
-            chosen += c
+        fun kinds(g: Graphic) = (chosen.map { it.g } + theirs).count { it.design == g.design }
+        fun numbers() = (chosen.map { it.g } + theirs).count { it.design in NUMBERS }
+        cands.removeAll { c -> c.g.atMs < first + OPEN_MS || c.g.atMs + c.g.durationMs > last - CLOSE_MS || taken(c.g) }
+        while (chosen.size + theirs.size < max && cands.isNotEmpty()) {
+            cands.removeAll { c -> (chosen.map { it.g } + theirs).any { near(c.g, it) } || (c.g.design in NUMBERS && numbers() >= (max + 2) / 3) }
+            // One of a kind that's already there has to be that much stronger.
+            val best = cands.maxWithOrNull(compareBy<Cand> { it.score - 3 * kinds(it.g) }.thenByDescending { it.g.atMs }) ?: break
+            chosen += best
+            cands -= best
         }
         if (chosen.isEmpty()) return graphics
         // Every other sentence keeps the speaker on screen, so they don't all look the same.
@@ -82,15 +89,18 @@ object SceneFinder {
             GraphicType.CHART -> if (g.fromValue == null) Cand(scene(SceneKind.NUMBER, g.atMs, 2600), 4, g.id) else {
                 // When the second amount comes late, the scene waits and arrives shortly before it.
                 val wait = (g.revealMs - 1300).coerceAtLeast(0)
-                Cand(scene(SceneKind.CHART, g.atMs + wait, g.revealMs - wait + 2200, g.revealMs - wait), 6, g.id)
+                Cand(scene(SceneKind.CHART, g.atMs + wait, g.revealMs - wait + 2200, g.revealMs - wait), 5, g.id)
             }
             GraphicType.COUNTER -> when {
-                g.prefix.isNotBlank() || g.value >= 1000 -> Cand(scene(SceneKind.NUMBER, g.atMs, 2500), 5, g.id)
+                g.prefix.isNotBlank() || g.value >= 1000 -> Cand(scene(SceneKind.NUMBER, g.atMs, 2500), 4, g.id)
                 else -> null
             }
-            GraphicType.PERCENT -> Cand(scene(SceneKind.NUMBER, g.atMs, 2500), 4, g.id)
+            GraphicType.PERCENT -> Cand(scene(SceneKind.NUMBER, g.atMs, 2500), 3, g.id)
             GraphicType.SOCIAL -> if (g.value >= 1000) Cand(scene(SceneKind.NUMBER, g.atMs, 2500), 4, g.id) else null
-            GraphicType.COMPARE -> Cand(scene(SceneKind.VERSUS, g.atMs, 2400), 4, g.id)
+            GraphicType.COMPARE -> Cand(scene(SceneKind.VERSUS, g.atMs, g.durationMs.coerceAtLeast(2400)), 6, g.id)
+            GraphicType.LIST -> Cand(scene(SceneKind.LIST, g.atMs, g.durationMs), 5, g.id)
+            GraphicType.QUOTE -> Cand(scene(SceneKind.QUOTE, g.atMs, g.durationMs), 5, g.id)
+            GraphicType.TOPIC -> Cand(scene(SceneKind.ICON, g.atMs, 2500), 4, g.id)
             else -> null
         }
     }
@@ -114,17 +124,22 @@ object SceneFinder {
             // Numbers have their own scenes.
             if (texts.any { t -> t.any { it.isDigit() } }) continue
             val strong = texts.count { ViralMotion.isImpact(it) }
-            if (strong == 0) continue
             val asks = texts.last().endsWith("?")
+            if (strong == 0 && !(asks && texts.size >= 4)) continue
             val label = texts.joinToString(" ").trimEnd('.', ',', ';', ':', ' ')
             if (label.length > 60) continue
             val g = Graphic(
                 id(), GraphicType.SCENE, (said.first().startMs - 220).coerceAtLeast(0), (ms + 220 + 650).coerceIn(1700, 4000),
                 label = label, design = SceneKind.WORDS,
             )
-            out += Cand(g, 1 + strong.coerceAtMost(2) + (if (asks) 1 else 0))
+            out += Cand(g, 2 + strong.coerceAtMost(2) + (if (asks) 1 else 0))
         }
         return out
+    }
+
+    /** What the video is about: each topic the first time it comes up. */
+    private fun topics(words: List<Word>): List<Cand> = TopicDetector.detect(words, max = 12).filter { TopicDetector.concrete(it.label) }.map { t ->
+        Cand(Graphic(id(), GraphicType.SCENE, (t.atMs - 120).coerceAtLeast(0), 2300, label = t.label, suffix = t.suffix, design = SceneKind.ICON), 3)
     }
 
     private fun id() = UUID.randomUUID().toString().take(10)

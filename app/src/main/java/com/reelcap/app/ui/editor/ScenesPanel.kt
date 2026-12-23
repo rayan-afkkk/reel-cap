@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,6 +82,7 @@ fun newScene(kind: Int, id: String, atMs: Long, auto: Boolean = false): Graphic 
         SceneKind.LIST -> g.copy(prefix = "My daily routine", label = "Wake up early\nPlan the day\nTrain hard", durationMs = 3600)
         SceneKind.VERSUS -> g.copy(value = 90_000.0, fromValue = 12_000.0, prefix = "$", label = "Last year | This year", durationMs = 3000)
         SceneKind.QUOTE -> g.copy(label = "Discipline beats talent every single day", durationMs = 3400)
+        SceneKind.ICON -> g.copy(label = "Coffee", suffix = "coffee", durationMs = 2600)
         SceneKind.WITH_YOU -> g.copy(prefix = "The one thing nobody tells you", durationMs = 3200)
         else -> g.copy(label = "This changed everything for me")
     }
@@ -98,6 +100,26 @@ fun Graphic.sceneSummary(): String = when (Scenes.kind(this)) {
 @Composable
 fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDismiss: () -> Unit) {
     val scenes = project.graphics.filter { it.isScene }
+    // One picked: the sheet is all about that scene, so its words are in reach without scrolling.
+    scenes.firstOrNull { it.id == state.selectedGraphicId }?.let { g ->
+        RCBottomSheet(onDismiss = onDismiss) {
+            SheetTitle(GraphicType.SCENE.designs[Scenes.kind(g)] + " scene") {
+                HeaderIconButton(Lucide.Trash2, "Remove scene", { vm.removeGraphic(g.id) }, tint = RC.Danger)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(start = 16.dp, bottom = 10.dp).pressScale { vm.selectGraphic(null) },
+            ) {
+                LIcon(Lucide.ChevronLeft, null, tint = RC.AccentSoft, size = 18.dp)
+                Text("All scenes", style = RCType.Button, color = RC.AccentSoft)
+            }
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+                androidx.compose.runtime.key(g.id) { SceneFields(g, vm) }
+                VSpacer(16.dp)
+            }
+        }
+        return
+    }
     RCBottomSheet(onDismiss = onDismiss) {
         SheetTitle("Full-screen scenes")
         Text(
@@ -109,7 +131,7 @@ fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDis
         VSpacer(6.dp)
         if (com.reelcap.app.update.Live.current.flags.scenes) {
             ListRow(
-                Lucide.WandSparkles, "Add them for me", subtitle = "At big numbers and your strongest lines",
+                Lucide.WandSparkles, "Add them for me", subtitle = "At your strongest lines, topics, quotes and numbers",
                 trailing = RowTrailing.Toggle(project.autoScenes, vm::setAutoScenes),
             )
         }
@@ -120,7 +142,7 @@ fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDis
             )
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-            items(scenes, key = { it.id }) { g -> SceneRow(g, state.timeMap, g.id == state.selectedGraphicId, vm) }
+            items(scenes, key = { it.id }) { g -> SceneRow(g, state.timeMap, vm) }
         }
         VSpacer(12.dp)
     }
@@ -167,20 +189,20 @@ private fun ScenePicker(project: Project, vm: EditorViewModel) {
     }
 }
 
-private const val LEAD_MS = 700L
-private const val SHOW_MS = 3000L
-private const val LOOP_MS = 4200L
+private const val LEAD_MS = 250L
+private const val SHOW_MS = 3400L
+private const val LOOP_MS = 4000L
 
 @Composable
-private fun SceneRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: EditorViewModel) {
+private fun SceneRow(g: Graphic, timeMap: TimeMap, vm: EditorViewModel) {
     val cut = !timeMap.isKept(g.atMs, g.atMs + 1)
     val kind = Scenes.kind(g)
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).bottomLine(RC.Border).padding(vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressScale(scaleTo = 0.99f) { vm.selectGraphic(if (selected) null else g.id); vm.previewGraphic(g) }) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressScale(scaleTo = 0.99f) { vm.selectGraphic(g.id); vm.previewGraphic(g) }) {
             Box(
-                Modifier.size(40.dp).clip(RCShapes.Tile).background(if (selected) RC.AccentCircle else RC.SurfaceRaised),
+                Modifier.size(40.dp).clip(RCShapes.Tile).background(RC.SurfaceRaised),
                 contentAlignment = Alignment.Center,
-            ) { LIcon(sceneIcon(kind), null, tint = if (selected) RC.AccentSoft else RC.TextPrimary, size = 18.dp) }
+            ) { LIcon(sceneIcon(kind), null, tint = RC.TextPrimary, size = 18.dp) }
             Box(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(g.sceneSummary(), style = RCType.BodyRow, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -191,8 +213,14 @@ private fun SceneRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Editor
             }
             HeaderIconButton(Lucide.Trash2, "Remove scene", { vm.removeGraphic(g.id) }, tint = RC.Danger)
         }
-        if (!selected) return@Column
-        VSpacer(10.dp)
+    }
+}
+
+/** Everything about one scene: its words and amounts, its background and how long it lasts. */
+@Composable
+private fun SceneFields(g: Graphic, vm: EditorViewModel) {
+    val kind = Scenes.kind(g)
+    Column(Modifier.fillMaxWidth()) {
         val edit = { f: (Graphic) -> Graphic -> vm.updateGraphic(g.id, f) }
         when (kind) {
             SceneKind.NUMBER -> {
@@ -223,6 +251,14 @@ private fun SceneRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Editor
                 GraphicField("Quote", g.label, Modifier.fillMaxWidth(), maxLen = 160, multiLine = true) { v -> edit { it.copy(label = v.trim()) } }
                 VSpacer(10.dp)
                 GraphicField("Name", g.prefix, Modifier.fillMaxWidth(), maxLen = 30) { v -> edit { it.copy(prefix = v.trim()) } }
+            }
+            SceneKind.ICON -> {
+                GraphicField("Name", g.label, Modifier.fillMaxWidth(), maxLen = 24) { v ->
+                    val icon = com.reelcap.app.caption.TopicDetector.lookup(v)?.second
+                    edit { it.copy(label = v.trim(), suffix = icon ?: it.suffix) }
+                }
+                VSpacer(10.dp)
+                IconPicker(g.suffix) { key -> edit { it.copy(suffix = key) } }
             }
             else -> GraphicField("Words", g.label, Modifier.fillMaxWidth(), maxLen = 90, multiLine = true) { v -> edit { it.copy(label = v.trim()) } }
         }
@@ -288,5 +324,6 @@ fun sceneIcon(kind: Int) = when (kind) {
     SceneKind.VERSUS -> Lucide.Split
     SceneKind.QUOTE -> Lucide.MessageSquare
     SceneKind.WITH_YOU -> Lucide.ScanFace
+    SceneKind.ICON -> Lucide.Lightbulb
     else -> Lucide.Type
 }

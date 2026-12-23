@@ -356,6 +356,11 @@ class ChatPlannerTest {
         assertEquals("Cheap | Pricey", scene("scene|2|versus|Cheap;Pricey")!!.label)
         assertEquals(9000.0, scene("scene|2|versus|Then;Now|$1,000;$9,000")!!.value, 0.0)
         assertEquals("The cheap one wins", scene("scene|2|you|The cheap one wins")!!.prefix)
+        val icon = scene("scene|1|icon|Cameras|camera")!!
+        assertEquals(com.reelcap.app.data.SceneKind.ICON, icon.design)
+        assertEquals("camera", icon.suffix)
+        // An icon that doesn't exist is replaced by one that fits the word.
+        assertEquals("coffee", scene("scene|1|icon|Coffee|mug-hot")!!.suffix)
         // What it needs is missing: nothing is added.
         assertEquals(null, scene("scene|2|number|lots|of money"))
         assertEquals(null, scene("scene|99|words|Hello there"))
