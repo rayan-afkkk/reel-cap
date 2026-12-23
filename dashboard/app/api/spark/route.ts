@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { NextResponse } from "next/server";
+import { DRAW_CHECK, DRAW_SYSTEM, drawMessages, drawing, type DrawRequest } from "./scene";
 
 /**
  * Edio Spark: the app's AI chat goes through here so the Gemini key never ships in the app.
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 type Msg = { user: boolean; text: string };
-type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string; thinking?: string; review?: string; purchase?: { receipt?: string; signature?: string } };
+type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string; thinking?: string; review?: string; draw?: DrawRequest; purchase?: { receipt?: string; signature?: string } };
 
 /**
  * The AI plan's receipt, checked against Google Play's signature. Only when PLAY_LICENSE_KEY is set in
@@ -44,6 +45,8 @@ function reviewer(code: unknown): boolean {
 
 const MODELS = (process.env.GEMINI_MODELS || "gemini-3.1-flash-lite,gemini-3.5-flash-lite")
   .split(",").map((m) => m.trim()).filter(Boolean);
+/** Draws the new full-screen scenes. Its instructions are on the server, see scene.ts. */
+const DRAW_MODEL = process.env.SPARK_DRAW_MODEL || "gemini-3.5-flash-lite";
 const PER_INSTALL_PER_DAY = Number(process.env.SPARK_PER_INSTALL_PER_DAY || 40);
 const ALL_PER_DAY = Number(process.env.SPARK_DAILY_LIMIT || 3000);
 
@@ -77,19 +80,20 @@ export async function POST(req: Request) {
   } catch {
     return fail(400, "Bad request.");
   }
-  const model = body.model && MODELS.includes(body.model) ? body.model : MODELS[0];
-  const system = String(body.system ?? "");
-  const messages = Array.isArray(body.messages) ? body.messages : [];
+  const draw = body.draw && typeof body.draw === "object" ? body.draw : null;
+  const model = draw ? DRAW_MODEL : body.model && MODELS.includes(body.model) ? body.model : MODELS[0];
+  const system = draw ? DRAW_SYSTEM : String(body.system ?? "");
+  const messages = draw ? drawMessages(draw) : Array.isArray(body.messages) ? body.messages : [];
   const install = String(body.install ?? "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64);
   const size = system.length + messages.reduce((n, m) => n + String(m?.text ?? "").length, 0);
   // Only Edio's own chat: its instructions, a short conversation, short answers.
-  if (!system.startsWith("You are Edio") || system.length > 9000) return fail(400, "Bad request.");
+  if (!system.startsWith("You are Edio") || (!draw && system.length > 9000)) return fail(400, "Bad request.");
   if (!install || messages.length === 0 || messages.length > 40 || size > 40000) return fail(400, "Bad request.");
-  const maxTokens = Math.min(Math.max(Number(body.maxTokens) || 400, 16), 900);
+  const maxTokens = draw ? 5000 : Math.min(Math.max(Number(body.maxTokens) || 400, 16), 900);
   // How hard the model thinks before answering. Thinking tokens count toward the output limit, so
   // the limit grows with it; older apps send nothing and get the model's default.
   const LEVELS = ["minimal", "low", "medium", "high"];
-  const thinking = typeof body.thinking === "string" && LEVELS.includes(body.thinking) ? body.thinking : null;
+  const thinking = draw ? "medium" : typeof body.thinking === "string" && LEVELS.includes(body.thinking) ? body.thinking : null;
   const budget = thinking ? { minimal: 512, low: 2048, medium: 6144, high: 12288 }[thinking]! : 0;
 
   const bought = reviewer(body.review) ? undefined : buyer(body.purchase);
@@ -148,6 +152,20 @@ export async function POST(req: Request) {
 
   const first = await answer(history);
   if (first instanceof NextResponse) return first;
+
+  if (draw) {
+    const one = drawing(first.text);
+    // Looked over once and drawn again; the first one stands when that doesn't come back whole.
+    const again = await answer([
+      ...history,
+      { role: "model", parts: [{ text: one ?? first.text.slice(0, 9000) }] },
+      { role: "user", parts: [{ text: one ? DRAW_CHECK : "That isn't one whole <svg>. Answer with only the complete <svg> drawing." }] },
+    ]);
+    const two = again instanceof NextResponse ? null : drawing(again.text);
+    const svg = two ?? one;
+    if (!svg) return fail(502, "Spark couldn't draw that. Try saying it another way.");
+    return NextResponse.json({ svg, first: one, thoughts: first.tokens + (again instanceof NextResponse ? 0 : again.tokens) });
+  }
   if (!first.text) return fail(502, "Spark had no answer for that. Try saying it another way.");
   let final = first;
   let thought = first.thought;
