@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -92,7 +91,7 @@ fun Graphic.sceneSummary(): String = when (Scenes.kind(this)) {
     SceneKind.NUMBER -> listOf(GraphicDetector.format(value, prefix, suffix).trim(), label).filter { it.isNotBlank() }.joinToString(" ")
     SceneKind.CHART -> (fromValue?.let { GraphicDetector.format(it, prefix, suffix) + " → " } ?: "") + GraphicDetector.format(value, prefix, suffix)
     SceneKind.VERSUS -> label.split('|').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" vs ").ifBlank { "Two sides" }
-    SceneKind.LIST -> prefix.ifBlank { Scenes.items(label, 5).firstOrNull() ?: "List" }
+    SceneKind.LIST -> prefix.ifBlank { Scenes.items(label, 5).joinToString(", ").ifEmpty { "List" } }
     SceneKind.WITH_YOU -> prefix.ifBlank { Scenes.items(label, 3).firstOrNull() ?: "Title" }
     else -> label.replace('\n', ' ').ifBlank { "Text" }
 }
@@ -122,29 +121,31 @@ fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDis
     }
     RCBottomSheet(onDismiss = onDismiss) {
         SheetTitle("Full-screen scenes")
-        Text(
-            "The whole screen turns into an animated scene for a moment while your voice keeps going.",
-            style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
-        )
-        VSpacer(14.dp)
-        ScenePicker(project, vm)
-        VSpacer(6.dp)
-        if (com.reelcap.app.update.Live.current.flags.scenes) {
-            ListRow(
-                Lucide.WandSparkles, "Add them for me", subtitle = "At your strongest lines, topics, quotes and numbers",
-                trailing = RowTrailing.Toggle(project.autoScenes, vm::setAutoScenes),
-            )
-        }
-        if (scenes.isEmpty()) {
-            Text(
-                if (project.autoScenes) "No moment stood out enough in this video. Tap a scene above to add one at the playhead." else "Tap a scene above to add it at the playhead.",
-                style = RCType.Body, modifier = Modifier.padding(22.dp),
-            )
-        }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+        // All of it scrolls, so the scenes in the video aren't squeezed in under the pickers.
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 12.dp)) {
+            item(key = "add") {
+                Text(
+                    "The whole screen turns into an animated scene for a moment while your voice keeps going.",
+                    style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
+                )
+                VSpacer(14.dp)
+                ScenePicker(project, vm)
+                VSpacer(6.dp)
+                if (com.reelcap.app.update.Live.current.flags.scenes) {
+                    ListRow(
+                        Lucide.WandSparkles, "Add them for me", subtitle = "At your strongest lines, topics, quotes and numbers",
+                        trailing = RowTrailing.Toggle(project.autoScenes, vm::setAutoScenes),
+                    )
+                }
+                if (scenes.isEmpty()) {
+                    Text(
+                        if (project.autoScenes) "No moment stood out enough in this video. Tap a scene above to add one at the playhead." else "Tap a scene above to add it at the playhead.",
+                        style = RCType.Body, modifier = Modifier.padding(22.dp),
+                    )
+                }
+            }
             items(scenes, key = { it.id }) { g -> SceneRow(g, state.timeMap, vm) }
         }
-        VSpacer(12.dp)
     }
 }
 

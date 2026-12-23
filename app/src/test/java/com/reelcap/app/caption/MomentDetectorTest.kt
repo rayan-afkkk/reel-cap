@@ -31,6 +31,15 @@ class MomentDetectorTest {
         assertEquals(emptyList<String>(), find("First, always hook your viewers in the first three seconds. Second, add captions."))
     }
 
+    @Test fun oneMakesRoomForTheNext() {
+        assertEquals(
+            listOf("LIST Water, Protein, Sleep", "COMPARE Motivation | Discipline"),
+            find("All you need is water, protein, and sleep. It's not about motivation. It's about discipline."),
+        )
+        val both = MomentDetector.detect(words("All you need is water, protein, and sleep. It's not about motivation, it's about discipline."))
+        assertTrue(both[0].atMs + both[0].durationMs < both[1].atMs)
+    }
+
     @Test fun whatSomebodySaid() {
         assertEquals(listOf("QUOTE My coach: Winners show up when they're tired"), find("One day my coach told me, winners show up when they're tired."))
         assertEquals(listOf("QUOTE You will never make it"), find("Then she said, \"you will never make it.\""))

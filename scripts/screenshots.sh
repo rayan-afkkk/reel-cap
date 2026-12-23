@@ -110,7 +110,8 @@ if [ "$ONLY" = scenes ]; then
   launch --es debug_panel Scenes; sleep 3; echo "SCENES by hand: $(auto_scenes)"
   tap_text "Add them for me"; sleep 2; echo "SCENES after one tap: $(auto_scenes)"
   tap_text "Add them for me"; sleep 2; echo "SCENES after two taps: $(auto_scenes)"
-  tap_text "The one thing nobody tells you"; shot 73_scene_fields 3
+  for _ in 1 2 3 4; do adb shell input swipe $((W / 2)) $((H * 90 / 100)) $((W / 2)) $((H * 68 / 100)) 300; sleep 0.5; tap_text "Coffee" && break; done
+  shot 73_scene_fields 3
   adb shell input swipe $((W / 2)) $((H * 88 / 100)) $((W / 2)) $((H * 66 / 100)) 300; shot 73b_scene_fields 1.5
   launch --es debug_panel none; sleep 1
   launch --ez debug_dark true; sleep 2; launch --es debug_panel Scenes; shot 74_dark_scenes 3

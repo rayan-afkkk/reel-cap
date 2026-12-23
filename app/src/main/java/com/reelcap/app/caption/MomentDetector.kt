@@ -19,9 +19,17 @@ object MomentDetector {
             val hit = contrast(words, i) ?: quote(words, i) ?: named(words, i) ?: list(words, i)
             if (hit != null) { out += hit.first; i = hit.second + 1 } else i++
         }
-        // Two that would be on together: the first one stays.
+        // Two that would be on together: the first leaves a little sooner, or keeps its place when that's too soon.
         val kept = mutableListOf<Graphic>()
-        for (g in out.sortedBy { it.atMs }) if (kept.lastOrNull()?.let { it.atMs + it.durationMs + 300 > g.atMs } != true) kept += g
+        for (g in out.sortedBy { it.atMs }) {
+            val last = kept.lastOrNull()
+            // How much later this one would have to come for the one before it to be read.
+            val late = if (last == null) 0L else (last.atMs + minOf(last.durationMs, 1900L) + 250 - g.atMs).coerceAtLeast(0)
+            if (late > 900) continue
+            val next = g.copy(atMs = g.atMs + late, durationMs = (g.durationMs - late).coerceAtLeast(1900))
+            if (last != null) kept[kept.lastIndex] = last.copy(durationMs = minOf(last.durationMs, next.atMs - 250 - last.atMs))
+            kept += next
+        }
         return kept
     }
 

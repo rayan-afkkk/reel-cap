@@ -263,24 +263,24 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         line.color = withAlpha(ink, 0.10f * easeOutCubic(lt / 600f))
         TopicIcons.draw(c, name, cx, cy, size * 2.9f, line)
         c.restore()
-        val k = clamp01((lt - 160f) / 900f)
-        val land = lt - 1060f
+        val k = clamp01((lt - 70f) / 780f)
+        val land = lt - 800f
         // Two rings open as the last line closes.
         if (land in 0f..900f) for (i in 0..1) {
             val r = clamp01((land - i * 140f) / 700f)
             if (r <= 0f || r >= 1f) continue
             line.strokeWidth = 0.7f * u
             line.color = withAlpha(hot, 0.5f * (1f - r))
-            c.drawCircle(cx, cy, size * (0.62f + 0.42f * easeOutCubic(r)), line)
+            c.drawCircle(cx, cy, size * (0.52f + 0.19f * easeOutCubic(r)), line)
         }
         val pop = if (land > 0f) 1f + 0.06f * exp(-land / 150f) else 0.94f + 0.06f * easeOutCubic(k)
         c.save()
         c.scale(pop, pop, cx, cy)
         line.strokeWidth = 3.6f * u
         line.color = hot
-        TopicIcons.drawPart(c, name, cx, cy, size, line, CaptionTimeline.easeInOut(k))
+        TopicIcons.drawPart(c, name, cx, cy, size, line, 1f - (1f - k) * (1f - k))
         c.restore()
-        if (p != null) drawPoster(c, p, cx, top + size + gap, -1, center = true) { i -> 420f + i * 110f }
+        if (p != null) drawPoster(c, p, cx, top + size + gap, -1, center = true) { i -> 300f + i * 110f }
     }
 
     /** A line that draws itself from the first amount to the second, with the number riding on it. */
@@ -369,17 +369,18 @@ class SceneRenderer(private val fonts: CaptionFonts) {
             drawPoster(c, p, box.left, y, -1, color = hot) { i -> 110f + i * 70f }
             y += p.height + 7 * u
         }
-        val rowH = min((box.bottom - y) / items.size, 21 * u)
+        // With no title over them the items have the frame to themselves.
+        val rowH = min((box.bottom - y) / items.size, (if (title.isEmpty()) 29 else 21) * u)
         if (title.isEmpty()) y = box.centerY() - rowH * items.size / 2
         else y += ((box.bottom - y) - rowH * items.size) * 0.28f
-        rows(c, items, box.left, box.right, y, rowH)
+        rows(c, items, box.left, box.right, y, rowH, if (title.isEmpty()) 14 * u else 9.6f * u)
     }
 
     /** Numbered rows between hairlines, from [top] down. */
-    private fun rows(c: Canvas, items: List<String>, l: Float, r: Float, top: Float, rowH: Float) {
-        val numSize = min(rowH * 0.62f, 12 * u)
+    private fun rows(c: Canvas, items: List<String>, l: Float, r: Float, top: Float, rowH: Float, most: Float = 9.6f * u) {
+        val numSize = min(rowH * 0.62f, most * 1.25f)
         val numW = numSize * 0.92f
-        var size = min(rowH * 0.48f, 9.6f * u)
+        var size = min(rowH * 0.48f, most)
         // One size for every item: the one the longest needs, over two lines if it must.
         val room = r - l - numW - 1 * u
         val lines = items.map { s ->
@@ -438,7 +439,7 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         if (wide) { c.translate(w * (1f - split) * slide, 0f); c.clipRect(w * split, 0f, w, h) } else { c.translate(0f, h * (1f - split) * slide); c.clipRect(0f, h * split, w, h) }
         fill.shader = null; fill.color = second
         c.drawRect(0f, 0f, w, h, fill)
-        if (wide) rect.set(w * split + w * 0.05f, 0f, w * 0.95f, h) else rect.set(box.left, h * split, box.right, h * 0.83f)
+        if (wide) rect.set(w * split + w * 0.05f, 0f, w * 0.95f, h) else rect.set(box.left, h * split, box.right, h * 0.785f)
         side(c, rect, b.ifEmpty { "After" }, g.value.takeIf { numbers }, g, onSecond, 420f)
         c.restore()
         onHot = onSecond
