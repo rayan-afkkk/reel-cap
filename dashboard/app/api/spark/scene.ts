@@ -48,6 +48,7 @@ Rules:
 - Things obey gravity and touch where they should: a cup under the pour, a pan hanging from its beam, paper going INTO the bin (draw the bin after it). When a beam tips, the heavy side goes down; turn is clockwise, so a negative turn lowers the left side.
 - No people, faces, hands or animals, no musical notes or instruments, no real brand logos or names.
 - A door, lid or book cover opens by getting narrower: levelx="0.25" on its group, with what is behind it drawn first. Never turn it round.
+- The main subject (the cup, the phone, the door) is on screen by 400 ms, even if its word comes later. Only what HAPPENS to it waits for its word. Nothing that belongs to it (steam, a label, a shadow) shows before it does.
 - Something happens from the first second: the picture is already moving, filling, travelling or building up before the key word, then the key moment lands on it.
 - Every picture gets its own backdrop: a horizon, floor, desk, sky, water, pattern of small shapes or plain colour. Not a big circle behind the subject every time.
 - 14 to 45 elements, each shape drawn with care: real proportions, rounded corners, highlights, small details. Write compact numbers. Never copy the earlier drawings: every subject gets its own picture, layout and colours.`;
@@ -180,7 +181,7 @@ export function drawMessages(r: DrawRequest): { user: boolean; text: string }[] 
 export const DRAW_CHECK =
   "Now look at your drawing like a strict art director, going through the coordinates. Does the main picture clearly look like the thing, big, centred and in real proportions? " +
   "Do the pieces touch where they should and does the motion make physical sense? Is every text inside its card and the canvas, readable against what is right behind it, and not covering the main picture or another text? " +
-  "Does it move from start to end, with the key moment on its word? Any word, number or name the speaker didn't say? Is anything standing still for more than a second at the start? " +
+  "Does it move from start to end, with the key moment on its word? Any word, number or name the speaker didn't say? Is the main subject there by 400 ms, or is the screen empty while it waits? Is there still a plain big circle behind it that a real setting should replace? " +
   "Fix everything that is off, add depth and detail where it looks plain, and answer with only the final <svg>.";
 
 /** Just the drawing, on one line and without "|", which the app splits its commands on. Null when it isn't whole. */
