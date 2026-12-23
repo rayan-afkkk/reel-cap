@@ -44,7 +44,6 @@ private val libraries = listOf(
     Library("Kotlin & kotlinx", "Apache License 2.0", "https://kotlinlang.org"),
     Library("Dagger Hilt", "Apache License 2.0", "https://dagger.dev/hilt"),
     Library("Coil", "Apache License 2.0", "https://coil-kt.github.io/coil"),
-    Library("Haze", "Apache License 2.0", "https://github.com/chrisbanes/haze"),
     Library("TensorFlow Lite", "Apache License 2.0", "https://www.tensorflow.org/lite"),
     Library("YAMNet sound classifier", "Apache License 2.0", "https://github.com/tensorflow/models/tree/master/research/audioset/yamnet"),
     Library("ML Kit Face Detection", "ML Kit Terms of Service", "https://developers.google.com/ml-kit/terms"),

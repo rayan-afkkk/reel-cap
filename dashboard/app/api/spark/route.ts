@@ -47,7 +47,7 @@ const MODELS = (process.env.GEMINI_MODELS || "gemini-3.1-flash-lite,gemini-3.5-f
   .split(",").map((m) => m.trim()).filter(Boolean);
 /** Draws the new full-screen scenes. Its instructions are on the server, see scene.ts. */
 const DRAW_MODEL = process.env.SPARK_DRAW_MODEL || "gemini-3.5-flash-lite";
-const PER_INSTALL_PER_DAY = Number(process.env.SPARK_PER_INSTALL_PER_DAY || 40);
+const PER_INSTALL_PER_DAY = Number(process.env.SPARK_PER_INSTALL_PER_DAY || 150);
 const ALL_PER_DAY = Number(process.env.SPARK_DAILY_LIMIT || 3000);
 
 const fail = (status: number, error: string) => NextResponse.json({ error }, { status });

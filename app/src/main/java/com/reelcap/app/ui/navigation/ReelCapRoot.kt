@@ -62,6 +62,7 @@ object Routes {
     const val EDITOR = "editor/{id}"
     const val EXPORT = "export/{id}"
     const val LEGAL = "legal/{doc}"
+    const val USAGE = "usage"
     fun legal(doc: com.reelcap.app.ui.settings.LegalDoc) = "legal/${doc.name}"
     fun new(id: String) = "new/$id"
     fun editor(id: String) = "editor/$id"
@@ -166,6 +167,7 @@ private fun MainNav(vm: RootViewModel, launchRequests: StateFlow<LaunchRequest?>
         DebugNav.legal.collect { mode ->
             if (mode == null) return@collect
             DebugNav.legal.value = null
+            if (mode == "usage") { nav.navigate(Routes.USAGE); return@collect }
             val doc = com.reelcap.app.ui.settings.LegalDoc.entries.firstOrNull { it.name.equals(mode, true) } ?: com.reelcap.app.ui.settings.LegalDoc.Terms
             nav.navigate(Routes.legal(doc))
         }
@@ -250,6 +252,7 @@ private fun AppNavHost(nav: NavHostController) {
             TabsScreen(
                 onOpenProject = { p -> nav.open(if (p.stage == com.reelcap.app.data.Stage.READY) Routes.editor(p.id) else Routes.new(p.id)) },
                 onOpenLegal = { doc -> nav.open(Routes.legal(doc)) },
+                onOpenUsage = { nav.open(Routes.USAGE) },
             )
         }
         composable(Routes.NEW, arguments = idArg) {
@@ -266,6 +269,10 @@ private fun AppNavHost(nav: NavHostController) {
         composable(Routes.EXPORT, arguments = idArg) {
             TrackScreen("Export")
             ExportScreen(onBack = { nav.back() }, onHome = { nav.popBackStack(Routes.TABS, inclusive = false) })
+        }
+        composable(Routes.USAGE) {
+            TrackScreen("Usage")
+            com.reelcap.app.ui.settings.UsageScreen(onBack = { nav.back() })
         }
         composable(Routes.LEGAL, arguments = listOf(navArgument("doc") { type = NavType.StringType })) { entry ->
             val doc = runCatching { com.reelcap.app.ui.settings.LegalDoc.valueOf(entry.arguments?.getString("doc").orEmpty()) }.getOrDefault(com.reelcap.app.ui.settings.LegalDoc.Privacy)

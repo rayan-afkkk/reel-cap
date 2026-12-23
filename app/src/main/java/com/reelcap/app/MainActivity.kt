@@ -242,7 +242,7 @@ class MainActivity : ComponentActivity() {
                         text = mapOf("home.title" to "Your edits", "paywall.headline" to "Go viral without the grind", "paywall.subline" to "Unlimited reels, no watermark, all on your phone."),
                         toolOrder = listOf("Captions", "B-roll", "Style"),
                         banners = listOf(com.reelcap.app.update.LiveConfig.Banner("debug", "Music removal is here", "Clean up any clip and keep just your voice.", link = "https://example.com", button = "See how")),
-                        words = mapOf("Tap + and pick a talking video. Captions, cuts and graphics are done for you." to "Any words in the app can change like this, without a new version."),
+                        words = mapOf("Pick a talking video. Captions, cuts and pop-ups are done for you." to "Any words in the app can change like this, without a new version."),
                         paywall = com.reelcap.app.update.LiveConfig.PaywallUi(highlight = "monthly", badge = "Most loved"),
                     ),
                     // A caption style no build knows, the way it would arrive in live.json.

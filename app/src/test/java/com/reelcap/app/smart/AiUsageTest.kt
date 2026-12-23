@@ -29,4 +29,15 @@ class AiUsageTest {
         assertTrue(back.check("a", 30, 3).allowed)
         assertEquals(0, AiUsage("2026-12").take("b").giveBack("b").videosUsed())
     }
+
+    @Test fun drawnScenesAreOnePoolForEveryVideo() {
+        val u = AiUsage("2026-12").draw("a", 10).draw("b", 5).draw("c", 20)
+        assertEquals(35, u.scenesUsed())
+        assertEquals(0, u.requestsUsed())
+        assertEquals(33, u.draw("a", -2).scenesUsed())
+        assertFalse("b" in u.draw("b", -9).drawn)
+        assertEquals(0, u.on("2027-01").scenesUsed())
+        // Asking for scenes is still a request like any other.
+        assertEquals(3, u.take("a").take("a").take("b").requestsUsed())
+    }
 }

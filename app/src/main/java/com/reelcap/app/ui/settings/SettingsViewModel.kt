@@ -23,6 +23,7 @@ class SettingsViewModel @Inject constructor(
     private val repo: SettingsRepository,
     private val models: ModelManager,
     private val entitlements: EntitlementRepository,
+    private val aiQuota: com.reelcap.app.smart.AiQuota,
     val renderer: com.reelcap.app.caption.CaptionRenderer,
 ) : ViewModel() {
     val settings: StateFlow<Settings> = repo.settings
@@ -31,6 +32,9 @@ class SettingsViewModel @Inject constructor(
     val hasAi: StateFlow<Boolean> = entitlements.hasAi
     val freeAccess: StateFlow<Boolean> = entitlements.freeAccess
     val reviewAccess: StateFlow<Boolean> = entitlements.reviewAccess
+
+    val usage: StateFlow<com.reelcap.app.smart.AiUsage> = aiQuota.usage
+    fun scenesLeft(used: com.reelcap.app.smart.AiUsage): Int = aiQuota.scenesLeft(used)
 
     data class Notice(val title: String, val text: String)
 

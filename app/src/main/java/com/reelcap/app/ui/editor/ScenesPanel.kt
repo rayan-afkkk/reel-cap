@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.reelcap.app.caption.Camera
 import com.reelcap.app.caption.CaptionRenderer
 import com.reelcap.app.caption.CaptionTimeline
@@ -98,6 +99,8 @@ fun Graphic.sceneSummary(): String = when (Scenes.kind(this)) {
 
 @Composable
 fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDraw: (String) -> Unit, onDismiss: () -> Unit) {
+    val hasAi by vm.hasAi.collectAsStateWithLifecycle()
+    val scenesLeft by vm.scenesLeft.collectAsStateWithLifecycle()
     val scenes = project.graphics.filter { it.isScene }
     // One picked: the sheet is all about that scene, so its words are in reach without scrolling.
     scenes.firstOrNull { it.id == state.selectedGraphicId }?.let { g ->
@@ -134,7 +137,11 @@ fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDra
                 val live = com.reelcap.app.update.Live.current
                 if (live.ai.on && live.flags.drawnScenes) {
                     ListRow(
-                        Lucide.Sparkles, "Draw a new one", subtitle = "Describe any screen and ${live.ai.safeName} draws it for this moment",
+                        Lucide.Sparkles, "Draw a new one", subtitle = when {
+                            !hasAi -> "Describe any screen and ${live.ai.safeName} draws it for this moment"
+                            scenesLeft == 0 -> "All ${live.ai.scenes} used this month. They come back on the 1st."
+                            else -> "Describe any screen. $scenesLeft of ${live.ai.scenes} left this month."
+                        },
                         trailing = RowTrailing.Chevron, onClick = { onDraw(vm.drawRequest()) },
                     )
                 }

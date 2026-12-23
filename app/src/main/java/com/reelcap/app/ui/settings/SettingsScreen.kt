@@ -103,7 +103,7 @@ import com.reelcap.app.whisper.WhisperModel
 private enum class SheetKind { Language, Script, Model, Template }
 
 @Composable
-fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
+fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenUsage: () -> Unit) {
     val vm: SettingsViewModel = hiltViewModel()
     val s by vm.settings.collectAsStateWithLifecycle()
     val modelStates by vm.modelStates.collectAsStateWithLifecycle()
@@ -130,6 +130,15 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit) {
         ) {
             item(key = "plan") {
                 PlanCard(isPro, hasAi, freeAccess, reviewAccess, onPlans = openPaywall, onManage = { openSubscriptions(context) })
+                VSpacer(10.dp)
+                val used by vm.usage.collectAsStateWithLifecycle()
+                Group {
+                    SRow(
+                        Lucide.Gauge, "Usage",
+                        subtitle = if (hasAi) "${vm.scenesLeft(used)} of ${Live.current.ai.scenes} AI scenes left this month" else "What you've used on your plan",
+                        onClick = onOpenUsage,
+                    )
+                }
             }
 
             item(key = "captions") {
@@ -277,12 +286,12 @@ private fun automaticLine(s: Settings): String = when {
     else -> "Off"
 }
 
-private val Side = 18.dp
-private val GroupShape = SmoothCorners(22.dp)
+internal val Side = 18.dp
+internal val GroupShape = SmoothCorners(22.dp)
 private val Ink = Color(0xFF17130F)
 
 @Composable
-private fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String) {
     Text(
         text,
         style = RCType.SubTitle.copy(fontSize = 19.sp, fontWeight = FontWeight.Bold),
@@ -296,7 +305,7 @@ private fun FieldLabel(text: String) {
 }
 
 @Composable
-private fun Group(content: @Composable ColumnScope.() -> Unit) {
+internal fun Group(content: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(GroupShape).background(RC.Surface), content = content)
 }
 
@@ -306,7 +315,7 @@ private fun Expand(open: Boolean, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun Divider() {
+internal fun Divider() {
     Box(Modifier.fillMaxWidth().padding(start = 52.dp, end = 16.dp).height(1.dp).background(RC.Border))
 }
 

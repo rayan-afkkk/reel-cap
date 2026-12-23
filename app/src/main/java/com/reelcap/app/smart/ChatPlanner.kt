@@ -127,7 +127,7 @@ Rules:
 - To change the colour of the opening or ending screen use cardcolor. To change its words send intro or outro again (its colour stays). "Screen", "end card" or "ending" in a request usually means these.
 - Choose from everything the video is about: things, places, names, feelings, comparisons, quotes and lists, not only amounts. At most one in three pop-ups or scenes is about a number, unless they ask for numbers.
 - Scenes work because they are rare: one or two for a general wish, at the strongest lines and well apart, and not on the first line. "Full screen", "motion graphics" or "make me small with text beside me" in a request means scene. Its points are things the speaker says; leave them out rather than making some up.
-- When they ask for a new screen, an animation of a thing or place, or something the other scenes can't show, use scene with draw. For a general wish with a scene, choose draw for the strongest picture in the words. At most two drawn ones in an answer. To change a drawn scene send draw again on its line, saying only what to change. No people, faces or animals in them.
+- When they ask for a new screen, an animation of a thing or place, or something the other scenes can't show, use scene with draw. For a general wish with a scene, choose draw for the strongest picture in the words. Draw one or two in an answer, or as many as they ask for, up to $MAX_DRAWN. To change a drawn scene send draw again on its line, saying only what to change. No people, faces or animals in them.
 - For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line. Only add a badge when the user asks for one, never for a general wish, and leave its Text out unless they gave the words.
 - Edio has icons, not brand logos. When the user names a brand (Claude, YouTube, Instagram), use the icon that fits best and tell them in say that Edio doesn't have that logo, so this is a similar icon.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
@@ -296,7 +296,7 @@ Rules:
         val current: String?,
     )
 
-    /** The new screens [answer] asks for, two at most. */
+    /** The new screens [answer] asks for, [MAX_DRAWN] at most. */
     fun drawings(answer: String, project: Project, lines: List<SmartPlanner.Line>): List<Drawing> = answer.lines().mapNotNull { raw ->
         val a = raw.trim().trimStart('-', '*', '`', ' ').split('|').map { it.trim() }
         if (a[0] != "scene" || !a.getOrNull(2).equals("draw", true)) return@mapNotNull null
@@ -317,13 +317,13 @@ Rules:
             CardColors.hex(project.style.highlightColor),
             project.graphics.firstOrNull { it.isScene && it.art != null && it.atMs < end && line.startMs < it.atMs + it.durationMs }?.art,
         )
-    }.take(2)
+    }.take(MAX_DRAWN)
 
-    /** [answer] with [d] drawn as [art], or without it, and saying so, when it couldn't be. */
-    fun drawn(answer: String, d: Drawing, art: String?): String = answer.lines().mapNotNull { l ->
+    /** [answer] with [d] drawn as [art], or without it, and saying [why], when it couldn't be. */
+    fun drawn(answer: String, d: Drawing, art: String?, why: String = "I couldn't draw every new screen this time. Ask me for it again."): String = answer.lines().mapNotNull { l ->
         when {
             l == d.raw -> if (art == null) null else "scene|${l.split('|')[1].trim()}|drawn|${d.name}|$art"
-            art == null && l.trim().startsWith("say|") -> "$l (I couldn't draw the new screen this time. Ask me for it again.)"
+            art == null && l.trim().startsWith("say|") && why !in l -> "$l ($why)"
             else -> l
         }
     }.joinToString("\n")
@@ -692,6 +692,9 @@ Rules:
         "popups" to "pop-ups", "scenes" to "scenes", "text" to "text", "zooms" to "zooms", "broll" to "B-roll", "hook" to "hook title",
         "color" to "colour", "emoji" to "emoji", "intro" to "opening screen", "outro" to "ending screen", "badge" to "corner icon",
     )
+
+    /** New screens drawn for one request. */
+    const val MAX_DRAWN = 6
 
     /** The longest handle that still sits neatly in a corner. */
     private const val MAX_BADGE_TEXT = 22

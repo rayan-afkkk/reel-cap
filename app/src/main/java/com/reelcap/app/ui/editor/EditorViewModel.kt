@@ -1036,6 +1036,9 @@ class EditorViewModel @Inject constructor(
     val aiOffer: StateFlow<com.reelcap.app.data.AiOffer?> = entitlements.aiOffer
     val purchaseEvents: StateFlow<com.reelcap.app.data.PurchaseEvent?> = entitlements.events
     /** What's left of the AI plan for this video and this month. */
+    /** New scenes Spark can still draw this month. */
+    val scenesLeft: StateFlow<Int> = aiQuota.usage.map { aiQuota.scenesLeft(it) }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, aiQuota.scenesLeft())
     val aiCheck: StateFlow<com.reelcap.app.smart.AiQuota.Check> = aiQuota.usage
         .map { aiQuota.check(id) }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, aiQuota.check(id))

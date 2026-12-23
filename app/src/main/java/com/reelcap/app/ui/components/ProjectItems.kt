@@ -142,8 +142,8 @@ fun ProjectRow(
 @Composable
 fun ReelCard(project: Project, thumb: File?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.pressScale(scaleTo = 0.97f, onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(0.64f)) {
-            Thumbnail(thumb, Modifier.matchParentSize(), SmoothCorners(18.dp), contentDescription = project.name)
+        Box(Modifier.fillMaxWidth().aspectRatio(0.72f)) {
+            Thumbnail(thumb, Modifier.matchParentSize(), SmoothCorners(20.dp), contentDescription = project.name)
             val busy = project.stage == Stage.IMPORTING || project.stage == Stage.PROCESSING
             if (project.stage == Stage.READY) GlassTag(Format.duration(project.editedDurationMs), Modifier.align(Alignment.TopStart).padding(8.dp))
             when {

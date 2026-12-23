@@ -37,7 +37,10 @@ class ProjectsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: ProjectRepository,
     @com.reelcap.app.di.AppScope private val appScope: kotlinx.coroutines.CoroutineScope,
+    settingsRepo: com.reelcap.app.data.SettingsRepository,
+    val renderer: com.reelcap.app.caption.CaptionRenderer,
 ) : ViewModel() {
+    val settings: StateFlow<com.reelcap.app.data.Settings> = settingsRepo.settings
     private val filter = MutableStateFlow(ProjectFilter.All)
     private val query = MutableStateFlow("")
     private val pendingDelete = MutableStateFlow<Set<String>>(emptySet())

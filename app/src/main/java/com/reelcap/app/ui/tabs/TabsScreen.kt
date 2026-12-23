@@ -33,7 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import dev.chrisbanes.haze.hazeSource
 import com.reelcap.app.data.Project
 import com.reelcap.app.ui.components.BottomNav
 import com.reelcap.app.ui.components.Tab
@@ -45,7 +44,7 @@ import com.reelcap.app.ui.templates.TemplatesScreen
 import com.reelcap.app.ui.theme.RC
 
 @Composable
-fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.ui.settings.LegalDoc) -> Unit) {
+fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.ui.settings.LegalDoc) -> Unit, onOpenUsage: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     com.reelcap.app.ui.navigation.TrackScreen(tab.name)
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -62,16 +61,15 @@ fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.u
     // Back returns to Home before it leaves the app.
     androidx.activity.compose.BackHandler(enabled = tab != Tab.Home && !createOpen) { tab = Tab.Home }
     val holder = rememberSaveableStateHolder()
-    val hazeState = androidx.compose.runtime.remember { dev.chrisbanes.haze.HazeState() }
     Box(Modifier.fillMaxSize().background(RC.Bg)) {
-        Box(Modifier.fillMaxSize().hazeSource(hazeState)) {
+        Box(Modifier.fillMaxSize()) {
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "tab") { t ->
                 holder.SaveableStateProvider(t.name) {
                     when (t) {
                         Tab.Home, Tab.Create -> HomeScreen(onOpenProject = onOpenProject, onOpenTemplates = { tab = Tab.Templates }, onOpenProjects = { tab = Tab.Projects })
                         Tab.Templates -> TemplatesScreen()
                         Tab.Projects -> ProjectsScreen(onOpenProject = onOpenProject)
-                        Tab.Settings -> SettingsScreen(onOpenLegal = onOpenLegal)
+                        Tab.Settings -> SettingsScreen(onOpenLegal = onOpenLegal, onOpenUsage = onOpenUsage)
                     }
                 }
             }
@@ -86,7 +84,6 @@ fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.u
                     else -> pick(null)
                 }
             },
-            hazeState = hazeState,
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
             createOpen = createOpen,
         )
@@ -130,7 +127,7 @@ private fun CreateMenu(open: Boolean, onEdit: () -> Unit, onRemoveMusic: () -> U
         exit = fadeOut(tween(120)) + androidx.compose.animation.scaleOut(tween(140), targetScale = 0.8f, transformOrigin = origin),
     ) {
         Column(
-            Modifier.navigationBarsPadding().padding(bottom = 4.dp + 68.dp + 10.dp),
+            Modifier.navigationBarsPadding().padding(bottom = com.reelcap.app.ui.components.NavBarGap + com.reelcap.app.ui.components.NavBarHeight + 10.dp),
             horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
         ) {
             val shape = com.reelcap.app.ui.theme.SmoothCorners(24.dp)

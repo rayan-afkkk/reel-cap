@@ -417,6 +417,7 @@ private val ProLines = listOf(
 private val AiLines = listOf(
     "Edit by typing what you want",
     "{videos} videos a month, {prompts} requests each",
+    "{scenes} brand new scenes a month, drawn by AI",
     "Titles, cuts, pop-ups and colours",
 )
 
@@ -425,7 +426,7 @@ private fun Ticks(live: List<String>?, builtIn: List<String>) {
     val cfg = Live.current
     val lines = (live?.map { it.trim() }?.filter { it.isNotEmpty() }?.takeIf { it.isNotEmpty() } ?: builtIn).take(6).map { l ->
         l.replace("{free}", cfg.free.perWeek.toString()).replace("{videos}", cfg.ai.videos.toString())
-            .replace("{prompts}", cfg.ai.prompts.toString()).replace("{name}", cfg.ai.safeName).take(60)
+            .replace("{prompts}", cfg.ai.prompts.toString()).replace("{scenes}", cfg.ai.scenes.toString()).replace("{name}", cfg.ai.safeName).take(60)
     }
     lines.forEach { line ->
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {

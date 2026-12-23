@@ -13,14 +13,23 @@ import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Chat use this month: how many prompts each video has used. */
+/** AI use this month: how many prompts each video has used, and how many scenes were drawn for it. */
 @Serializable
-data class AiUsage(val month: String = "", val videos: Map<String, Int> = emptyMap()) {
+data class AiUsage(val month: String = "", val videos: Map<String, Int> = emptyMap(), val drawn: Map<String, Int> = emptyMap()) {
     /** This month's usage: a new month starts empty. */
     fun on(month: String): AiUsage = if (this.month == month) this else AiUsage(month)
 
     fun videosUsed(): Int = videos.count { it.value > 0 }
     fun promptsUsed(projectId: String): Int = videos[projectId] ?: 0
+
+    fun requestsUsed(): Int = videos.values.sum()
+    fun scenesUsed(): Int = drawn.values.sum()
+
+    /** [n] more scenes drawn for [projectId], or given back when it is negative. */
+    fun draw(projectId: String, n: Int): AiUsage {
+        val now = ((drawn[projectId] ?: 0) + n).coerceAtLeast(0)
+        return copy(drawn = if (now == 0) drawn - projectId else drawn + (projectId to now))
+    }
 
     /** Can [projectId] take one more prompt under these limits? */
     fun check(projectId: String, videoLimit: Int, promptLimit: Int): AiQuota.Check {
@@ -43,7 +52,8 @@ data class AiUsage(val month: String = "", val videos: Map<String, Int> = emptyM
 
 /**
  * The AI plan's limits: [LiveConfig.Ai.videosPerMonth] videos a month, [LiveConfig.Ai.promptsPerVideo]
- * prompts on each. A prompt counts when sent and is given back if no answer came.
+ * prompts on each. A prompt counts when sent and is given back if no answer came. Scenes Spark draws
+ * come out of one pool of [LiveConfig.Ai.scenesPerMonth], spent on any video the person likes.
  */
 @Singleton
 class AiQuota @Inject constructor(@ApplicationContext context: Context) {
@@ -55,6 +65,9 @@ class AiQuota @Inject constructor(@ApplicationContext context: Context) {
     val usage: StateFlow<AiUsage> = _usage.asStateFlow()
 
     private fun month(): String = LocalDate.now().toString().take(7)
+
+    /** This month's use, empty when nothing was used since the month began. */
+    fun thisMonth(u: AiUsage = _usage.value): AiUsage = u.on(month())
 
     private fun load(): AiUsage = runCatching { json.decodeFromString(AiUsage.serializer(), file.readText()) }.getOrDefault(AiUsage())
 
@@ -73,6 +86,19 @@ class AiQuota @Inject constructor(@ApplicationContext context: Context) {
 
     @Synchronized
     fun giveBack(projectId: String) = save(_usage.value.on(month()).giveBack(projectId))
+
+    fun scenesLeft(u: AiUsage = _usage.value): Int = (Live.current.ai.scenes - thisMonth(u).scenesUsed()).coerceAtLeast(0)
+
+    /** Takes up to [n] drawn scenes for [projectId] and returns how many it got. */
+    @Synchronized
+    fun takeScenes(projectId: String, n: Int): Int {
+        val got = n.coerceAtMost(scenesLeft())
+        if (got > 0) save(thisMonth().draw(projectId, got))
+        return got.coerceAtLeast(0)
+    }
+
+    @Synchronized
+    fun giveBackScenes(projectId: String, n: Int) { if (n > 0) save(thisMonth().draw(projectId, -n)) }
 
     private fun save(u: AiUsage) {
         _usage.value = u

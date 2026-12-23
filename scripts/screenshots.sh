@@ -149,6 +149,33 @@ open("drawn_at.txt", "w").write(" ".join(str(g["atMs"]) for g in gs))' || true
     ffmpeg -loglevel error -y -i "$MP4" -vf "scale=540:-2" -c:v libx264 -crf 30 -preset veryfast -c:a aac -b:a 64k "$OUT/scenes_export.mp4" && echo "shot scenes_export.mp4"
   else echo "EXPORT no file found"; fi
 fi
+# ONLY=home: the tabs, on the free plan and with everything on, then the usage page.
+if [ "$ONLY" = home ]; then
+  month=$(adb shell date +%Y-%m | tr -d '\r')
+  launch --ez debug_onboarding_done true --es debug_model tiny --es debug_consent allow; sleep 5; back; sleep 1
+  launch --es debug_tab home; shot h01_free_empty 6
+  launch --es debug_tab projects; shot h02_projects_empty 2
+  launch --es debug_tab settings; shot h03_settings_free 3; tap_text "Usage"; shot h04_usage_free 2.5; back; sleep 1
+  launch --es debug_tab home; sleep 2; adb push talk.mp4 /data/local/tmp/test.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/test.mp4
+  adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/test.mp4 files/inbox/'"
+  launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/test.mp4"
+  sleep 8; back; shot h05_home_working 3
+  for _ in $(seq 1 50); do project_json | grep -q '"stage":"READY"' && { echo "processing ready"; break; }; sleep 5; done
+  shot h06_home_one 2; scroll_down 25; shot h07_home_scrolled 2.5
+  ID=$(adb shell "run-as $PKG ls files/projects" | tr -d '\r' | head -1); echo "PROJECT $ID"
+  adb shell am force-stop $PKG; sleep 1
+  adb shell "run-as $PKG sh -c 'echo \"{\\\"month\\\":\\\"$month\\\",\\\"videos\\\":{\\\"$ID\\\":7,\\\"gone\\\":3},\\\"drawn\\\":{\\\"$ID\\\":20,\\\"gone\\\":5}}\" > files/ai-usage.json'"
+  echo "USAGE $(adb shell "run-as $PKG cat files/ai-usage.json")"
+  launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny; sleep 6
+  launch --ez debug_unlock true --es debug_tab home; shot h08_home_pro 3
+  launch --es debug_tab settings; shot h09_settings_pro 3; tap_text "Usage"; shot h10_usage_pro 2.5; scroll_down 40; shot h10b_usage_end 1.5; back; sleep 1
+  launch --es debug_tab projects; shot h11_projects 2; launch --es debug_tab templates; shot h12_templates 3
+  launch --ez debug_create_menu true; shot h13_create_menu 1.5; back; sleep 1
+  launch --es debug_paywall open; sleep 3; scroll_down 15; shot h14_paywall_ai 1.5; back; sleep 1
+  launch --ez debug_dark true --es debug_tab home; shot h15_dark_home 3; launch --es debug_tab settings; shot h16_dark_settings 2; tap_text "Usage"; shot h17_dark_usage 2.5; back; sleep 1
+  launch --ez debug_dark false --es debug_tab home; sleep 2
+  frames_start; for t in templates projects settings home; do launch --es debug_tab $t; sleep 1; done; frames "changing tabs"
+fi
 if [ -z "$ONLY" ]; then
 # ---------------------------------------------------------------- onboarding
 launch; shot 01_onboarding_welcome 12
@@ -201,6 +228,7 @@ launch --es debug_live_ui demo; sleep 1; for _ in 1 2 3 4 5 6 7 8; do adb shell 
 frames_start; adb shell input swipe $((W / 2)) $((H * 30 / 100)) $((W / 2)) $((H * 75 / 100)) 400; sleep 2; frames "templates scroll"
 launch --es debug_live_ui off; sleep 1
 launch --es debug_tab settings; shot 08_settings 3
+tap_text "Usage"; shot 08t_usage 2.5; back; sleep 1
 # Every choice in Settings: open it, change it, see the change.
 tap_text "Change"; shot 08g_settings_style 3; tap_text "Karaoke" || back; sleep 1.5; shot 08g2_settings_style_set 1
 tap_text "Change"; sleep 4; tap_text "One Word" || back; sleep 1.5

@@ -110,6 +110,8 @@ data class LiveConfig(
         val model: String = "gemini-3.1-flash-lite",
         val videosPerMonth: Int = 30,
         val promptsPerVideo: Int = 10,
+        /** New scenes Spark may draw for one person in a month, on any videos they like. */
+        val scenesPerMonth: Int = 60,
         val beta: Boolean = true,
         val endpoint: String = "https://reel-cap-dashboard.vercel.app/api/spark",
         /** How hard the model thinks before answering: off, minimal, low, medium or high. */
@@ -132,6 +134,7 @@ data class LiveConfig(
         val safeModel: String get() = model.trim().takeIf { MODEL.matches(it) } ?: "gemini-3.1-flash-lite"
         val videos: Int get() = videosPerMonth.coerceIn(0, 1000)
         val prompts: Int get() = promptsPerVideo.coerceIn(1, 20)
+        val scenes: Int get() = scenesPerMonth.coerceIn(0, 1000)
 
         companion object {
             private val MODEL = Regex("[a-z0-9][a-z0-9.\\-]{2,60}")
@@ -230,7 +233,7 @@ data class LiveConfig(
         val badge: String? = null,
         /**
          * "What you get" lines for the Pro plans and for the AI plan (up to 6 each, 60 characters).
-         * {free}, {videos}, {prompts} and {name} are filled in. Null keeps the built-in lines.
+         * {free}, {videos}, {prompts}, {scenes} and {name} are filled in. Null keeps the built-in lines.
          */
         val pro: List<String>? = null,
         val ai: List<String>? = null,

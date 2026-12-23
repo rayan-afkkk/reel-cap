@@ -12,7 +12,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | Key | What it does |
 | --- | --- |
 | `minVersionCode` | Builds below this show a full-screen "Time to update Edio" and must update. Use it for broken versions only. |
-| `ai.*` | The AI chat (AI plan): `on` shows or hides it, `name` is what people see, `model` is the Gemini model behind it (e.g. `gemini-3.1-flash-lite`), `videosPerMonth` and `promptsPerVideo` are the limits, `beta` shows the Beta tag, `endpoint` is the dashboard's `https://…/api/spark` address (empty keeps the chat off). |
+| `ai.*` | The AI chat (AI plan): `on` shows or hides it, `name` is what people see, `model` is the Gemini model behind it (e.g. `gemini-3.1-flash-lite`), `scenesPerMonth` is how many new scenes Spark may draw for one person in a month (one pool for all their videos), `videosPerMonth` and `promptsPerVideo` are the limits, `beta` shows the Beta tag, `endpoint` is the dashboard's `https://…/api/spark` address (empty keeps the chat off). |
 | `ai.thinking` | How hard Spark thinks before it answers: `off`, `minimal`, `low`, `medium` or `high` (default). Higher is smarter but slower. Builds 128+. |
 | `ai.rules` | Extra rules added to Spark's instructions, e.g. `["Always answer in English."]`. Up to 12, 240 characters each. Builds 128+. |
 | `ai.upcoming` | Models shown locked under Spark in the chat's model menu: `[{ "name": "Edio Vision", "about": "Sees your video", "note": "March 2027" }]`. `note` is the badge (default "Coming soon"). Up to 4. `[]` hides them. Builds 128+. |
@@ -44,7 +44,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ui.banners` | Up to 3 promo cards on Home: `{ "id", "title", "message", "imageUrl": "https://…", "link": "https://…", "button": "See how", "from", "until" }`. Only https links and images. |
 | `ui.paywall.highlight` | Plan picked when the paywall opens: `"monthly"`, `"yearly"` or `"ai"`. `null` picks the AI plan (or yearly where it is not sold) in builds 158+. |
 | `ui.paywall.badge` | Badge on that plan, e.g. `"Recommended"`. `""` hides it. `null` shows "Most popular" on the AI plan and "Best value" on yearly in builds 158+. |
-| `ui.paywall.pro` / `ui.paywall.ai` | The "What you get" list on the paywall for the Pro plans / the AI plan: up to 6 lines, 60 characters each. `{free}`, `{videos}`, `{prompts}` and `{name}` are filled in. `null` keeps the built-in lines. Builds 121 and newer. |
+| `ui.paywall.pro` / `ui.paywall.ai` | The "What you get" list on the paywall for the Pro plans / the AI plan: up to 6 lines, 60 characters each. `{free}`, `{videos}`, `{prompts}`, `{scenes}` and `{name}` are filled in. `null` keeps the built-in lines. Builds 121 and newer. |
 | `ui.paywall.plans` | Which plans show, in this order: `["ai", "yearly", "monthly"]`. `[]` shows all. Builds 154+. |
 | `ui.paywall.closeSeconds` | Wait before the close button after onboarding (0 to 10, default 5). Builds 154+. |
 | `ui.paywall.imageUrl` | https picture at the top of the paywall. `null` keeps the built-in one. Builds 154+. |

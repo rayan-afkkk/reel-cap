@@ -93,24 +93,34 @@ class ChatRunner @Inject constructor(
     private suspend fun draw(projectId: String, req: ChatRequest, answer: String, project: com.reelcap.app.data.Project, lines: List<SmartPlanner.Line>): String {
         val wanted = ChatPlanner.drawings(answer, project, lines)
         if (wanted.isEmpty()) return answer
+        val limit = Live.current.ai.scenes
+        val spent = "You've used all $limit drawn scenes this month. They come back on the 1st."
+        val got = if (Live.current.flags.drawnScenes) quota.takeScenes(projectId, wanted.size) else 0
         store.setProgress(req.id, DRAWING)
-        val arts = coroutineScope {
-            wanted.map { d ->
-                async {
-                    if (!Live.current.flags.drawnScenes) return@async null
-                    try {
-                        engine.draw(d).takeIf { com.reelcap.app.caption.SceneArt.of(it) != null }
-                    } catch (e: ChatException) {
-                        android.util.Log.w("EdioChat", "Drawing failed: ${e.message}")
-                        null
+        var drawn = 0
+        val arts = try {
+            coroutineScope {
+                wanted.mapIndexed { i, d ->
+                    async {
+                        if (i >= got) return@async null
+                        try {
+                            engine.draw(d).takeIf { com.reelcap.app.caption.SceneArt.of(it) != null }
+                        } catch (e: ChatException) {
+                            android.util.Log.w("EdioChat", "Drawing failed: ${e.message}")
+                            null
+                        }
                     }
-                }
-            }.awaitAll()
+                }.awaitAll()
+            }.also { all -> drawn = all.count { it != null } }
+        } finally {
+            // Only what was really drawn counts, also when it was stopped halfway.
+            quota.giveBackScenes(projectId, got - drawn)
         }
-        Analytics.event("scene_drawn", "${arts.count { it != null }} of ${wanted.size}")
+        val over = Live.current.flags.drawnScenes && got < wanted.size
+        Analytics.event("scene_drawn", "$drawn of ${wanted.size}")
         val others = answer.lines().count { l -> '|' in l && l.trim().substringBefore('|') !in setOf("say", "brief") } - wanted.size
-        if (others <= 0 && arts.all { it == null }) throw ChatException("I couldn't draw that screen just now, so it didn't use up a request. Try again in a minute.")
-        return wanted.zip(arts).fold(answer) { a, (d, art) -> ChatPlanner.drawn(a, d, art) }
+        if (others <= 0 && arts.all { it == null }) throw ChatException(if (over && got == 0) spent else "I couldn't draw that screen just now, so it didn't use up a request. Try again in a minute.")
+        return wanted.zip(arts).fold(answer) { a, (d, art) -> if (over) ChatPlanner.drawn(a, d, art, spent) else ChatPlanner.drawn(a, d, art) }
     }
 
     private suspend fun answer(projectId: String, req: ChatRequest) {
