@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "chat = only the AI chat edits, scenes = only the full-screen scenes, each with the shrunk build (about 20 minutes); empty = everything"
+        description: "home = only the tabs, usage page and an export, chat = only the AI chat edits, scenes = only the full-screen scenes, each with the shrunk build (about 20 minutes); empty = everything"
         default: ""
 
 concurrency:
