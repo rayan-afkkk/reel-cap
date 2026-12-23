@@ -400,6 +400,18 @@ class ChatPlannerTest {
         // Asking again on that line changes the drawing that is there.
         assertEquals(svg, ChatPlanner.drawings(answer, out.project, lines).single().current)
         assertTrue(ChatPlanner.describe(out.project), "drawn: \"Rocket\" on line $n" in ChatPlanner.describe(out.project))
+        // Later on the same line it is a second scene: the first makes room and both stay.
+        val word = lines.first().words.first { it.startMs >= 1500 && it.text.length > 3 }
+        val more = "say|Ok\nscene|$n|draw|A map with a route|Map|${word.text.uppercase()}\nend"
+        val two = ChatPlanner.drawings(more, out.project, lines).single()
+        assertEquals(word.startMs, two.atMs); assertEquals(null, two.current)
+        val withBoth = ChatPlanner.apply(ChatPlanner.drawn(more, two, svg), out.project, lines).project
+        val both = withBoth.graphics.filter { it.art != null }
+        assertEquals(listOf("Rocket", "Map"), both.map { it.label })
+        assertTrue(both[0].durationMs in 1200..1700 && both[0].atMs + both[0].durationMs <= both[1].atMs + 1)
+        // The same name changes that one, where it is.
+        val again = ChatPlanner.drawings("scene|$n|draw|Make it blue|map", withBoth, lines).single()
+        assertEquals(word.startMs, again.atMs); assertEquals(both[1].id, again.replaces); assertEquals(svg, again.current)
         // When it couldn't be drawn, the rest still happens and it says so.
         val without = ChatPlanner.drawn(answer, d, null)
         assertTrue("scene|" !in without && "couldn't draw" in without)

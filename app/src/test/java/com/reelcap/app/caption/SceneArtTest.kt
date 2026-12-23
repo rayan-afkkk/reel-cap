@@ -114,4 +114,17 @@ class SceneArtTest {
             all(a.items).filter { it.enter.isNotEmpty() }.forEach { assertTrue("${it.tag} ${it.at}", it.at + it.dur <= a.lengthMs) }
         }
     }
+
+    @Test fun theCaptionStaysClearOfTheDrawingsWords() {
+        fun art(inner: String) = SceneArt.of("<svg viewBox=\"0 0 360 640\">$inner</svg>")!!
+        val plain = art("<circle cx=\"180\" cy=\"520\" r=\"90\"/><text x=\"180\" y=\"300\" text-anchor=\"middle\">Hello</text>")
+        assertEquals(525f, plain.captionY(525f, 23f, 11f), 0.1f)
+        // A button at 500 to 548 in a moved group: the caption goes under it.
+        val button = art("<g transform=\"translate(0,40)\"><rect x=\"60\" y=\"460\" width=\"240\" height=\"48\" rx=\"12\"/><text x=\"180\" y=\"492\" text-anchor=\"middle\">Write a plan</text></g>")
+        val y = button.captionY(525f, 23f, 11f)
+        assertTrue("$y", y - 23f >= 548f && y + 11f <= 640f)
+        // No room under it: above.
+        val low = art("<text x=\"180\" y=\"530\" text-anchor=\"middle\" font-size=\"30\">One</text><text x=\"180\" y=\"600\" text-anchor=\"middle\" font-size=\"40\">Two</text>")
+        assertTrue(low.captionY(525f, 23f, 11f) + 11f <= 530f - 22f)
+    }
 }

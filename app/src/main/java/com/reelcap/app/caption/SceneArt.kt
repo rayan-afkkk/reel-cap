@@ -161,6 +161,38 @@ class SceneArt private constructor(
         return out.alpha > 0.004f
     }
 
+    /** The words on the drawing with the small card each sits on, top to bottom, once everything has moved to its place. */
+    private val blocks: List<FloatArray> = mutableListOf<FloatArray>().also { out ->
+        fun walk(list: List<Node>, chain: List<Node>) {
+            for (n in list) {
+                if (n.tag == "g") { walk(n.kids, chain + n); continue }
+                if (n.tag != "text" || n.opacity < 0.3f || n.size > width * 0.5f) continue
+                val cy = (n.box[1] + n.box[3]) / 2
+                val card = list.takeWhile { it !== n }.lastOrNull { s ->
+                    (s.tag == "rect" || s.tag == "ellipse" || s.tag == "circle") && s.fill != null && s.box[3] - s.box[1] < height * 0.2f &&
+                        n.x >= s.box[0] - 1 && n.x <= s.box[2] + 1 && cy > s.box[1] && cy < s.box[3]
+                }
+                var b = (card ?: n).let { mapped(it.box, it.matrix) }
+                b = floatArrayOf(b[0], b[1] + n.moveY, b[2], b[3] + n.moveY)
+                chain.asReversed().forEach { g -> b = mapped(b, g.matrix); b = floatArrayOf(b[0], b[1] + g.moveY, b[2], b[3] + g.moveY) }
+                out += b
+            }
+        }
+        walk(items, emptyList())
+        out.sortBy { it[1] }
+    }
+
+    /** Where the caption's baseline goes: [y], or just clear of any words the drawing has there. It takes [up] above and [down] below. */
+    fun captionY(y: Float, up: Float, down: Float): Float {
+        fun hit(at: Float) = blocks.filter { it[3] > at - up && it[1] < at + down }
+        if (hit(y).isEmpty()) return y
+        var low = y
+        blocks.forEach { b -> if (b[3] > low - up && b[1] < low + down) low = b[3] + up + 5f }
+        if (low + down <= height * 0.965f && hit(low).isEmpty()) return low
+        val high = hit(y).minOf { it[1] } - down - 5f
+        return if (high - up > height * 0.5f && hit(high).isEmpty()) high else y
+    }
+
     /** The speaker's window as fractions of a frame of [aspect], with the drawing centred in it. */
     fun window(aspect: Float): SceneRect? {
         val n = you ?: return null

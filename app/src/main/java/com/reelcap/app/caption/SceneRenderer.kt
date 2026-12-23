@@ -157,7 +157,7 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         }
         // On a plate of its own, since anything can be behind it.
         if (caption != null && !r.spoken) {
-            val y = if (wide) h * 0.89f else h * 0.82f
+            val y = oy + fit * art.captionY(((if (wide) h * 0.89f else h * 0.82f) - oy) / fit, 6.4f * u / fit, 3f * u / fit)
             val a = clamp01(k * 2f - 1f)
             val lineW = captionWidth(caption, box.width())
             fill.shader = null; fill.color = withAlpha(INK, 0.62f * a)

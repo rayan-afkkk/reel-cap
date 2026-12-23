@@ -98,10 +98,11 @@ scene|LINE|KIND|...        the WHOLE screen turns into an animated scene for 2 o
                            list|Title|A;B;C; versus|A;B|AmountA;AmountB (two sides, amounts optional); quote|Text|Name;
                            icon|Name|ICON (what the speaker talks about as a big animated icon with its name: a food, place, app, animal, feeling);
                            you|Title|A;B;C (the speaker shrinks into a card with the title and up to 3 points beside them; points optional)
-scene|LINE|draw|What to show|Name   a brand new full-screen screen that you draw yourself, from scratch, at that line. What to show: one or two sentences saying
+scene|LINE|draw|What to show|Name|First words   a brand new full-screen screen that you draw yourself, from scratch, at that line. What to show: one or two sentences saying
                            what the picture is, what moves in it and how it ends: any object, place, app screen or little story (a rocket taking off, a map with a
-                           route, a battery draining, a door opening, a phone filling with orders, the speaker inside a laptop on a call). Name: 1 to 3 words
-scenecolor|COLOUR          background colour of the scenes, or auto
+                           route, a battery draining, a door opening, a phone filling with orders, the speaker inside a laptop on a call). Name: 1 to 3 words.
+                           First words: the 2 or 3 words of that line it comes in on, copied from it, when the thing is said later in the line; else leave it out
+scenecolor|COLOUR          background colour of the scenes, or auto; not for the ones you drew
 intro|Title|Subtitle|COLOUR  an opening title screen that plays BEFORE the video starts (adds 2 seconds; subtitle and colour optional)
 outro|Title|Subtitle|COLOUR  an ending screen that plays AFTER the video ends (same options)
 cardcolor|intro|COLOUR|TEXT  recolour the opening (intro) or ending (outro) screen; TEXT, the words' colour, is optional
@@ -127,7 +128,7 @@ Rules:
 - To change the colour of the opening or ending screen use cardcolor. To change its words send intro or outro again (its colour stays). "Screen", "end card" or "ending" in a request usually means these.
 - Choose from everything the video is about: things, places, names, feelings, comparisons, quotes and lists, not only amounts. At most one in three pop-ups or scenes is about a number, unless they ask for numbers.
 - Scenes work because they are rare: one or two for a general wish, at the strongest lines and well apart, and not on the first line. "Full screen", "motion graphics" or "make me small with text beside me" in a request means scene. Its points are things the speaker says; leave them out rather than making some up.
-- When they ask for a new screen, an animation of a thing or place, or something the other scenes can't show, use scene with draw. For a general wish with a scene, choose draw for the strongest picture in the words. Draw one or two in an answer, or as many as they ask for, up to $MAX_DRAWN. To change a drawn scene send draw again on its line, saying only what to change. No people, faces or animals in them.
+- When they ask for a new screen, an animation of a thing or place, or something the other scenes can't show, use scene with draw. For a general wish with a scene, choose draw for the strongest picture in the words. Draw one or two in an answer, or as many as they ask for, up to $MAX_DRAWN. To change a drawn scene send draw again on its line with the same name, saying only what to change. The speaker's own video can play inside the thing (them in a TV, a phone, a picture frame): say so in What to show. No other people, faces or animals.
 - For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line. Only add a badge when the user asks for one, never for a general wish, and leave its Text out unless they gave the words.
 - Edio has icons, not brand logos. When the user names a brand (Claude, YouTube, Instagram), use the icon that fits best and tell them in say that Edio doesn't have that logo, so this is a similar icon.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
@@ -294,35 +295,73 @@ Rules:
         val width: Int, val height: Int, val accent: String,
         /** The scene already there, when this changes it. */
         val current: String?,
+        /** When it starts, in the original video, and the id of the scene it changes. */
+        val atMs: Long = 0, val replaces: String = "",
     )
 
     /** The new screens [answer] asks for, [MAX_DRAWN] at most. */
-    fun drawings(answer: String, project: Project, lines: List<SmartPlanner.Line>): List<Drawing> = answer.lines().mapNotNull { raw ->
-        val a = raw.trim().trimStart('-', '*', '`', ' ').split('|').map { it.trim() }
-        if (a[0] != "scene" || !a.getOrNull(2).equals("draw", true)) return@mapNotNull null
-        val line = a[1].toIntOrNull()?.let { n -> lines.firstOrNull { it.index == n } } ?: return@mapNotNull null
-        val show = a.getOrNull(3)?.takeIf { it.length >= 3 } ?: return@mapNotNull null
+    fun drawings(answer: String, project: Project, lines: List<SmartPlanner.Line>): List<Drawing> {
+        val mine = project.graphics.filter { it.isScene && it.art != null }
+        val changed = mutableSetOf<String>()
         val map = project.timeMap()
-        val start = map.toEdited(line.startMs)
+        val asked = answer.lines().mapNotNull { raw -> drawing(raw, project, lines, mine, changed)?.also { changed += it.replaces } }.take(MAX_DRAWN)
+        // Each makes room for the scene that comes next.
+        val starts = asked.map { it.atMs } + project.graphics.filter { it.isScene && it.id !in changed }.map { it.atMs }
+        return asked.map { d ->
+            val room = starts.map { map.toEdited(it) - map.toEdited(d.atMs) }.filter { it >= APART_MS }.minOrNull() ?: return@map d
+            if (room >= d.lengthMs) d else d.copy(lengthMs = room.coerceAtLeast(1800))
+        }
+    }
+
+    /** Scenes starting closer together than this can't both be seen: the newer one takes the place of the other. */
+    private const val APART_MS = 1200L
+
+    /** When the words [said] start on [line]; null when they aren't there. */
+    private fun startOf(line: SmartPlanner.Line, said: String): Long? {
+        fun key(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val want = said.split(' ').map(::key).filter { it.isNotEmpty() }.take(4)
+        if (want.isEmpty()) return null
+        val have = line.words.map { key(it.text) }
+        for (n in want.size downTo 1) {
+            val i = have.windowed(n).indexOf(want.take(n))
+            // One short word alone could be any of them.
+            if (i >= 0 && (n > 1 || want.size == 1 || want[0].length > 3)) return line.words[i].startMs
+        }
+        return null
+    }
+
+    private fun drawing(raw: String, project: Project, lines: List<SmartPlanner.Line>, mine: List<Graphic>, changed: Set<String>): Drawing? {
+        val a = raw.trim().trimStart('-', '*', '`', ' ').split('|').map { it.trim() }
+        if (a[0] != "scene" || !a.getOrNull(2).equals("draw", true)) return null
+        val line = a[1].toIntOrNull()?.let { n -> lines.firstOrNull { it.index == n } } ?: return null
+        val show = a.getOrNull(3)?.takeIf { it.length >= 3 } ?: return null
+        val map = project.timeMap()
+        val name = a.getOrNull(4).orEmpty().ifBlank { show.split(' ').take(3).joinToString(" ") }.take(28)
+        val spot = startOf(line, a.getOrNull(5).orEmpty())
+        // The one being changed has that name, or is on right there.
+        val free = mine.filter { it.id !in changed }
+        val old = free.firstOrNull { it.label.equals(name, true) }
+            ?: free.firstOrNull { if (spot != null) kotlin.math.abs(map.toEdited(it.atMs) - map.toEdited(spot)) < APART_MS else it.atMs in line.startMs - 50..line.endMs }
+        val at = spot ?: old?.atMs?.takeIf { it in line.startMs - 50..line.endMs } ?: line.startMs
+        val start = map.toEdited(at)
         val length = (map.toEdited(line.endMs) - start + 500).coerceIn(2800, 4800)
         // The words as they fall in the finished video, with the ones cut out left out.
-        val said = lines.flatMap { it.words }.filter { it.startMs >= line.startMs && map.isKept(it.startMs, it.endMs) }
+        val said = lines.flatMap { it.words }.filter { it.startMs >= at && map.isKept(it.startMs, it.endMs) }
             .map { map.toEdited(it.startMs) - start to it.text.trim() }.takeWhile { it.first < length - 300 }
         val aspect = com.reelcap.app.caption.CaptionTimeline.aspect(project)
-        val end = line.startMs + length
-        Drawing(
-            raw, a.getOrNull(4).orEmpty().ifBlank { show.split(' ').take(3).joinToString(" ") }.take(28), show, line.text,
+        return Drawing(
+            raw, name, show, line.words.filter { it.startMs >= at }.joinToString(" ") { it.text.trim() }.ifBlank { line.text },
             said.joinToString(", ") { "${it.first} ${it.second}" }, length,
             if (aspect <= 1f) 360 else (360 * aspect).toInt(), if (aspect <= 1f) (360 / aspect).toInt() else 360,
             CardColors.hex(project.style.highlightColor),
-            project.graphics.firstOrNull { it.isScene && it.art != null && it.atMs < end && line.startMs < it.atMs + it.durationMs }?.art,
+            old?.art, at, old?.id.orEmpty(),
         )
-    }.take(MAX_DRAWN)
+    }
 
     /** [answer] with [d] drawn as [art], or without it, and saying [why], when it couldn't be. */
     fun drawn(answer: String, d: Drawing, art: String?, why: String = "I couldn't draw every new screen this time. Ask me for it again."): String = answer.lines().mapNotNull { l ->
         when {
-            l == d.raw -> if (art == null) null else "scene|${l.split('|')[1].trim()}|drawn|${d.name}|$art"
+            l == d.raw -> if (art == null) null else "scene|${l.split('|')[1].trim()}|drawn|${d.name}|$art|${d.atMs}|${d.replaces}"
             art == null && l.trim().startsWith("say|") && why !in l -> "$l ($why)"
             else -> l
         }
@@ -543,7 +582,17 @@ Rules:
                 }
                 "scene" -> {
                     val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
-                    val g = scene(id(), parts.drop(2), line) ?: continue
+                    var g = scene(id(), parts.drop(2), line) ?: continue
+                    if (g.art != null) parts.getOrNull(6)?.takeIf { it.isNotEmpty() }?.let { old -> p = p.copy(graphics = p.graphics.filterNot { it.id == old }) }
+                    // A drawn one shares the screen with a scene near it: the first ends as the next begins.
+                    val map = p.timeMap()
+                    fun gap(a: Graphic, b: Graphic) = minOf(map.toEdited(b.atMs) - map.toEdited(a.atMs), b.atMs - a.atMs)
+                    val next = p.graphics.filter { it.isScene && (g.art != null || it.art != null) }.map { gap(g, it) }.filter { it >= APART_MS }.minOrNull()
+                    if (next != null && next < g.durationMs) g = g.copy(durationMs = next)
+                    p = p.copy(graphics = p.graphics.map { o ->
+                        val gap = gap(o, g)
+                        if (o.isScene && (g.art != null || o.art != null) && gap >= APART_MS && gap < o.durationMs) o.copy(durationMs = gap) else o
+                    })
                     val end = g.atMs + g.durationMs
                     // A scene that would be on at the same time is the one being changed.
                     p = p.copy(graphics = p.graphics.filterNot { it.isScene && it.atMs < end && g.atMs < it.atMs + it.durationMs }).placed(g)
@@ -663,7 +712,7 @@ Rules:
                 base.copy(design = SceneKind.ICON, atMs = ((word?.startMs ?: line.startMs) - 200).coerceAtLeast(0), label = t, suffix = name, durationMs = 2500)
             }
             "drawn" -> SceneArt.of(at(2))?.let { art ->
-                base.copy(design = SceneKind.DRAWN, label = at(1).take(28), art = at(2), durationMs = art.lengthMs)
+                base.copy(design = SceneKind.DRAWN, atMs = at(3).toLongOrNull()?.coerceAtLeast(0) ?: line.startMs, label = at(1).take(28), art = at(2), durationMs = art.lengthMs)
             }
             "you", "me" -> {
                 val points = list(at(2), 3)
