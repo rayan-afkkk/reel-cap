@@ -66,15 +66,33 @@ export class Meter {
 export type SpendDay = { day: string; usd: number; sceneUsd: number; chats: number; scenes: number };
 export type Spend = { today: string; days: SpendDay[] };
 
+/**
+ * Before the server noted its costs, only the app's own events tell what was used. Those days are filled in
+ * from them at the usual price of one request and one scene. The chat moved to Gemini on December 20.
+ */
+const NOTED_FROM = "2026-12-23 16:52:19";
+const GEMINI_FROM = "2026-12-20 00:00:00";
+const USUAL = { chat: 0.006, scene: 0.02 };
+
+async function before(zone: string): Promise<Map<string, { chats: number; scenes: number }>> {
+  const rows = await hogql(`
+    select toString(toDate(toTimeZone(timestamp, '${zone}'))) as d, countIf(event = 'chat_send'),
+           sumIf(toFloat(splitByString(' ', toString(properties.detail))[1]), event = 'scene_drawn')
+    from events where event in ('chat_send', 'scene_drawn')
+      and timestamp >= toDateTime('${GEMINI_FROM}', 'UTC') and timestamp < toDateTime('${NOTED_FROM}', 'UTC')
+    group by d`, 3600);
+  return new Map(rows.map((r) => [String(r[0]), { chats: Number(r[1]) || 0, scenes: Number(r[2]) || 0 }]));
+}
+
 /** The last 62 days in [zone], oldest first, so this month and the one before are always whole. */
 export async function loadSpend(zone: string): Promise<Spend> {
   if (!posthogConfigured()) throw new Error("PostHog isn't connected.");
-  const rows = await hogql(`
+  const [rows, old] = await Promise.all([hogql(`
     select toString(toDate(toTimeZone(timestamp, '${zone}'))) as d, sum(toFloat(properties.usd)),
            countIf(toString(properties.kind) = 'chat'), countIf(toString(properties.kind) = 'scene'),
            sumIf(toFloat(properties.usd), toString(properties.kind) = 'scene')
     from events where event = '${SPEND_EVENT}' and timestamp >= now() - interval 64 day
-    group by d order by d`, 60);
+    group by d order by d`, 60), before(zone)]);
   const found = new Map(rows.map((r) => [String(r[0]), r]));
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
   const last = Date.parse(`${today}T00:00:00Z`);
@@ -82,8 +100,17 @@ export async function loadSpend(zone: string): Promise<Spend> {
   for (let i = 61; i >= 0; i--) {
     const day = new Date(last - i * 86400000).toISOString().slice(0, 10);
     const r = found.get(day);
-    const money = (v: unknown) => Number((Number(v ?? 0) || 0).toFixed(5));
-    days.push({ day, usd: money(r?.[1]), sceneUsd: money(r?.[4]), chats: Number(r?.[2] ?? 0) || 0, scenes: Number(r?.[3] ?? 0) || 0 });
+    const o = old.get(day) ?? { chats: 0, scenes: 0 };
+    const n = (v: unknown) => Number(v ?? 0) || 0;
+    const money = (v: number) => Number(v.toFixed(5));
+    const sceneUsd = n(r?.[4]) + o.scenes * USUAL.scene;
+    days.push({
+      day,
+      usd: money(n(r?.[1]) + o.chats * USUAL.chat + o.scenes * USUAL.scene),
+      sceneUsd: money(sceneUsd),
+      chats: n(r?.[2]) + o.chats,
+      scenes: n(r?.[3]) + o.scenes,
+    });
   }
   return { today, days };
 }
