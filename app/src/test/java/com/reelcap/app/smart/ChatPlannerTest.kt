@@ -348,6 +348,7 @@ class ChatPlannerTest {
         assertEquals(10_000.0, chart.fromValue!!, 0.0)
         assertEquals(50_000.0, chart.value, 0.0)
         assertEquals("$", chart.prefix)
+        assertEquals("$", scene("scene|4|chart|10k>50k|Sales")!!.prefix)
         assertEquals(82.0, scene("scene|2|number|82%|of people")!!.value, 0.0)
         assertEquals("%", scene("scene|2|number|82%|of people")!!.suffix)
         assertEquals(" months", scene("scene|1|number|3 months|of testing")!!.suffix)

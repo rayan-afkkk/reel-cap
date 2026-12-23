@@ -118,9 +118,9 @@ How to answer well:
 Rules:
 - Do what the user asked and nothing else. For a general wish ("make it better", "make it viral") pick a few edits that fit this video.
 - If they ask for something Edio can't do, say so kindly and make no edit. Edio never adds music, and can't change what the speaker said. Sound effects are added by hand with the Sounds tool.
-- For an opening screen, intro or title screen before the video, use intro, never card or hook. For an ending or closing screen, use outro. Only add them when the user asks.
+- For an opening screen, intro or title screen before the video, use intro, never scene or hook. For an ending or closing screen, use outro. Only add them when the user asks.
 - To change the colour of the opening or ending screen use cardcolor. To change its words send intro or outro again (its colour stays). "Screen", "end card" or "ending" in a request usually means these.
-- Scenes work because they are rare: one or two for a general wish, at the strongest lines and well apart, and not on the first line. "Full screen", "motion graphics" or "make me small with text beside me" in a request means scene.
+- Scenes work because they are rare: one or two for a general wish, at the strongest lines and well apart, and not on the first line. "Full screen", "motion graphics" or "make me small with text beside me" in a request means scene. Its points are things the speaker says; leave them out rather than making some up.
 - For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line. Only add a badge when the user asks for one, never for a general wish, and leave its Text out unless they gave the words.
 - Edio has icons, not brand logos. When the user names a brand (Claude, YouTube, Instagram), use the icon that fits best and tell them in say that Edio doesn't have that logo, so this is a similar icon.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
@@ -561,15 +561,17 @@ Rules:
         fun list(s: String, max: Int) = s.split(';').map { it.trim() }.filter { it.isNotEmpty() }.take(max)
         val spoken = (line.endMs - line.startMs + 400).coerceIn(0, 4500)
         val base = Graphic(id, GraphicType.SCENE, line.startMs, auto = false)
-        /** An amount comes in as it's said, when it is said on that line. */
-        fun onWord(v: Double): Long = GraphicDetector.detect(line.words)
-            .firstOrNull { it.value == v || it.fromValue == v }?.atMs?.coerceAtLeast(line.startMs) ?: line.startMs
+        /** The amount as it is said on that line: when it comes in, and its unit when the chat left that out. */
+        val heard = GraphicDetector.detect(line.words)
+        fun said(v: Double) = heard.firstOrNull { it.value == v || it.fromValue == v }
+        fun onWord(v: Double): Long = said(v)?.atMs?.coerceAtLeast(line.startMs) ?: line.startMs
+        fun Graphic.unit(): Graphic = said(value)?.takeIf { prefix.isEmpty() && suffix.isEmpty() }?.let { copy(prefix = it.prefix, suffix = it.suffix) } ?: this
         return when (at(0).lowercase()) {
             "words", "text" -> at(1).take(90).takeIf { it.length >= 2 }?.let { t ->
                 base.copy(design = SceneKind.WORDS, label = t, durationMs = maxOf(1700L + t.split(' ').size * 160L, spoken).coerceIn(2000, 4500))
             }
             "number" -> amount(at(1))?.let { n ->
-                base.copy(design = SceneKind.NUMBER, atMs = onWord(n.value), value = n.value, prefix = n.prefix, suffix = n.suffix, label = at(2).take(40), durationMs = 2600)
+                base.copy(design = SceneKind.NUMBER, atMs = onWord(n.value), value = n.value, prefix = n.prefix, suffix = n.suffix, label = at(2).take(40), durationMs = 2600).unit()
             }
             "chart" -> {
                 val ends = at(1).split(">", "→", " to ").map { amount(it) }
@@ -578,7 +580,7 @@ Rules:
                 base.copy(
                     design = SceneKind.CHART, atMs = onWord(from.value), value = to.value, fromValue = from.value, prefix = to.prefix.ifEmpty { from.prefix },
                     suffix = to.suffix.ifEmpty { from.suffix }, label = at(2).take(28), durationMs = 3000,
-                )
+                ).unit()
             }
             "list" -> list(at(2), 5).takeIf { it.size >= 2 }?.let { items ->
                 base.copy(design = SceneKind.LIST, prefix = at(1).take(60), label = items.joinToString("\n"), durationMs = maxOf(1800L + items.size * 600L, spoken).coerceAtMost(4800))
