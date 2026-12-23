@@ -176,6 +176,20 @@ if [ "$ONLY" = home ]; then
   launch --ez debug_dark true --es debug_tab home; shot h15_dark_home 3; launch --es debug_tab settings; shot h16_dark_settings 2; tap_text "Usage"; shot h17_dark_usage 2.5; back; sleep 1
   launch --ez debug_dark false --es debug_tab home; sleep 2
   frames_start; for t in templates projects settings home; do launch --es debug_tab $t; sleep 1; done; frames "changing tabs"
+  # Leave the app the way a person does, come back on the export screen, and export for real.
+  launch --es debug_tab home; sleep 2; back; back; sleep 2; shot h18_left 0
+  adb logcat -c || true; T0=$(date +%s); launch --es debug_open export
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    adb exec-out screencap -p > "$OUT/h19_open_$i.png"; echo "shot h19_open_$i"
+    if tap_text "Export video"; then echo "EXPORTBTN pressed after $(($(date +%s) - T0))s"; break; fi
+  done
+  shot h20_exporting 4
+  for _ in $(seq 1 50); do project_json | grep -q '"status":"EXPORTED"' && { echo "export done after $(($(date +%s) - T0))s"; break; }; sleep 4; done
+  shot h21_export_done 2
+  mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
+  MP4=$(find export -name '*.mp4' | head -1)
+  if [ -n "$MP4" ]; then ffprobe -v error -show_entries stream=codec_type,width,height:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'; else echo "EXPORT no file found"; fi
+  timeout 20 adb logcat -d -v brief '*:W' | grep -iE "edio|reelcap|Displayed|Choreographer" | tail -40 | sed 's/^/EXLOG /' || true
 fi
 if [ -z "$ONLY" ]; then
 # ---------------------------------------------------------------- onboarding
