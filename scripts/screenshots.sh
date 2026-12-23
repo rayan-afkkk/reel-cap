@@ -370,7 +370,8 @@ if [ -f test.mp4 ]; then
   back; back; sleep 2; shot 20b_double_back 1
   if adb shell pidof "$PKG" >/dev/null; then echo "double back: app still open"; else echo "double back: app closed"; launch; sleep 5; fi
   launch --es debug_open export; sleep 5
-  tap $((W / 2)) $((H - NAV - $(dp 40)))
+  # The splash can still be up on a slow phone: tap once the button is really there.
+  for _ in 1 2 3 4 5 6; do tap_text "Export video" && break; sleep 3; done
   shot 21_exporting 6
   for _ in $(seq 1 40); do
     if project_json | grep -q '"status":"EXPORTED"'; then echo "export done"; break; fi
