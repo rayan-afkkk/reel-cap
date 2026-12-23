@@ -57,8 +57,9 @@ swipe_left() { adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 10
 project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json 2>/dev/null'" 2>/dev/null; }
 
 # ONLY=chat: just the AI chat's edits, seen on the video, then the shrunk build further down.
+# ONLY=scenes: just the full-screen scenes, in the editor and in an exported file, then the shrunk build.
 ONLY=${ONLY:-}
-if [ "$ONLY" = chat ]; then
+if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
   adb push test.mp4 /data/local/tmp/test.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/test.mp4
   adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/test.mp4 files/inbox/'"
@@ -69,6 +70,8 @@ if [ "$ONLY" = chat ]; then
   launch --es debug_open editor; sleep 6; launch --ez debug_close_ideas true; sleep 1
   # Open the same project again, as the full run does: the edits must still reach the editor on screen.
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
+fi
+if [ "$ONLY" = chat ]; then
   n=0
   for q in "Add an ending screen that says Follow for part two and make it blue" "Add a claude icon at the corner of the whole video" \
       "Make the captions yellow Karaoke style" "Add a bot pop-up when I say captions" "Remove the corner icon"; do
@@ -76,6 +79,40 @@ if [ "$ONLY" = chat ]; then
     sleep 35; shot "88q${n}_chat" 0; back; shot "88q${n}_editor" 3
     echo "CHAT $n badge $(project_json | grep -o '"badge":{[^}]*}' | head -1) outro $(project_json | grep -o '"outro":{[^}]*}' | head -1)"
   done
+fi
+if [ "$ONLY" = scenes ]; then
+  auto_scenes() { project_json | grep -o '"type":"SCENE"' | wc -l; }
+  echo "SCENES found by the app: $(auto_scenes)"
+  launch --es debug_panel Brief; shot 70_brief 3; launch --es debug_panel none; sleep 1
+  launch --es debug_panel Scenes; shot 71_scenes_sheet 3; shot 71b_scenes_sheet 1
+  adb shell input swipe $((W * 85 / 100)) $((H * 55 / 100)) $((W * 15 / 100)) $((H * 55 / 100)) 300; shot 71c_scenes_more 1.5
+  launch --es debug_panel none; sleep 1
+  # Every scene settled, then frames from inside its way in and out.
+  for spec in SCENE:0@90 SCENE:0@200 SCENE:0@1900 SCENE:0@2650 SCENE:1@150 SCENE:1@600 SCENE:1@1900 SCENE:2@200 SCENE:2@900 SCENE:2@2200 \
+      SCENE:3@700 SCENE:3@2400 SCENE:4@120 SCENE:4@700 SCENE:4@2000 SCENE:5@600 SCENE:5@2400 \
+      SCENE:6@150 SCENE:6@300 SCENE:6@450 SCENE:6@1800 SCENE:6@3000; do
+    n=${spec/:/_}; launch --es debug_add_graphic "$spec"; shot "72_${n/@/_at}" 2.5
+  done
+  frames_start; tap $((W / 2)) $((H * 30 / 100)); sleep 4; frames "playing a scene with the speaker"; tap $((W / 2)) $((H * 30 / 100)); sleep 1
+  # Off and on again: the app's own scenes come back, the one added by hand stays.
+  launch --es debug_panel Scenes; sleep 3; echo "SCENES by hand: $(auto_scenes)"
+  tap_text "Add them for me"; sleep 2; echo "SCENES after one tap: $(auto_scenes)"
+  tap_text "Add them for me"; sleep 2; echo "SCENES after two taps: $(auto_scenes)"
+  tap_text "The one thing nobody tells you"; shot 73_scene_fields 3
+  scroll_down 45; shot 73b_scene_fields 1.5
+  launch --es debug_panel none; sleep 1
+  launch --ez debug_dark true; sleep 2; launch --es debug_panel Scenes; shot 74_dark_scenes 3
+  launch --es debug_panel none; launch --ez debug_dark false; sleep 1
+  echo "SCENES saved: $(project_json | grep -o '{[^{}]*"type":"SCENE"[^{}]*}' | cut -c1-300 | tr '\n' ' ')"
+  launch --es debug_open export; sleep 5; tap $((W / 2)) $((H - NAV - $(dp 40)))
+  for _ in $(seq 1 60); do project_json | grep -q '"status":"EXPORTED"' && { echo "export done"; break; }; sleep 5; done
+  shot 75_export 2
+  mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
+  MP4=$(find export -name '*.mp4' | head -1)
+  if [ -n "$MP4" ]; then
+    ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
+    ffmpeg -loglevel error -y -i "$MP4" -vf "scale=540:-2" -c:v libx264 -crf 30 -preset veryfast -c:a aac -b:a 64k "$OUT/scenes_export.mp4" && echo "shot scenes_export.mp4"
+  else echo "EXPORT no file found"; fi
 fi
 if [ -z "$ONLY" ]; then
 # ---------------------------------------------------------------- onboarding

@@ -41,13 +41,15 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     }
     private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val graphicRenderer = GraphicRenderer(fonts)
+    private val sceneRenderer = SceneRenderer(fonts)
 
     /** The caption drawn in the last [draw] call, in canvas pixels (for dragging captions on the preview). */
     var lastCaptionBox: CaptionBox? = null
         private set
 
     /** The motion graphic drawn in the last [draw] call (for on-preview selection). */
-    val lastGraphicBox: GraphicBox? get() = graphicRenderer.lastBox
+    val lastGraphicBox: GraphicBox? get() = sceneBox ?: graphicRenderer.lastBox
+    private var sceneBox: GraphicBox? = null
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val rect = RectF()
     private val prevRect = RectF()
@@ -71,12 +73,17 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     ) {
         if (width <= 0 || height <= 0) return
         lastCaptionBox = null
+        sceneBox = null
         // A title card before or after the video takes the whole frame.
         timeline.cardAt(timeMs)?.let { (card, at, len) ->
             graphicRenderer.clear()
             drawCard(canvas, width, height, card, at, len, style)
             return
         }
+        // A full-screen scene covers everything here once it's in; until then the edit goes on under it.
+        val scene = timeline.sceneAt(timeMs)
+        val covered = scene != null && (Scenes.keepsSpeaker(scene.g) || Scenes.cover(scene, timeMs) >= 1f)
+        if (scene != null) sceneBox = GraphicBox(scene.g.id, width / 2f, height / 2f, RectF(0f, 0f, width.toFloat(), height.toFloat()), 1f, 0f)
         if (effects.vignette) drawVignette(canvas, width, height)
         if (effects.cinemaBars) {
             // Bars slide in over the first 400 ms.
@@ -86,13 +93,20 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         }
         if (effects.progressBar && timeline.durationMs > 0) drawProgress(canvas, width, height, timeMs, timeline.durationMs, style)
         effects.badge?.let { drawBadge(canvas, width, height, it, effects.cinemaBars) }
-        if (timeline.graphics.isNotEmpty()) graphicRenderer.draw(canvas, width, height, timeMs, timeline.graphics, style, effects) else graphicRenderer.clear()
-        // A big-word slam takes the caption's place while it's on screen.
-        val slam = timeline.motion?.slamAt(timeMs)
-        if (slam != null) drawSlam(canvas, width, height, timeMs, slam, style)
-        else timeline.groupAt(timeMs)?.let { (group, _) -> drawGroup(canvas, width, height, timeMs, group, style, effects) }
-        if (effects.hookText.isNotBlank() && timeMs < effects.hookDurationMs) drawHook(canvas, width, height, timeMs, effects)
-        timeline.motion?.flashAt(timeMs)?.takeIf { it > 0.01f }?.let { canvas.drawColor(withAlpha(Color.WHITE, it)) }
+        if (!covered && timeline.popups.isNotEmpty()) graphicRenderer.draw(canvas, width, height, timeMs, timeline.popups, style, effects) else graphicRenderer.clear()
+        if (!covered) {
+            // A big-word slam takes the caption's place while it's on screen.
+            val slam = timeline.motion?.slamAt(timeMs)
+            if (slam != null) drawSlam(canvas, width, height, timeMs, slam, style)
+            else timeline.groupAt(timeMs)?.let { (group, _) -> drawGroup(canvas, width, height, timeMs, group, style, effects) }
+            if (effects.hookText.isNotBlank() && timeMs < effects.hookDurationMs) drawHook(canvas, width, height, timeMs, effects)
+            timeline.motion?.flashAt(timeMs)?.takeIf { it > 0.01f }?.let { canvas.drawColor(withAlpha(Color.WHITE, it)) }
+        }
+        if (scene != null) {
+            // Captions under a scene can't be dragged.
+            lastCaptionBox = null
+            sceneRenderer.draw(canvas, width, height, timeMs, scene, style, effects.graphicLook, timeline.groupAt(timeMs)?.first)
+        }
         // Fades to and from black, over everything.
         val dur = timeline.durationMs
         var dark = 0f

@@ -257,6 +257,8 @@ data class LiveConfig(
         val cameraFollow: Boolean = true,
         val brollIdeas: Boolean = true,
         val keepOffFace: Boolean = true,
+        /** Off stops new videos getting full-screen scenes by themselves; they can still be added by hand. */
+        val scenes: Boolean = true,
         val updatePrompts: Boolean = true,
         /** Off stops sending anonymous usage to the dashboard (events wait on the phone). */
         val cloudAnalytics: Boolean = true,

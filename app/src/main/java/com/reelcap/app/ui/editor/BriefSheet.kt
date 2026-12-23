@@ -62,7 +62,7 @@ private data class BriefRow(
 /** Which group a line sits in. */
 private fun group(item: BriefItem?): String = when (item) {
     BriefItem.PAUSES, BriefItem.FILLERS -> "Cuts"
-    BriefItem.POPUPS, BriefItem.TEXT, BriefItem.EMOJI, BriefItem.HOOK, BriefItem.BROLL -> "On screen"
+    BriefItem.POPUPS, BriefItem.SCENES, BriefItem.TEXT, BriefItem.EMOJI, BriefItem.HOOK, BriefItem.BROLL -> "On screen"
     BriefItem.COLOR -> "Look"
     else -> "Motion" // viral, follow (also while it is still finding you), zooms
 }
@@ -236,9 +236,13 @@ private fun briefRows(p: Project, state: EditorState, removed: Set<BriefItem>, f
         p.effects.follow || BriefItem.FOLLOW in removed -> BriefRow(BriefItem.FOLLOW, Lucide.ScanFace, Color(0xFF2F6BFF), "Camera follow", "The frame moves with you when you move")
         else -> BriefRow(BriefItem.FOLLOW, Lucide.ScanFace, Color(0xFF2F6BFF), "Camera follow", "Keeps you in frame when you move around", turnOn = "Turn on")
     }
-    val popups = p.graphics.count { it.type != GraphicType.TEXT }
+    val popups = p.graphics.count { it.type != GraphicType.TEXT && !it.isScene }
     if (shown(BriefItem.POPUPS, popups > 0)) {
         rows += BriefRow(BriefItem.POPUPS, Lucide.ChartColumn, Color(0xFFE0A000), "Pop-ups", "$popups animated ${if (popups == 1) "card" else "cards"} for numbers, steps and topics")
+    }
+    val scenes = p.graphics.count { it.isScene }
+    if (shown(BriefItem.SCENES, scenes > 0)) {
+        rows += BriefRow(BriefItem.SCENES, Lucide.Fullscreen, RC.Accent, "Full-screen scenes", if (scenes == 1) "Your strongest moment fills the whole screen" else "Your $scenes strongest moments fill the whole screen")
     }
     val texts = p.graphics.count { it.type == GraphicType.TEXT }
     if (shown(BriefItem.TEXT, texts > 0)) {

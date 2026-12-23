@@ -107,6 +107,7 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
     Position("Position", Lucide.Move),
     Text("Text", Lucide.Type),
     Graphics("Graphics", Lucide.ChartColumn),
+    Scenes("Scenes", Lucide.Fullscreen),
     BRoll("B-roll", Lucide.Film),
     Color("Color", Lucide.Contrast),
     Zoom("Zoom", Lucide.ZoomIn),
@@ -120,7 +121,7 @@ private enum class Panel(val label: String, val icon: LucideIcon) {
 }
 
 /** The tools the simple editor shows: what most people need. */
-private val SimplePanels = setOf(Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.BRoll, Panel.Sounds, Panel.AddClip, Panel.Split, Panel.Speed)
+private val SimplePanels = setOf(Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.Scenes, Panel.BRoll, Panel.Sounds, Panel.AddClip, Panel.Split, Panel.Speed)
 
 private val Speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f)
 /** How fast a pop-up animates in, counts up and goes out. */
@@ -384,6 +385,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             Panel.BRoll -> BRollPanel(state, brollThumbs, vm, onAdd = addBRoll, onAuto = autoBRoll) { panel = null }
                             Panel.Trim -> TrimPanel(project, vm.silenceThreshold, vm) { panel = null }
                             Panel.Graphics -> GraphicsPanel(project, state, vm) { panel = null }
+                            Panel.Scenes -> ScenesPanel(project, state, vm) { panel = null }
                             Panel.Zoom -> ZoomPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Sounds -> SoundsPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Effects -> EffectsPanel(project.effects, vm) { panel = null }
@@ -489,8 +491,8 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             selG != null && popSpeedOpen -> ContextBar("Speed", { popSpeedOpen = false }) {
                                 SpeedChips(PopSpeeds, selG.animSpeed) { sp -> haptic.tick(); vm.setGraphicSpeed(selG.id, sp) }
                             }
-                            selG != null -> ContextBar("Graphic", { vm.clearSelection() }) {
-                                ToolItem(Lucide.Pencil, "Edit") { vm.pause(); panel = Panel.Graphics }
+                            selG != null -> ContextBar(if (selG.isScene) "Scene" else "Graphic", { vm.clearSelection() }) {
+                                ToolItem(Lucide.Pencil, "Edit") { vm.pause(); panel = if (selG.isScene) Panel.Scenes else Panel.Graphics }
                                 ToolItem(Lucide.Gauge, if (selG.animSpeed == 1f) "Speed" else formatSpeed(selG.animSpeed), active = selG.animSpeed != 1f) { haptic.tick(); popSpeedOpen = true }
                                 ToolItem(Lucide.LocateFixed, "Move here") { haptic.tick(); vm.moveGraphicToPlayhead(selG.id) }
                                 ToolItem(Lucide.Eye, "Preview") { vm.seekEdited((state.timeMap.toEdited(selG.atMs) - 200).coerceAtLeast(0)); vm.togglePlay() }
@@ -751,7 +753,14 @@ private fun Preview(
             }
             // CapCut-style selection frame around the selected graphic, with a resize/rotate handle.
             val box = vm.renderer.lastGraphicBox
-            if (box != null && box.id == state.selectedGraphicId) drawSelection(box)
+            if (box != null && box.id == state.selectedGraphicId) {
+                // A scene fills the frame: an edge around it is enough, there's nothing to resize.
+                if (project.graphics.any { it.id == box.id && it.isScene }) drawRoundRect(
+                    RC.Accent, androidx.compose.ui.geometry.Offset(1.dp.toPx(), 1.dp.toPx()),
+                    androidx.compose.ui.geometry.Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+                    androidx.compose.ui.geometry.CornerRadius(13.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()),
+                ) else drawSelection(box)
+            }
             // The caption being worked on gets a light frame (selected, or the Position tool is open).
             val cap = vm.renderer.lastCaptionBox
             if (cap != null && (cap.groupId == state.selectedGroupId || guides != null)) drawCaptionFrame(cap)
@@ -957,11 +966,14 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewG
         val box = vm.renderer.lastGraphicBox
         val selId = st.selectedGraphicId
         val slop = 12.dp.toPx()
-        val handleAt = box?.takeIf { it.id == selId }?.let { b -> b.toScreen(b.rect.right, b.rect.bottom) }
+        // A full-screen scene can be tapped, but not dragged or resized.
+        val scene = box != null && st.project?.graphics?.any { it.id == box.id && it.isScene } == true
+        val handleAt = box?.takeIf { it.id == selId && !scene }?.let { b -> b.toScreen(b.rect.right, b.rect.bottom) }
         val onHandle = handleAt != null && kotlin.math.hypot(down.position.x - handleAt.first, down.position.y - handleAt.second) < 26.dp.toPx()
         val onGraphic = box != null && (onHandle || box.contains(down.position.x, down.position.y, slop))
         // Pinching anywhere works once a graphic is selected and on screen.
         val target = when {
+            scene -> null
             onGraphic -> box!!.id
             selId != null && box?.id == selId -> selId
             else -> null
@@ -1052,6 +1064,7 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.previewG
         } else {
             val now = System.currentTimeMillis()
             when {
+                scene && selId == box!!.id -> vm.clearSelection()
                 onGraphic -> vm.selectGraphic(box!!.id)
                 st.selectedGraphicId != null || st.selectedGroupId != null || st.selectedBRollId != null || st.selectedCard != null -> vm.clearSelection()
                 now - lastTap < 300 -> { lastTap = 0; onDoubleTap() }

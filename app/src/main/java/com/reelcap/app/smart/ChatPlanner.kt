@@ -18,7 +18,9 @@ import com.reelcap.app.data.Project
 import com.reelcap.app.data.Zoom
 import com.reelcap.app.data.TitleCard
 import com.reelcap.app.data.Templates
+import com.reelcap.app.caption.GraphicDetector
 import com.reelcap.app.caption.TopicDetector
+import com.reelcap.app.data.SceneKind
 import com.reelcap.app.data.withCaptionStyle
 import java.util.UUID
 
@@ -64,7 +66,7 @@ object ChatPlanner {
 
     private val FILTERS = ColorFilterKind.entries.map { it.name.lowercase() }
     private val EFFECTS = listOf("viral", "punch", "emoji", "bars", "vignette", "progress", "fade")
-    private val REMOVABLE = listOf("popups", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro", "badge")
+    private val REMOVABLE = listOf("popups", "scenes", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro", "badge")
 
     private val SYSTEM = """
 You are Edio, a friendly video editor inside a phone app. First the user sends the numbered transcript of their short vertical video. Read all of it carefully and answer with:
@@ -90,7 +92,11 @@ quote|LINE|Quote           the punchline on screen, in the speaker's words
 cta|LINE|Text              a follow or save prompt
 text|LINE|Text             any short text on screen at that line
 heading|LINE|Text          a big section heading, for a new part of the video
-card|LINE|Text             a full-screen card OVER the video at that line (it covers the speaker), to make one idea land
+scene|LINE|KIND|...        the WHOLE screen turns into an animated scene for 2 or 3 seconds at that line while the voice goes on. KIND and what follows it:
+                           words|Text (a short line in huge words); number|Amount|Words under it; chart|From>To|Title (a line that climbs or falls);
+                           list|Title|A;B;C; versus|A;B|AmountA;AmountB (two sides, amounts optional); quote|Text|Name;
+                           you|Title|A;B;C (the speaker shrinks into a card with the title and up to 3 points beside them; points optional)
+scenecolor|COLOUR          background colour of the scenes, or auto
 intro|Title|Subtitle|COLOUR  an opening title screen that plays BEFORE the video starts (adds 2 seconds; subtitle and colour optional)
 outro|Title|Subtitle|COLOUR  an ending screen that plays AFTER the video ends (same options)
 cardcolor|intro|COLOUR|TEXT  recolour the opening (intro) or ending (outro) screen; TEXT, the words' colour, is optional
@@ -114,6 +120,7 @@ Rules:
 - If they ask for something Edio can't do, say so kindly and make no edit. Edio never adds music, and can't change what the speaker said. Sound effects are added by hand with the Sounds tool.
 - For an opening screen, intro or title screen before the video, use intro, never card or hook. For an ending or closing screen, use outro. Only add them when the user asks.
 - To change the colour of the opening or ending screen use cardcolor. To change its words send intro or outro again (its colour stays). "Screen", "end card" or "ending" in a request usually means these.
+- Scenes work because they are rare: one or two for a general wish, at the strongest lines and well apart, and not on the first line. "Full screen", "motion graphics" or "make me small with text beside me" in a request means scene.
 - For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line. Only add a badge when the user asks for one, never for a general wish, and leave its Text out unless they gave the words.
 - Edio has icons, not brand logos. When the user names a brand (Claude, YouTube, Instagram), use the icon that fits best and tell them in say that Edio doesn't have that logo, so this is a similar icon.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
@@ -159,6 +166,11 @@ Rules:
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; no pop-ups; no zooms.",
                     "add a title and zoom when I say the price",
                     "say|Added a title, a pop-up for the winner and a zoom on the price.\nhook|1|Three Cameras Tested\npop|2|Cheap Camera Wins|camera\nzoom|3\nend",
+                ),
+                Triple(
+                    "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; no scenes; 1 text; 1 zoom.",
+                    "show the price full screen",
+                    "say|The price now fills the whole screen when you say it.\nscene|3|number|$200|for the winner\nend",
                 ),
                 Triple(
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; no corner badge.",
@@ -242,14 +254,15 @@ Rules:
             if (e.cinemaBars) add("bars"); if (e.vignette) add("vignette"); if (e.progressBar) add("progress")
             if (e.fadeIn || e.fadeOut) add("fade")
         }
-        val pops = p.graphics.count { it.type != GraphicType.TEXT }
+        val pops = p.graphics.count { it.type != GraphicType.TEXT && !it.isScene }
+        val scenes = p.graphics.count { it.isScene }
         val texts = p.graphics.count { it.type == GraphicType.TEXT }
         fun n(k: Int, one: String) = if (k == 0) "no ${one}s" else if (k == 1) "1 $one" else "$k ${one}s"
         fun card(c: TitleCard?, what: String) = if (c == null) "no $what" else "$what \"${c.title.take(40)}\" (${colourName(c.background)}" +
             (c.ink?.let { ", ${colourName(it)} words" } ?: "") + ")"
         val badge = e.badge?.let { b -> "corner badge ${listOf(b.icon.ifEmpty { "no icon" }, b.text).filter { it.isNotEmpty() }.joinToString(" ")} (${b.corner.label})" } ?: "no corner badge"
         return "captions $caption, size ${p.style.size.label}; colour ${p.grade.filter.label}; effects ${on.joinToString(", ").ifEmpty { "none" }}; " +
-            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(pops, "pop-up")}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
+            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(pops, "pop-up")}; ${n(scenes, "scene")}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
             "${card(p.intro, "opening screen")}; ${card(p.outro, "ending screen")}."
     }
 
@@ -369,7 +382,8 @@ Rules:
                 }
                 "remove" -> {
                     p = when (arg) {
-                        "popups" -> p.copy(graphics = p.graphics.filter { it.type == GraphicType.TEXT })
+                        "popups" -> p.copy(graphics = p.graphics.filter { it.type == GraphicType.TEXT || it.isScene })
+                        "scenes" -> p.copy(graphics = p.graphics.filterNot { it.isScene }, autoScenes = false)
                         "text" -> p.copy(graphics = p.graphics.filter { it.type != GraphicType.TEXT })
                         "zooms" -> p.copy(zooms = emptyList(), autoZoom = false)
                         "broll" -> p.copy(broll = emptyList())
@@ -465,6 +479,19 @@ Rules:
                     p = p.placed(Graphic(id(), GraphicType.TEXT, line.startMs, dur, label = t, auto = false, design = design))
                     note(when (parts[0]) { "heading" -> "Heading"; "card" -> "Full-screen card"; else -> "Typing prompt" })
                 }
+                "scene" -> {
+                    val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
+                    val g = scene(id(), parts.drop(2), line) ?: continue
+                    val end = g.atMs + g.durationMs
+                    // A scene that would be on at the same time is the one being changed.
+                    p = p.copy(graphics = p.graphics.filterNot { it.isScene && it.atMs < end && g.atMs < it.atMs + it.durationMs }).placed(g)
+                    note("Full-screen scene")
+                }
+                "scenecolor", "scenecolour" -> {
+                    val tint = CardColors.parse(arg)
+                    if ((tint == null && !arg.equals("auto", true)) || p.graphics.none { it.isScene }) continue
+                    p = p.copy(graphics = p.graphics.map { if (it.isScene) it.copy(tint = tint, auto = false) else it }); note("Scene colour")
+                }
                 "checklist" -> {
                     val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
                     val items = parts.getOrNull(2).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..24 }.distinctBy { it.lowercase() }.take(5)
@@ -515,6 +542,65 @@ Rules:
         return Outcome(p, say, changes)
     }
 
+    /** An amount the way people write it: "$50K", "50,000 dollars", "82%", "3x". */
+    private class Amount(val prefix: String, val value: Double, val suffix: String)
+
+    private fun amount(text: String?): Amount? {
+        val m = Regex("""^([^\d]{0,4}?)\s*(\d[\d,]*(?:\.\d+)?)\s*(k|m|b|thousand|million|billion)?\b\s*(.{0,14})$""", RegexOption.IGNORE_CASE).find(text?.trim() ?: return null) ?: return null
+        val (pre, num, scale, post) = m.destructured
+        val times = when (scale.lowercase()) { "k", "thousand" -> 1e3; "m", "million" -> 1e6; "b", "billion" -> 1e9; else -> 1.0 }
+        val unit = post.trim()
+        val dollars = unit.lowercase() in setOf("dollars", "dollar", "usd", "bucks")
+        val value = num.replace(",", "").toDoubleOrNull() ?: return null
+        return Amount(if (dollars) "$" else pre.trim(), value * times, if (dollars) "" else if (unit.length > 2) " $unit" else unit)
+    }
+
+    /** A full-screen scene from "KIND|...", on [line]; null when what it needs is missing. */
+    private fun scene(id: String, a: List<String>, line: SmartPlanner.Line): Graphic? {
+        fun at(i: Int) = a.getOrNull(i).orEmpty().trim()
+        fun list(s: String, max: Int) = s.split(';').map { it.trim() }.filter { it.isNotEmpty() }.take(max)
+        val spoken = (line.endMs - line.startMs + 400).coerceIn(0, 4500)
+        val base = Graphic(id, GraphicType.SCENE, line.startMs, auto = false)
+        /** An amount comes in as it's said, when it is said on that line. */
+        fun onWord(v: Double): Long = GraphicDetector.detect(line.words)
+            .firstOrNull { it.value == v || it.fromValue == v }?.atMs?.coerceAtLeast(line.startMs) ?: line.startMs
+        return when (at(0).lowercase()) {
+            "words", "text" -> at(1).take(90).takeIf { it.length >= 2 }?.let { t ->
+                base.copy(design = SceneKind.WORDS, label = t, durationMs = maxOf(1700L + t.split(' ').size * 160L, spoken).coerceIn(2000, 4500))
+            }
+            "number" -> amount(at(1))?.let { n ->
+                base.copy(design = SceneKind.NUMBER, atMs = onWord(n.value), value = n.value, prefix = n.prefix, suffix = n.suffix, label = at(2).take(40), durationMs = 2600)
+            }
+            "chart" -> {
+                val ends = at(1).split(">", "→", " to ").map { amount(it) }
+                val from = ends.firstOrNull() ?: return null
+                val to = ends.getOrNull(1) ?: return null
+                base.copy(
+                    design = SceneKind.CHART, atMs = onWord(from.value), value = to.value, fromValue = from.value, prefix = to.prefix.ifEmpty { from.prefix },
+                    suffix = to.suffix.ifEmpty { from.suffix }, label = at(2).take(28), durationMs = 3000,
+                )
+            }
+            "list" -> list(at(2), 5).takeIf { it.size >= 2 }?.let { items ->
+                base.copy(design = SceneKind.LIST, prefix = at(1).take(60), label = items.joinToString("\n"), durationMs = maxOf(1800L + items.size * 600L, spoken).coerceAtMost(4800))
+            }
+            "versus", "vs" -> list(at(1), 2).takeIf { it.size == 2 }?.let { (x, y) ->
+                val n = list(at(2), 2).map { amount(it) }
+                val l = n.getOrNull(0); val r = n.getOrNull(1)
+                if (l != null && r != null) base.copy(design = SceneKind.VERSUS, label = "$x | $y", fromValue = l.value, value = r.value, prefix = r.prefix.ifEmpty { l.prefix }, suffix = r.suffix.ifEmpty { l.suffix }, durationMs = 3000)
+                else base.copy(design = SceneKind.VERSUS, label = "$x | $y", durationMs = 2600)
+            }
+            "quote" -> at(1).take(160).takeIf { it.length >= 3 }?.let { t ->
+                base.copy(design = SceneKind.QUOTE, label = t, prefix = at(2).take(30), durationMs = maxOf(1900L + t.split(' ').size * 170L, spoken).coerceIn(2400, 5000))
+            }
+            "you", "me" -> {
+                val points = list(at(2), 3)
+                if (at(1).isEmpty() && points.isEmpty()) null
+                else base.copy(design = SceneKind.WITH_YOU, prefix = at(1).take(60), label = points.joinToString("\n"), durationMs = maxOf(2800L + points.size * 500L, spoken).coerceAtMost(4800))
+            }
+            else -> null
+        }
+    }
+
     /**
      * Adds [g]; pop-ups the app placed that would show at the same time make way for it (only one
      * graphic shows at a time), while ones the person added stay.
@@ -530,7 +616,7 @@ Rules:
         "vignette" to "vignette", "progress" to "progress bar", "fade" to "fades",
     )
     private val REMOVE_NAMES = mapOf(
-        "popups" to "pop-ups", "text" to "text", "zooms" to "zooms", "broll" to "B-roll", "hook" to "hook title",
+        "popups" to "pop-ups", "scenes" to "scenes", "text" to "text", "zooms" to "zooms", "broll" to "B-roll", "hook" to "hook title",
         "color" to "colour", "emoji" to "emoji", "intro" to "opening screen", "outro" to "ending screen", "badge" to "corner icon",
     )
 

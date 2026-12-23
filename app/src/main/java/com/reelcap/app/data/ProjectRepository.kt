@@ -243,6 +243,7 @@ class ProjectRepository @Inject constructor(
             cutSilences = start.cutPauses ?: settings.cutSilences,
             autoZoom = start.autoZoom ?: settings.autoZoom,
             autoGraphics = start.popUps ?: true,
+            autoScenes = true,
             export = ExportSettings(resolution = settings.defaultResolution, fps = settings.defaultFps),
             fileName = fileName,
             sizeBytes = size,

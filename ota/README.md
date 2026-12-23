@@ -17,7 +17,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ai.rules` | Extra rules added to Spark's instructions, e.g. `["Always answer in English."]`. Up to 12, 240 characters each. Builds 128+. |
 | `ai.upcoming` | Models shown locked under Spark in the chat's model menu: `[{ "name": "Edio Vision", "about": "Sees your video", "note": "March 2027" }]`. `note` is the badge (default "Coming soon"). Up to 4. `[]` hides them. Builds 128+. |
 | `free.videosPerWeek` | How many new videos a week the free plan allows (default 3). Pro has no limit. `0` means every new video needs Pro. |
-| `flags.*` | Kill switches. Set one to `false` to hide that feature everywhere: `musicRemoval`, `cameraFollow`, `brollIdeas`, `keepOffFace`, `updatePrompts` (the "new version" popup). `smartEdit: false` hides Smart edit and Chat in builds 95 and older (newer builds don't have them). |
+| `flags.*` | Kill switches. Set one to `false` to hide that feature everywhere: `musicRemoval`, `cameraFollow`, `brollIdeas`, `keepOffFace`, `scenes` (full-screen scenes the app adds by itself), `updatePrompts` (the "new version" popup). `smartEdit: false` hides Smart edit and Chat in builds 95 and older (newer builds don't have them). |
 | `tuning.musicThreshold` | Music check: how sure (0.15 to 0.8) a second must be to count as music. Higher blocks fewer videos. |
 | `tuning.musicMinShare` | Music check: share of the video (0.01 to 0.5) that must be music before it is blocked. |
 | `tuning.updateCheckHours` | How often the app looks for a new version (1 to 72). |
@@ -39,7 +39,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ui.hideTools` / `ui.hideTemplates` / `ui.hideSounds` | Takes away editor tools (same names as `toolOrder`, plus Looks, AddClip, Split, Speed, Sounds), caption templates (by id) or sounds (by id: whoosh, swoosh, pop, click, tap, camera, impact, riser, typing, paper, glitch). Builds 154+. |
 | `ui.accent` / `ui.accentDark` | Brand color as `"#RRGGBB"` for light / dark mode. Buttons, tints and highlights follow it. `null` keeps Edio red. |
 | `ui.text` | Replace words. Keys: `home.title`, `templates.title`, `projects.title`, `paywall.headline`, `paywall.button`, `paywall.subline`, and in builds 128+ `chat.empty.title`, `chat.empty.body`, `chat.placeholder`, `chat.disclaimer`, `chat.model.about`, `brief.title`, `brief.subtitle`, and in builds 142+ `consent.title` and `consent.body` (the usage consent pop-up). Max 140 characters each. |
-| `ui.toolOrder` | Editor tools in this order, e.g. `["Captions", "B-roll", "Style"]`. Tools: Brief, Smart, Captions, Style, Position, Text, Graphics, B-roll, Color, Zoom, Trim, Effects. Ones you leave out follow in their usual order. |
+| `ui.toolOrder` | Editor tools in this order, e.g. `["Captions", "B-roll", "Style"]`. Tools: Brief, Smart, Captions, Style, Position, Text, Graphics, Scenes, B-roll, Color, Zoom, Trim, Effects. Ones you leave out follow in their usual order. |
 | `ui.simpleTools` | Which tools the simple editor shows. Empty keeps the built-in set. |
 | `ui.banners` | Up to 3 promo cards on Home: `{ "id", "title", "message", "imageUrl": "https://…", "link": "https://…", "button": "See how", "from", "until" }`. Only https links and images. |
 | `ui.paywall.highlight` | Plan picked when the paywall opens: `"monthly"`, `"yearly"` or `"ai"`. `null` picks the AI plan (or yearly where it is not sold) in builds 158+. |

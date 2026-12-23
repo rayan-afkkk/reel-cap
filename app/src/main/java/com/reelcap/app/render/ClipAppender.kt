@@ -170,7 +170,7 @@ class ClipAppender @Inject constructor(
                 groups = (latest.groups + groups).sortedBy { it.startMs },
                 silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, allWords, tight = latest.tightPacing),
                 zooms = if (latest.autoZoom) (latest.zooms + EmphasisDetector.autoZooms(groups)).sortedBy { it.atMs } else latest.zooms,
-                graphics = if (latest.autoGraphics) (latest.graphics + GraphicDetector.detectAll(newWords)).sortedBy { it.atMs } else latest.graphics,
+                graphics = (latest.graphics + GraphicDetector.forProject(latest, newWords)).sortedBy { it.atMs },
             ).withDerived()
             repo.save(next)
             onProgress(1f, "Clip added")

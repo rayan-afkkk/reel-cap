@@ -7,6 +7,7 @@
     "cameraFollow": true,
     "brollIdeas": true,
     "keepOffFace": true,
+    "scenes": true,
     "updatePrompts": true,
     "cloudAnalytics": true,
     "guard": true

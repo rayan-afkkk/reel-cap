@@ -38,7 +38,17 @@ class CaptionTimeline(
     val outro: com.reelcap.app.data.TitleCard? = null,
     val introEndMs: Long = 0,
     val outroStartMs: Long = durationMs,
+    /** The shape of the frame and where the face is, for scenes that keep the speaker on screen. */
+    val frame: SceneFrame = SceneFrame(),
 ) {
+    /** Full-screen scenes, and the pop-ups that show over the video. */
+    val scenes: List<RenderGraphic> = graphics.filter { it.g.isScene }
+    val popups: List<RenderGraphic> = if (scenes.isEmpty()) graphics else graphics.filterNot { it.g.isScene }
+    private val speakerScenes = scenes.filter { Scenes.keepsSpeaker(it.g) }
+
+    /** The full-screen scene on at [t]. */
+    fun sceneAt(t: Long): RenderGraphic? = scenes.lastOrNull { t >= it.startMs && t < it.endMs }
+
     /** The title card on screen at [t], with how far into it that is and how long it lasts. */
     fun cardAt(t: Long): Triple<com.reelcap.app.data.TitleCard, Long, Long>? = when {
         intro != null && t < introEndMs -> Triple(intro, t.coerceAtLeast(0), introEndMs)
@@ -47,7 +57,7 @@ class CaptionTimeline(
     }
 
     /** Whether the speaker video moves at all (zooms, punch-ins or the viral camera). */
-    val hasCamera: Boolean get() = zooms.isNotEmpty() || punches.isNotEmpty() || motion != null
+    val hasCamera: Boolean get() = zooms.isNotEmpty() || punches.isNotEmpty() || motion != null || speakerScenes.isNotEmpty()
 
     /** The camera at [t]: zooms and punch-ins, times the viral camera when it's on. */
     fun camera(t: Long, out: Camera) {
@@ -56,6 +66,8 @@ class CaptionTimeline(
         if (motion != null) motion.camera(t, out)
         out.scale *= z
         // A zoom only adds room around the shift, so the picture still covers the frame.
+        // The speaker shrinking into a scene's card takes over from every other move.
+        if (speakerScenes.isNotEmpty()) sceneAt(t)?.takeIf { Scenes.keepsSpeaker(it.g) }?.let { Scenes.aim(out, frame, Scenes.card(it, t)) }
     }
 
     /** Group visible at [t]: the group whose span contains t, lingering up to 300 ms into gaps. */
@@ -103,6 +115,17 @@ class CaptionTimeline(
             return if (t < 0.5f) 4 * t * t * t else 1 - Math.pow((-2.0 * t + 2), 3.0).toFloat() / 2
         }
 
+        /** Everything drawn over [p]'s video, on the edited timeline [map]. */
+        fun of(p: com.reelcap.app.data.Project, map: TimeMap): CaptionTimeline {
+            val e = p.effects
+            val head = if (e.headTop >= 0f && e.headBottom > e.headTop) (e.headTop + e.headBottom) / 2f else SceneFrame().headY
+            val aspect = if (p.fillsVertical) 9f / 16f else p.displayWidth.coerceAtLeast(1).toFloat() / p.displayHeight.coerceAtLeast(1)
+            return build(
+                p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics,
+                punchCuts = e.punchCuts, viral = e.viral, intro = p.intro, outro = p.outro, frame = SceneFrame(aspect, head),
+            )
+        }
+
         fun build(
             groups: List<CaptionGroup>, zooms: List<Zoom>, map: TimeMap, uppercase: Boolean, romanize: Boolean,
             graphics: List<com.reelcap.app.data.Graphic> = emptyList(),
@@ -110,6 +133,7 @@ class CaptionTimeline(
             viral: Boolean = false,
             intro: com.reelcap.app.data.TitleCard? = null,
             outro: com.reelcap.app.data.TitleCard? = null,
+            frame: SceneFrame = SceneFrame(),
         ): CaptionTimeline {
             val reordered = map.segments.zipWithNext().any { (x, y) -> y.startMs < x.startMs }
             val render = groups.flatMap { g ->
@@ -139,9 +163,12 @@ class CaptionTimeline(
                 val s = map.toEdited(it.atMs)
                 RenderZoom(s, s + it.holdMs, it.scale)
             }
+            val spokenWords = if (graphics.any { it.isScene }) render.flatMap { it.words } else emptyList()
             val rg = graphics.filter { map.isKept(it.atMs, it.atMs + 1) }.map {
                 val s = map.toEdited(it.atMs)
-                RenderGraphic(it, s, (s + it.durationMs).coerceAtMost(map.videoEndMs))
+                val e = (s + it.durationMs).coerceAtMost(map.videoEndMs)
+                if (!it.isScene) RenderGraphic(it, s, e)
+                else RenderGraphic(it, s, e, Scenes.beats(it, spokenWords, s, e), Scenes.spoken(it, spokenWords, s, e))
             }.filter { it.endMs - it.startMs > 300 }.sortedBy { it.startMs }
             // The viral camera already changes framing at cuts, so the simpler punch-ins step aside.
             val punches = if (viral || !punchCuts || map.segments.size < 2) emptyList() else map.segments.mapIndexedNotNull { i, seg ->
@@ -151,7 +178,7 @@ class CaptionTimeline(
             return CaptionTimeline(
                 render, rz, map.editedDurationMs, rg, punches, motion,
                 intro = intro.takeIf { map.leadMs > 0 }, outro = outro.takeIf { map.tailMs > 0 },
-                introEndMs = map.leadMs, outroStartMs = map.videoEndMs,
+                introEndMs = map.leadMs, outroStartMs = map.videoEndMs, frame = frame,
             )
         }
 

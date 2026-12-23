@@ -422,7 +422,11 @@ fun GraphicType.icon() = when (this) {
     GraphicType.CTA -> Lucide.Heart
     GraphicType.QUOTE -> Lucide.MessageSquare
     GraphicType.TOPIC -> Lucide.Lightbulb
+    GraphicType.SCENE -> Lucide.Fullscreen
 }
+
+/** Pop-ups that show over the video; full-screen scenes have their own sheet. */
+private val PopupTypes = GraphicType.entries - GraphicType.SCENE
 
 fun Graphic.summary(): String = when (type) {
     GraphicType.CHART -> (fromValue?.let { GraphicDetector.format(it, prefix, suffix) + " → " } ?: "") + GraphicDetector.format(value, prefix, suffix)
@@ -438,6 +442,7 @@ fun Graphic.summary(): String = when (type) {
     GraphicType.CTA -> label.ifBlank { "Follow for more" }
     GraphicType.QUOTE -> "“" + label.ifBlank { "Quote" }.take(30) + "”"
     GraphicType.TOPIC -> label.ifBlank { "Topic" }.take(30)
+    GraphicType.SCENE -> sceneSummary()
 }
 
 @Composable
@@ -464,7 +469,7 @@ fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onD
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            GraphicType.entries.forEach { t ->
+            PopupTypes.forEach { t ->
                 Row(
                     Modifier
                         .pressScale { vm.addGraphicAtPlayhead(t) }.clip(RCShapes.Pill).background(RC.SurfaceRaised).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -477,14 +482,15 @@ fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onD
             }
         }
         VSpacer(8.dp)
-        if (project.graphics.isEmpty()) {
+        val popups = project.graphics.filterNot { it.isScene }
+        if (popups.isEmpty()) {
             Text(
                 if (project.autoGraphics) "Nothing to animate was found in the speech. Add one at the playhead." else "No graphics yet.",
                 style = RCType.Body, modifier = Modifier.padding(22.dp),
             )
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-            items(project.graphics, key = { it.id }) { g ->
+            items(popups, key = { it.id }) { g ->
                 GraphicRow(g, state.timeMap, g.id == state.selectedGraphicId, vm)
             }
         }
@@ -514,7 +520,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
         if (selected) {
             VSpacer(10.dp)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GraphicType.entries.forEach { t ->
+                PopupTypes.forEach { t ->
                     val on = t == g.type
                     Box(
                         Modifier
@@ -638,7 +644,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
     }
 }
 
-private fun parseNumber(s: String): Double? {
+internal fun parseNumber(s: String): Double? {
     val t = s.trim().lowercase().replace(",", "").replace("$", "").replace("%", "")
     if (t.isEmpty()) return null
     val mult = when (t.last()) { 'k' -> 1e3; 'm' -> 1e6; 'b' -> 1e9; else -> 1.0 }
@@ -648,7 +654,7 @@ private fun parseNumber(s: String): Double? {
 
 /** Small labelled text field that commits on Done or when focus leaves. */
 @Composable
-private fun GraphicField(label: String, value: String, modifier: Modifier, number: Boolean = false, maxLen: Int = 28, multiLine: Boolean = false, onCommit: (String) -> Unit) {
+internal fun GraphicField(label: String, value: String, modifier: Modifier, number: Boolean = false, maxLen: Int = 28, multiLine: Boolean = false, onCommit: (String) -> Unit) {
     var text by remember(value) { mutableStateOf(value) }
     val focus = LocalFocusManager.current
     Column(modifier) {

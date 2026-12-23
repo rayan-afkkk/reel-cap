@@ -330,4 +330,49 @@ class ChatPlannerTest {
         const val SPEECH = "Most people waste their first hour on the phone. I start with a long morning walk outside. " +
             "It changed my whole day completely. Part two is coming soon. Follow for part two."
     }
+
+    @Test
+    fun fullScreenScenes() {
+        val p = project("I tested three cameras for a month. The cheap one was honestly the best. It only costs two hundred dollars. My sales went from ten thousand to fifty thousand dollars.")
+        fun scene(line: String) = ChatPlanner.apply("say|Done.\n$line\nend", p).project.graphics.singleOrNull { it.isScene }
+        val price = scene("scene|3|number|$200|for the winner")!!
+        assertEquals(200.0, price.value, 0.0)
+        assertEquals("$", price.prefix)
+        assertEquals(com.reelcap.app.data.SceneKind.NUMBER, price.design)
+        // It comes in with the amount, not at the start of the line.
+        val said = p.groups.flatMap { it.words }.first { it.text == "two" }.startMs
+        assertTrue(kotlin.math.abs(price.atMs - said) < 400)
+        assertFalse(price.auto)
+
+        val chart = scene("scene|4|chart|10K>$50K|Sales")!!
+        assertEquals(10_000.0, chart.fromValue!!, 0.0)
+        assertEquals(50_000.0, chart.value, 0.0)
+        assertEquals("$", chart.prefix)
+        assertEquals(82.0, scene("scene|2|number|82%|of people")!!.value, 0.0)
+        assertEquals("%", scene("scene|2|number|82%|of people")!!.suffix)
+        assertEquals(" months", scene("scene|1|number|3 months|of testing")!!.suffix)
+        assertEquals("One\nTwo\nThree", scene("scene|1|list|My picks|One;Two;Three")!!.label)
+        assertEquals("Cheap | Pricey", scene("scene|2|versus|Cheap;Pricey")!!.label)
+        assertEquals(9000.0, scene("scene|2|versus|Then;Now|$1,000;$9,000")!!.value, 0.0)
+        assertEquals("The cheap one wins", scene("scene|2|you|The cheap one wins")!!.prefix)
+        // What it needs is missing: nothing is added.
+        assertEquals(null, scene("scene|2|number|lots|of money"))
+        assertEquals(null, scene("scene|99|words|Hello there"))
+        assertTrue(ChatPlanner.apply("say|Done.\nscene|2|chart|up|Sales\nend", p).failed)
+    }
+
+    @Test
+    fun scenesAreChangedNotDoubledAndCanBeTakenOut() {
+        val p = project()
+        val one = ChatPlanner.apply("say|Ok\nscene|2|words|First try here\nend", p).project
+        val two = ChatPlanner.apply("say|Ok\nscene|2|quote|Second try here|Sam\nscenecolor|navy\nend", one).project
+        assertEquals(listOf("Second try here"), two.graphics.filter { it.isScene }.map { it.label })
+        assertEquals(CardColors.parse("navy"), two.graphics.first { it.isScene }.tint)
+        assertTrue(ChatPlanner.describe(two).contains("1 scene;"))
+        val withPop = two.copy(graphics = two.graphics + Graphic("x", GraphicType.CALLOUT, 9000, label = "WOW"))
+        assertEquals(1, ChatPlanner.apply("say|Ok\nremove|popups\nend", withPop).project.graphics.count { it.isScene })
+        val out = ChatPlanner.apply("say|Ok\nremove|scenes\nend", withPop.copy(autoScenes = true)).project
+        assertEquals(listOf("x"), out.graphics.map { it.id })
+        assertFalse(out.autoScenes)
+    }
 }

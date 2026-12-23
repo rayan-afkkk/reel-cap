@@ -218,10 +218,17 @@ object GraphicDetector {
         "likes" to (1 to ""),
     )
 
-    /** Number graphics plus topic pop-ups, fitted around each other. */
-    fun detectAll(words: List<Word>): List<Graphic> {
-        val main = detect(words)
+    /** Number graphics plus topic pop-ups, fitted around each other; with [scenes], the strongest moments go full screen. */
+    fun detectAll(words: List<Word>, scenes: Boolean = false, mine: List<Graphic> = emptyList()): List<Graphic> {
+        val main = detect(words).let { if (scenes) SceneFinder.place(words, it, mine) else it }
         return (main + TopicDetector.detect(words, main)).sortedBy { it.atMs }
+    }
+
+    /** What the app adds to [p] by itself for [words], by what's switched on. [mine] are graphics that stay. */
+    fun forProject(p: com.reelcap.app.data.Project, words: List<Word>, mine: List<Graphic> = emptyList()): List<Graphic> = when {
+        p.autoGraphics -> detectAll(words, p.scenesOn, mine)
+        p.scenesOn -> SceneFinder.place(words, detect(words), mine).filter { it.isScene }
+        else -> emptyList()
     }
 
     fun detect(words: List<Word>): List<Graphic> {

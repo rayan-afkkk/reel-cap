@@ -273,12 +273,35 @@ enum class GraphicType(val label: String, val designs: List<String>) {
     /** A quote on screen; label is the quote, prefix the name. */
     QUOTE("Quote", listOf("Card", "Big", "Post")),
     TOPIC("Topic", listOf("Glass", "Burst", "Icon pop", "Sticker", "Tag", "Card", "Stack")),
+    /**
+     * A full-screen scene: the picture becomes an animated scene for a moment while the voice goes on.
+     * What each design reads is listed in [SceneKind].
+     */
+    SCENE("Scene", listOf("Big words", "Number", "Chart", "List", "Versus", "Quote", "With you")),
     ;
 
     /** Shows its text as typed (not forced to capitals) and allows longer text. */
-    val freeform: Boolean get() = this == TEXT || this == LIST || this == QUOTE || this == CTA || this == COMPARE || this == SOCIAL || this == TOPIC
+    val freeform: Boolean get() = this == TEXT || this == LIST || this == QUOTE || this == CTA || this == COMPARE || this == SOCIAL || this == TOPIC || this == SCENE
     /** Has a number the user can edit. */
-    val numeric: Boolean get() = this != CALLOUT && this != TEXT && this != LIST && this != CTA && this != QUOTE && this != TOPIC
+    val numeric: Boolean get() = this != CALLOUT && this != TEXT && this != LIST && this != CTA && this != QUOTE && this != TOPIC && this != SCENE
+}
+
+/** The full-screen scenes, as [Graphic.design] of a [GraphicType.SCENE], and the fields each one shows. */
+object SceneKind {
+    /** [Graphic.label] in words that fill the frame, each landing as it's said. */
+    const val WORDS = 0
+    /** [Graphic.value] counting up (from fromValue), label under it. */
+    const val NUMBER = 1
+    /** A line climbing from fromValue to value; label is the title. */
+    const val CHART = 2
+    /** Items, one per line in label, under the title in [Graphic.prefix]. */
+    const val LIST = 3
+    /** "A | B" in label, with amounts in fromValue (A) and value (B) if there are any. */
+    const val VERSUS = 4
+    /** label is the quote, prefix the name. */
+    const val QUOTE = 5
+    /** The speaker shrinks into a card, next to the title (prefix) and points (label, one per line). */
+    const val WITH_YOU = 6
 }
 
 /** Colour theme for all motion graphics in a project. */
@@ -315,7 +338,11 @@ data class Graphic(
     val animSpeed: Float = 1f,
     /** A design that came over the air, kept with the video; it takes the place of [design]. */
     val live: PopupDesign? = null,
-)
+    /** Background of a scene; null follows the project look. */
+    val tint: Int? = null,
+) {
+    val isScene: Boolean get() = type == GraphicType.SCENE
+}
 
 @Serializable
 enum class BRollKind { VIDEO, IMAGE }
@@ -460,6 +487,8 @@ data class Project(
     val graphicsDetected: Boolean = false,
     /** Topic pop-ups were added (projects made before them get them once on open). */
     val topicsDetected: Boolean = false,
+    /** Turn the strongest moments into full-screen scenes. Off for projects made before them, so a finished edit doesn't change. */
+    val autoScenes: Boolean = false,
     /** The "add B-roll to these moments" prompt was shown for this project. */
     val brollPrompted: Boolean = false,
     val style: CaptionStyle = CaptionStyle(),
@@ -509,6 +538,9 @@ data class Project(
 ) {
     val leadMs: Long get() = intro?.durationMs ?: 0
     val tailMs: Long get() = outro?.durationMs ?: 0
+
+    /** Scenes are added by themselves in this video (unless they're switched off for everyone). */
+    val scenesOn: Boolean get() = autoScenes && com.reelcap.app.update.Live.current.flags.scenes
 
     /** The edited timeline: cards, cuts and speeds. */
     fun timeMap(): TimeMap = TimeMap(keepSegments, leadMs, tailMs)

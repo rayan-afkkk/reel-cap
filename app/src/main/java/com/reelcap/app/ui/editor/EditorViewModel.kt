@@ -72,7 +72,7 @@ data class PlaceGuides(
 )
 
 /** The parts of the automatic edit the brief lists, each removable in one tap. */
-enum class BriefItem { PAUSES, FILLERS, VIRAL, FOLLOW, POPUPS, TEXT, ZOOMS, EMOJI, BROLL, COLOR, HOOK }
+enum class BriefItem { PAUSES, FILLERS, VIRAL, FOLLOW, POPUPS, SCENES, TEXT, ZOOMS, EMOJI, BROLL, COLOR, HOOK }
 
 data class EditorState(
     val project: Project? = null,
@@ -102,6 +102,8 @@ class EditorViewModel @Inject constructor(
     private val repo: ProjectRepository,
     private val settings: SettingsRepository,
     val renderer: CaptionRenderer,
+    /** For the small moving scenes in the Scenes sheet, which draw with their own renderer. */
+    val fonts: com.reelcap.app.caption.CaptionFonts,
     @com.reelcap.app.di.AppScope private val appScope: kotlinx.coroutines.CoroutineScope,
     private val chatStore: com.reelcap.app.smart.ChatStore,
     private val chatRunner: com.reelcap.app.smart.ChatRunner,
@@ -404,7 +406,7 @@ class EditorViewModel @Inject constructor(
         }
         val position = if (old != null) _state.value.timeMap.toSource(editedPosition()) else null
         val map = p.timeMap()
-        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics, punchCuts = p.effects.punchCuts, viral = p.effects.viral, intro = p.intro, outro = p.outro)
+        val timeline = CaptionTimeline.of(p, map)
         val brolls = buildBRolls(p.broll, map)
         _state.value = _state.value.copy(
             project = p, timeline = timeline, timeMap = map,
@@ -855,7 +857,7 @@ class EditorViewModel @Inject constructor(
         val p = s.project ?: return
         if (liveBase == null) liveBase = p
         val np = p.copy(graphics = p.graphics.map { if (it.id == id) transform(it).copy(auto = false) else it })
-        val timeline = CaptionTimeline.build(np.groups, np.zooms, s.timeMap, np.style.uppercase, romanize = false, graphics = np.graphics, punchCuts = np.effects.punchCuts, viral = np.effects.viral, intro = np.intro, outro = np.outro)
+        val timeline = CaptionTimeline.of(np, s.timeMap)
         _state.value = s.copy(project = np, timeline = timeline)
     }
 
@@ -1008,7 +1010,7 @@ class EditorViewModel @Inject constructor(
         val p = s.project ?: return
         if (liveBase == null) liveBase = p
         val np = transform(p)
-        val timeline = CaptionTimeline.build(np.groups, np.zooms, s.timeMap, np.style.uppercase, romanize = false, graphics = np.graphics, punchCuts = np.effects.punchCuts, viral = np.effects.viral, intro = np.intro, outro = np.outro)
+        val timeline = CaptionTimeline.of(np, s.timeMap)
         _state.value = s.copy(project = np, timeline = timeline)
     }
 
@@ -1094,9 +1096,42 @@ class EditorViewModel @Inject constructor(
     fun setGraphicLook(look: com.reelcap.app.data.GraphicLook) = edit { it.copy(effects = it.effects.copy(graphicLook = look)) }
 
     fun setAutoGraphics(on: Boolean) = edit { p ->
-        val manual = p.graphics.filterNot { it.auto }
-        val auto = if (on) com.reelcap.app.data.PopupDesigns.dress(GraphicDetector.detectAll(p.groups.flatMap { it.words }), p.id) else emptyList()
-        p.copy(autoGraphics = on, graphicsDetected = true, topicsDetected = true, graphics = (manual + auto).sortedBy { it.atMs })
+        p.copy(autoGraphics = on, graphicsDetected = true, topicsDetected = true).redetected()
+    }
+
+    /** Full-screen scenes the app adds by itself. */
+    fun setAutoScenes(on: Boolean) {
+        edit { p -> p.copy(autoScenes = on, graphicsDetected = true, topicsDetected = true).redetected() }
+        com.reelcap.app.analytics.Analytics.event("auto_scenes", if (on) "on" else "off")
+    }
+
+    /** The app's own pop-ups and scenes found again for what's switched on; ones the person made or changed stay. */
+    private fun Project.redetected(): Project {
+        val manual = graphics.filterNot { it.auto }
+        val auto = com.reelcap.app.data.PopupDesigns.dress(GraphicDetector.forProject(this, groups.flatMap { it.words }, manual), id)
+        return copy(graphics = (manual + auto).sortedBy { it.atMs })
+    }
+
+    /** Adds a full-screen scene at the playhead, selects it so its words can be typed, and plays it once. */
+    fun addSceneAtPlayhead(kind: Int) {
+        val map = _state.value.timeMap
+        val pos = editedPosition()
+        // On a title card the scene goes to the nearest part of the video.
+        val g = newScene(kind, UUID.randomUUID().toString().take(10), map.toSource(pos))
+        // Near the end it starts earlier, so all of it fits.
+        val start = pos.coerceAtMost(map.videoEndMs - g.durationMs).coerceAtLeast(map.leadMs)
+        val scene = g.copy(atMs = map.toSource(start))
+        edit { p -> p.copy(graphics = (p.graphics + scene).sortedBy { it.atMs }) }
+        com.reelcap.app.analytics.Analytics.event("scene_added", GraphicType.SCENE.designs[kind])
+        selectGraphic(scene.id)
+        playGraphic(scene)
+    }
+
+    /** Plays [g] from just before it starts. */
+    fun playGraphic(g: Graphic) {
+        pause()
+        seekEdited((_state.value.timeMap.toEdited(g.atMs) - 200).coerceAtLeast(0))
+        play()
     }
 
     /** Adds a graphic at the playhead and jumps a little past its pop-in so it is visible. */
@@ -1117,6 +1152,7 @@ class EditorViewModel @Inject constructor(
             GraphicType.CTA -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2600, label = "Follow for more", auto = false)
             GraphicType.QUOTE -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3600, label = "Your quote here", auto = false)
             GraphicType.TOPIC -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2800, label = "Business idea", suffix = "lightbulb", design = 1, auto = false)
+            GraphicType.SCENE -> newScene(0, UUID.randomUUID().toString().take(10), src)
         }
         edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
         selectGraphic(g.id)
@@ -1137,6 +1173,7 @@ class EditorViewModel @Inject constructor(
         // A topic can be named ("Pets"), taking that topic's icon and notifications.
         val topic = if (label.isNotBlank()) com.reelcap.app.caption.TopicDetector.lookup(label) else null
         // 100 and up are the designs that came over the air.
+        if (type == GraphicType.SCENE) updateGraphic(id) { newScene(design, it.id, it.atMs) }
         val live = if (design >= 100) com.reelcap.app.data.PopupDesigns.forType(type).getOrNull(design - 100) else null
         updateGraphic(id) { g -> g.copy(design = design, atMs = at, live = live).let { if (topic != null) it.copy(label = topic.first, suffix = topic.second) else it } }
         clearSelection()
@@ -1369,7 +1406,8 @@ class EditorViewModel @Inject constructor(
                 BriefItem.PAUSES -> it.copy(cutSilences = false).withDerived()
                 BriefItem.FILLERS -> it.copy(cutFillers = false).withDerived()
                 BriefItem.VIRAL -> it.copy(effects = it.effects.copy(viral = false))
-                BriefItem.POPUPS -> it.copy(graphics = it.graphics.filter { g -> g.type == GraphicType.TEXT })
+                BriefItem.POPUPS -> it.copy(graphics = it.graphics.filter { g -> g.type == GraphicType.TEXT || g.isScene })
+                BriefItem.SCENES -> it.copy(graphics = it.graphics.filterNot { g -> g.isScene })
                 BriefItem.TEXT -> it.copy(graphics = it.graphics.filter { g -> g.type != GraphicType.TEXT })
                 BriefItem.ZOOMS -> it.copy(zooms = emptyList())
                 BriefItem.EMOJI -> it.copy(effects = it.effects.copy(emojiPops = false))
@@ -1391,8 +1429,9 @@ class EditorViewModel @Inject constructor(
                 BriefItem.PAUSES -> it.copy(cutSilences = before.cutSilences).withDerived()
                 BriefItem.FILLERS -> it.copy(cutFillers = before.cutFillers).withDerived()
                 BriefItem.VIRAL -> it.copy(effects = it.effects.copy(viral = before.effects.viral))
-                BriefItem.POPUPS -> it.copy(graphics = before.graphics.filter { g -> g.type != GraphicType.TEXT } + it.graphics.filter { g -> g.type == GraphicType.TEXT })
-                BriefItem.TEXT -> it.copy(graphics = it.graphics.filter { g -> g.type != GraphicType.TEXT } + before.graphics.filter { g -> g.type == GraphicType.TEXT })
+                BriefItem.POPUPS -> it.copy(graphics = (before.graphics.filter { g -> g.type != GraphicType.TEXT && !g.isScene } + it.graphics.filter { g -> g.type == GraphicType.TEXT || g.isScene }).sortedBy { g -> g.atMs })
+                BriefItem.SCENES -> it.copy(graphics = (it.graphics.filterNot { g -> g.isScene } + before.graphics.filter { g -> g.isScene }).sortedBy { g -> g.atMs })
+                BriefItem.TEXT -> it.copy(graphics = (it.graphics.filter { g -> g.type != GraphicType.TEXT } + before.graphics.filter { g -> g.type == GraphicType.TEXT }).sortedBy { g -> g.atMs })
                 BriefItem.ZOOMS -> it.copy(zooms = before.zooms)
                 BriefItem.EMOJI -> it.copy(effects = it.effects.copy(emojiPops = before.effects.emojiPops))
                 BriefItem.BROLL -> it.copy(broll = before.broll)

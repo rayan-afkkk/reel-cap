@@ -171,7 +171,7 @@ class ExportPipeline @Inject constructor(
         val source = Uri.fromFile(sourceFile)
         val segments = p.keepSegments.ifEmpty { listOf(com.reelcap.app.data.Segment(0, p.durationMs)) }
         val map = TimeMap(segments, p.leadMs, p.tailMs)
-        val timeline = CaptionTimeline.build(p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics, punchCuts = p.effects.punchCuts, viral = p.effects.viral, intro = p.intro, outro = p.outro)
+        val timeline = CaptionTimeline.of(p, map)
 
         val audioProcessors = mutableListOf<AudioProcessor>()
         val volume = p.audio.volume

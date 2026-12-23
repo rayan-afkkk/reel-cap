@@ -25,7 +25,13 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /** A motion graphic placed on the EDITED timeline. */
-data class RenderGraphic(val g: Graphic, val startMs: Long, val endMs: Long)
+data class RenderGraphic(
+    val g: Graphic, val startMs: Long, val endMs: Long,
+    /** Scenes: when each word or item lands, in ms after [startMs]. */
+    val beats: List<Long> = emptyList(),
+    /** Scenes: the words on it are the ones being said, so captions stay off it. */
+    val spoken: Boolean = false,
+)
 
 /**
  * Where the last graphic was drawn, so the editor can hit-test and outline it.
@@ -248,6 +254,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 6 -> topicStack(canvas, cx, cy, u, lt, g, alpha)
                 else -> topicGlass(canvas, cx, cy, u, lt, g)
             }
+            // Scenes take the whole frame and are drawn by SceneRenderer.
+            GraphicType.SCENE -> Unit
         }
     }
 
