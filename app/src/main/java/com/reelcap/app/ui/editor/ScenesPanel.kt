@@ -62,7 +62,6 @@ import com.reelcap.app.ui.components.PrimaryButton
 import com.reelcap.app.ui.components.RCBottomSheet
 import com.reelcap.app.ui.components.RCSlider
 import com.reelcap.app.ui.components.RowTrailing
-import com.reelcap.app.ui.components.SheetTitle
 import com.reelcap.app.ui.components.VSpacer
 import com.reelcap.app.ui.components.bottomLine
 import com.reelcap.app.ui.components.pressScale
