@@ -349,7 +349,7 @@ private fun Fan(look: CaptionTemplate, renderer: CaptionRenderer, onPick: (Strin
                 ) {
                     // Words sit in the part that the front card and the page leave in view.
                     val style = c.template.style.copy(
-                        place = CaptionPlace(x = 0.5f + 0.14f * c.at, y = if (c.at == 0) 0.6f else 0.56f, scale = if (c.at == 0) 1f else 0.8f),
+                        place = CaptionPlace(x = 0.5f + 0.14f * c.at, y = if (c.at == 0) 0.6f else 0.56f, scale = if (c.at == 0) 1.35f else 1.1f),
                         wordsPerLine = if (c.at == 0) c.template.style.wordsPerLine.coerceAtMost(2) else 1,
                     )
                     TemplatePreview(c.template, renderer, height = height, style = style, shape = shape, person = c.person)

@@ -153,7 +153,7 @@ fi
 if [ "$ONLY" = home ]; then
   month=$(adb shell date +%Y-%m | tr -d '\r')
   launch --ez debug_onboarding_done true --es debug_model tiny --es debug_consent allow; sleep 5; back; sleep 1
-  launch --es debug_tab home; shot h01_free_empty 6
+  launch --es debug_tab home; shot h01_free_empty 10
   launch --es debug_tab projects; shot h02_projects_empty 2
   launch --es debug_tab settings; shot h03_settings_free 3; tap_text "Usage"; shot h04_usage_free 2.5; back; sleep 1
   launch --es debug_tab home; sleep 2; adb push talk.mp4 /data/local/tmp/test.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/test.mp4
@@ -172,7 +172,7 @@ if [ "$ONLY" = home ]; then
   launch --es debug_tab projects; shot h11_projects 2; launch --es debug_tab templates; shot h12_templates 3
   launch --ez debug_create_menu true; shot h13_create_menu 1.5; back; sleep 1
   adb shell "run-as $PKG sh -c 'cd files/projects && for n in 2 3; do cp -r $ID copy-\$n; sed -i s/$ID/copy-\$n/ copy-\$n/project.json; done'"
-  adb shell am force-stop $PKG; sleep 1; launch --ez debug_unlock true --es debug_tab home; shot h14_home_three 6
+  adb shell am force-stop $PKG; sleep 1; launch --ez debug_unlock true --es debug_tab home; shot h14_home_three 10; scroll_down 15; sleep 1; scroll_down 15; shot h14b_home_end 2
   launch --ez debug_dark true --es debug_tab home; shot h15_dark_home 3; launch --es debug_tab settings; shot h16_dark_settings 2; tap_text "Usage"; shot h17_dark_usage 2.5; back; sleep 1
   launch --ez debug_dark false --es debug_tab home; sleep 2
   frames_start; for t in templates projects settings home; do launch --es debug_tab $t; sleep 1; done; frames "changing tabs"
