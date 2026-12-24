@@ -61,6 +61,24 @@ import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
 import kotlinx.coroutines.launch
 
+/** Deletes a project with a few seconds to undo it; leaving the screen ends the wait. Used by Home and Projects. */
+@Composable
+fun rememberProjectDelete(vm: ProjectsViewModel, snackbar: SnackbarHostState): (Project) -> Unit {
+    val scope = rememberCoroutineScope()
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.commitPending() } }
+    return remember(vm, snackbar) {
+        { p: Project ->
+            // A single swipe can be reported more than once.
+            if (vm.requestDelete(p.id)) scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                val r = snackbar.showSnackbar("Deleted “${p.name}”", actionLabel = "Undo", duration = SnackbarDuration.Short)
+                if (r == SnackbarResult.ActionPerformed) vm.undoDelete(p.id) else vm.commitDelete(p.id)
+            }
+            Unit
+        }
+    }
+}
+
 @Composable
 fun ProjectsScreen(onOpenProject: (Project) -> Unit) {
     val vm: ProjectsViewModel = hiltViewModel()
@@ -68,19 +86,7 @@ fun ProjectsScreen(onOpenProject: (Project) -> Unit) {
     var searching by remember { mutableStateOf(state.query.isNotEmpty()) }
     var renaming by remember { mutableStateOf<Project?>(null) }
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-
-    fun delete(p: Project) {
-        // A single swipe can be reported more than once.
-        if (!vm.requestDelete(p.id)) return
-        scope.launch {
-            snackbar.currentSnackbarData?.dismiss()
-            val r = snackbar.showSnackbar("Deleted “${p.name}”", actionLabel = "Undo", duration = SnackbarDuration.Short)
-            if (r == SnackbarResult.ActionPerformed) vm.undoDelete(p.id) else vm.commitDelete(p.id)
-        }
-    }
-
-    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { vm.commitPending() } }
+    val delete = rememberProjectDelete(vm, snackbar)
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {

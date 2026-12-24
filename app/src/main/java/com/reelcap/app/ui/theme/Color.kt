@@ -20,8 +20,6 @@ object RC {
 
     /** Grouped cards that sit on a grey ground (Settings). */
     val Card: Color get() = if (dark) Color(0xFF121212) else Color(0xFFFFFFFF)
-    /** Inactive icons in the floating nav bar. */
-    val NavIdle: Color get() = if (dark) Color(0xFF9C9C9C) else Color(0xFF4A4A52)
     /** Caption chips' resting outline on the timeline. */
     val ChipEdge: Color get() = if (dark) Color(0xFF333333) else Color(0xFFD9D9DF)
 

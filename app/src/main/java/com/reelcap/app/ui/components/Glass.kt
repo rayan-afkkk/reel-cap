@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,12 +32,8 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
-import com.reelcap.app.ui.icons.LIcon
-import com.reelcap.app.ui.theme.SmoothCorners
-import com.reelcap.app.ui.icons.LucideIcon
 import com.reelcap.app.ui.theme.Geist
 import com.reelcap.app.ui.theme.RC
-import com.reelcap.app.ui.theme.RCType
 import java.io.File
 
 /**
@@ -56,27 +51,12 @@ fun Modifier.glass(shape: Shape, strong: Boolean = false, elevation: Dp = 10.dp)
 fun Modifier.glassDark(shape: Shape): Modifier =
     this.clip(shape).background(RC.GlassDark).border(1.dp, Color.White.copy(alpha = 0.22f), shape)
 
-/** Small dark glass pill with optional icon, e.g. a duration on a thumbnail. */
-@Composable
-fun GlassTag(text: String, modifier: Modifier = Modifier, icon: LucideIcon? = null) {
-    Row(
-        modifier.height(24.dp).glassDark(SmoothCorners(12.dp)).padding(horizontal = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            LIcon(icon, null, tint = Color.White, size = 12.dp, strokeWidth = 2.2f)
-            HSpacer(4.dp)
-        }
-        Text(text, style = RCType.NavLabel.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold), color = Color.White)
-    }
-}
-
 /** The Edio wordmark: a red "e" (like the icon) followed by "dio". */
 @Composable
-fun Wordmark(modifier: Modifier = Modifier, size: TextUnit = 24.sp, color: Color = RC.TextPrimary) {
+fun Wordmark(modifier: Modifier = Modifier, size: TextUnit = 24.sp, color: Color = RC.TextPrimary, first: Color = RC.Accent) {
     val style = TextStyle(fontFamily = Geist, fontWeight = FontWeight.Black, fontSize = size, letterSpacing = (-0.04).em, color = color)
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text("e", style = style.copy(color = RC.Accent))
+        Text("e", style = style.copy(color = first))
         Text("dio", style = style)
     }
 }

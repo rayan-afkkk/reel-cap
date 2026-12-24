@@ -210,9 +210,9 @@ private val previewPeople = listOf(
     com.reelcap.app.R.drawable.man_d, com.reelcap.app.R.drawable.man_f, com.reelcap.app.R.drawable.man_e,
 )
 
-/** Live looping preview drawn with the real caption renderer. */
+/** Live looping preview drawn with the real caption renderer. [person] picks the photo and shows it from its top, with no edge line. */
 @Composable
-fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height: Dp, modifier: Modifier = Modifier, style: CaptionStyle = template.style, shape: androidx.compose.ui.graphics.Shape = RCShapes.BigCard) {
+fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height: Dp, modifier: Modifier = Modifier, style: CaptionStyle = template.style, shape: androidx.compose.ui.graphics.Shape = RCShapes.BigCard, person: Int? = null) {
     val timeline = remember(template.id, style.uppercase, style.wordsPerLine) {
         CaptionTimeline.sample(
             template.sample, wordMs = 360, keyIndex = template.sample.split(" ").size / 2,
@@ -229,13 +229,13 @@ fun TemplatePreview(template: CaptionTemplate, renderer: CaptionRenderer, height
             .height(height)
             .clip(shape)
             .background(RC.VideoBg)
-            .border(1.dp, RC.Border, shape),
+            .then(if (person == null) Modifier.border(1.dp, RC.Border, shape) else Modifier),
     ) {
-        val man = remember(template.id) { previewPeople[Templates.all.indexOfFirst { it.id == template.id }.coerceAtLeast(0) % previewPeople.size] }
+        val man = person ?: remember(template.id) { previewPeople[Templates.all.indexOfFirst { it.id == template.id }.coerceAtLeast(0) % previewPeople.size] }
         coil.compose.AsyncImage(
             man, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             // Captions at the top need the person lower down.
-            alignment = androidx.compose.ui.BiasAlignment(0f, if (style.basePlace.y < 0.4f) -1f else -0.75f),
+            alignment = androidx.compose.ui.BiasAlignment(0f, if (person != null || style.basePlace.y < 0.4f) -1f else -0.75f),
         )
         Canvas(Modifier.fillMaxSize()) {
             // A light shade under the words keeps every style readable on the photo.
