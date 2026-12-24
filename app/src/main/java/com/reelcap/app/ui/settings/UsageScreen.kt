@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -86,7 +87,10 @@ class UsageViewModel @Inject constructor(
     private val projects: ProjectRepository,
     private val quota: AiQuota,
     private val free: FreeQuota,
+    private val engine: com.reelcap.app.smart.GeminiEngine,
 ) : ViewModel() {
+    init { viewModelScope.launch { engine.refreshUsage() } }
+
     val state: StateFlow<UsageState> = combine(entitlements.isPro, entitlements.hasAi, quota.usage, free.uses, projects.projects) { pro, ai, all, uses, list ->
         val u = quota.thisMonth(all)
         val known = list.orEmpty().associateBy { it.id }
@@ -156,7 +160,7 @@ fun UsageScreen(onBack: () -> Unit) {
             }
 
             if (s.ai && s.rows.isNotEmpty()) item(key = "rows") {
-                Heading("By video", null)
+                Heading("By video", "On this phone")
                 Group {
                     s.rows.forEachIndexed { i, r ->
                         if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 74.dp, end = 16.dp).height(1.dp).background(RC.Border))
@@ -167,7 +171,8 @@ fun UsageScreen(onBack: () -> Unit) {
 
             item(key = "foot") {
                 Text(
-                    "Captions, cuts, pop-ups, built-in scenes and exports never count. If an AI request or scene fails, you get it back.",
+                    "Captions, cuts, pop-ups, built-in scenes and exports never count. If an AI request or scene fails, you get it back." +
+                        if (s.ai) " AI use is shared by every phone on your subscription." else "",
                     style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 18.dp),
                 )
             }

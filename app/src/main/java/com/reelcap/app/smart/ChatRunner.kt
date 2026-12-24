@@ -41,6 +41,9 @@ class ChatRunner @Inject constructor(
 ) {
     private val jobs = ConcurrentHashMap<String, Job>()
 
+    /** Brings the month's use in line with the subscription's other phones. */
+    suspend fun refreshUsage() = engine.refreshUsage()
+
     /** Starts answering whatever is waiting for [projectId], unless that's already happening. */
     fun kick(projectId: String) {
         synchronized(jobs) {
@@ -136,7 +139,7 @@ class ChatRunner @Inject constructor(
                 .takeWhile { it.id != req.id }
                 .filter { it.state == ChatState.DONE && it.reply.isNotEmpty() }
                 .map { ChatPlanner.Turn(it.text, it.reply) }
-            val reply = engine.reply(ChatPlanner.memory(lines) + ChatPlanner.turn(req.text, project, history, brief))
+            val reply = engine.reply(ChatPlanner.memory(lines) + ChatPlanner.turn(req.text, project, history, brief), video = projectId)
             val answer = draw(projectId, req, reply.text, project, lines)
             val took = SystemClock.elapsedRealtime() - started
             val outcome = ChatPlanner.apply(answer, project, lines)

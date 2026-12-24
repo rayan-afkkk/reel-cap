@@ -1,6 +1,7 @@
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { after, NextResponse } from "next/server";
 import { Meter, type Usage } from "@/lib/spend";
+import { counted, LIMITS, over, phoneId, purchaseId, usedBy, zoneOf } from "@/lib/usage";
 import { DRAW_CHECK, DRAW_SYSTEM, drawMessages, drawing, type DrawRequest } from "./scene";
 
 /**
@@ -12,26 +13,23 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 type Msg = { user: boolean; text: string };
-type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string; thinking?: string; review?: string; draw?: DrawRequest; purchase?: { receipt?: string; signature?: string } };
+type Body = { model?: string; system?: string; messages?: Msg[]; maxTokens?: number; install?: string; thinking?: string; review?: string; draw?: DrawRequest; purchase?: { receipt?: string; signature?: string }; video?: string };
 
 /**
  * The AI plan's receipt, checked against Google Play's signature. Only when PLAY_LICENSE_KEY is set in
  * Vercel (Play Console → Monetise with Play → Monetisation setup; it is a public key). Returns an id for
- * the purchase, null when it isn't genuine, or undefined when the check is off.
+ * the purchase, null when it isn't genuine, or undefined when the check is off and there is no receipt.
  */
 function buyer(p: Body["purchase"]): string | null | undefined {
   const key = process.env.PLAY_LICENSE_KEY?.trim();
-  if (!key) return undefined;
+  if (!key) return purchaseId(p) ?? undefined;
   try {
     const receipt = String(p?.receipt ?? "");
     const signature = String(p?.signature ?? "");
     if (!receipt || !signature || receipt.length > 4000) return null;
     const pub = createPublicKey({ key: Buffer.from(key, "base64"), format: "der", type: "spki" });
     if (!verify("RSA-SHA1", Buffer.from(receipt), pub, Buffer.from(signature, "base64"))) return null;
-    const r = JSON.parse(receipt) as { packageName?: string; productId?: string; productIds?: string[]; purchaseToken?: string };
-    const ids = r.productIds ?? (r.productId ? [r.productId] : []);
-    if (r.packageName !== "com.reelcap.app" || !ids.includes("edio_ai") || !r.purchaseToken) return null;
-    return createHash("sha256").update(r.purchaseToken).digest("hex").slice(0, 32);
+    return purchaseId(p);
   } catch {
     return null;
   }
@@ -97,7 +95,8 @@ export async function POST(req: Request) {
   const thinking = draw ? "medium" : typeof body.thinking === "string" && LEVELS.includes(body.thinking) ? body.thinking : null;
   const budget = thinking ? { minimal: 512, low: 2048, medium: 6144, high: 12288 }[thinking]! : 0;
 
-  const bought = reviewer(body.review) ? undefined : buyer(body.purchase);
+  const google = reviewer(body.review);
+  const bought = google ? undefined : buyer(body.purchase);
   if (bought === null) return fail(402, "Spark comes with the AI plan. If you have it, open Settings and tap Restore purchases.");
 
   const day = new Date().toISOString().slice(0, 10);
@@ -107,13 +106,29 @@ export async function POST(req: Request) {
     if (counts[1] > PER_INSTALL_PER_DAY) return fail(429, "That's a lot of requests today. Try again tomorrow.");
   }
 
+  // The month's limit belongs to the subscription, not the phone: a second phone carries on where the first
+  // one stopped. Google's reviewers aren't counted. Reading a video for the first time isn't a request.
+  const who = bought ?? phoneId(install);
+  const what = draw ? "scene" : maxTokens <= 200 ? null : "request";
+  const used = google ? null : await usedBy(who, zoneOf(req));
+  if (used) {
+    if (!draw && over(used.requests, LIMITS.requests)) return fail(429, `You've used all ${LIMITS.requests} AI requests on this subscription this month. They come back on the 1st.`);
+    if (draw && over(used.scenes, LIMITS.scenes)) return fail(429, `You've used all ${LIMITS.scenes} drawn scenes on this subscription this month. They come back on the 1st.`);
+  }
+
   type Part = { text?: string; thought?: boolean };
   type Reply = { candidates?: { content?: { parts?: Part[] } }[]; usageMetadata?: Usage };
   type Content = { role: string; parts: { text: string }[] };
   const history: Content[] = messages.map((m) => ({ role: m.user ? "user" : "model", parts: [{ text: String(m.text).slice(0, 20000) }] }));
 
   // Saved once the answer is on its way, also when a later step fails: Google charges for it all the same.
-  const meter = new Meter(model, draw ? "scene" : "chat");
+  const meter = new Meter(model, draw ? "scene" : "chat", who, String(body.video ?? "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64));
+  /** The answer is good: it counts, and the app hears what the subscription has used on all its phones. */
+  const take = () => {
+    if (!what || google) return used;
+    meter.counts = what;
+    return counted(who, what, used);
+  };
   after(() => meter.save());
 
   const ask = (contents: Content[], think: boolean) => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -170,7 +185,7 @@ export async function POST(req: Request) {
     const two = again instanceof NextResponse ? null : drawing(again.text);
     const svg = two ?? one;
     if (!svg) return fail(502, "Spark couldn't draw that. Try saying it another way.");
-    return NextResponse.json({ svg, first: one, thoughts: first.tokens + (again instanceof NextResponse ? 0 : again.tokens) });
+    return NextResponse.json({ svg, used: take(), first: one, thoughts: first.tokens + (again instanceof NextResponse ? 0 : again.tokens) });
   }
   if (!first.text) return fail(502, "Spark had no answer for that. Try saying it another way.");
   let final = first;
@@ -203,5 +218,5 @@ export async function POST(req: Request) {
     }
   }
   // How much the model thought (tokens), and a short summary of it the app can show.
-  return NextResponse.json({ text: final.text, thoughts: tokens, thought: thought.slice(0, 2000), checked: review });
+  return NextResponse.json({ text: final.text, thoughts: tokens, thought: thought.slice(0, 2000), checked: review, used: take() });
 }

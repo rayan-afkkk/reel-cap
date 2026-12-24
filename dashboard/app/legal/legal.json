@@ -1,5 +1,5 @@
 {
-  "updated": "21 December 2026",
+  "updated": "24 December 2026",
   "privacy": [
     [
       "The short version",
@@ -15,7 +15,7 @@
     ],
     [
       "AI chat (AI plan, beta)",
-      "Only if you use the AI chat: each request you type, the numbered text transcript of that video and a short summary of its current edit are sent through Edio's server (hosted on Vercel), which passes them to Google's Gemini service to work out the edit and keeps nothing. A random ID made by the app (not linked to you) goes with them so requests per phone can be limited. Your video, sound and images are never sent. Google processes this under its Gemini API terms. Not using the chat means nothing is sent."
+      "Only if you use the AI chat: each request you type, the numbered text transcript of that video and a short summary of its current edit are sent through Edio's server (hosted on Vercel), which passes them to Google's Gemini service to work out the edit and keeps none of it. A random ID made by the app and Google Play's receipt for your AI plan go with them, to check the plan and its limits. Edio's server only keeps a count of how many requests and scenes a subscription has used, under a scrambled purchase ID (not your name or email) and stored with PostHog, so the monthly limit is the same on all your phones. Your video, sound and images are never sent. Google processes this under its Gemini API terms. Not using the chat means nothing is sent."
     ],
     [
       "Purchases",

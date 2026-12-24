@@ -101,6 +101,7 @@ fun Graphic.sceneSummary(): String = when (Scenes.kind(this)) {
 fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDraw: (String) -> Unit, onDismiss: () -> Unit) {
     val hasAi by vm.hasAi.collectAsStateWithLifecycle()
     val scenesLeft by vm.scenesLeft.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.refreshAiUsage() }
     val scenes = project.graphics.filter { it.isScene }
     // One picked: the sheet is all about that scene, so its words are in reach without scrolling.
     scenes.firstOrNull { it.id == state.selectedGraphicId }?.let { g ->

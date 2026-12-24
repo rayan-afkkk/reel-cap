@@ -3,7 +3,8 @@ import { posthogConfigured, hogql } from "./posthog";
 
 /**
  * What the AI costs. Every call to Gemini is noted in PostHog with its tokens and an estimate of its
- * price; nothing about the person or their video. Google's own bill is the final word.
+ * price, and a hash of the subscription it counts for (see usage.ts); nothing of what was asked or of the
+ * video. Google's own bill is the final word.
  */
 export const SPEND_EVENT = "spark_cost";
 
@@ -22,7 +23,9 @@ export class Meter {
   input = 0;
   output = 0;
   usd = 0;
-  constructor(private readonly model: string, private readonly kind: "chat" | "scene") {}
+  /** What this takes from the month's limit, set once there is an answer. */
+  counts: "request" | "scene" | null = null;
+  constructor(private readonly model: string, private readonly kind: "chat" | "scene", private readonly who: string, private readonly video: string) {}
 
   add(u: Usage | undefined) {
     const read = u?.promptTokenCount ?? 0;
@@ -49,7 +52,8 @@ export class Meter {
           distinct_id: "spark-server",
           properties: {
             kind: this.kind, model: this.model, calls: this.calls, tokens_in: this.input, tokens_out: this.output,
-            usd: Number(this.usd.toFixed(6)), $process_person_profile: false, $geoip_disable: true,
+            usd: Number(this.usd.toFixed(6)), who: this.who,
+            ...(this.counts ? { counts: this.counts } : {}), ...(this.video ? { video: this.video } : {}), $process_person_profile: false, $geoip_disable: true,
           },
         }),
         cache: "no-store",

@@ -1043,6 +1043,11 @@ class EditorViewModel @Inject constructor(
         .map { aiQuota.check(id) }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, aiQuota.check(id))
 
+    /** The chat or the Scenes sheet was opened: show what is left on the subscription, not just on this phone. */
+    fun refreshAiUsage() {
+        if (hasAi.value) viewModelScope.launch { chatRunner.refreshUsage() }
+    }
+
     fun buyAi(activity: android.app.Activity) {
         com.reelcap.app.analytics.Analytics.event("purchase_start", "ai")
         entitlements.launchAiPurchase(activity)

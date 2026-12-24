@@ -1,6 +1,7 @@
 package com.reelcap.app.smart
 
 import android.content.Context
+import android.os.SystemClock
 import com.reelcap.app.update.Live
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -10,6 +11,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.net.HttpURLConnection
@@ -27,7 +29,7 @@ class ChatException(message: String) : Exception(message)
  * transcript and a line describing the edit.
  */
 @Singleton
-class GeminiEngine @Inject constructor(@ApplicationContext private val context: Context) {
+class GeminiEngine @Inject constructor(@ApplicationContext private val context: Context, private val quota: AiQuota) {
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -46,13 +48,14 @@ class GeminiEngine @Inject constructor(@ApplicationContext private val context: 
     suspend fun generate(messages: List<ChatPlanner.Message>, maxTokens: Int = 700, thinking: String? = null): String =
         reply(messages, maxTokens, thinking).text
 
-    /** Like [generate], with the model's thought summary too. */
-    suspend fun reply(messages: List<ChatPlanner.Message>, maxTokens: Int = 700, thinking: String? = null): Reply = withContext(Dispatchers.IO) {
+    /** Like [generate], with the model's thought summary too. [video] is the project's random id, to count videos. */
+    suspend fun reply(messages: List<ChatPlanner.Message>, maxTokens: Int = 700, thinking: String? = null, video: String? = null): Reply = withContext(Dispatchers.IO) {
         val ai = Live.current.ai
         val reply = post(buildJsonObject {
             put("model", ai.safeModel)
             put("system", ChatPlanner.system(ChatPlanner.designRule(com.reelcap.app.data.PopupDesigns.all) + ai.safeRules))
             put("maxTokens", maxTokens)
+            video?.let { put("video", it) }
             // The model thinks the request through before it answers (set over the air).
             put("thinking", thinking ?: ai.safeThinking)
             put("messages", buildJsonArray { messages.forEach { m -> addJsonObject { put("user", m.fromUser); put("text", m.text) } } })
@@ -74,10 +77,25 @@ class GeminiEngine @Inject constructor(@ApplicationContext private val context: 
         reply["svg"]?.jsonPrimitive?.content?.trim()?.takeIf { it.isNotEmpty() } ?: throw ChatException("${Live.current.ai.safeName} couldn't draw that. Try saying it another way.")
     }
 
+    private var askedAt = 0L
+
+    /** Asks what the subscription has used on all its phones. Says nothing when that can't be told now. */
+    suspend fun refreshUsage(): Unit = withContext(Dispatchers.IO) {
+        val now = SystemClock.elapsedRealtime()
+        if (askedAt != 0L && now - askedAt < 60_000) return@withContext
+        if (context.getSharedPreferences("ai_plan", Context.MODE_PRIVATE).getString("receipt", null) == null) return@withContext
+        askedAt = now
+        try {
+            post(JsonObject(emptyMap()), "/usage")
+        } catch (e: ChatException) {
+            askedAt = 0L
+        }
+    }
+
     /** Sends [request] with this install's id and proof of the plan, and returns the answer. */
-    private fun post(request: JsonObject): JsonObject {
+    private fun post(request: JsonObject, path: String = ""): JsonObject {
         val ai = Live.current.ai
-        val endpoint = ai.safeEndpoint ?: throw ChatException("${ai.safeName} isn't switched on yet.")
+        val endpoint = ai.safeEndpoint?.let { it.trimEnd('/') + path } ?: throw ChatException("${ai.safeName} isn't switched on yet.")
         val body = buildJsonObject {
             request.forEach { (k, v) -> put(k, v) }
             put("install", install)
@@ -104,6 +122,9 @@ class GeminiEngine @Inject constructor(@ApplicationContext private val context: 
             val reply = runCatching { json.parseToJsonElement(text) as JsonObject }.getOrNull()
             if (code !in 200..299) {
                 throw ChatException(reply?.get("error")?.jsonPrimitive?.content ?: "${ai.safeName} couldn't answer right now. Try again in a minute.")
+            }
+            (reply?.get("used") as? JsonObject)?.let { u ->
+                runCatching { json.decodeFromJsonElement<AiUsage.Shared>(u) }.getOrNull()?.let(quota::share)
             }
             return reply ?: throw ChatException("${ai.safeName} couldn't answer right now. Try again in a minute.")
         } catch (e: java.io.IOException) {

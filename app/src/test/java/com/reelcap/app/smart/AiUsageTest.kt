@@ -40,4 +40,19 @@ class AiUsageTest {
         // Asking for scenes is still a request like any other.
         assertEquals(3, u.take("a").take("a").take("b").requestsUsed())
     }
+
+    @Test fun aSecondPhoneCarriesOnWhereTheFirstStopped() {
+        val s = AiUsage.Shared("2026-12", requests = 299, scenes = 60, videos = 30)
+        val u = AiUsage("2026-12", shared = s).on("2026-12")
+        assertEquals(60, u.scenesUsed())
+        assertFalse(u.check("new", 30, 10).allowed) // 30 videos were already edited, on the other phone
+        assertTrue(u.take("a").check("a", 30, 10).allowed)
+        assertEquals(1, u.take("a").check("a", 30, 10).promptsLeft)
+        assertFalse(u.take("a").copy(shared = s.copy(requests = 300)).check("a", 30, 10).allowed)
+        // What this phone counted itself still stands when the endpoint knows less.
+        assertEquals(2, AiUsage("2026-12", shared = AiUsage.Shared("2026-12", requests = 1)).take("a").take("a").requestsUsed())
+        // And last month's numbers don't carry over.
+        assertEquals(0, u.on("2027-01").requestsUsed())
+        assertTrue(u.on("2027-01").check("new", 30, 10).allowed)
+    }
 }
