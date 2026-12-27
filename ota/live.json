@@ -67,7 +67,9 @@
       "closeSeconds": 5,
       "imageUrl": null
     },
-    "words": {},
+    "words": {
+      "You're all caught up.": "We've reached 2 testers in alpha testing!\nThanks for being one of the first."
+    },
     "hideTools": [],
     "hideTemplates": [],
     "hideSounds": []

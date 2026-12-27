@@ -170,6 +170,13 @@ once more, for example when the app is public on Play (testers' ratings stay pri
 Keep it neutral: Google doesn't allow asking for 5 stars or giving something in return.
 Pictures for cards go in `dashboard/public/live-art/`.
 
+News behind the bell on Home: the Activity list says "You're all caught up." when no video is being made. Change those words
+(builds 154+); `\n` starts a new line, about 40 characters fit on one. Take the entry out to get the usual line back.
+
+```json
+"ui": { "words": { "You're all caught up.": "We've reached 2 testers in alpha testing!\nThanks for being one of the first." } }
+```
+
 ```json
 "ui": { "banners": [{ "id": "rate-1", "title": "Rate Edio", "message": "Tell us what you like and what to fix next.", "imageUrl": "https://reel-cap-dashboard.vercel.app/live-art/rate.jpg", "link": "https://play.google.com/store/apps/details?id=com.reelcap.app", "button": "Rate on Google Play" }] }
 ```

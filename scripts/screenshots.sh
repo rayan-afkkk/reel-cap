@@ -262,6 +262,7 @@ if [ "$ONLY" = home ]; then
   month=$(adb shell date +%Y-%m | tr -d '\r')
   launch --ez debug_onboarding_done true --es debug_model tiny --es debug_consent allow; sleep 5; back; sleep 1
   launch --es debug_tab home; shot h01_free_empty 10
+  tap_text "Activity" && { shot h01b_activity 2; back; sleep 1; }
   launch --es debug_tab projects; shot h02_projects_empty 2
   launch --es debug_tab settings; shot h03_settings_free 3; tap_text "Usage"; shot h04_usage_free 2.5; back; sleep 1
   launch --es debug_tab home; sleep 2; adb push talk.mp4 /data/local/tmp/test.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/test.mp4
