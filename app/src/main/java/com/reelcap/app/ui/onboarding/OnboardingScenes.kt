@@ -45,8 +45,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -62,17 +60,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.reelcap.app.R
 import com.reelcap.app.caption.CaptionRenderer
 import com.reelcap.app.caption.CaptionTimeline
+import com.reelcap.app.caption.RenderGraphic
 import com.reelcap.app.caption.RenderGroup
 import com.reelcap.app.caption.RenderWord
+import com.reelcap.app.caption.TitleRenderer
 import com.reelcap.app.data.CaptionPlace
 import com.reelcap.app.data.CaptionStyle
 import com.reelcap.app.data.Effects
+import com.reelcap.app.data.Graphic
+import com.reelcap.app.data.GraphicType
 import com.reelcap.app.data.Templates
+import com.reelcap.app.data.TitleKind
+import com.reelcap.app.data.TitleMark
+import com.reelcap.app.data.TitleRow
 import com.reelcap.app.ui.components.Text
 import com.reelcap.app.ui.components.VSpacer
 import com.reelcap.app.ui.components.pressScale
@@ -217,7 +221,7 @@ internal fun WelcomeStep(renderer: CaptionRenderer, ai: Boolean) {
     }
     PhotoStep(
         "Talk. We do\nthe editing.",
-        if (ai) "Captions, cuts and pop-ups in minutes. Want a change? Just tell the AI." else "Captions, cuts and pop-ups, made for you in minutes.",
+        if (ai) "Captions, titles and cuts in minutes. Want a change? Just tell the AI." else "Captions, titles and cuts, made for you in minutes.",
         photo = {
             people.forEachIndexed { i, p ->
                 Box(Modifier.graphicsLayer { alpha = shown(i, clock.value) }) {
@@ -406,57 +410,41 @@ private fun Bubble(text: String, key: Boolean) {
     }
 }
 
-// ─────────────────────────────── Pop-ups ───────────────────────────────
+// ─────────────────────────────── Titles ───────────────────────────────
 
-private val rise = listOf(0.08f, 0.2f, 0.15f, 0.34f, 0.3f, 0.5f, 0.46f, 0.7f, 0.66f, 0.96f)
-
-/** A number is said, and a card with a chart lands and counts up to it. */
+/** Three titles build up word by word over the speaker, drawn by the same code that draws them in a video. */
 @Composable
 internal fun PopUpsStep(renderer: CaptionRenderer) {
-    val clock = rememberLoopClock(5200)
-    val line = remember { caption("we made *fifty *thousand", look("hormozi"), "p", per = 420, startMs = 200) }
-    // Only the number is text, so only it is recomposed while it counts.
-    val amount by remember { derivedStateOf { (50 * ease((clock.value - 1300f) / 1300f)).roundToInt() } }
+    val per = 2500L
+    val clock = rememberLoopClock(per * 3)
+    val film = remember {
+        val rows = listOf(
+            listOf(TitleRow("I made"), TitleRow("$50,000", TitleKind.BIG, 420), TitleRow("in one year", TitleKind.SMALL, 1050)),
+            listOf(TitleRow("Step 01", TitleKind.CHIP), TitleRow("Hook them", TitleKind.LINE, 320), TitleRow("in 3 seconds", TitleKind.BIG, 900)),
+            listOf(TitleRow("Talent", TitleKind.LINE, 0, mark = TitleMark.STRIKE, markMs = 620), TitleRow("Consistency", TitleKind.BIG, 900)),
+        )
+        val said = listOf("I made fifty thousand dollars", "Step one hook them fast", "It's not talent it's consistency")
+        val style = look(Templates.CREATOR).copy(place = CaptionPlace(0.5f, 0.565f, 1.1f))
+        val titles = rows.mapIndexed { i, r ->
+            val g = Graphic("t$i", GraphicType.TITLE, i * per, per, x = 0.5f, y = 0.42f, scale = 1.28f, rows = r)
+            RenderGraphic(g, i * per, (i + 1) * per - 60, TitleRenderer.beats(r))
+        }
+        val words = said.flatMapIndexed { i, t -> caption(t, style, "t$i", per = 340, startMs = i * per + 120).timeline.groups }
+        Caption(style, CaptionTimeline(words, emptyList(), per * 3, titles))
+    }
     PhotoStep(
-        "Say a number, get a pop-up",
-        "Prices, growth and steps turn into charts and cards you can move and restyle.",
+        "Big titles, right\non your words",
+        "Steps, prices and key points show up as you say them. Change them or turn them off.",
         photo = { Photo(R.drawable.man_c) },
     ) {
-        CaptionLine(renderer, clock, 104.dp) { t -> line to t.coerceAtMost(line.timeline.durationMs - 401) }
-        VSpacer(12.dp)
-        Column(
-            Modifier.padding(horizontal = 22.dp).fillMaxWidth()
-                .graphicsLayer {
-                    val t = clock.value
-                    val s = CaptionRenderer.popCurve(t - 1040)
-                    scaleX = s; scaleY = s
-                    alpha = c01((t - 1040f) / 90f) - ease((t - 4950f) / 220f)
-                }
-                .clip(SmoothCorners(22.dp)).background(Color.White).padding(18.dp),
-        ) {
-            Text("Revenue this year", style = RCType.Meta.copy(fontSize = 14.sp, fontWeight = FontWeight.Medium), color = Color(0xFF66666E))
-            Text(
-                if (amount == 0) "\$0" else "\$$amount,000",
-                style = RCType.ScreenTitle.copy(fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.03).em, lineHeight = 38.sp), color = Color(0xFF111114),
-            )
-            VSpacer(8.dp)
-            Canvas(Modifier.fillMaxWidth().height(58.dp)) {
-                val p = Path()
-                rise.forEachIndexed { i, v ->
-                    val x = size.width * i / (rise.size - 1)
-                    val y = size.height * (1f - v)
-                    if (i == 0) p.moveTo(x, y) else {
-                        val px = size.width * (i - 1) / (rise.size - 1)
-                        p.cubicTo((px + x) / 2f, size.height * (1f - rise[i - 1]), (px + x) / 2f, y, x, y)
-                    }
-                }
-                val m = PathMeasure().apply { setPath(p, false) }
-                val part = Path()
-                m.getSegment(0f, m.length * ease((clock.value - 1300f) / 1300f), part, true)
-                drawPath(part, Color(0xFF12804A), style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
+        Canvas(Modifier.fillMaxWidth().height(196.dp)) {
+            // A whole 9:16 frame, of which only the part with the words is in view.
+            val w = size.width.toInt(); val h = w * 16 / 9
+            withTransform({ translate(0f, size.height / 2f - h * 0.465f) }) {
+                drawIntoCanvas { renderer.draw(it.nativeCanvas, w, h, clock.value, film.timeline, film.style, plain) }
             }
         }
-        VSpacer(24.dp)
+        VSpacer(6.dp)
     }
 }
 

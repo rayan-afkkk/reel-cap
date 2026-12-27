@@ -268,7 +268,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         captionWords(speak, other),
                         "Style picked for " + (makeOpts.getOrNull(make)?.label?.lowercase() ?: "your videos"),
                         "Silence cuts and auto zoom on",
-                        "Pop-ups and B-roll ideas on",
+                        "Titles and B-roll ideas on",
                     ),
                 ) {
                     applyAnswers()
@@ -279,7 +279,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         "Captions" to captionWords(speak, other),
                         "Style" to (com.reelcap.app.data.Templates.byId(templateId())?.name ?: "Creator"),
                         "Silences" to "Cut for you",
-                        "Pop-ups" to "On",
+                        "Titles" to "On key points",
                         if (ai.on) "AI chat" to "With Pro + AI" else null,
                     ),
                     vm = vm,
