@@ -36,7 +36,7 @@ object SmartPlanner {
         "stethoscope", "brain", "sparkles", "scissors", "shirt", "book-open", "graduation-cap",
         "languages", "flask-conical", "plane", "map-pin", "waves", "tent", "mountain", "car", "house",
         "hammer", "sprout", "paw-print", "baby", "heart", "gem", "hand-heart", "trophy", "medal", "bike",
-        "target", "clock", "calendar", "timer", "trending-up", "piggy-bank", "landmark", "bitcoin",
+        "target", "clock", "calendar", "timer", "trending-up", "trending-down", "bell", "piggy-bank", "landmark", "bitcoin",
         "flame", "zap", "star", "smile", "triangle-alert", "lock", "gift", "sun",
         "cpu", "globe", "message-circle", "crown", "tv", "badge-check",
     )

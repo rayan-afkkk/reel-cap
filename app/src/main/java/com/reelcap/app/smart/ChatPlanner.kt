@@ -100,7 +100,7 @@ title|LINE|ROW;ROW;ROW      big words over the speaker's head on that line, each
 titles|on and titles|off   write titles over the head for the whole video from what is said, or take them out and use pop-ups
 pop|LINE|Label|icon        a small pop-up naming the thing said on that line
 notify|LINE|App|Title|Message|icon   a phone notification that drops in from the top of the screen at that line, as if the viewer's own phone got it. App: who sends it,
-                           1 to 3 words. Title: up to 5 words. Message: one short line, spoken to the viewer
+                           1 to 3 words. Title: what happened, up to 5 words ("Your score just dropped", never only "Alert"). Message: a full short sentence to the viewer
 list|LINE|A;B;C            a list, when the speaker lists 3 or more things
 quote|LINE|Quote           the punchline on screen, in the speaker's words
 cta|LINE|Text              a follow or save prompt
@@ -557,7 +557,7 @@ Rules:
                     val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
                     // "notify|5|Title|Message" without the app still works.
                     val said = parts.drop(2).toMutableList()
-                    val icon = said.lastOrNull()?.lowercase()?.takeIf { it in SmartPlanner.ICONS || it == "bell" }?.also { said.removeAt(said.lastIndex) }
+                    val icon = said.lastOrNull()?.lowercase()?.takeIf { it in SmartPlanner.ICONS }?.also { said.removeAt(said.lastIndex) }
                     val app = if (said.size > 2) said.removeAt(0).take(24) else ""
                     val title = said.firstOrNull()?.take(60)?.takeIf { it.length >= 2 } ?: continue
                     val message = said.getOrNull(1).orEmpty().take(120)

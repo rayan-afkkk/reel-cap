@@ -36,6 +36,7 @@ object Lucide {
     val Palette = LucideIcon("palette", listOf("M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z", "M13 6.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0", "M17 10.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0", "M6 12.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0", "M8 7.5a0.5 0.5 0 1 0 1 0a0.5 0.5 0 1 0 -1 0"))
     val Scissors = LucideIcon("scissors", listOf("M3 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M8.12 8.12 12 12", "M20 4 8.12 15.88", "M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0", "M14.8 14.8 20 20"))
     val TrendingUp = LucideIcon("trending-up", listOf("M22 7 13.5 15.5 8.5 10.5 2 17", "M16 7h6v6"))
+    val TrendingDown = LucideIcon("trending-down", listOf("M22 17 13.5 8.5 8.5 13.5 2 7", "M16 17h6v-6"))
     val ChartColumn = LucideIcon("chart-column", listOf("M3 3v16a2 2 0 0 0 2 2h16", "M18 17V9", "M13 17V5", "M8 17v-3"))
     val Hash = LucideIcon("hash", listOf("M4 9h16", "M4 15h16", "M10 3 8 21", "M16 3l-2 18"))
     val Percent = LucideIcon("percent", listOf("M19 5 5 19", "M4 6.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0", "M15 17.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0"))

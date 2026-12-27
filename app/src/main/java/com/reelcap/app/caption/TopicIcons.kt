@@ -18,7 +18,7 @@ object TopicIcons {
         "leaf" to Lucide.Leaf, "house" to Lucide.House, "heart" to Lucide.Heart,
         "target" to Lucide.Target, "clock" to Lucide.Clock, "calendar" to Lucide.Calendar,
         "book-open" to Lucide.BookOpen, "graduation-cap" to Lucide.GraduationCap, "trophy" to Lucide.Trophy,
-        "trending-up" to Lucide.TrendingUp, "flame" to Lucide.Flame, "triangle-alert" to Lucide.TriangleAlert,
+        "trending-up" to Lucide.TrendingUp, "trending-down" to Lucide.TrendingDown, "flame" to Lucide.Flame, "triangle-alert" to Lucide.TriangleAlert,
         "lock" to Lucide.Lock, "brain" to Lucide.Brain, "gift" to Lucide.Gift,
         "building-2" to Lucide.Building2, "mountain" to Lucide.Mountain, "camera" to Lucide.Camera,
         "sparkles" to Lucide.Sparkles, "palette" to Lucide.Palette, "scissors" to Lucide.Scissors,
