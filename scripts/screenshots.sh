@@ -316,7 +316,7 @@ tap_text "Caption letters"; shot 08i_settings_letters 1.5; tap_text "Original" |
 tap_text "Caption letters"; sleep 1.5; tap_text "A to Z" || back; sleep 1
 tap_text "Language"; sleep 1.5; tap_text "Auto" || back; sleep 1
 tap_text "Caption quality"; shot 08j_settings_quality 1.5; back; sleep 1
-scroll_down; sleep 1; tap_text "Automatic edits"; sleep 1; tap_text "Export quality"; shot 08k_settings_open 1.5
+scroll_down; sleep 1; scroll_down 40; sleep 1; tap_text "Automatic edits"; sleep 1; tap_text "Export quality"; shot 08k_settings_open 1.5
 tap_text "Auto zoom"; sleep 1; tap_text "Auto zoom"; sleep 1
 tap_text "4K"; sleep 1; tap_text "1080p"; sleep 1; scroll_down 50; sleep 1; tap_text "24 fps"; sleep 1; tap_text "30 fps"; sleep 1
 scroll_down 25; shot 08l_settings_theme 1.5

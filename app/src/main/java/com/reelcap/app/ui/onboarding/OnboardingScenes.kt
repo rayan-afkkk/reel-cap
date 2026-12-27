@@ -434,10 +434,10 @@ private fun film(style: EditStyle): Caption {
     )
     val list = said.indices.map { i ->
         val from = i * FILM_PER
-        if (titles) RenderGraphic(Graphic("t$i", GraphicType.TITLE, from, FILM_PER, x = 0.5f, y = 0.42f, scale = 1.28f, rows = rows[i]), from, from + FILM_PER - 60, TitleRenderer.beats(rows[i]))
-        else RenderGraphic(cards[i].copy(atMs = from, x = 0.5f, y = 0.42f), from + 420, from + FILM_PER - 60)
+        if (titles) RenderGraphic(Graphic("t$i", GraphicType.TITLE, from, FILM_PER, x = 0.5f, y = 0.405f, scale = 1.28f, rows = rows[i]), from, from + FILM_PER - 60, TitleRenderer.beats(rows[i]))
+        else RenderGraphic(cards[i].copy(atMs = from, x = 0.5f, y = 0.405f), from + 420, from + FILM_PER - 60)
     }
-    val captions = look(style.captions).copy(place = CaptionPlace(0.5f, 0.565f, if (titles) 1.1f else 0.85f))
+    val captions = look(style.captions).copy(place = CaptionPlace(0.5f, 0.54f, if (titles) 1.1f else 0.85f))
     val words = said.flatMapIndexed { i, t -> caption(t, captions, "t$i", per = 340, startMs = i * FILM_PER + 120).timeline.groups }
     return Caption(captions, CaptionTimeline(words, emptyList(), FILM_PER * 3, list))
 }
