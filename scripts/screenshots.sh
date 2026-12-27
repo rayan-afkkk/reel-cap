@@ -292,8 +292,8 @@ tap_text "Usage"; shot 08t_usage 2.5; back; sleep 1
 # Every choice in Settings: open it, change it, see the change.
 tap_text "Pop-ups"; shot 08f_settings_popups 3; tap_text "Big titles"; shot 08f2_settings_titles 2
 scroll_down 45; sleep 1
-tap_text "Change"; shot 08g_settings_style 3; tap_text "Karaoke" || back; sleep 1.5; shot 08g2_settings_style_set 1
-tap_text "Change"; sleep 4; tap_text "One Word" || back; sleep 1.5
+tap_text "Change"; shot 08g_settings_style 3; tap_text "Bold Pop" || back; sleep 1.5; shot 08g2_settings_style_set 1
+tap_text "Change"; sleep 4; tap_text "Creator" || back; sleep 1.5
 tap_text "Language"; shot 08h_settings_language 1.5; tap_text "Hindi" || back; sleep 1
 tap_text "Caption letters"; shot 08i_settings_letters 1.5; tap_text "Original" || back; sleep 1
 tap_text "Caption letters"; sleep 1.5; tap_text "A to Z" || back; sleep 1
@@ -301,7 +301,7 @@ tap_text "Language"; sleep 1.5; tap_text "Auto" || back; sleep 1
 tap_text "Caption quality"; shot 08j_settings_quality 1.5; back; sleep 1
 scroll_down; sleep 1; tap_text "Automatic edits"; sleep 1; tap_text "Export quality"; shot 08k_settings_open 1.5
 tap_text "Auto zoom"; sleep 1; tap_text "Auto zoom"; sleep 1
-tap_text "4K"; sleep 1; tap_text "1080p"; sleep 1; tap_text "24 fps"; sleep 1; tap_text "30 fps"; sleep 1
+tap_text "4K"; sleep 1; tap_text "1080p"; sleep 1; scroll_down 50; sleep 1; tap_text "24 fps"; sleep 1; tap_text "30 fps"; sleep 1
 scroll_down 25; shot 08l_settings_theme 1.5
 launch --ez debug_theme_setting true; sleep 1; tap_text "Dark"; shot 08m_settings_dark_picked 3; tap_text "Light"; sleep 1.5; launch --ez debug_dark false; sleep 1
 scroll_down 20; shot 08n_settings_end 1.5
