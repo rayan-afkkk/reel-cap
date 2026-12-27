@@ -143,14 +143,26 @@ class EditorViewModel @Inject constructor(
     private var saveJob: Job? = null
     private var playlistKey: List<Segment>? = null
 
-    private val _framed = MutableStateFlow(false)
-    /** The preview has drawn a frame; until then the video's thumbnail stands in for it. */
-    val framed: StateFlow<Boolean> = _framed.asStateFlow()
     private var playerRetries = 0
+    /** The preview has a new surface. While paused it gets one single frame, and a phone can lose that one: it stayed
+     *  black until something moved. So the first frame on a new surface is asked for a second time. */
+    private var newSurface = true
+
+    private fun drawAgain() {
+        if (player.playWhenReady || player.playbackState != Player.STATE_READY) return
+        // A seek to the very same spot does nothing.
+        player.seekTo(player.currentPosition + 1)
+    }
 
     val player: ExoPlayer = ExoPlayer.Builder(context).build().apply {
         addListener(object : Player.Listener {
-            override fun onRenderedFirstFrame() { _framed.value = true; playerRetries = 0 }
+            override fun onRenderedFirstFrame() {
+                playerRetries = 0
+                if (!newSurface) return
+                newSurface = false
+                viewModelScope.launch { delay(300); drawAgain() }
+            }
+            override fun onSurfaceSizeChanged(width: Int, height: Int) { if (width == 0 || height == 0) newSurface = true }
             // Phones take the video decoder back when another app needs it (the camera, a call): start it again where it was.
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 android.util.Log.w("EdioPlayer", "Preview stopped: ${error.errorCodeName}", error)
