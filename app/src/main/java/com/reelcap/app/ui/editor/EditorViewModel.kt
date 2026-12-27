@@ -281,7 +281,9 @@ class EditorViewModel @Inject constructor(
 
     init {
         startSoundCues()
-        viewModelScope.launch {
+        // Posted, never run on the spot: when the project was read in no time, this went on while the editor was still
+        // being made, and used things further down this class that didn't exist yet.
+        viewModelScope.launch(Dispatchers.Main) {
             // Before loading, so a chat answer finishing in the background waits for this editor to apply it.
             chatStore.attach(id)
             var p = repo.load(id) ?: run { _gone.value = true; return@launch }

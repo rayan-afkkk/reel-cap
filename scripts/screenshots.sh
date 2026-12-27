@@ -38,6 +38,9 @@ frames() {
     /Total frames rendered:/ && !t {t=$4} /Janky frames:/ && !j {j=$3" "$4} /50th percentile:/ && !a {a=$3} /90th percentile:/ && !b {b=$3} /95th percentile:/ && !c {c=$3}
     END {print "FRAMES " n ": " t " frames, janky " j ", 50th " a ", 90th " b ", 95th " c}'
 }
+# Crashes so far, kept before the phone's log is emptied for the next part: emptying it hid them.
+keep_crashes() { timeout 20 adb logcat -d -b crash 2>/dev/null | grep -v "^---" >> "$OUT/crash-log.txt" || true; }
+clear_log() { keep_crashes; adb logcat -c || true; }
 shot() { sleep "${2:-0}"; clear_anr; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
 launch() { adb shell am start -n "$ACT" "$@" >/dev/null; }
 tap() { adb shell input tap "$1" "$2"; }
@@ -122,7 +125,7 @@ print(max(max(d[o + (y * w + x) * 4 : o + (y * w + x) * 4 + 3]) for y in range(h
   player_log() { timeout 20 adb logcat -d -v time | grep -iE "EdioPlayer|MediaCodec|CCodec|BufferQueue|TextureView|SurfaceTexture|goldfish|c2\." | tail -${2:-45} | cut -c1-210 | sed "s/^/OPENLOG $1 /"; }
   black=0; opens=24
   for i in $(seq 1 $opens); do
-    launch --es debug_tab projects; sleep 1.5; adb logcat -c || true
+    launch --es debug_tab projects; sleep 1.5; clear_log
     launch --es debug_open editor; sleep 6; b=$(bright)
     if [ "$b" -lt 24 ]; then
       black=$((black + 1)); shot open_black_$i 0; sleep 4; echo "OPEN $i black ($b), 4 s later $(bright)"
@@ -362,7 +365,7 @@ if [ "$ONLY" = home ]; then
   frames_start; for t in templates projects settings home; do launch --es debug_tab $t; sleep 1; done; frames "changing tabs"
   # Leave the app the way a person does, come back on the export screen, and export for real.
   launch --es debug_tab home; sleep 2; back; back; sleep 2; shot h18_left 0
-  adb logcat -c || true; T0=$(date +%s); launch --es debug_open export
+  clear_log; T0=$(date +%s); launch --es debug_open export
   for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
     adb exec-out screencap -p > "$OUT/h19_open_$i.png"; echo "shot h19_open_$i"
     if tap_text "Export video"; then echo "EXPORTBTN pressed after $(($(date +%s) - T0))s"; break; fi
@@ -553,7 +556,7 @@ if [ -f test.mp4 ]; then
   launch --ez debug_clear_broll true; sleep 2
   shot 17f_speaker_only 1
   # Camera follow: find the speaker, then export with it on.
-  adb logcat -c || true
+  clear_log
   launch --ez debug_follow true; sleep 2; shot 17g_follow_running 0
   for _ in $(seq 1 40); do adb logcat -d -s EdioFollow:* | grep -q "found" && break; sleep 3; done
   timeout 20 adb logcat -d -s EdioFollow:* -v raw | sed 's/^/FOLLOW /'
@@ -705,7 +708,7 @@ PREVIEW_APK=app/build/outputs/apk/preview/app-preview.apk
 if [ -f "$PREVIEW_APK" ]; then
   PPKG=com.reelcap.app.preview
   adb install -r -g "$PREVIEW_APK" >/dev/null
-  adb logcat -c || true
+  clear_log
   pstart() { adb shell am start -n "$PPKG/com.reelcap.app.MainActivity" "$@" >/dev/null; }
   pstart; shot 90_preview_launch 6
   pstart --ei debug_step 7; shot 91_preview_onboarding 3
@@ -722,7 +725,7 @@ if [ -f "$PREVIEW_APK" ]; then
     # Its button reads "Open in editor" once the captions are done: opening sooner would show none.
     for _ in $(seq 1 24); do
       sleep 8; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1
-      adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "Your reel is ready" && { echo "PREVIEW captions ready"; break; }
+      adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "Open in editor" && { echo "PREVIEW captions ready"; break; }
     done
     shot 94_preview_processing 0
     pstart --es debug_open editor; shot 95_preview_editor 8
@@ -733,7 +736,7 @@ if [ -f "$PREVIEW_APK" ]; then
   sed 's/^/CRASH preview /' "$OUT/preview-crash-log.txt" | head -120
 fi
 
-timeout 20 adb logcat -d -b crash > "$OUT/crash-log.txt" || true
+keep_crashes
 echo "CRASHES debug: $(grep -c 'FATAL EXCEPTION\|Fatal signal' "$OUT/crash-log.txt" || true)"
 sed 's/^/CRASH /' "$OUT/crash-log.txt" | head -120
 timeout 20 adb logcat -d -t 3000 > "$OUT/logcat.txt" || true

@@ -189,6 +189,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         if (alpha <= 0.01f) return
         val pop = if (calm) 1f else (0.95f + 0.05f * inK) * (1f - 0.03f * outK)
         val rise = if (calm) 0f else ((1f - inK) * 2.5f - outK * 1.5f) * u
+        sharp = hasEmoji(g.label)
         frameBlur = if (calm) 0f else max(1f - inK, outK) * FOCUS_BLUR * u
 
         // Graphics sit away from the captions.
@@ -389,6 +390,14 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
 
     // How soft the whole graphic is this frame (entering or leaving), in layout units.
     private var frameBlur = 0f
+    /** This graphic has an emoji: a blurred one is drawn as a plain white shape, so it comes in sharp. */
+    private var sharp = false
+
+    private fun hasEmoji(s: String): Boolean {
+        for (ch in s) if (ch.isSurrogate() || ch in '\u2600'..'\u27BF' || ch in '\u2B00'..'\u2BFF' || ch == '\uFE0F') return true
+        return false
+    }
+
     private val softPaints by lazy { arrayOf(card, border, fill, shade, text, line, iconPaint) }
 
     /** Blurs everything drawn with the shared paints by [px] (0 = sharp). Android 8 preview only fades. */
@@ -1822,6 +1831,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
 
     /** Soft-focus filter for the blur-in / blur-out; cached per whole pixel. Ignored on Android 8 hardware canvases. */
     private fun blurOf(px: Float): BlurMaskFilter? {
+        if (sharp) return null
         val r = px.toInt()
         if (r < 1) return null
         return blurs.getOrPut(r) { BlurMaskFilter(r.toFloat(), BlurMaskFilter.Blur.NORMAL) }
