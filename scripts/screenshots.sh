@@ -58,8 +58,9 @@ project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json
 
 # ONLY=chat: just the AI chat's edits, seen on the video, then the shrunk build further down.
 # ONLY=scenes: just the full-screen scenes, in the editor and in an exported file, then the shrunk build.
+# ONLY=titles: just the words above the speaker, in the editor, the chat and an exported file, then the shrunk build.
 ONLY=${ONLY:-}
-if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ]; then
+if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
   VIDEO=test.mp4; [ "$ONLY" = scenes ] && VIDEO=talk.mp4
   adb push $VIDEO /data/local/tmp/test.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/test.mp4
@@ -85,6 +86,44 @@ if [ "$ONLY" = chat ]; then
     sleep 35; shot "88q${n}_chat" 0; back; shot "88q${n}_editor" 3
     echo "CHAT $n badge $(project_json | grep -o '"badge":{[^}]*}' | head -1) outro $(project_json | grep -o '"outro":{[^}]*}' | head -1)"
   done
+fi
+if [ "$ONLY" = titles ]; then
+  titles() { project_json | python3 -c '
+import sys, json
+p = json.load(sys.stdin); ts = [g for g in p["graphics"] if g["type"] == "TITLE"]
+print(sys.argv[1], "titles", len(ts), "others", len(p["graphics"]) - len(ts), "captions", p["style"].get("templateId"))
+if len(sys.argv) > 2:
+    for g in ts: print("  TITLE", g["atMs"], g["durationMs"], " / ".join(r.get("kind", "LINE") + ":" + r.get("text", "") for r in g["rows"]))' "$@" || true; }
+  titles "found by the app:" all
+  shot 60_editor 1
+  for gi in $(seq 0 11); do launch --ei debug_graphic $gi; shot 61_title_$gi 2; done
+  launch --es debug_panel none; sleep 1; launch --ei debug_seek 0; sleep 2
+  frames_start; tap $((W / 2)) $((H * 30 / 100)); sleep 5; frames "playing with titles"; tap $((W / 2)) $((H * 30 / 100)); sleep 1
+  launch --es debug_panel Brief; shot 62_brief 3; launch --es debug_panel none; sleep 1
+  launch --es debug_panel Looks; shot 62b_looks 3; launch --es debug_panel none; sleep 1
+  launch --es debug_panel Style; shot 62c_style 3; launch --es debug_panel none; sleep 1
+  launch --es debug_panel Graphics; shot 63_graphics 3
+  tap_text "Pop-ups"; sleep 2; titles "after Pop-ups:"; shot 63b_popups 1
+  tap_text "Nothing"; sleep 2; titles "after Nothing:"
+  tap_text "Titles"; sleep 2; titles "after Titles:"; shot 63c_titles 1
+  launch --ei debug_graphic 1; sleep 2; launch --es debug_panel Graphics; shot 64_fields 3
+  adb shell input swipe $((W / 2)) $((H * 90 / 100)) $((W / 2)) $((H * 68 / 100)) 300; shot 64b_fields 1.5
+  adb shell input swipe $((W / 2)) $((H * 90 / 100)) $((W / 2)) $((H * 68 / 100)) 300; shot 64c_fields 1.5
+  launch --es debug_panel none; sleep 1
+  launch --es debug_add_graphic TITLE:0@900; shot 65_added 3; titles "after adding one:"
+  n=0
+  for q in "Add a title that says watch this until the end when the video starts" "Take the titles out" "Bring the titles back"; do
+    n=$((n + 1)); launch --es debug_chat "'$q'"; sleep 25; shot 66q${n}_chat 0; back; shot 66q${n}_editor 2; titles "chat $n:" all
+  done
+  launch --es debug_open export; sleep 5; tap $((W / 2)) $((H - NAV - $(dp 40)))
+  for _ in $(seq 1 60); do project_json | grep -q '"status":"EXPORTED"' && { echo "export done"; break; }; sleep 5; done
+  shot 67_export 2
+  mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
+  MP4=$(find export -name '*.mp4' | head -1)
+  if [ -n "$MP4" ]; then
+    ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
+    ffmpeg -loglevel error -y -i "$MP4" -vf "scale=540:-2" -c:v libx264 -crf 28 -preset veryfast -c:a aac -b:a 64k "$OUT/titles_export.mp4" && echo "shot titles_export.mp4"
+  else echo "EXPORT no file found"; fi
 fi
 if [ "$ONLY" = scenes ]; then
   echo "FOUND $(project_json | grep -o '"type":"[A-Z]*","atMs":[0-9]*,"durationMs":[0-9]*,"value":[0-9.]*\|"label":"[^"]*"\|"design":[0-9]*' | tr '\n' ' ' | cut -c1-3000)"
