@@ -6,27 +6,27 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -34,61 +34,69 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.reelcap.app.data.Project
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.compose.PlayerSurface
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.reelcap.app.data.Resolution
 import com.reelcap.app.ui.components.ButtonKind
-import com.reelcap.app.ui.components.BlurredBackdrop
-import com.reelcap.app.ui.components.glass
-import androidx.compose.ui.draw.shadow
 import com.reelcap.app.ui.components.ConfirmDialog
 import com.reelcap.app.ui.components.ErrorSheet
-import com.reelcap.app.ui.components.ListRow
 import com.reelcap.app.ui.components.PillSegmented
 import com.reelcap.app.ui.components.PrimaryButton
-import com.reelcap.app.ui.components.RowTrailing
-import com.reelcap.app.ui.components.SectionLabel
+import com.reelcap.app.ui.components.RCProgressBar
+import com.reelcap.app.ui.components.RCSlider
+import com.reelcap.app.ui.components.ReelPicture
 import com.reelcap.app.ui.components.SubHeader
-import com.reelcap.app.ui.components.Thumbnail
+import com.reelcap.app.ui.components.Text
 import com.reelcap.app.ui.components.VSpacer
 import com.reelcap.app.ui.components.pressScale
 import com.reelcap.app.ui.components.rememberHaptic
+import com.reelcap.app.ui.editor.RatioTiles
 import com.reelcap.app.ui.icons.LIcon
 import com.reelcap.app.ui.icons.Lucide
 import com.reelcap.app.ui.icons.LucideIcon
+import com.reelcap.app.ui.settings.Divider
+import com.reelcap.app.ui.settings.Group
+import com.reelcap.app.ui.settings.SRow
+import com.reelcap.app.ui.settings.SectionTitle
 import com.reelcap.app.ui.theme.RC
 import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
+import com.reelcap.app.ui.theme.SmoothCorners
 import com.reelcap.app.update.RateApp
 import com.reelcap.app.util.Format
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.random.Random
+
+private val Side = 18.dp
+private val PictureShape = SmoothCorners(26.dp)
 
 @Composable
 fun ExportScreen(onBack: () -> Unit, onHome: () -> Unit, vm: ExportViewModel = hiltViewModel()) {
@@ -103,6 +111,8 @@ fun ExportScreen(onBack: () -> Unit, onHome: () -> Unit, vm: ExportViewModel = h
             else -> onBack()
         }
     }
+    // Deleted meanwhile: there is nothing here to export.
+    LaunchedEffect(state.gone) { if (state.gone) onBack() }
 
     // Keep the screen awake while rendering.
     val view = LocalView.current
@@ -111,23 +121,19 @@ fun ExportScreen(onBack: () -> Unit, onHome: () -> Unit, vm: ExportViewModel = h
         onDispose { view.keepScreenOn = false }
     }
 
-    val ctx = LocalContext.current
-    val backdrop = remember(state.project?.id) { state.project?.let { java.io.File(ctx.filesDir, "projects/${it.id}/thumb.jpg") } }
-    Box(Modifier.fillMaxSize()) {
-    BlurredBackdrop(backdrop, Modifier.fillMaxSize(), veil = 0.5f)
-    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    val picture: Any? = remember(state.cover, state.project?.id) { state.cover ?: if (state.project == null) null else vm.thumb() }
+    Box(Modifier.fillMaxSize().background(RC.Bg).statusBarsPadding().navigationBarsPadding()) {
         AnimatedContent(
             targetState = when (phase) { is ExportPhase.Rendering -> 1; is ExportPhase.Done -> 2; else -> 0 },
             transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) },
             label = "phase",
         ) { screen ->
             when (screen) {
-                1 -> Rendering((phase as? ExportPhase.Rendering)?.progress ?: 1f) { confirmCancel = true }
-                2 -> Done(state.project, (phase as? ExportPhase.Done)?.uri, onHome)
-                else -> Setup(state, vm, onBack)
+                1 -> Rendering((phase as? ExportPhase.Rendering)?.progress ?: 1f, state, picture) { confirmCancel = true }
+                2 -> Done((phase as? ExportPhase.Done)?.uri, state, picture, onHome)
+                else -> Setup(state, picture, vm, onBack)
             }
         }
-    }
     }
 
     if (phase is ExportPhase.Failed) {
@@ -165,114 +171,111 @@ private fun rememberExportStarter(vm: ExportViewModel): () -> Unit {
     }
 }
 
+/** The size of a picture of the reel, in the reel's own shape, that fits a box of [w] by [h]. */
 @Composable
-private fun Setup(state: ExportUiState, vm: ExportViewModel, onBack: () -> Unit) {
+private fun reelSize(state: ExportUiState, w: Float, h: Float): Modifier {
+    val (ow, oh) = state.outputSize
+    val shape by animateFloatAsState(if (ow > 0 && oh > 0) ow.toFloat() / oh else 9f / 16f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "shape")
+    val height = minOf(h, w / shape)
+    return Modifier.size((height * shape).dp, height.dp)
+}
+
+@Composable
+private fun Setup(state: ExportUiState, picture: Any?, vm: ExportViewModel, onBack: () -> Unit) {
     val p = state.project
-    val context = LocalContext.current
     val startExport = rememberExportStarter(vm)
     val limits = com.reelcap.app.update.Live.current.limits
     Column(Modifier.fillMaxSize()) {
         SubHeader("Export", onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (p != null) {
-                Row(Modifier.padding(horizontal = 22.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val thumb = remember(p.id) { java.io.File(context.filesDir, "projects/${p.id}/thumb.jpg") }
-                    Thumbnail(thumb, Modifier.width(64.dp).aspectRatio(9f / 16f).shadow(10.dp, RCShapes.Tile), RCShapes.Tile)
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(p.name, style = RCType.CardTitle, maxLines = 2)
-                        VSpacer(4.dp)
-                        Text("${Format.duration(p.editedDurationMs)} · ${state.outputSize.first}×${state.outputSize.second}", style = RCType.Meta)
-                        Text("About ${Format.bytes(state.estimatedBytes)}", style = RCType.Meta, color = RC.TextTertiary)
-                    }
-                }
-                VSpacer(10.dp)
-                Column(Modifier.padding(horizontal = 14.dp).fillMaxWidth().glass(RCShapes.BigCard, strong = true, elevation = 6.dp).padding(vertical = 16.dp)) {
-                SectionLabel("Resolution", Modifier.padding(horizontal = 22.dp))
-                VSpacer(10.dp)
-                PillSegmented(
-                    Resolution.entries.filter { it != Resolution.P2160 || limits.export4k || p.export.resolution == it }, p.export.resolution, vm::setResolution,
-                    Modifier.padding(horizontal = 22.dp), label = { it.label },
-                )
-                VSpacer(20.dp)
-                SectionLabel("Frame rate", Modifier.padding(horizontal = 22.dp))
-                VSpacer(10.dp)
-                PillSegmented(listOf(24, 30, 60).filter { it != 60 || limits.export60 || p.export.fps == 60 }, p.export.fps, vm::setFps, Modifier.padding(horizontal = 22.dp), label = { "$it fps" })
-                VSpacer(18.dp)
-                ListRow(
-                    Lucide.Crop, if (p.isLandscape) "Crop to 9:16" else "Fill 9:16 frame",
-                    subtitle = if (p.isLandscape) "Turns your landscape video into a vertical reel" else "Crops to a full-screen vertical reel",
-                    trailing = RowTrailing.Toggle(p.fillsVertical, vm::setFillVertical),
-                )
-                ListRow(Lucide.Volume2, "Keep voice", trailing = RowTrailing.Toggle(p.audio.keepOriginal, vm::setKeepAudio))
-                if (p.audio.keepOriginal) {
-                    var vol by remember(p.audio.volume) { mutableStateOf(p.audio.volume) }
-                    Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
-                        Row {
-                            Text("Voice volume", style = RCType.BodyRow, modifier = Modifier.weight(1f))
-                            Text("${(vol * 100).toInt()}%", style = RCType.Body)
+                VSpacer(4.dp)
+                ReelPicture(picture, null, reelSize(state, 300f, 270f).shadow(18.dp, PictureShape), PictureShape)
+                VSpacer(16.dp)
+                Text(p.name, style = RCType.SubTitle.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 30.dp))
+                VSpacer(3.dp)
+                Text("${Format.duration(p.editedDurationMs)} · ${state.outputSize.first}×${state.outputSize.second} · about ${Format.bytes(state.estimatedBytes)}", style = RCType.Meta, textAlign = TextAlign.Center)
+                Box(Modifier.fillMaxWidth().padding(horizontal = Side)) { SectionTitle("Shape") }
+                RatioTiles(p.frameShape, p.videoAspect, Side, vm::setFrameShape)
+                Column(Modifier.padding(horizontal = Side)) {
+                    SectionTitle("Quality")
+                    Group {
+                        Column(Modifier.padding(16.dp)) {
+                            PillSegmented(
+                                Resolution.entries.filter { it != Resolution.P2160 || limits.export4k || p.export.resolution == it }, p.export.resolution, vm::setResolution,
+                                label = { it.label },
+                            )
+                            VSpacer(10.dp)
+                            PillSegmented(listOf(24, 30, 60).filter { it != 60 || limits.export60 || p.export.fps == 60 }, p.export.fps, vm::setFps, label = { "$it fps" })
+                            AnimatedVisibility(p.export.resolution == Resolution.P2160, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                                Text("4K takes longer and needs a recent phone. If yours can't make it, you get 1080p.", style = RCType.Meta, modifier = Modifier.padding(top = 12.dp, start = 2.dp, end = 2.dp))
+                            }
                         }
-                        com.reelcap.app.ui.components.RCSlider(vol, { vol = it }, 0.2f..2f, onFinished = { vm.setVolume(vol) })
                     }
-                }
-                if (p.export.resolution == Resolution.P2160) {
-                    Text(
-                        "4K takes longer and needs a recent phone. If your encoder can't handle it, Edio falls back to 1080p.",
-                        style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
-                    )
-                }
+                    SectionTitle("Sound")
+                    Group {
+                        SRow(Lucide.Volume2, "Keep voice", subtitle = if (p.audio.keepOriginal) null else "The reel has no sound from your video", toggle = p.audio.keepOriginal, onToggle = vm::setKeepAudio)
+                        AnimatedVisibility(p.audio.keepOriginal, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                            Column {
+                                Divider()
+                                var vol by remember(p.audio.volume) { mutableStateOf(p.audio.volume) }
+                                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)) {
+                                    Row {
+                                        Text("Voice volume", style = RCType.BodyRow, modifier = Modifier.weight(1f))
+                                        Text("${(vol * 100).toInt()}%", style = RCType.Body)
+                                    }
+                                    RCSlider(vol, { vol = it }, 0.2f..2f, onFinished = { vm.setVolume(vol) })
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
         PrimaryButton(
             "Export video", startExport,
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().padding(horizontal = Side, vertical = 12.dp),
             enabled = p != null, icon = Lucide.Download,
         )
     }
 }
 
 @Composable
-private fun Rendering(progress: Float, onCancel: () -> Unit) {
-    val animated by animateFloatAsState(progress, tween(250), label = "progress")
-    val disc = if (RC.dark) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.6f)
-    val track = if (RC.dark) Color.White.copy(alpha = 0.16f) else Color.White
-    Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box(Modifier.size(220.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val stroke = 10.dp.toPx()
-                drawCircle(disc, radius = size.minDimension / 2f - stroke)
-                drawArc(track, 0f, 360f, false, style = Stroke(stroke))
-                drawArc(RC.Accent, -90f, 360f * animated.coerceIn(0f, 1f), false, style = Stroke(stroke, cap = StrokeCap.Round))
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("${(animated * 100).toInt()}%", style = RCType.ScreenTitle.copy(fontSize = 44.sp))
-                Text(stageLabel(progress), style = RCType.Meta)
-            }
+private fun Rendering(progress: Float, state: ExportUiState, picture: Any?, onCancel: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = Side), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.weight(1f))
+        ReelPicture(picture, progress, reelSize(state, 330f, 400f), PictureShape)
+        VSpacer(26.dp)
+        Text("Exporting your reel", style = RCType.OnboardTitle.copy(fontSize = 28.sp, lineHeight = 32.sp), textAlign = TextAlign.Center)
+        VSpacer(6.dp)
+        AnimatedContent(stageLabel(progress), transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(160)) }, label = "stage") {
+            Text(it, style = RCType.OnboardBody.copy(fontSize = 15.5.sp, lineHeight = 21.sp), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
-        VSpacer(28.dp)
-        Text("Keep Edio open while your reel renders.", style = RCType.Body, textAlign = TextAlign.Center)
-        VSpacer(28.dp)
-        PrimaryButton("Cancel", onCancel, Modifier.width(180.dp), kind = ButtonKind.Surface)
+        VSpacer(18.dp)
+        RCProgressBar(progress, Modifier.width(210.dp))
+        Box(Modifier.weight(1f))
+        Text("You can use other apps. Just don't close Edio.", style = RCType.Meta, textAlign = TextAlign.Center)
+        VSpacer(12.dp)
+        PrimaryButton("Cancel", onCancel, kind = ButtonKind.Surface)
+        VSpacer(12.dp)
     }
 }
 
 private fun stageLabel(p: Float) = when {
-    p < 0.02f -> "Preparing"
-    p < 0.97f -> "Rendering captions"
-    else -> "Saving to gallery"
+    p < 0.02f -> "Getting ready"
+    p < 0.97f -> "Putting your edits into the video"
+    else -> "Saving to your gallery"
 }
 
 @Composable
-private fun Done(project: Project?, uri: Uri?, onHome: () -> Unit) {
+private fun Done(uri: Uri?, state: ExportUiState, picture: Any?, onHome: () -> Unit) {
     val context = LocalContext.current
     val haptic = rememberHaptic()
     val pop = remember { Animatable(0f) }
-    val burst = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         haptic.tick()
-        launch { pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
-        burst.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
+        delay(180)
+        pop.animateTo(1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow))
     }
     LaunchedEffect(uri) {
         RateApp.reelDone(context, (uri ?: return@LaunchedEffect).toString())
@@ -280,34 +283,21 @@ private fun Done(project: Project?, uri: Uri?, onHome: () -> Unit) {
         delay(2500)
         RateApp.askIfDue(context as? android.app.Activity)
     }
-    val pieces = remember {
-        val colors = listOf(RC.Accent, RC.AccentSoft, Color(0xFF2F6BFF), Color(0xFFFFD23D), RC.TextPrimary, Color(0xFF3DD6FF))
-        List(36) { i -> Triple(i * 10f + Random.nextFloat() * 8f, 0.55f + Random.nextFloat() * 0.6f, colors[i % colors.size]) }
-    }
-    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(1f))
-        Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val t = burst.value
-                val c = center
-                pieces.forEach { (angle, speed, color) ->
-                    val r = size.minDimension / 2f * speed * t
-                    val rad = Math.toRadians(angle.toDouble())
-                    val drop = 40.dp.toPx() * t * t
-                    val pos = Offset(c.x + (cos(rad) * r).toFloat(), c.y + (sin(rad) * r).toFloat() + drop)
-                    drawCircle(color.copy(alpha = (1f - t).coerceIn(0f, 1f)), radius = 4.dp.toPx() * (1f - t * 0.5f), center = pos)
-                }
-            }
+    Column(Modifier.fillMaxSize().padding(horizontal = Side), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.weight(1f))
+        Box {
+            FinishedReel(uri, picture, reelSize(state, 330f, 400f))
             Box(
-                Modifier.size(96.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }.clip(CircleShape).background(RC.Accent),
+                Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-12).dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value }
+                    .size(50.dp).clip(CircleShape).background(RC.Bg).padding(4.dp).clip(CircleShape).background(RC.Success),
                 contentAlignment = Alignment.Center,
-            ) { LIcon(Lucide.Check, null, tint = Color.White, size = 44.dp, strokeWidth = 3f) }
+            ) { LIcon(Lucide.Check, null, tint = Color.White, size = 21.dp, strokeWidth = 2.8f) }
         }
-        VSpacer(18.dp)
-        Text("Your reel is ready", style = RCType.OnboardTitle, textAlign = TextAlign.Center)
-        VSpacer(8.dp)
-        Text("Saved to Movies/Edio in your gallery.", style = RCType.OnboardBody, textAlign = TextAlign.Center)
-        Spacer(Modifier.weight(1f))
+        VSpacer(24.dp)
+        Text("Your reel is ready", style = RCType.OnboardTitle.copy(fontSize = 28.sp, lineHeight = 32.sp), textAlign = TextAlign.Center)
+        VSpacer(6.dp)
+        Text("Saved to Movies/Edio in your gallery.", style = RCType.OnboardBody.copy(fontSize = 15.5.sp, lineHeight = 21.sp), textAlign = TextAlign.Center)
+        Box(Modifier.weight(1f))
         if (uri != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ShareTile(Lucide.Instagram, "Instagram", Modifier.weight(1f)) { share(context, uri, INSTAGRAM) }
@@ -316,20 +306,60 @@ private fun Done(project: Project?, uri: Uri?, onHome: () -> Unit) {
             }
             VSpacer(12.dp)
         }
-        PrimaryButton("Back to home", onHome, Modifier.fillMaxWidth(), kind = ButtonKind.Accent)
-        VSpacer(14.dp)
+        PrimaryButton("Back to home", onHome, Modifier.fillMaxWidth())
+        VSpacer(12.dp)
+    }
+}
+
+/** The finished file itself, playing over and over without sound; a tap turns the sound on. */
+@Composable
+private fun FinishedReel(uri: Uri?, picture: Any?, modifier: Modifier) {
+    val context = LocalContext.current
+    var sound by rememberSaveable { mutableStateOf(false) }
+    var shown by remember(uri) { mutableStateOf(false) }
+    val player = remember(uri) {
+        if (uri == null) null else ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(uri))
+            repeatMode = Player.REPEAT_MODE_ONE
+            volume = 0f
+            prepare()
+        }
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() { shown = true }
+        }
+        player?.addListener(listener)
+        onDispose { player?.release() }
+    }
+    LifecycleStartEffect(player) {
+        player?.play()
+        onStopOrDispose { player?.pause() }
+    }
+    LaunchedEffect(player, sound) {
+        // Other apps' sound only stops for a reel that can be heard.
+        player?.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), sound)
+        player?.volume = if (sound) 1f else 0f
+    }
+    Box(modifier.pressScale(scaleTo = 0.985f) { sound = !sound }.shadow(18.dp, PictureShape).clip(PictureShape).background(RC.VideoBg)) {
+        if (player != null) PlayerSurface(player = player, modifier = Modifier.fillMaxSize(), surfaceType = SURFACE_TYPE_TEXTURE_VIEW)
+        // The still stays until the video has something to show.
+        AnimatedVisibility(!shown, enter = fadeIn(), exit = fadeOut(tween(260))) { ReelPicture(picture, null, Modifier.fillMaxSize(), PictureShape) }
+        if (shown) Box(
+            Modifier.align(Alignment.BottomEnd).padding(12.dp).size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center,
+        ) { LIcon(if (sound) Lucide.Volume2 else Lucide.VolumeX, if (sound) "Sound off" else "Sound on", tint = Color.White, size = 18.dp) }
     }
 }
 
 @Composable
 private fun ShareTile(icon: LucideIcon, label: String, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.height(84.dp).pressScale(onClick = onClick).glass(RCShapes.Card, strong = true, elevation = 4.dp).padding(12.dp),
+        modifier.height(78.dp).pressScale(onClick = onClick).clip(RCShapes.Card).background(RC.Surface).padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        LIcon(icon, null, size = 24.dp)
-        VSpacer(8.dp)
-        Text(label, style = RCType.NavLabel, color = RC.TextPrimary)
+        LIcon(icon, null, size = 23.dp)
+        VSpacer(7.dp)
+        Text(label, style = RCType.NavLabel.copy(fontSize = 12.5.sp), color = RC.TextPrimary, maxLines = 1)
     }
 }
 

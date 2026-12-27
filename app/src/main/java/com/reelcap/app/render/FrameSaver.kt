@@ -45,7 +45,7 @@ class FrameSaver @Inject constructor(
 ) {
     /** Draws the reel at edited time [t] and puts it in the gallery. */
     suspend fun save(p: Project, t: Long): Uri = withContext(Dispatchers.Default) {
-        val frame = draw(p, t)
+        val frame = draw(p, t, Resolution.P1080)
         try {
             withContext(Dispatchers.IO) { publish(frame, p.name) }
         } finally {
@@ -53,8 +53,18 @@ class FrameSaver @Inject constructor(
         }
     }
 
-    private fun draw(p: Project, t: Long): Bitmap {
-        val (w, h) = pipeline.outputSize(p, Resolution.P1080)
+    /** The moment that shows best what was made of the video: a title or a caption on screen. */
+    suspend fun cover(p: Project): Bitmap = withContext(Dispatchers.Default) { draw(p, coverMoment(p), Resolution.P720) }
+
+    private fun coverMoment(p: Project): Long {
+        val map = p.timeMap()
+        val moments = p.graphics.filter { it.isTitle }.map { it.atMs + it.durationMs * 6 / 10 } +
+            p.groups.map { (it.startMs + it.endMs) / 2 }
+        return moments.firstOrNull { map.isKept(it, it + 1) }?.let { map.toEdited(it) } ?: (map.editedDurationMs / 4)
+    }
+
+    private fun draw(p: Project, t: Long, size: Resolution): Bitmap {
+        val (w, h) = pipeline.outputSize(p, size)
         val map = p.timeMap()
         val timeline = CaptionTimeline.of(p, map)
         val plan = FramePlan(p)

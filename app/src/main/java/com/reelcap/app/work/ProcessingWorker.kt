@@ -103,9 +103,9 @@ class ProcessingWorker @AssistedInject constructor(
             val s = settings.current()
 
             // 0. Import + extract audio
-            publish(0, 0f, "Extracting audio", force = true)
+            publish(0, 0f, "Listening to your video", force = true)
             currentStep = 0
-            currentStatus = "Extracting audio"
+            currentStatus = "Listening to your video"
             ticker = launch {
                 while (isActive) {
                     delay(350)
@@ -152,16 +152,16 @@ class ProcessingWorker @AssistedInject constructor(
                 lastProgress = 0f
                 if (!models.isReady(s.model)) currentStatus = "Finishing setup"
                 val modelFile = models.awaitReady(s.model)
-                currentStatus = "Generating word timings"
+                currentStatus = "Writing your captions"
                 val transcript = whisper.transcribe(pcm, modelFile, project.language, project.script) { p -> lastProgress = p }
                 project = project.copy(detectedLanguage = transcript.language)
                 transcript.words
             }
             ticker?.cancel()
-            publish(1, 1f, "Generating word timings", force = true)
+            publish(1, 1f, "Writing your captions", force = true)
 
             // 2. Silences + key words
-            publish(2, 0f, "Detecting silences and key words", force = true)
+            publish(2, 0f, "Finding pauses and key words", force = true)
             // Where the talking is. The word times come from the caption engine, which stretches them over the pauses.
             val speech = pauses.listen(projectId, pcm)
             val annotated = AudioAnalysis.annotateRms(pcm, speech.fit(words))
@@ -189,10 +189,10 @@ class ProcessingWorker @AssistedInject constructor(
             } catch (e: Exception) {
                 null
             }
-            publish(2, 1f, "Detecting silences and key words", force = true)
+            publish(2, 1f, "Finding pauses and key words", force = true)
 
             // 3. Template
-            publish(3, 0.5f, "Applying caption template", force = true)
+            publish(3, 0.5f, "Adding the finishing touches", force = true)
             val spoken = project.detectedLanguage
             projects.update(projectId) { latest ->
                 // The editing style can be changed while this runs: what was made for the old one is made again.
@@ -263,6 +263,7 @@ class ProcessingWorker @AssistedInject constructor(
     }
 
     private fun notifyDone(name: String) {
+        if (com.reelcap.app.notify.OnScreen.making == projectId) return
         val open = PendingIntent.getActivity(
             applicationContext, 1,
             Intent(applicationContext, MainActivity::class.java).putExtra(MainActivity.EXTRA_PROJECT_ID, projectId),

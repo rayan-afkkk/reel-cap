@@ -45,7 +45,7 @@ fun LargeHeader(title: String, modifier: Modifier = Modifier, actions: @Composab
 
 /** Plain icon button (no background), 44dp touch target. */
 @Composable
-fun HeaderIconButton(icon: LucideIcon, contentDescription: String, onClick: () -> Unit, tint: androidx.compose.ui.graphics.Color = RC.TextPrimary) {
+fun HeaderIconButton(icon: LucideIcon, contentDescription: String, onClick: () -> Unit, tint: androidx.compose.ui.graphics.Color = RC.TextPrimary, size: androidx.compose.ui.unit.Dp = 24.dp) {
     Box(
         Modifier
             .size(RCDimens.MinTouch)
@@ -53,7 +53,7 @@ fun HeaderIconButton(icon: LucideIcon, contentDescription: String, onClick: () -
             .clip(SmoothCorners(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        LIcon(icon, contentDescription, tint = tint, size = 24.dp)
+        LIcon(icon, contentDescription, tint = tint, size = size)
     }
 }
 

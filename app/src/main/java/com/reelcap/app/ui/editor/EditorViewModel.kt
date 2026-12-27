@@ -684,7 +684,12 @@ class EditorViewModel @Inject constructor(
     fun splitAtPlayhead() {
         val p = _state.value.project ?: return
         pause()
-        val src = _state.value.timeMap.toSource(editedPosition())
+        val map = _state.value.timeMap
+        if (map.onCard(editedPosition())) {
+            _message.value = "Move the playhead onto the video to split it."
+            return
+        }
+        val src = map.toSource(editedPosition())
         val clip = p.clips().firstOrNull { src >= it.startMs && src < it.endMs } ?: return
         if (src - clip.startMs < 200 || clip.endMs - src < 200) {
             _message.value = "Move the playhead a little away from the clip's edge to split."
@@ -1513,9 +1518,11 @@ class EditorViewModel @Inject constructor(
         val g = s.project?.graphics?.firstOrNull { it.id == id } ?: return
         val shown = s.timeline.graphics.firstOrNull { it.g.id == id }
         val end = shown?.endMs ?: (s.timeMap.toEdited(g.atMs) + g.durationMs)
+        // Two scenes in the same place look like one: a scene needs room of its own.
+        if (g.isScene && end + 600 > s.timeMap.videoEndMs) { _message.value = "No room after this scene. Move it earlier, then copy it."; return }
         val copy = g.copy(id = UUID.randomUUID().toString().take(10), auto = false).let {
             if (end + 600 <= s.timeMap.videoEndMs) it.copy(atMs = s.timeMap.toSource(end))
-            else if (g.isScene) it else it.copy(y = ((if (g.y >= 0f) g.y else 0.35f) + 0.12f).coerceAtMost(0.88f), x = if (g.x >= 0f) g.x else 0.5f)
+            else it.copy(y = ((if (g.y >= 0f) g.y else 0.35f) + 0.12f).coerceAtMost(0.88f), x = if (g.x >= 0f) g.x else 0.5f)
         }
         edit { p -> p.copy(graphics = (p.graphics + copy).sortedBy { it.atMs }) }
         selectGraphic(copy.id)

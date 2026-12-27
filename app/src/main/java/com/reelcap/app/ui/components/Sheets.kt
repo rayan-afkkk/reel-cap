@@ -1,7 +1,6 @@
 package com.reelcap.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +36,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -103,6 +103,9 @@ fun ErrorSheet(
     }
 }
 
+private val DialogShape = com.reelcap.app.ui.theme.SmoothCorners(28.dp)
+private val dialogGround: androidx.compose.ui.graphics.Color get() = if (RC.dark) RC.Surface else RC.Bg
+
 /** Single-line text input dialog (rename etc.). */
 @Composable
 fun TextInputDialog(
@@ -117,9 +120,9 @@ fun TextInputDialog(
     val focus = remember { FocusRequester() }
     Dialog(onDismissRequest = onDismiss) {
         Column(
-            Modifier.fillMaxWidth().clip(RCShapes.BigCard).background(RC.Surface).border(1.dp, RC.Border, RCShapes.BigCard).padding(22.dp),
+            Modifier.fillMaxWidth().clip(DialogShape).background(dialogGround).padding(20.dp),
         ) {
-            Text(title, style = RCType.SubTitle)
+            Text(title, style = RCType.SubTitle.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 4.dp))
             VSpacer(16.dp)
             BasicTextField(
                 value = value,
@@ -133,9 +136,8 @@ fun TextInputDialog(
                     .fillMaxWidth()
                     .focusRequester(focus)
                     .clip(RCShapes.SmallCard)
-                    .background(RC.SurfaceRaised)
-                    .border(1.dp, RC.AccentBorder, RCShapes.SmallCard)
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .background(if (RC.dark) RC.SurfaceRaised else RC.Surface)
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
             )
             VSpacer(20.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -151,10 +153,10 @@ fun TextInputDialog(
 @Composable
 fun ConfirmDialog(title: String, message: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit, danger: Boolean = false, dismissLabel: String = "Cancel") {
     Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().clip(RCShapes.BigCard).background(RC.Surface).border(1.dp, RC.Border, RCShapes.BigCard).padding(22.dp)) {
-            Text(title, style = RCType.SubTitle)
-            VSpacer(8.dp)
-            Text(message, style = RCType.Body)
+        Column(Modifier.fillMaxWidth().clip(DialogShape).background(dialogGround).padding(20.dp)) {
+            Text(title, style = RCType.SubTitle.copy(fontSize = 21.sp, fontWeight = FontWeight.Bold), modifier = Modifier.padding(horizontal = 4.dp))
+            VSpacer(7.dp)
+            Text(message, style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 21.sp), modifier = Modifier.padding(horizontal = 4.dp))
             VSpacer(22.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryButton(dismissLabel, onDismiss, Modifier.weight(1f), kind = ButtonKind.Surface)
@@ -167,12 +169,12 @@ fun ConfirmDialog(title: String, message: String, confirmLabel: String, onConfir
 @Composable
 fun RCSnackbar(data: androidx.compose.material3.SnackbarData) {
     Row(
-        Modifier.fillMaxWidth().clip(RCShapes.SmallCard).background(RC.SurfaceRaised).border(1.dp, RC.Border, RCShapes.SmallCard).padding(start = 16.dp, end = 6.dp),
+        Modifier.fillMaxWidth().shadow(14.dp, RCShapes.Card).clip(RCShapes.Card).background(RC.TextPrimary).padding(start = 18.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(data.visuals.message, style = RCType.Body, color = RC.TextPrimary, modifier = Modifier.weight(1f).padding(vertical = 14.dp))
+        Text(data.visuals.message, style = RCType.Body.copy(fontWeight = FontWeight.Medium), color = RC.OnInk, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 14.dp))
         data.visuals.actionLabel?.let { label ->
-            Text(label, style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale(onClick = { data.performAction() }).padding(12.dp))
+            Text(label, style = RCType.Button.copy(fontWeight = FontWeight.Bold), color = if (RC.dark) RC.Accent else androidx.compose.ui.graphics.Color(0xFFFF7A66), modifier = Modifier.pressScale(onClick = { data.performAction() }).padding(12.dp))
         }
     }
 }

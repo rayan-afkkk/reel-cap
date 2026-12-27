@@ -36,12 +36,28 @@ class FreeQuota @Inject constructor(@ApplicationContext context: Context) {
         prefs.edit().putString(KEY, next.joinToString(",")).apply()
     }
 
+    /**
+     * Puts back the free video used for a project made at [madeAt], for one Edio can't edit (it has music).
+     * It never got captions, so it shouldn't cost one.
+     */
+    @Synchronized
+    fun giveBack(madeAt: Long) {
+        val use = closestUse(_uses.value, madeAt) ?: return
+        val next = _uses.value - use
+        _uses.value = next
+        prefs.edit().putString(KEY, next.joinToString(",")).apply()
+    }
+
     private fun load(): List<Long> =
         prefs.getString(KEY, null).orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }.sorted()
 
     companion object {
         private const val KEY = "uses"
         const val WEEK_MS = 7L * 24 * 60 * 60 * 1000
+
+        /** The use that paid for a project made at [madeAt]: both are written within moments of each other. */
+        fun closestUse(uses: List<Long>, madeAt: Long): Long? =
+            uses.minByOrNull { kotlin.math.abs(it - madeAt) }?.takeIf { kotlin.math.abs(it - madeAt) < 2 * 60 * 1000 }
 
         /** Uses inside the last 7 days. A use dated in the future (clock moved back) still counts. */
         fun recent(uses: List<Long>, now: Long): List<Long> = uses.filter { it > now - WEEK_MS }

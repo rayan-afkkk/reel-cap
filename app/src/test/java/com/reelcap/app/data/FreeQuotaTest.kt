@@ -27,4 +27,12 @@ class FreeQuotaTest {
     @Test fun zeroMeansEveryVideoNeedsPro() {
         assertEquals(0, FreeQuota.freeLeft(emptyList(), 0, now))
     }
+
+    @Test fun aBlockedVideoGivesBackItsOwnUse() {
+        val uses = listOf(now - 2 * day, now - day, now)
+        assertEquals(now - day, FreeQuota.closestUse(uses, now - day - 3_000))
+        // Made with Pro, or long ago: nothing was used for it.
+        assertNull(FreeQuota.closestUse(uses, now - day / 2))
+        assertNull(FreeQuota.closestUse(emptyList(), now))
+    }
 }

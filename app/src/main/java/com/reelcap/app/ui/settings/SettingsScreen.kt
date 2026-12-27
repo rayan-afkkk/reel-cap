@@ -334,7 +334,7 @@ internal fun Divider() {
 }
 
 @Composable
-private fun SRow(
+internal fun SRow(
     icon: LucideIcon,
     title: String,
     subtitle: String? = null,

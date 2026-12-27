@@ -6,8 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.reelcap.app.caption.CaptionGrouper
 import com.reelcap.app.caption.EmphasisDetector
+import com.reelcap.app.data.FreeQuota
 import com.reelcap.app.data.Language
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.ProjectRepository
@@ -16,6 +16,7 @@ import com.reelcap.app.data.SettingsRepository
 import com.reelcap.app.data.Stage
 import com.reelcap.app.data.Templates
 import com.reelcap.app.data.startStyle
+import com.reelcap.app.data.withCaptionStyle
 import com.reelcap.app.whisper.ModelManager
 import com.reelcap.app.whisper.ModelState
 import com.reelcap.app.whisper.WhisperModel
@@ -33,6 +34,8 @@ import java.io.File
 import javax.inject.Inject
 
 data class NewProjectUiState(
+    /** False until the projects have been read: nothing is known about this one yet. */
+    val loaded: Boolean = false,
     val project: Project? = null,
     val step: Int = 0,
     val progress: Float = 0f,
@@ -48,6 +51,9 @@ data class NewProjectUiState(
 ) {
     val done: Boolean get() = project?.stage == Stage.READY
     val failed: Boolean get() = project?.stage == Stage.FAILED
+
+    /** Deleted meanwhile (an old notification can still lead here). */
+    val gone: Boolean get() = loaded && project == null
 }
 
 @HiltViewModel
@@ -57,18 +63,20 @@ class NewProjectViewModel @Inject constructor(
     private val repo: ProjectRepository,
     private val models: ModelManager,
     private val settings: SettingsRepository,
+    private val freeQuota: FreeQuota,
     @com.reelcap.app.di.AppScope private val appScope: kotlinx.coroutines.CoroutineScope,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
     private val workManager = WorkManager.getInstance(context)
+    private var discarded = false
 
     val state: StateFlow<NewProjectUiState> = combine(
-        repo.projects.map { list -> list?.firstOrNull { it.id == id } },
+        repo.projects.map { list -> (list != null) to list?.firstOrNull { it.id == id } },
         workManager.getWorkInfosForUniqueWorkFlow(ProcessingWorker.workName(id)),
         settings.settings,
         models.states,
         workManager.getWorkInfosForUniqueWorkFlow(MusicRemovalWorker.workName(id)),
-    ) { project, infos, s, modelStates, removals ->
+    ) { (loaded, project), infos, s, modelStates, removals ->
         val info = infos.firstOrNull()
         val removal = removals.firstOrNull()
         // After the music is out the project moves on to captions; a finished removal must not hide that.
@@ -78,6 +86,7 @@ class NewProjectViewModel @Inject constructor(
         val progress = info?.progress?.getFloat(ProcessingWorker.KEY_PROGRESS, 0f) ?: 0f
         val status = info?.progress?.getString(ProcessingWorker.KEY_STATUS)
         NewProjectUiState(
+            loaded = loaded,
             project = project,
             step = if (project?.stage == Stage.READY) 4 else step,
             progress = if (project?.stage == Stage.READY) 1f else progress,
@@ -147,12 +156,7 @@ class NewProjectViewModel @Inject constructor(
 
     fun setTemplate(templateId: String) = viewModelScope.launch {
         val t = Templates.byId(templateId) ?: return@launch
-        repo.update(id) { p ->
-            val regrouped = if (p.stage == Stage.READY && t.style.wordsPerLine != p.style.wordsPerLine) {
-                EmphasisDetector.markKeys(CaptionGrouper.group(p.groups.flatMap { it.words }, t.style.wordsPerLine))
-            } else p.groups
-            p.copy(style = t.style, groups = regrouped)
-        }
+        repo.update(id) { it.withCaptionStyle(t.style) }
     }
 
     fun setCutSilences(on: Boolean) = viewModelScope.launch { repo.update(id) { it.copy(cutSilences = on).withDerived() } }
@@ -178,8 +182,11 @@ class NewProjectViewModel @Inject constructor(
         MusicRemovalWorker.enqueue(context, id)
     }
 
-    /** Throws this project away (a video Edio can't edit). */
+    /** Throws this project away (a video Edio can't edit). It never got captions, so it doesn't cost a free video. */
     fun discard() {
+        if (discarded) return
+        discarded = true
+        state.value.project?.let { if (it.musicBlocked) freeQuota.giveBack(it.createdAt) }
         workManager.cancelUniqueWork(ProcessingWorker.workName(id))
         workManager.cancelUniqueWork(MusicRemovalWorker.workName(id))
         appScope.launch { repo.delete(id) }

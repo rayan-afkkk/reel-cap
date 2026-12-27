@@ -38,6 +38,7 @@ class ProjectsViewModel @Inject constructor(
     private val repo: ProjectRepository,
     @com.reelcap.app.di.AppScope private val appScope: kotlinx.coroutines.CoroutineScope,
     settingsRepo: com.reelcap.app.data.SettingsRepository,
+    private val freeQuota: com.reelcap.app.data.FreeQuota,
     val renderer: com.reelcap.app.caption.CaptionRenderer,
 ) : ViewModel() {
     val settings: StateFlow<com.reelcap.app.data.Settings> = settingsRepo.settings
@@ -69,8 +70,7 @@ class ProjectsViewModel @Inject constructor(
     }
     fun undoDelete(id: String) = pendingDelete.update { it - id }
     fun commitDelete(id: String) = viewModelScope.launch {
-        stopWork(id)
-        repo.delete(id)
+        remove(id)
         pendingDelete.update { it - id }
     }
 
@@ -79,9 +79,16 @@ class ProjectsViewModel @Inject constructor(
         val pending = pendingDelete.value
         if (pending.isEmpty()) return
         appScope.launch {
-            pending.forEach { stopWork(it); repo.delete(it) }
+            pending.forEach { remove(it) }
             pendingDelete.update { it - pending }
         }
+    }
+
+    private suspend fun remove(id: String) {
+        // A video stopped for its music never got captions, so it doesn't cost a free one.
+        repo.load(id)?.let { if (it.stage == Stage.FAILED && it.musicBlocked) freeQuota.giveBack(it.createdAt) }
+        stopWork(id)
+        repo.delete(id)
     }
 
     private fun stopWork(id: String) = WorkManager.getInstance(context).run {
