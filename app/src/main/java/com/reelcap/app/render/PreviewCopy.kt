@@ -1,6 +1,7 @@
 package com.reelcap.app.render
 
 import android.content.Context
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.media3.common.Effect
@@ -8,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Presentation
+import androidx.media3.exoplayer.MediaExtractorCompat
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
@@ -20,6 +22,7 @@ import androidx.media3.transformer.VideoEncoderSettings
 import com.reelcap.app.analytics.Analytics
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.ProjectRepository
+import com.reelcap.app.data.Segment
 import com.reelcap.app.di.AppScope
 import com.reelcap.app.update.Live
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -45,6 +48,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -70,6 +74,7 @@ class PreviewCopy @Inject constructor(
     private val making = ConcurrentHashMap<String, Making>()
     /** Copies this phone couldn't make, or couldn't play. */
     private val refused = ConcurrentHashMap.newKeySet<String>()
+    private val sounds = ConcurrentHashMap<String, LongArray>()
 
     private val _made = MutableStateFlow(0)
     /** Goes up each time a copy is finished. */
@@ -84,7 +89,46 @@ class PreviewCopy @Inject constructor(
     }
 
     /** What to play or look at: the copy when there is one, or else the video itself. */
-    fun best(id: String): File = fileFor(id).takeIf { it.length() > 0 && it.name !in refused } ?: repo.sourceFile(id)
+    fun best(id: String): File =
+        fileFor(id).takeIf { Live.current.flags.smoothPreview && it.length() > 0 && it.name !in refused } ?: repo.sourceFile(id)
+
+    /** The parts [keep] of [file] (from [best]) for the player. In a copy they follow each other without a stop. */
+    fun cuts(file: File, keep: List<Segment>): List<Cut> = CutPoints.of(keep, if (isCopy(file)) sound(file) else null)
+
+    /** When each packet of sound in a copy starts, written next to it when it was made. */
+    private fun sound(copy: File): LongArray? = sounds[copy.name] ?: try {
+        val b = ByteBuffer.wrap(soundFile(copy).readBytes()).asLongBuffer()
+        LongArray(b.remaining()).also { b.get(it); sounds[copy.name] = it }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun soundFile(copy: File) = File(dir, copy.name + SOUND)
+
+    /** Read the way the player reads it: other readers can count the start of the sound differently. */
+    private fun listSound(video: File, out: File) {
+        val ex = MediaExtractorCompat(context)
+        try {
+            ex.setDataSource(video.absolutePath)
+            val track = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
+            val times = ArrayList<Long>()
+            if (track != null) {
+                ex.selectTrack(track)
+                while (true) {
+                    val t = ex.sampleTime
+                    if (t < 0) break
+                    times += t
+                    if (!ex.advance()) break
+                }
+                if (times.isEmpty()) return
+            }
+            val b = ByteBuffer.allocate(times.size * 8)
+            times.sorted().forEach { b.putLong(it) }
+            out.writeBytes(b.array())
+        } finally {
+            ex.release()
+        }
+    }
 
     fun isCopy(file: File?): Boolean = file != null && file.parentFile == dir
 
@@ -94,6 +138,7 @@ class PreviewCopy @Inject constructor(
         // A copy that is only gone (the cache was cleared) can be made again.
         if (file.exists()) { refused += file.name; Analytics.event("preview_copy_refused") }
         file.delete()
+        soundFile(file).delete()
     }
 
     /** Makes the copy for [p] in the background, unless it is there or on its way. */
@@ -102,7 +147,11 @@ class PreviewCopy @Inject constructor(
         if (!repo.sourceFile(p.id).exists()) return
         val file = fileFor(p.id)
         if (file.name in refused) return
-        if (file.length() > 0) { file.setLastModified(System.currentTimeMillis()); return }
+        if (file.length() > 0) {
+            // Opened again: not one of the old ones that get cleared away.
+            for (f in listOf(file, soundFile(file))) f.setLastModified(System.currentTimeMillis())
+            return
+        }
         synchronized(making) {
             val now = making[p.id]
             if (now != null && now.job.isActive) {
@@ -167,6 +216,12 @@ class PreviewCopy @Inject constructor(
                 val ms = durationOf(part)
                 if (kotlin.math.abs(ms - p.durationMs) > 700 + p.durationMs / 100) throw IllegalStateException("copy is $ms ms, video ${p.durationMs} ms")
                 if (!repo.dir(p.id).exists()) return@withContext
+                try {
+                    listSound(part, soundFile(file))
+                } catch (e: Exception) {
+                    // Without the list the player stops for a moment at each cut, as it does with the video itself.
+                    android.util.Log.w("EdioPlayer", "No sound list", e)
+                }
                 if (!part.renameTo(file)) throw java.io.IOException("Couldn't keep the copy")
             }
             val took = android.os.SystemClock.elapsedRealtime() - started
@@ -187,12 +242,12 @@ class PreviewCopy @Inject constructor(
 
     /** Drops half-made copies, copies of an older version of [id]'s video, those of deleted projects, and the oldest ones past [MAX_BYTES]. */
     private fun tidy(id: String) {
-        val keep = fileFor(id).name
+        val keep = fileFor(id).name.let { setOf(it, it + SOUND) }
         var total = 0L
         dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.forEach { f ->
             val owner = f.name.substringBefore('_')
             total += f.length()
-            if (f.name.endsWith(PART) || (owner == id && f.name != keep) || !repo.dir(owner).exists() || total > MAX_BYTES) f.delete()
+            if (f.name.endsWith(PART) || (owner == id && f.name !in keep) || !repo.dir(owner).exists() || total > MAX_BYTES) f.delete()
         }
     }
 
@@ -265,6 +320,7 @@ class PreviewCopy @Inject constructor(
 
     private companion object {
         const val PART = ".part"
+        const val SOUND = ".sound"
         const val SHORT_SIDE = 720
         const val FPS = 30f
         const val KEY_FRAME_EVERY_S = 0.5f

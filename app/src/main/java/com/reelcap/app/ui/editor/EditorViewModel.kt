@@ -224,6 +224,10 @@ class EditorViewModel @Inject constructor(
             override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
                 android.util.Log.i("EdioPlayer", "dropped $droppedFrames frames in $elapsedMs ms")
             }
+            // Among others: the sound is off by more than 0.2 s from where it should be.
+            override fun onAudioSinkError(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, audioSinkError: Exception) {
+                android.util.Log.w("EdioPlayer", "sound: ${audioSinkError.message}")
+            }
         })
     }
 
@@ -360,7 +364,9 @@ class EditorViewModel @Inject constructor(
         val s = _state.value
         if (player.mediaItemCount == 0) return 0
         val i = player.currentMediaItemIndex
-        return (s.timeMap.offsetOf(i) + (player.currentPosition / s.timeMap.speedOf(i)).toLong()).coerceIn(0, s.timeMap.editedDurationMs)
+        // A part can last a few ms longer than planned (see CutPoints): never count on into the next one.
+        val inside = (player.currentPosition / s.timeMap.speedOf(i)).toLong().coerceAtMost(s.timeMap.segments.getOrNull(i)?.editedMs ?: Long.MAX_VALUE)
+        return (s.timeMap.offsetOf(i) + inside).coerceIn(0, s.timeMap.editedDurationMs)
     }
 
     /** Each clip plays at the speed and as loud as the user made it. */
@@ -494,12 +500,15 @@ class EditorViewModel @Inject constructor(
         if (playlistKey == key) return
         playlistKey = key
         val uri = Uri.fromFile(key.first)
-        val items = p.keepSegments.map { s ->
+        val cuts = previewCopy.cuts(key.first, p.keepSegments)
+        val items = p.keepSegments.mapIndexed { i, s ->
             MediaItem.Builder()
                 .setUri(uri)
                 .setMediaId("${s.startMs}-${s.endMs}")
                 .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder().setStartPositionMs(s.startMs).setEndPositionMs(s.endMs).build()
+                    MediaItem.ClippingConfiguration.Builder().setStartPositionUs(cuts[i].startUs).setEndPositionUs(cuts[i].endUs)
+                        .setStartsAtKeyFrame(cuts[i].joins) // "don't stop before this one": the few frames too many are dropped
+                        .build()
                 )
                 .build()
         }
