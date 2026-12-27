@@ -793,12 +793,13 @@ if [ -f "$PREVIEW_APK" ]; then
     tap_text "Play"; shot 99_preview_music_editor 6; timeout 20 adb logcat -d -v time -s EdioPlayer:* | grep EdioPlayer | cut -c1-200 | tail -20 | sed 's/^/PREVIEW /'
   fi
   timeout 20 adb logcat -d -b crash > "$OUT/preview-crash-log.txt" || true
-  echo "CRASHES preview: $(grep -c 'FATAL EXCEPTION\|Fatal signal' "$OUT/preview-crash-log.txt" || true)"
+  echo "CRASHES preview: $(grep -c 'Process: com\.reelcap\|Fatal signal.*cap\.app' "$OUT/preview-crash-log.txt" || true)"
   sed 's/^/CRASH preview /' "$OUT/preview-crash-log.txt" | head -120
 fi
 
 keep_crashes
-echo "CRASHES debug: $(grep -c 'FATAL EXCEPTION\|Fatal signal' "$OUT/crash-log.txt" || true)"
+# Only Edio's own: the tool that reads the screen can fall over too.
+echo "CRASHES debug: $(grep -c 'Process: com\.reelcap\|Fatal signal.*cap\.app' "$OUT/crash-log.txt" || true)"
 sed 's/^/CRASH /' "$OUT/crash-log.txt" | head -120
 timeout 20 adb logcat -d -t 3000 > "$OUT/logcat.txt" || true
 timeout 20 adb logcat -d -s EdioPlayer:W | grep EdioPlayer | sed 's/^/PLAYER /' | head -40 || true
