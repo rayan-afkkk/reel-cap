@@ -235,6 +235,7 @@ class ClipAppender @Inject constructor(
             .build()
         val done = CompletableDeferred<Unit>()
         val transformer = Transformer.Builder(context)
+            .withAnyDecoder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(encoders)

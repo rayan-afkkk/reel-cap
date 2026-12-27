@@ -62,7 +62,6 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.PlayerSurface
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.reelcap.app.data.Resolution
@@ -318,7 +317,7 @@ private fun FinishedReel(uri: Uri?, picture: Any?, modifier: Modifier) {
     var sound by rememberSaveable { mutableStateOf(false) }
     var shown by remember(uri) { mutableStateOf(false) }
     val player = remember(uri) {
-        if (uri == null) null else ExoPlayer.Builder(context).build().apply {
+        if (uri == null) null else com.reelcap.app.render.localPlayer(context, 16).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
             repeatMode = Player.REPEAT_MODE_ONE
             volume = 0f

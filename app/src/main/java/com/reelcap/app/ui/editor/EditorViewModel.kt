@@ -168,14 +168,13 @@ class EditorViewModel @Inject constructor(
         player.seekTo(player.currentPosition + 1)
     }
 
-    val player: ExoPlayer = ExoPlayer.Builder(context)
+    val player: ExoPlayer = com.reelcap.app.render.localPlayer(context, 32)
         // Other apps' sound stops while the preview plays, and the preview stops for a call or when headphones come out.
         .setAudioAttributes(
             androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA).setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(),
             true,
         )
         .setHandleAudioBecomingNoisy(true)
-        .setLoadControl(com.reelcap.app.render.readAhead(32))
         .build().apply {
         addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
@@ -229,7 +228,7 @@ class EditorViewModel @Inject constructor(
     }
 
     /** Second, always-muted player that shows B-roll video clips in the preview. */
-    val brollPlayer: ExoPlayer = ExoPlayer.Builder(context).setLoadControl(com.reelcap.app.render.readAhead(16)).build().apply {
+    val brollPlayer: ExoPlayer = com.reelcap.app.render.localPlayer(context, 16).build().apply {
         volume = 0f
         repeatMode = Player.REPEAT_MODE_OFF
     }

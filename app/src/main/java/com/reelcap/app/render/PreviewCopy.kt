@@ -8,7 +8,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Presentation
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
@@ -49,16 +48,6 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
-
-/**
- * How much of a video on the phone itself is read ahead. The player's own choice is 50 seconds, up to 140 MB: meant for
- * the internet, and enough to slow the whole app down with a long video open.
- */
-internal fun readAhead(megabytes: Int): DefaultLoadControl = DefaultLoadControl.Builder()
-    .setBufferDurationsMs(8_000, 8_000, 200, 400)
-    .setTargetBufferBytes(megabytes shl 20)
-    .setPrioritizeTimeOverSizeThresholds(false)
-    .build()
 
 /**
  * A light copy of each project's video, for the editor to play: 720p, at most 30 frames a second, with a frame to start
@@ -234,6 +223,7 @@ class PreviewCopy @Inject constructor(
             .build()
         val done = CompletableDeferred<Unit>()
         val transformer = Transformer.Builder(context)
+            .withAnyDecoder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(encoders)
