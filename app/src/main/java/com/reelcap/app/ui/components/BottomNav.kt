@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -14,7 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -22,28 +22,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.reelcap.app.ui.icons.LIcon
 import com.reelcap.app.ui.icons.Lucide
 import com.reelcap.app.ui.icons.LucideIcon
 import com.reelcap.app.ui.theme.RC
-import com.reelcap.app.ui.theme.RCType
-import com.reelcap.app.ui.theme.SmoothCorners
-import kotlin.math.abs
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 enum class Tab(val label: String, val icon: LucideIcon) {
     Home("Home", Lucide.House),
@@ -54,126 +52,84 @@ enum class Tab(val label: String, val icon: LucideIcon) {
 }
 
 /** Space a scrolling tab screen leaves at the bottom so its last item clears the floating nav. */
-val NavBarClearance = 104.dp
-val NavBarHeight = 64.dp
-val NavBarGap = 8.dp
-/** The bar's distance from the sides of the screen, and the size of the + beside it. */
-val NavBarSide = 16.dp
-val NavPlusSize = 64.dp
+val NavBarClearance = 112.dp
+val NavBarHeight = 68.dp
+val NavBarGap = 6.dp
 
-private val BarShape = SmoothCorners(26.dp)
-private val SpotShape = SmoothCorners(20.dp)
-private val BarInk = Color(0xFF17130F)
-private val BarInkNight = Color(0xFF211D19)
-private val Pages = Tab.entries - Tab.Create
+/** The bar's distance from the sides of the screen. */
+private val Side = 24.dp
+private val PlusSize = 54.dp
 
 /**
- * The floating tab bar: an ink bar where the open tab opens up into a white chip with its name, and a
- * red + standing on its own beside it. With [showCreate] false the + steps aside and the bar takes the
- * whole width (Home, while its own Choose video button is in view).
+ * The floating tab bar: a pill of frosted glass with the page blurred behind it ([backdrop]). The open tab
+ * sits on a clear drop that slides to the next one, and the red + stands in the middle.
  */
 @Composable
-fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier, createOpen: Boolean = false, showCreate: Boolean = true) {
+fun BottomNav(selected: Tab, onSelect: (Tab) -> Unit, modifier: Modifier = Modifier, createOpen: Boolean = false, backdrop: Backdrop? = null) {
     val haptic = rememberHaptic()
     // The + turns into an × while its menu is open.
     val plusTurn = animateFloatAsState(if (createOpen) 45f else 0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow), label = "plusTurn")
-    val plus = animateFloatAsState(if (showCreate) 1f else 0f, spring(dampingRatio = 0.86f, stiffness = 380f), label = "navPlus")
-    val place = animateFloatAsState(Pages.indexOf(selected).coerceAtLeast(0).toFloat(), spring(dampingRatio = 0.86f, stiffness = 420f), label = "navSpot")
-    // Lists fade out behind the bar, so no half-cut line of text shows under it.
-    val ground = RC.Bg
-    val fade = remember(ground) { Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.3f to ground.copy(alpha = 0.92f), 0.42f to ground) }
-    // Not over the dimmed page while the + menu is open.
-    val fadeSeen = animateFloatAsState(if (createOpen) 0f else 1f, tween(160), label = "navFade")
-    Layout(
-        modifier = modifier.fillMaxWidth().drawBehind { drawRect(fade, alpha = fadeSeen.value) }.navigationBarsPadding()
-            .padding(start = NavBarSide, end = NavBarSide, top = 14.dp, bottom = NavBarGap).height(NavBarHeight),
-        content = {
-            Box(
-                Modifier
-                    .shadow(if (RC.dark) 0.dp else 14.dp, BarShape, ambientColor = Color.Black.copy(alpha = 0.14f), spotColor = Color.Black.copy(alpha = 0.26f))
-                    .clip(BarShape)
-                    .background(if (RC.dark) BarInkNight else BarInk)
-                    .then(if (RC.dark) Modifier.border(1.dp, Color.White.copy(alpha = 0.10f), BarShape) else Modifier)
-                    .padding(6.dp),
-            ) {
-                BarPages(selected, { place.value }) { haptic.tick(); onSelect(it) }
+    val place = animateFloatAsState(Tab.entries.indexOf(selected).toFloat(), spring(dampingRatio = 0.74f, stiffness = 340f), label = "navDrop")
+    Box(modifier.fillMaxWidth().navigationBarsPadding().padding(start = Side, end = Side, bottom = NavBarGap), contentAlignment = Alignment.Center) {
+        Layout(
+            modifier = Modifier.widthIn(max = 400.dp).fillMaxWidth().height(NavBarHeight).frostedPill(backdrop).padding(6.dp),
+            content = {
+                Drop()
+                Tab.entries.forEach { tab ->
+                    if (tab == Tab.Create) Box(
+                        Modifier
+                            .semantics { contentDescription = "New project" }
+                            .pressScale(scaleTo = 0.92f) { haptic.tick(); onSelect(Tab.Create) }
+                            .clip(CircleShape).background(RC.Accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        LIcon(Lucide.Plus, null, tint = Color.White, size = 26.dp, strokeWidth = 2.6f, modifier = Modifier.graphicsLayer { rotationZ = plusTurn.value })
+                    } else {
+                        val on = animateFloatAsState(if (tab == selected) 1f else 0f, tween(200), label = "navIcon")
+                        Box(
+                            Modifier
+                                .semantics { this.selected = tab == selected; contentDescription = tab.label }
+                                .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { haptic.tick(); onSelect(tab) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LIcon(tab.icon, null, tint = RC.TextPrimary, size = 25.dp, strokeWidth = 2.1f, modifier = Modifier.graphicsLayer { alpha = 1f - on.value })
+                            LIcon(tab.icon, null, tint = RC.Accent, size = 25.dp, strokeWidth = 2.1f, modifier = Modifier.graphicsLayer { alpha = on.value })
+                        }
+                    }
+                }
+            },
+        ) { all, c ->
+            val slot = c.maxWidth / Tab.entries.size.toFloat()
+            // Read here and not while composing, so a change of tab only moves things.
+            val at = place.value
+            // It stretches a little on the way, like a drop pulled along.
+            val stretch = 12.dp.toPx() * sin(PI * (at - kotlin.math.floor(at))).toFloat()
+            val drop = all[0].measure(Constraints.fixed((slot + stretch).roundToInt(), c.maxHeight))
+            val plusSize = PlusSize.roundToPx()
+            val tabs = Tab.entries.mapIndexed { i, t ->
+                all[i + 1].measure(if (t == Tab.Create) Constraints.fixed(plusSize, plusSize) else Constraints.fixed(slot.roundToInt(), c.maxHeight))
             }
-            Box(
-                Modifier
-                    .semantics { contentDescription = "New project" }
-                    .pressScale(scaleTo = 0.92f, enabled = showCreate) { haptic.tick(); onSelect(Tab.Create) }
-                    .shadow(if (RC.dark) 0.dp else 14.dp, BarShape, ambientColor = RC.Accent.copy(alpha = 0.2f), spotColor = RC.Accent.copy(alpha = 0.45f))
-                    .clip(BarShape).background(RC.Accent),
-                contentAlignment = Alignment.Center,
-            ) {
-                LIcon(Lucide.Plus, null, tint = Color.White, size = 27.dp, strokeWidth = 2.6f, modifier = Modifier.graphicsLayer { rotationZ = plusTurn.value })
+            layout(c.maxWidth, c.maxHeight) {
+                drop.place((at * slot - stretch / 2).roundToInt().coerceIn(0, (c.maxWidth - drop.width).coerceAtLeast(0)), 0)
+                tabs.forEachIndexed { i, t -> t.place((i * slot + (slot - t.width) / 2).roundToInt(), (c.maxHeight - t.height) / 2) }
             }
-        },
-    ) { (bar, add), c ->
-        // Read here and not while composing, so opening and closing only moves things.
-        val p = plus.value.coerceIn(0f, 1f)
-        val size = NavPlusSize.roundToPx()
-        val step = size + 10.dp.roundToPx()
-        val h = c.maxHeight
-        val b = bar.measure(Constraints.fixed(c.maxWidth - (step * p).roundToInt(), h))
-        val a = if (p > 0.01f) add.measure(Constraints.fixed(size, h)) else null
-        layout(c.maxWidth, h) {
-            b.place(0, 0)
-            a?.placeWithLayer(c.maxWidth - size, 0) { alpha = p; scaleX = 0.6f + 0.4f * p; scaleY = scaleX }
         }
     }
 }
 
-/** The four pages in the bar. [place] is the spot's position, between two pages while it moves. */
+/** What the open tab sits on. */
 @Composable
-private fun BarPages(selected: Tab, place: () -> Float, onSelect: (Tab) -> Unit) {
-    val idle = Color.White.copy(alpha = 0.66f)
-    Layout(
-        modifier = Modifier.fillMaxSize(),
-        content = {
-            Box(Modifier.clip(SpotShape).background(Color.White))
-            Pages.forEach { tab ->
-                Box(
-                    Modifier
-                        .semantics { this.selected = tab == selected; contentDescription = tab.label }
-                        .clickable(remember { MutableInteractionSource() }, null, role = Role.Tab) { onSelect(tab) },
-                )
-                LIcon(tab.icon, null, tint = idle, size = 22.dp, strokeWidth = 2f)
-                LIcon(tab.icon, null, tint = RC.Accent, size = 22.dp, strokeWidth = 2.4f)
-                Text(
-                    tab.label, style = RCType.NavLabel.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = BarInk, maxLines = 1,
-                    modifier = Modifier.clearAndSetSemantics { },
-                )
-            }
+private fun Drop() {
+    val fill = if (RC.dark) Color.Black.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.92f)
+    val shade = Color(0xFF110D0A).copy(alpha = if (RC.dark) 0f else 0.16f)
+    val shape = remember { Path() }
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val r = CornerRadius(size.height / 2)
+            shape.rewind()
+            shape.addRoundRect(RoundRect(Rect(0f, 0f, size.width, size.height), r))
+            if (shade.alpha > 0f) pillShadow(shape, 7.dp, 2.dp, shade)
+            drawPath(shape, fill)
         },
-    ) { all, c ->
-        val at = place().coerceIn(0f, Pages.lastIndex.toFloat())
-        val open = (c.maxWidth * 0.42f).coerceIn(112.dp.toPx(), 138.dp.toPx())
-        val rest = (c.maxWidth - open) / (Pages.size - 1)
-        val share = List(Pages.size) { (1f - abs(it - at)).coerceAtLeast(0f) }
-        val widths = share.map { rest + (open - rest) * it }
-        val starts = widths.runningFold(0f) { x, w -> x + w }
-        val from = at.toInt()
-        val spotX = starts[from] + (at - from) * widths[from]
-        val spot = all[0].measure(Constraints.fixed(open.roundToInt(), c.maxHeight))
-        val loose = Constraints(maxWidth = c.maxWidth, maxHeight = c.maxHeight)
-        val taps = Pages.indices.map { all[1 + it * 4].measure(Constraints.fixed(widths[it].roundToInt(), c.maxHeight)) }
-        val rows = Pages.indices.map { i -> List(3) { k -> all[2 + i * 4 + k].measure(loose) } }
-        val gap = 7.dp.toPx()
-        layout(c.maxWidth, c.maxHeight) {
-            spot.place(spotX.roundToInt(), 0)
-            Pages.indices.forEach { i ->
-                val s = share[i]
-                val (off, on, label) = rows[i]
-                taps[i].place(starts[i].roundToInt(), 0)
-                // The icon gives way to its name as the chip opens.
-                val x = (starts[i] + (widths[i] - on.width - (gap + label.width) * s) / 2f).roundToInt()
-                val y = (c.maxHeight - on.height) / 2
-                off.placeWithLayer(x, y) { alpha = 1f - s }
-                on.placeWithLayer(x, y) { alpha = s }
-                val seen = ((s - 0.55f) / 0.45f).coerceIn(0f, 1f)
-                if (seen > 0f) label.placeWithLayer((x + on.width + gap).roundToInt(), (c.maxHeight - label.height) / 2) { alpha = seen }
-            }
-        }
-    }
+    )
 }

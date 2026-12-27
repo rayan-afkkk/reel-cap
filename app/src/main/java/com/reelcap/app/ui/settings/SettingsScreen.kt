@@ -525,12 +525,12 @@ private fun ThresholdRow(value: Float, onChange: (Float) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(start = 52.dp, end = 16.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("How much to cut", style = RCType.Meta.copy(fontWeight = FontWeight.Medium), color = RC.TextPrimary, modifier = Modifier.weight(1f))
-            Text("${local.toInt()} dB", style = RCType.Meta.copy(fontWeight = FontWeight.Medium))
+            Text(com.reelcap.app.audio.PauseFinder.strengthWord(local), style = RCType.Meta.copy(fontWeight = FontWeight.Medium))
         }
         RCSlider(local, { local = it }, -55f..-25f, steps = 29, onFinished = { onChange(local) })
         Row {
-            Text("Only true silence", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary, modifier = Modifier.weight(1f))
-            Text("Quiet breaths too", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
+            Text("Only long pauses", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary, modifier = Modifier.weight(1f))
+            Text("Every small gap", style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary)
         }
     }
 }

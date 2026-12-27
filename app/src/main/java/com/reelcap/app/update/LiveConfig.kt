@@ -290,7 +290,14 @@ data class LiveConfig(
         val musicMinShare: Float = 0.03f,
         /** How often the app looks for a newer version, in hours (1..72). */
         val updateCheckHours: Int = 6,
+        /** Cut silences: the shortest pause that goes, and how much quiet stays after a word and before the next, in ms. */
+        val cutPausesFrom: Int = 300,
+        val keepAfterWord: Int = 110,
+        val keepBeforeWord: Int = 70,
     ) {
+        val safeCutPausesFrom get() = cutPausesFrom.coerceIn(200, 2000)
+        val safeKeepAfterWord get() = keepAfterWord.coerceIn(40, 400)
+        val safeKeepBeforeWord get() = keepBeforeWord.coerceIn(30, 400)
         val safeMusicThreshold get() = musicThreshold.coerceIn(0.15f, 0.8f)
         val safeMusicMinShare get() = musicMinShare.coerceIn(0.01f, 0.5f)
         val safeUpdateCheckHours get() = updateCheckHours.coerceIn(1, 72)

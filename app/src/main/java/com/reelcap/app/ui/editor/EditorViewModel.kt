@@ -115,6 +115,7 @@ class EditorViewModel @Inject constructor(
     private val aiQuota: com.reelcap.app.smart.AiQuota,
     private val entitlements: com.reelcap.app.data.EntitlementRepository,
     private val clipAppender: com.reelcap.app.render.ClipAppender,
+    private val pauses: com.reelcap.app.audio.PauseFinder,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
 
@@ -746,21 +747,42 @@ class EditorViewModel @Inject constructor(
     /** Brings back every clip the user deleted. */
     fun restoreClips() = edit { it.copy(removed = emptyList()).withDerived() }
 
-    fun setCutSilences(on: Boolean) = edit { it.copy(cutSilences = on).withDerived() }
+    /** Turning it on looks for the pauses again, so a video captioned by an older version gets them too. */
+    fun setCutSilences(on: Boolean) {
+        edit { it.copy(cutSilences = on).withDerived() }
+        if (on) findPauses(silenceThreshold)
+    }
+
     fun setCutFillers(on: Boolean) = edit { it.copy(cutFillers = on).withDerived() }
 
-    fun redetectSilences(thresholdDb: Float) = viewModelScope.launch {
-        val pcm = withContext(Dispatchers.IO) { AudioAnalysis.readFloats(repo.pcmFile(id)) } ?: return@launch
-        val p = _state.value.project ?: return@launch
-        val silences = withContext(Dispatchers.Default) { AudioAnalysis.detectSilences(pcm, thresholdDb, p.groups.flatMap { it.words }, tight = p.tightPacing) }
-        edit { it.copy(silences = silences).withDerived() }
-        settings.setSilenceThreshold(thresholdDb)
+    /** The "How much to cut" slider: finds the pauses again at that strength. */
+    fun redetectSilences(db: Float) = viewModelScope.launch {
+        settings.setSilenceThreshold(db)
+        findPauses(db, undoable = true).join()
     }
 
     /** Jump-cut pacing: finds the pauses again with the shorter limit, then cuts them. */
-    fun setTightPacing(on: Boolean) = viewModelScope.launch {
+    fun setTightPacing(on: Boolean) {
         edit { it.copy(tightPacing = on) }
-        redetectSilences(silenceThreshold).join()
+        findPauses(silenceThreshold)
+    }
+
+    private var pausesJob: Job? = null
+
+    /** [undoable]: a step of its own. Otherwise it belongs to the switch that asked for it, and one undo takes both back. */
+    private fun findPauses(db: Float, undoable: Boolean = false): Job {
+        pausesJob?.cancel()
+        return viewModelScope.launch {
+            val found = withContext(Dispatchers.Default) {
+                val pcm = AudioAnalysis.readFloats(repo.pcmFile(id)) ?: return@withContext null
+                val p = _state.value.project ?: return@withContext null
+                val strength = com.reelcap.app.audio.PauseFinder.strength(db)
+                pauses.listen(id, pcm, strength)
+                    .pauses(p.tightPacing, strength, p.groups.flatMap { it.words }, com.reelcap.app.audio.PauseFinder.pacing(), p.durationMs)
+            } ?: return@launch
+            val now = _state.value.project ?: return@launch
+            if (now.silences != found) apply(now.copy(silences = found).withDerived(), pushHistory = undoable)
+        }.also { pausesJob = it }
     }
 
     fun addZoomAtPlayhead() = edit { p ->

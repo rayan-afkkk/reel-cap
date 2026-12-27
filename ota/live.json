@@ -34,7 +34,10 @@
   "tuning": {
     "musicThreshold": 0.3,
     "musicMinShare": 0.03,
-    "updateCheckHours": 6
+    "updateCheckHours": 6,
+    "cutPausesFrom": 300,
+    "keepAfterWord": 110,
+    "keepBeforeWord": 70
   },
   "templates": [],
   "popups": [],

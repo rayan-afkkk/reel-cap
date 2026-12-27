@@ -43,10 +43,11 @@ class LiveConfigTest {
     }
 
     @Test fun tuningIsClamped() {
-        val t = parse("""{"tuning":{"musicThreshold":5,"musicMinShare":-1,"updateCheckHours":0}}""").tuning
+        val t = parse("""{"tuning":{"musicThreshold":5,"musicMinShare":-1,"updateCheckHours":0,"cutPausesFrom":0,"keepAfterWord":9000,"keepBeforeWord":-5}}""").tuning
         assertEquals(0.8f, t.safeMusicThreshold)
         assertEquals(0.01f, t.safeMusicMinShare)
         assertEquals(1, t.safeUpdateCheckHours)
+        assertEquals(listOf(200, 400, 30), listOf(t.safeCutPausesFrom, t.safeKeepAfterWord, t.safeKeepBeforeWord))
     }
 
     @Test fun liveTemplateGetsPrefixedId() {

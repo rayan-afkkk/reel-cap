@@ -22,6 +22,7 @@ import com.reelcap.app.R
 import com.reelcap.app.ReelCapApp
 import com.reelcap.app.audio.AudioAnalysis
 import com.reelcap.app.audio.AudioDecoder
+import com.reelcap.app.audio.PauseFinder
 import com.reelcap.app.caption.CaptionGrouper
 import com.reelcap.app.caption.EmphasisDetector
 import com.reelcap.app.data.Project
@@ -55,6 +56,7 @@ class ProcessingWorker @AssistedInject constructor(
     private val settings: SettingsRepository,
     private val models: ModelManager,
     private val whisper: WhisperEngine,
+    private val pauses: PauseFinder,
 ) : CoroutineWorker(context, params) {
 
     private val projectId = inputData.getString(KEY_PROJECT)!!
@@ -160,7 +162,9 @@ class ProcessingWorker @AssistedInject constructor(
 
             // 2. Silences + key words
             publish(2, 0f, "Detecting silences and key words", force = true)
-            val annotated = AudioAnalysis.annotateRms(pcm, words)
+            // Where the talking is. The word times come from the caption engine, which stretches them over the pauses.
+            val speech = pauses.listen(projectId, pcm)
+            val annotated = AudioAnalysis.annotateRms(pcm, speech.fit(words))
             // Deleted while it was being captioned: nothing left to finish.
             project = projects.load(projectId)?.copy(detectedLanguage = project.detectedLanguage) ?: return@withContext Result.failure()
             fun edited(p: Project): Project {
@@ -173,7 +177,10 @@ class ProcessingWorker @AssistedInject constructor(
                 )
             }
             val made = edited(project)
-            val silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, made.words, tight = project.tightPacing)
+            val strength = PauseFinder.strength(s.silenceThresholdDb)
+            val silences = pauses.listen(projectId, pcm, strength)
+                .pauses(project.tightPacing, strength, made.words, PauseFinder.pacing(), project.durationMs)
+            android.util.Log.i("EdioPauses", "${silences.size} pauses, ${silences.sumOf { it.durationMs }} ms of ${project.durationMs}")
             // Where the speaker's face is, so pop-ups stay off it. Nice to have: never fails the video.
             val head = try {
                 com.reelcap.app.render.SubjectTracker.head(projects.sourceFile(projectId), project.durationMs, project.displayWidth, project.displayHeight)

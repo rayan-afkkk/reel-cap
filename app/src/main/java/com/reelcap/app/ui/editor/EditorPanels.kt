@@ -161,7 +161,11 @@ fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss
         val removed = project.durationMs - project.videoEditedMs - ((project.trim?.let { project.durationMs - it.durationMs }) ?: 0)
         ListRow(
             Lucide.Scissors, "Cut silences",
-            subtitle = "${project.silences.size} pauses found · ${Format.clock(removed.coerceAtLeast(0))} removed",
+            subtitle = when {
+                project.silences.isEmpty() -> "No pauses found"
+                project.cutSilences -> "${project.silences.size} ${if (project.silences.size == 1) "pause" else "pauses"} cut · ${"%.1f".format(removed.coerceAtLeast(0) / 1000f)} s shorter"
+                else -> "${project.silences.size} ${if (project.silences.size == 1) "pause" else "pauses"} found"
+            },
             trailing = RowTrailing.Toggle(project.cutSilences, vm::setCutSilences),
         )
         if (project.cutSilences) ListRow(
@@ -169,19 +173,19 @@ fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss
             subtitle = "Cuts every pause, not just long ones",
             trailing = RowTrailing.Toggle(project.tightPacing) { vm.setTightPacing(it) },
         )
+        if (project.cutSilences) Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
+            Row {
+                Text("How much to cut", style = RCType.BodyRow, modifier = Modifier.weight(1f))
+                Text(com.reelcap.app.audio.PauseFinder.strengthWord(db), style = RCType.Body)
+            }
+            RCSlider(db, { db = it }, -55f..-25f, steps = 29, onFinished = { vm.redetectSilences(db) })
+        }
         val fillerCount = remember(project.groups) { com.reelcap.app.caption.FillerWords.spans(project.groups.flatMap { it.words }).size }
         ListRow(
             Lucide.MicOff, "Cut filler words",
             subtitle = if (fillerCount == 0) "No um, uh or repeats found" else "$fillerCount um, uh and repeated words",
             trailing = RowTrailing.Toggle(project.cutFillers, vm::setCutFillers),
         )
-        Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
-            Row {
-                Text("Silence threshold", style = RCType.BodyRow, modifier = Modifier.weight(1f))
-                Text("${db.toInt()} dB", style = RCType.Body)
-            }
-            RCSlider(db, { db = it }, -55f..-25f, steps = 29, onFinished = { vm.redetectSilences(db) })
-        }
     }
 }
 

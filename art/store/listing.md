@@ -118,10 +118,11 @@ Category: **Utility, Productivity, Communication or Other**. Answer **No** to vi
 
 ```
 • New: big titles land over your head as you say the key words
+• Pauses are found much better, even in a noisy room
 • Choose how your videos are edited: Big titles or Pop-ups
 • Full-screen scenes for numbers, lists and steps
 • Ask Edio Spark for a phone notification over your video
-• New home screen and menu
+• New home screen and glass menu bar
 • See your weekly videos and AI use in Settings
 • New Settings and caption styles, easier to pick from
 • Fixes and speed-ups

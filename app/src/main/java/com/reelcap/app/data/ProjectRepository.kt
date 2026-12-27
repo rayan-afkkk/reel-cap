@@ -52,6 +52,8 @@ class ProjectRepository @Inject constructor(
     fun thumbFile(id: String) = File(dir(id), "thumb.jpg")
     fun waveformFile(id: String) = File(dir(id), "waveform.bin")
     fun pcmFile(id: String) = File(dir(id), "audio.pcm")
+    /** Where the voice detector heard talking (see PauseFinder). */
+    fun voiceFile(id: String) = File(dir(id), "voice.bin")
     fun brollDir(id: String) = File(dir(id), "broll")
     fun brollFile(projectId: String, b: BRoll) = File(brollDir(projectId), b.file)
     fun brollThumb(projectId: String, b: BRoll) = File(brollDir(projectId), "${b.id}_thumb.jpg")

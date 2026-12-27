@@ -1,0 +1,52 @@
+package com.reelcap.app.audio
+
+import android.content.Context
+import com.reelcap.app.data.ProjectRepository
+import com.reelcap.app.update.Live
+import com.reelcap.app.whisper.WhisperLib
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Listens for talking in a project's sound and works out which pauses to cut (see [SpeechMap]). */
+@Singleton
+class PauseFinder @Inject constructor(@ApplicationContext private val context: Context, private val projects: ProjectRepository) {
+
+    /** Where people talk in [pcm], the sound of project [id]. The detector's answer is kept, so asking again is instant. */
+    fun listen(id: String, pcm: FloatArray, strength: Float = 0f): SpeechMap {
+        val kept = projects.voiceFile(id)
+        val steps = (pcm.size + SpeechMap.STEP - 1) / SpeechMap.STEP
+        val known = if (kept.exists() && kept.lastModified() >= projects.pcmFile(id).lastModified()) {
+            AudioAnalysis.readFloats(kept)?.takeIf { it.size in steps - 1..steps + 1 }
+        } else null
+        val voice = known ?: hear(pcm)?.also { heard -> runCatching { AudioAnalysis.writeFloats(kept, heard) } }
+        return SpeechMap.of(pcm, voice, strength)
+    }
+
+    /** Null when the detector can't run: loudness alone decides then. */
+    private fun hear(pcm: FloatArray): FloatArray? = try {
+        if (pcm.size < SpeechMap.STEP) null
+        else WhisperLib.nativeVoice(context.assets.open(MODEL).use { it.readBytes() }, pcm, Runtime.getRuntime().availableProcessors().coerceIn(1, 2))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        com.reelcap.app.analytics.Analytics.error(e, "voice detector")
+        null
+    } catch (e: LinkageError) {
+        null
+    }
+
+    companion object {
+        private const val MODEL = "speech/voice.bin"
+
+        /** The "How much to cut" slider, saved in dB since the first version, as -1 (less) to 1 (more). */
+        fun strength(db: Float): Float = ((db + 40f) / 15f).coerceIn(-1f, 1f)
+
+        /** That slider in a word. */
+        fun strengthWord(db: Float): String = strength(db).let { if (it < -0.4f) "Less" else if (it > 0.4f) "More" else "Normal" }
+
+        fun pacing(): SpeechMap.Pacing = Live.current.tuning.let { SpeechMap.Pacing(it.safeCutPausesFrom, it.safeKeepAfterWord, it.safeKeepBeforeWord) }
+    }
+}

@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import com.reelcap.app.data.Project
 import com.reelcap.app.ui.components.BottomNav
 import com.reelcap.app.ui.components.Tab
+import com.reelcap.app.ui.components.backdropSource
 import com.reelcap.app.ui.home.HomeScreen
 import com.reelcap.app.ui.navigation.LocalPickVideo
 import com.reelcap.app.ui.projects.ProjectsScreen
@@ -54,8 +55,7 @@ fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.u
     }
     val pick = LocalPickVideo.current
     var createOpen by rememberSaveable { mutableStateOf(false) }
-    // While Home shows its own Choose video button, the + steps aside.
-    var homeAtTop by rememberSaveable { mutableStateOf(true) }
+    val backdrop = com.reelcap.app.ui.components.rememberBackdrop()
     val canRemoveMusic = com.reelcap.app.update.Live.current.flags.musicRemoval
     androidx.compose.runtime.LaunchedEffect(Unit) {
         com.reelcap.app.ui.navigation.DebugNav.createMenu.collect { if (it) { createOpen = true; com.reelcap.app.ui.navigation.DebugNav.createMenu.value = false } }
@@ -64,19 +64,19 @@ fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.u
     androidx.activity.compose.BackHandler(enabled = tab != Tab.Home && !createOpen) { tab = Tab.Home }
     val holder = rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize().background(RC.Bg)) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().backdropSource(backdrop).background(RC.Bg)) {
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) }, label = "tab") { t ->
                 holder.SaveableStateProvider(t.name) {
                     when (t) {
-                        Tab.Home, Tab.Create -> HomeScreen(onOpenProject = onOpenProject, onOpenTemplates = { tab = Tab.Templates }, onOpenProjects = { tab = Tab.Projects }, onAtTop = { homeAtTop = it })
+                        Tab.Home, Tab.Create -> HomeScreen(onOpenProject = onOpenProject, onOpenTemplates = { tab = Tab.Templates }, onOpenProjects = { tab = Tab.Projects })
                         Tab.Templates -> TemplatesScreen()
                         Tab.Projects -> ProjectsScreen(onOpenProject = onOpenProject)
                         Tab.Settings -> SettingsScreen(onOpenLegal = onOpenLegal, onOpenUsage = onOpenUsage)
                     }
                 }
             }
+            CreateMenuScrim(createOpen) { createOpen = false }
         }
-        CreateMenuScrim(createOpen) { createOpen = false }
         BottomNav(
             selected = tab,
             onSelect = { t ->
@@ -88,14 +88,14 @@ fun TabsScreen(onOpenProject: (Project) -> Unit, onOpenLegal: (com.reelcap.app.u
             },
             modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
             createOpen = createOpen,
-            showCreate = tab != Tab.Home || !homeAtTop || createOpen,
+            backdrop = backdrop,
         )
         CreateMenu(
             open = createOpen,
             onEdit = { createOpen = false; pick(null) },
             onRemoveMusic = { createOpen = false; pick(com.reelcap.app.ui.navigation.PICK_REMOVE_MUSIC) },
             onClose = { createOpen = false },
-            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd),
+            modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
         )
     }
 }
@@ -120,7 +120,7 @@ private fun CreateMenuScrim(open: Boolean, onClose: () -> Unit) {
 @Composable
 private fun CreateMenu(open: Boolean, onEdit: () -> Unit, onRemoveMusic: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     if (open) androidx.activity.compose.BackHandler(onBack = onClose)
-    val origin = androidx.compose.ui.graphics.TransformOrigin(0.88f, 1f)
+    val origin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
     androidx.compose.animation.AnimatedVisibility(
         open,
         modifier = modifier,
@@ -130,8 +130,8 @@ private fun CreateMenu(open: Boolean, onEdit: () -> Unit, onRemoveMusic: () -> U
         exit = fadeOut(tween(120)) + androidx.compose.animation.scaleOut(tween(140), targetScale = 0.8f, transformOrigin = origin),
     ) {
         Column(
-            Modifier.navigationBarsPadding().padding(bottom = com.reelcap.app.ui.components.NavBarGap + com.reelcap.app.ui.components.NavBarHeight + 10.dp, end = com.reelcap.app.ui.components.NavBarSide),
-            horizontalAlignment = androidx.compose.ui.Alignment.End,
+            Modifier.navigationBarsPadding().padding(bottom = com.reelcap.app.ui.components.NavBarGap + com.reelcap.app.ui.components.NavBarHeight + 10.dp),
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
         ) {
             val shape = com.reelcap.app.ui.theme.SmoothCorners(24.dp)
             Column(
@@ -147,7 +147,7 @@ private fun CreateMenu(open: Boolean, onEdit: () -> Unit, onRemoveMusic: () -> U
             }
             // A little point under the card, aimed at the +.
             Box(
-                Modifier.padding(end = (com.reelcap.app.ui.components.NavPlusSize - 16.dp) / 2).size(16.dp)
+                Modifier.size(16.dp)
                     .graphicsLayer { rotationZ = 45f; translationY = -8.dp.toPx() }
                     .background(RC.Card),
             )

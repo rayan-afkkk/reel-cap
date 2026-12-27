@@ -17,6 +17,7 @@ import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import com.reelcap.app.audio.AudioAnalysis
 import com.reelcap.app.audio.AudioDecoder
+import com.reelcap.app.audio.PauseFinder
 import com.reelcap.app.audio.MusicDetector
 import com.reelcap.app.caption.CaptionGrouper
 import com.reelcap.app.caption.EmphasisDetector
@@ -70,6 +71,7 @@ class ClipAppender @Inject constructor(
     private val settings: SettingsRepository,
     private val models: ModelManager,
     private val whisper: WhisperEngine,
+    private val pauses: PauseFinder,
 ) {
     /** [onProgress] gets 0..1 and what is happening, in words. Returns the updated, saved project. */
     suspend fun append(id: String, uri: Uri, onProgress: (Float, String) -> Unit): AppendResult = withContext(Dispatchers.Default) {
@@ -161,14 +163,17 @@ class ClipAppender @Inject constructor(
             }
             onProgress(0.96f, "Finishing")
             val latest = repo.load(id) ?: throw UserFacingException("This project was deleted.")
-            val keyed = AudioAnalysis.annotateRms(pcm, words)
+            val strength = PauseFinder.strength(s.silenceThresholdDb)
+            val speech = pauses.listen(id, pcm)
+            val keyed = AudioAnalysis.annotateRms(pcm, speech.fit(words))
             val groups = EmphasisDetector.markKeys(CaptionGrouper.group(keyed, latest.style.wordsPerLine))
             val newWords = groups.flatMap { it.words }
             val allWords = latest.groups.flatMap { it.words } + newWords
             val next = latest.copy(
                 words = latest.words + newWords,
                 groups = (latest.groups + groups).sortedBy { it.startMs },
-                silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, allWords, tight = latest.tightPacing),
+                silences = pauses.listen(id, pcm, strength)
+                    .pauses(latest.tightPacing, strength, allWords, PauseFinder.pacing(), latest.durationMs),
                 zooms = if (latest.autoZoom) (latest.zooms + EmphasisDetector.autoZooms(groups, latest.titlesOn)).sortedBy { it.atMs } else latest.zooms,
                 graphics = (latest.graphics + GraphicDetector.forProject(latest, newWords)).sortedBy { it.atMs },
             ).withDerived()

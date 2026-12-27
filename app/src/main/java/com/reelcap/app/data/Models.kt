@@ -536,6 +536,9 @@ object CardColors {
     fun hex(argb: Int): String = String.format(java.util.Locale.US, "#%06X", argb and 0xFFFFFF)
 }
 
+/** Video left between two cuts that is shorter than this only flashes. */
+private const val BLINK_MS = 140L
+
 @Serializable
 data class Project(
     val id: String,
@@ -638,7 +641,10 @@ data class Project(
             cursor = maxOf(cursor, cut.endMs)
         }
         if (cursor < bounds.endMs) result += Segment(cursor, bounds.endMs)
-        val kept = result.filter { it.durationMs >= 40 }.ifEmpty { listOf(bounds) }
+        // A blink of video left between two cuts (the breath after an "um") only flashes: it goes too. A clip the
+        // person made themselves stays, however short.
+        val mine = (removed.flatMap { listOf(it.startMs, it.endMs) } + splits + bounds.startMs + bounds.endMs).toSet()
+        val kept = result.filter { it.durationMs >= if (it.startMs in mine || it.endMs in mine) 40 else BLINK_MS }.ifEmpty { listOf(bounds) }
         // Break the kept parts where a speed starts or ends, and where the user split, so each part
         // belongs to one clip (clips can be played faster or in another order).
         val edges = (speeds.flatMap { listOf(it.startMs, it.endMs) } + if (order.isEmpty()) emptyList() else splits).distinct().sorted()

@@ -67,6 +67,15 @@ reach() {
 scroll_down() { adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * ${1:-35} / 100)) 350; }
 swipe_left() { adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 100)) $((H / 2)) 220; }
 project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json 2>/dev/null'" 2>/dev/null; }
+# What the pause finder cut, and whether any word's time runs into a cut.
+pauses() { project_json | python3 -c '
+import sys, json
+p = json.load(sys.stdin); cut = p["silences"]; words = [w for g in p["groups"] for w in g["words"]]
+gone = p["durationMs"] - sum(s["endMs"] - s["startMs"] for s in p["keepSegments"])
+print("PAUSES", len(cut), "cut,", gone, "ms shorter of", p["durationMs"], " ".join("%.2f-%.2f" % (s["startMs"] / 1000, s["endMs"] / 1000) for s in cut))
+hit = [w["text"] for w in words if any(min(w["endMs"], s["endMs"]) - max(w["startMs"], s["startMs"]) > 60 for s in cut)]
+print("PAUSES words cut into:", hit)
+print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["endMs"] / 1000) for w in words))' || true; }
 
 # ONLY=chat: just the AI chat's edits, seen on the video, then the shrunk build further down.
 # ONLY=scenes: just the full-screen scenes, in the editor and in an exported file, then the shrunk build.
@@ -94,6 +103,7 @@ if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ]; then
     project_json | grep -q '"stage":"FAILED"' && { echo "processing failed, trying again"; shot 69_failed 0; tap_text "Try again" || tap_text "Retry"; }
     sleep 5
   done
+  pauses
   launch --es debug_open editor; sleep 6; launch --ez debug_close_ideas true; sleep 1
   # Open the same project again, as the full run does: the edits must still reach the editor on screen.
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
@@ -123,6 +133,10 @@ if len(sys.argv) > 2:
   launch --es debug_panel Looks; shot 62b_looks 3; tap_text "Pop-ups"; sleep 2; titles "after the Pop-ups look:"; shot 62b2_looks_popups 1
   tap_text "Big titles"; sleep 2; titles "after the Big titles look:"; launch --es debug_panel none; sleep 1
   launch --es debug_panel Style; shot 62c_style 3; launch --es debug_panel none; sleep 1
+  # Cut silences: off and on again, then only the long pauses.
+  launch --es debug_panel Trim; shot 62d_trim 3; tap_text "Cut silences"; shot 62d2_trim_off 1.5; pauses | head -1
+  tap_text "Cut silences"; sleep 2; pauses | head -1; tap_text "Tight pacing"; sleep 2; pauses | head -1; tap_text "Tight pacing"; sleep 1.5
+  launch --es debug_panel none; sleep 1
   launch --es debug_panel Graphics; shot 63_graphics 3
   tap_text "Pop-ups"; sleep 2; titles "after Pop-ups:"; shot 63b_popups 1
   tap_text "Nothing"; sleep 2; titles "after Nothing:"
@@ -372,6 +386,7 @@ if [ -f test.mp4 ]; then
     if echo "$j" | grep -q '"stage":"FAILED"'; then echo "processing FAILED"; echo "$j" | grep -o '"errorMessage":"[^"]*"'; break; fi
     sleep 5
   done
+  pauses
   shot 11_new_project_done 2
 
   # ---------------------------------------------------------------- editor

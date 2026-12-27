@@ -39,10 +39,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,7 +95,6 @@ import com.reelcap.app.ui.theme.RCType
 import com.reelcap.app.ui.theme.SmoothCorners
 import com.reelcap.app.ui.update.liveText
 import com.reelcap.app.update.Live
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val Side = 20.dp
 private val Ink = Color(0xFF17130F)
@@ -120,7 +117,7 @@ private const val SLOWER = 0.3f
 private const val SHOWN = 5
 
 @Composable
-fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, onOpenProjects: () -> Unit, onAtTop: (Boolean) -> Unit = {}) {
+fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, onOpenProjects: () -> Unit) {
     val vm: ProjectsViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -147,12 +144,6 @@ fun HomeScreen(onOpenProject: (Project) -> Unit, onOpenTemplates: () -> Unit, on
     }
     DarkBehindBars(status = red)
     val strip by animateColorAsState(if (red) Ground else RC.Bg, tween(140), label = "strip")
-    val tellTop by rememberUpdatedState(onAtTop)
-    LaunchedEffect(list) {
-        // The top moves at 0.7 of the page's speed: this far down its button is gone.
-        val button = with(density) { 345.dp.toPx() }
-        snapshotFlow { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < button }.distinctUntilChanged().collect { tellTop(it) }
-    }
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = NavBarClearance)) {

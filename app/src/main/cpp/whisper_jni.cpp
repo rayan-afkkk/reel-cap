@@ -64,6 +64,49 @@ Java_com_reelcap_app_whisper_WhisperLib_nativeInit(JNIEnv *env, jobject, jstring
     return reinterpret_cast<jlong>(h);
 }
 
+// How sure the voice detector (Silero, run by whisper.cpp) is that someone is talking, 0..1 for each 512
+// samples of 16 kHz sound. Loads, listens and frees in one go; null when the model can't be used.
+JNIEXPORT jfloatArray JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeVoice(JNIEnv *env, jobject, jbyteArray model, jfloatArray pcm, jint nThreads) {
+    whisper_log_set(silent_log, nullptr);
+    struct Bytes { const char *data; size_t size; size_t at; };
+    jbyte *raw = env->GetByteArrayElements(model, nullptr);
+    if (raw == nullptr) return nullptr;
+    Bytes bytes{reinterpret_cast<const char *>(raw), (size_t) env->GetArrayLength(model), 0};
+    whisper_model_loader loader{};
+    loader.context = &bytes;
+    loader.read = [](void *c, void *out, size_t n) -> size_t {
+        auto *b = static_cast<Bytes *>(c);
+        size_t k = b->size - b->at < n ? b->size - b->at : n;
+        memcpy(out, b->data + b->at, k);
+        b->at += k;
+        return k;
+    };
+    loader.eof = [](void *c) -> bool { auto *b = static_cast<Bytes *>(c); return b->at >= b->size; };
+    loader.close = [](void *) {};
+    whisper_vad_context_params vp = whisper_vad_default_context_params();
+    vp.n_threads = nThreads;
+    vp.use_gpu = false;
+    whisper_vad_context *vad = whisper_vad_init_with_params(&loader, vp);
+    env->ReleaseByteArrayElements(model, raw, JNI_ABORT);
+    if (vad == nullptr) {
+        LOGE("Failed to load the voice detector");
+        return nullptr;
+    }
+    jsize n = env->GetArrayLength(pcm);
+    jfloat *data = env->GetFloatArrayElements(pcm, nullptr);
+    bool ok = data != nullptr && whisper_vad_detect_speech(vad, data, n);
+    if (data != nullptr) env->ReleaseFloatArrayElements(pcm, data, JNI_ABORT);
+    jfloatArray out = nullptr;
+    if (ok) {
+        int count = whisper_vad_n_probs(vad);
+        out = env->NewFloatArray(count);
+        if (out != nullptr) env->SetFloatArrayRegion(out, 0, count, whisper_vad_probs(vad));
+    }
+    whisper_vad_free(vad);
+    return out;
+}
+
 JNIEXPORT void JNICALL
 Java_com_reelcap_app_whisper_WhisperLib_nativeFree(JNIEnv *, jobject, jlong ptr) {
     Handle *h = handle(ptr);

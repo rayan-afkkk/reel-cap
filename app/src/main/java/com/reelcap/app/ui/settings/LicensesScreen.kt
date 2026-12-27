@@ -40,6 +40,7 @@ private data class Library(val name: String, val license: String, val url: Strin
 private val libraries = listOf(
     Library("whisper.cpp & ggml", "MIT License", "https://github.com/ggml-org/whisper.cpp"),
     Library("Whisper speech models", "MIT License", "https://github.com/openai/whisper"),
+    Library("Silero voice activity detector", "MIT License", "https://github.com/snakers4/silero-vad"),
     Library("AndroidX, Jetpack Compose & Media3", "Apache License 2.0", "https://developer.android.com/jetpack/androidx"),
     Library("Kotlin & kotlinx", "Apache License 2.0", "https://kotlinlang.org"),
     Library("Dagger Hilt", "Apache License 2.0", "https://dagger.dev/hilt"),
