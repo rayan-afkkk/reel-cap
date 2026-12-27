@@ -13,7 +13,7 @@ object WhisperLib {
     external fun nativeInit(modelPath: String): Long
     external fun nativeFree(handle: Long)
     /** How sure the voice detector is that someone is talking, 0..1 for each 512 samples. Needs no handle. */
-    external fun nativeVoice(model: ByteArray, pcm: FloatArray, nThreads: Int): FloatArray?
+    external fun nativeVoice(model: ByteArray, pcm: FloatArray): FloatArray?
     external fun nativeAbort(handle: Long)
     external fun nativeDetectLanguage(handle: Long, pcm: FloatArray, nThreads: Int): String?
     external fun nativeTranscribe(

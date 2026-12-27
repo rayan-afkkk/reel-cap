@@ -21,14 +21,20 @@ class PauseFinder @Inject constructor(@ApplicationContext private val context: C
         val known = if (kept.exists() && kept.lastModified() >= projects.pcmFile(id).lastModified()) {
             AudioAnalysis.readFloats(kept)?.takeIf { it.size in steps - 1..steps + 1 }
         } else null
-        val voice = known ?: hear(pcm)?.also { heard -> runCatching { AudioAnalysis.writeFloats(kept, heard) } }
+        val started = android.os.SystemClock.elapsedRealtime()
+        val voice = known ?: hear(pcm)?.also { heard ->
+            runCatching { AudioAnalysis.writeFloats(kept, heard) }
+            val took = android.os.SystemClock.elapsedRealtime() - started
+            com.reelcap.app.analytics.Analytics.timing("Voice check", took)
+            android.util.Log.i("EdioPauses", "listened to ${pcm.size / AudioDecoder.SAMPLE_RATE} s in $took ms")
+        }
         return SpeechMap.of(pcm, voice, strength)
     }
 
     /** Null when the detector can't run: loudness alone decides then. */
     private fun hear(pcm: FloatArray): FloatArray? = try {
         if (pcm.size < SpeechMap.STEP) null
-        else WhisperLib.nativeVoice(context.assets.open(MODEL).use { it.readBytes() }, pcm, Runtime.getRuntime().availableProcessors().coerceIn(1, 2))
+        else WhisperLib.nativeVoice(context.assets.open(MODEL).use { it.readBytes() }, pcm)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

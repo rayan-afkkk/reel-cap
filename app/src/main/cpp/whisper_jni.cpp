@@ -67,7 +67,7 @@ Java_com_reelcap_app_whisper_WhisperLib_nativeInit(JNIEnv *env, jobject, jstring
 // How sure the voice detector (Silero, run by whisper.cpp) is that someone is talking, 0..1 for each 512
 // samples of 16 kHz sound. Loads, listens and frees in one go; null when the model can't be used.
 JNIEXPORT jfloatArray JNICALL
-Java_com_reelcap_app_whisper_WhisperLib_nativeVoice(JNIEnv *env, jobject, jbyteArray model, jfloatArray pcm, jint nThreads) {
+Java_com_reelcap_app_whisper_WhisperLib_nativeVoice(JNIEnv *env, jobject, jbyteArray model, jfloatArray pcm) {
     whisper_log_set(silent_log, nullptr);
     struct Bytes { const char *data; size_t size; size_t at; };
     jbyte *raw = env->GetByteArrayElements(model, nullptr);
@@ -85,7 +85,9 @@ Java_com_reelcap_app_whisper_WhisperLib_nativeVoice(JNIEnv *env, jobject, jbyteA
     loader.eof = [](void *c) -> bool { auto *b = static_cast<Bytes *>(c); return b->at >= b->size; };
     loader.close = [](void *) {};
     whisper_vad_context_params vp = whisper_vad_default_context_params();
-    vp.n_threads = nThreads;
+    // Always one: the network is tiny and runs once for every 32 ms, so more threads mostly wait for each other,
+    // and on a busy phone that wait made it over a hundred times slower.
+    vp.n_threads = 1;
     vp.use_gpu = false;
     whisper_vad_context *vad = whisper_vad_init_with_params(&loader, vp);
     env->ReleaseByteArrayElements(model, raw, JNI_ABORT);

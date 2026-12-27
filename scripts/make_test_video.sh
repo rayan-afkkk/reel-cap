@@ -9,7 +9,7 @@ espeak-ng -s 150 -w "$TMP/b.wav" "First, always hook your viewers in the first t
 # (1.6 s after the first sentence, 0.9 s before the last) must be cut anyway.
 espeak-ng -s 150 -w "$TMP/c.wav" "Last year our revenue grew from ten thousand to fifty thousand dollars, and eighty percent of it came from short videos."
 ffmpeg -y -loglevel error -i "$TMP/a.wav" -f lavfi -t 1.6 -i anullsrc=r=22050:cl=mono -i "$TMP/b.wav" \
-  -f lavfi -t 0.9 -i anullsrc=r=22050:cl=mono -i "$TMP/c.wav" -f lavfi -i "anoisesrc=r=22050:c=pink:a=0.08:s=7" \
+  -f lavfi -t 0.9 -i anullsrc=r=22050:cl=mono -i "$TMP/c.wav" -f lavfi -i "anoisesrc=r=22050:c=pink:a=0.06:s=7" \
   -filter_complex "[0:a][1:a][2:a][3:a][4:a]concat=n=5:v=0:a=1[v];[v][5:a]amix=2:duration=first:normalize=0[a]" -map "[a]" "$TMP/speech.wav"
 DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$TMP/speech.wav")
 # A stock-photo speaker, framed waist-up (with a little grain) so camera moves are visible in the export.

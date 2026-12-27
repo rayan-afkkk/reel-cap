@@ -75,7 +75,8 @@ gone = p["durationMs"] - sum(s["endMs"] - s["startMs"] for s in p["keepSegments"
 print("PAUSES", len(cut), "cut,", gone, "ms shorter of", p["durationMs"], " ".join("%.2f-%.2f" % (s["startMs"] / 1000, s["endMs"] / 1000) for s in cut))
 hit = [w["text"] for w in words if any(min(w["endMs"], s["endMs"]) - max(w["startMs"], s["startMs"]) > 60 for s in cut)]
 print("PAUSES words cut into:", hit)
-print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["endMs"] / 1000) for w in words))' || true; }
+print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["endMs"] / 1000) for w in words))' || true
+  timeout 20 adb logcat -d -s EdioPauses:* -v raw | grep -v "^---" | tail -4 | sed 's/^/PAUSES log: /' || true; }
 
 # ONLY=chat: just the AI chat's edits, seen on the video, then the shrunk build further down.
 # ONLY=scenes: just the full-screen scenes, in the editor and in an exported file, then the shrunk build.

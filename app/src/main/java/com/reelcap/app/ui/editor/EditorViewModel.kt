@@ -47,6 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -258,6 +259,12 @@ class EditorViewModel @Inject constructor(
             // Before loading, so a chat answer finishing in the background waits for this editor to apply it.
             chatStore.attach(id)
             var p = repo.load(id) ?: run { _gone.value = true; return@launch }
+            val working = setOf(com.reelcap.app.data.Stage.IMPORTING, com.reelcap.app.data.Stage.PROCESSING)
+            if (p.stage in working) {
+                // Still being captioned: saving an edit now would put this copy, without captions, over the finished one.
+                repo.projects.first { all -> all != null && all.firstOrNull { it.id == id }?.stage !in working }
+                p = repo.load(id) ?: run { _gone.value = true; return@launch }
+            }
             val needsGraphics = p.autoGraphics && (!p.graphicsDetected || !p.topicsDetected)
             if (needsGraphics) {
                 // Projects made before motion graphics (or topic pop-ups) existed: detect once on open.
