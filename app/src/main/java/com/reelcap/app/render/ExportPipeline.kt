@@ -60,7 +60,8 @@ class ExportPipeline @Inject constructor(
     /** Output frame size for a project at [resolution]. Always even. */
     fun outputSize(p: Project, resolution: Resolution): Pair<Int, Int> {
         val short = resolution.shortSide
-        val (w, h) = if (p.fillsVertical) {
+        val (w, h) = if (p.fillsVertical || EncoderSize.sameShape(p.displayWidth, p.displayHeight, 9, 16)) {
+            // A video of 1088 x 1920 (how some phones save 1080) is a normal upright one too.
             short to (short * 16f / 9f).roundToInt()
         } else {
             val vw = p.displayWidth.coerceAtLeast(1).toFloat()
@@ -204,7 +205,9 @@ class ExportPipeline @Inject constructor(
                 .build()
         }
 
-        val (w, h) = outputSize(p, resolution)
+        val asked = outputSize(p, resolution)
+        val (w, h) = EncoderSize.of(asked.first, asked.second)
+        android.util.Log.i("ReelCapExport", "Drawing at ${w}x$h for ${asked.first}x${asked.second}")
         val video = mutableListOf<Effect>()
         // Camera follow works on the whole picture, before it's cropped to the frame, so a wide video can pan.
         val follow = com.reelcap.app.caption.followPathFor(p)
@@ -220,7 +223,7 @@ class ExportPipeline @Inject constructor(
             }
         }
         video += Presentation.createForWidthAndHeight(
-            w, h, if (p.fillsVertical) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
+            w, h, if (p.fillsVertical || EncoderSize.sameShape(p.displayWidth, p.displayHeight, w, h)) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
         )
         // Only drop frames when the source is actually faster than the target. The adaptive
         // dropper fails on some GPUs (GL 0x506), so use the fixed-ratio one after Presentation.

@@ -213,11 +213,18 @@ class ClipAppender @Inject constructor(
         val scale = minOf(1f, 1080f / minOf(w, h))
         w = ((w * scale).toInt() / 2) * 2
         h = ((h * scale).toInt() / 2) * 2
-        val fit = Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT)
-        fun item(f: File) = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(f)))
-            .setEffects(androidx.media3.transformer.Effects(emptyList(), listOf(fit)))
+        EncoderSize.of(w, h).let { (ew, eh) -> w = ew; h = eh }
+        fun item(f: File, fills: Boolean) = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(f)))
+            .setEffects(androidx.media3.transformer.Effects(emptyList(), listOf(
+                Presentation.createForWidthAndHeight(w, h, if (fills) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT),
+            )))
             .build()
-        val composition = Composition.Builder(EditedMediaItemSequence(listOf(item(first), item(second))))
+        val (secondW, secondH) = withContext(Dispatchers.IO) { metadataOf(second) }.let { (_, a, b) -> a to b }
+        val both = listOf(
+            item(first, EncoderSize.sameShape(p.displayWidth, p.displayHeight, w, h)),
+            item(second, EncoderSize.sameShape(secondW, secondH, w, h)),
+        )
+        val composition = Composition.Builder(EditedMediaItemSequence(both))
             .experimentalSetForceAudioTrack(true)
             .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
             .build()
