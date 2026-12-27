@@ -45,6 +45,7 @@ import com.reelcap.app.data.GraphicType
 import com.reelcap.app.caption.GraphicDetector
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.TimeMap
+import com.reelcap.app.data.look
 import com.reelcap.app.ui.components.HeaderIconButton
 import com.reelcap.app.ui.components.ListRow
 import com.reelcap.app.ui.components.PrimaryButton
