@@ -156,8 +156,8 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         stepIdx = next
         if (delta > 0) com.reelcap.app.analytics.CloudAnalytics.capture("onboarding_step", mapOf("step" to steps[next].name, "index" to next))
     }
-    // The style tapped on the captions page, or one that suits what they make.
-    fun templateId() = look ?: when (make) { 1 -> "hormozi"; 2 -> "podcast_clean"; 3 -> "box_slide"; 4 -> "minimal_soft"; else -> "bold_pop" }
+    // The style tapped on the captions page, or the one that goes with titles.
+    fun templateId() = look ?: com.reelcap.app.data.Templates.CREATOR
     fun applyAnswers() {
         val language = when (speak) { 0 -> Language.ENGLISH; 1 -> other; else -> Language.AUTO }
         vm.applyAnswers(language, ScriptMode.ROMAN, templateId())
@@ -277,7 +277,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 Step.Result -> ResultStep(
                     rows = listOfNotNull(
                         "Captions" to captionWords(speak, other),
-                        "Style" to (com.reelcap.app.data.Templates.byId(templateId())?.name ?: "Bold Pop"),
+                        "Style" to (com.reelcap.app.data.Templates.byId(templateId())?.name ?: "Creator"),
                         "Silences" to "Cut for you",
                         "Pop-ups" to "On",
                         if (ai.on) "AI chat" to "With Pro + AI" else null,

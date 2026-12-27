@@ -39,7 +39,7 @@ data class Settings(
     val language: Language = Language.AUTO,
     val script: ScriptMode = ScriptMode.ROMAN,
     val model: WhisperModel = WhisperModel.BASE,
-    val defaultTemplateId: String = "bold_pop",
+    val defaultTemplateId: String = Templates.CREATOR,
     val cutSilences: Boolean = true,
     val silenceThresholdDb: Float = -40f,
     val autoZoom: Boolean = true,
@@ -63,6 +63,7 @@ class SettingsRepository @Inject constructor(
         val script = stringPreferencesKey("script")
         val model = stringPreferencesKey("model")
         val template = stringPreferencesKey("default_template")
+        val looks = intPreferencesKey("looks")
         val cutSilences = booleanPreferencesKey("cut_silences")
         val threshold = floatPreferencesKey("silence_threshold_db")
         val autoZoom = booleanPreferencesKey("auto_zoom")
@@ -73,6 +74,8 @@ class SettingsRepository @Inject constructor(
         val appearance = stringPreferencesKey("appearance")
         val simpleEditor = booleanPreferencesKey("simple_editor")
     }
+
+    private companion object { const val LOOKS = 2 }
 
     private inline fun <reified E : Enum<E>> Preferences.enum(key: Preferences.Key<String>, default: E): E =
         this[key]?.let { v -> runCatching { enumValueOf<E>(v) }.getOrNull() } ?: default
@@ -87,7 +90,8 @@ class SettingsRepository @Inject constructor(
             language = p.enum(K.language, Language.AUTO),
             script = p.enum(K.script, ScriptMode.ROMAN),
             model = p.enum(K.model, WhisperModel.BASE),
-            defaultTemplateId = p[K.template] ?: "bold_pop",
+            // Styles picked before titles existed were too big to go with them: those start on the new look once.
+            defaultTemplateId = p[K.template]?.takeIf { (p[K.looks] ?: 1) >= LOOKS } ?: Templates.CREATOR,
             cutSilences = p[K.cutSilences] ?: true,
             silenceThresholdDb = p[K.threshold] ?: -40f,
             autoZoom = p[K.autoZoom] ?: true,
@@ -115,7 +119,7 @@ class SettingsRepository @Inject constructor(
     suspend fun setLanguage(v: Language) = set(K.language, v.name)
     suspend fun setScript(v: ScriptMode) = set(K.script, v.name)
     suspend fun setModel(v: WhisperModel) = set(K.model, v.name)
-    suspend fun setDefaultTemplate(id: String) = set(K.template, id)
+    suspend fun setDefaultTemplate(id: String) { set(K.template, id); set(K.looks, LOOKS) }
     suspend fun setCutSilences(v: Boolean) = set(K.cutSilences, v)
     suspend fun setSilenceThreshold(v: Float) = set(K.threshold, v)
     suspend fun setAutoZoom(v: Boolean) = set(K.autoZoom, v)

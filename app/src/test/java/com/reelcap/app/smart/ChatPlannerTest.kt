@@ -12,6 +12,8 @@ import com.reelcap.app.data.EditStyles
 import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicType
 import com.reelcap.app.data.Project
+import com.reelcap.app.data.TitleKind
+import com.reelcap.app.data.TitleMark
 import com.reelcap.app.data.Word
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +46,35 @@ class ChatPlannerTest {
     private fun project(text: String = SPEECH): Project {
         val ws = words(text)
         return Project("p", "Test", "", 0, 0, ws.last().endMs + 500, words = ws, groups = CaptionGrouper.group(ws, 3)).withDerived()
+    }
+
+    @Test
+    fun writesTitlesOverTheHead() {
+        val p = project()
+        val line = SmartPlanner.lines(p.words)[1]
+        val out = ChatPlanner.apply("say|Done\ntitle|${line.index}|label:Step 1;Pick one;colour:The big folder;strike:Two\nend", p)
+        val g = out.project.graphics.single { it.isTitle }
+        assertEquals(listOf(TitleKind.CHIP, TitleKind.LINE, TitleKind.BIG, TitleKind.LINE), g.rows.map { it.kind })
+        assertEquals("Pick one", g.rows[1].text)
+        assertEquals(TitleMark.STRIKE, g.rows[3].mark)
+        assertTrue(!g.auto && !out.failed)
+        // Sent again on the same line, it takes the old one's place.
+        val again = ChatPlanner.apply("say|Changed\ntitle|${line.index}|Something else\nend", out.project).project
+        assertEquals("Something else", again.graphics.single { it.isTitle }.rows.single().text)
+        assertTrue("1 title;" in ChatPlanner.describe(again))
+        assertTrue(ChatPlanner.apply("say|Gone\nremove|titles\nend", again).project.graphics.none { it.isTitle })
+    }
+
+    @Test
+    fun titlesForTheWholeVideoComeAndGo() {
+        val on = ChatPlanner.apply("say|Done\ntitles|on\nend", project()).project
+        assertTrue(on.autoTitles && on.graphics.any { it.isTitle } && on.graphics.none { it.isPopUp })
+        val off = ChatPlanner.apply("say|Done\ntitles|off\nend", on).project
+        assertTrue(!off.autoTitles && off.graphics.none { it.isTitle })
+        // A pop-up asked for finds room although titles run all through the video.
+        val line = SmartPlanner.lines(on.words).first()
+        val pop = ChatPlanner.apply("say|Added\npop|${line.index}|Coffee|coffee\nend", on)
+        assertTrue(pop.project.graphics.any { it.isPopUp } && pop.project.graphics.any { it.isTitle })
     }
 
     @Test

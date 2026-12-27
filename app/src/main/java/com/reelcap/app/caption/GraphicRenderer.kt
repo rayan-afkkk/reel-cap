@@ -13,6 +13,7 @@ import com.reelcap.app.caption.CaptionRenderer.Companion.clamp01
 import com.reelcap.app.caption.CaptionRenderer.Companion.contrastOn
 import com.reelcap.app.caption.CaptionRenderer.Companion.easeOutCubic
 import com.reelcap.app.caption.CaptionRenderer.Companion.withAlpha
+import com.reelcap.app.data.CaptionLook
 import com.reelcap.app.data.CaptionStyle
 import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicLook
@@ -109,9 +110,55 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
 
     fun clear() { lastBox = null }
 
+    private val titles by lazy { TitleRenderer(fonts) }
+
     fun draw(canvas: Canvas, w: Int, h: Int, t: Long, list: List<RenderGraphic>, style: CaptionStyle, effects: com.reelcap.app.data.Effects) {
         lastBox = null
-        val r = list.lastOrNull { t >= it.startMs && t < it.endMs } ?: return
+        val on = list.lastOrNull { t >= it.startMs && t < it.endMs && !it.g.isTitle }
+        if (on != null) popUp(canvas, w, h, t, on, list, style, effects)
+        val title = list.lastOrNull { t >= it.startMs && t < it.endMs && it.g.isTitle } ?: return
+        val over = lastBox
+        val box = title(canvas, w, h, t, title, style, effects, over?.let { b ->
+            val (l, tp) = b.toScreen(b.rect.left, b.rect.top); val (rr, bt) = b.toScreen(b.rect.right, b.rect.bottom)
+            RectF(min(l, rr), min(tp, bt), max(l, rr), max(tp, bt))
+        })
+        if (over == null) lastBox = box
+    }
+
+    /** Draws the words above the speaker, unless [taken] (a pop-up on at the same time) is already there. */
+    private fun title(canvas: Canvas, w: Int, h: Int, t: Long, r: RenderGraphic, style: CaptionStyle, effects: com.reelcap.app.data.Effects, taken: RectF?): GraphicBox? {
+        val g = r.g
+        if (g.rows.isEmpty()) return null
+        val u = min(w, h * 9 / 16) / 100f
+        val userScale = g.scale.coerceIn(0.3f, 4f)
+        val tall = titles.height(g) * u
+        val (from, to) = PopupSpot.title(style.basePlace.y, effects.headTop, effects.headBottom, if (style.look?.word == CaptionLook.SPOKEN) PopupSpot.SMALL_CAPTION else PopupSpot.CAPTION_HALF)
+        // Shrinks a little to stay off the face; further than that it gets hard to read.
+        val fit = if (g.y >= 0f) 1f else ((to - from) * h / tall).coerceIn(PopupSpot.MIN_FIT, 1f)
+        val size = fit * userScale
+        val free = ((to - from) * h - tall * fit).coerceAtLeast(0f)
+        // Every title starts at the same height, so the first row doesn't jump from one to the next.
+        val top = if (g.y >= 0f) g.y * h - tall * size / 2 else from * h + min(free * 0.4f, 0.03f * h) - tall * fit * (userScale - 1f) / 2
+        val cx = if (g.x >= 0f) g.x * w else w / 2f
+        val cy = top + tall * size / 2
+        val out = clamp01((r.endMs - t) / TitleRenderer.EXIT_MS)
+        if (taken != null && RectF.intersects(taken, RectF(cx - 43 * u * size, top, cx + 43 * u * size, top + tall * size))) return null
+        canvas.save()
+        canvas.rotate(g.rotation, cx, cy)
+        val area = titles.draw(canvas, cx, top, u, size, t - r.startMs, g, r.beats, g.tint ?: titleColor(style.highlightColor), out)
+        canvas.restore()
+        // The outline works from the size it would have at 1, around its centre.
+        val halfW = area.width() / 2 / size; val halfH = area.height() / 2 / size
+        return GraphicBox(g.id, cx, cy, RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH), size, g.rotation, fit)
+    }
+
+    /** The captions' highlight colour, unless it's white too and the big row would look like the others. */
+    private fun titleColor(highlight: Int): Int {
+        val c = highlight or 0xFF000000.toInt()
+        return if (min(Color.red(c), min(Color.green(c), Color.blue(c))) > 215) 0xFFFFD42E.toInt() else c
+    }
+
+    private fun popUp(canvas: Canvas, w: Int, h: Int, t: Long, r: RenderGraphic, list: List<RenderGraphic>, style: CaptionStyle, effects: com.reelcap.app.data.Effects) {
         // The animation clock runs at the graphic's own speed. A chart's second amount stays on its word.
         val sp = r.g.animSpeed.coerceIn(0.25f, 4f)
         val g = if (sp == 1f || r.g.revealMs <= 0) r.g else r.g.copy(revealMs = (r.g.revealMs * sp).toLong())
@@ -254,8 +301,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 6 -> topicStack(canvas, cx, cy, u, lt, g, alpha)
                 else -> topicGlass(canvas, cx, cy, u, lt, g)
             }
-            // Scenes take the whole frame and are drawn by SceneRenderer.
-            GraphicType.SCENE -> Unit
+            // Scenes take the whole frame and are drawn by SceneRenderer; titles by TitleRenderer.
+            GraphicType.SCENE, GraphicType.TITLE -> Unit
         }
     }
 

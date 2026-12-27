@@ -43,12 +43,12 @@ object GraphicDetector {
     private val callouts = setOf("secret", "mistake", "mistakes", "warning", "truth", "hack", "important", "never", "stop", "biggest", "warning")
     private val currencyWords = mapOf("dollars" to "$", "dollar" to "$", "bucks" to "$", "usd" to "$", "rupees" to "Rs ", "rs" to "Rs ", "pkr" to "Rs ", "inr" to "₹", "euros" to "€", "pounds" to "£")
 
-    private data class Num(val start: Int, val end: Int, val value: Double, val percent: Boolean, val prefix: String, val suffix: String)
+    internal data class Num(val start: Int, val end: Int, val value: Double, val percent: Boolean, val prefix: String, val suffix: String)
 
     private fun clean(t: String) = t.lowercase().trim().trim('.', ',', '!', '?', ';', ':', '"', '\'', '(', ')')
 
     /** Parses one number mention starting at [i], or null. */
-    private fun numberAt(words: List<Word>, i: Int): Num? {
+    internal fun numberAt(words: List<Word>, i: Int): Num? {
         val raw = words[i].text.trim()
         val first = clean(raw)
         var prefix = ""
@@ -270,9 +270,24 @@ object GraphicDetector {
 
     /** What the app adds to [p] by itself for [words], by what's switched on. [mine] are graphics that stay. */
     fun forProject(p: com.reelcap.app.data.Project, words: List<Word>, mine: List<Graphic> = emptyList()): List<Graphic> = when {
+        p.titlesOn -> withTitles(words, p.scenesOn, mine) ?: forProject(p.copy(autoTitles = false), words, mine)
         p.autoGraphics -> detectAll(words, p.scenesOn, mine)
         p.scenesOn -> SceneFinder.place(words, varied(words), mine).filter { it.isScene }
         else -> emptyList()
+    }
+
+    /** Titles above the speaker, with the strongest moments full screen; null when nothing in the talk makes one. */
+    private fun withTitles(words: List<Word>, scenes: Boolean, mine: List<Graphic>): List<Graphic>? {
+        val full = if (scenes) SceneFinder.place(words, varied(words), mine).filter { it.isScene } else emptyList()
+        val titles = TitlePlanner.plan(words, full, mine)
+        return if (titles.isEmpty()) null else (full + titles).sortedBy { it.atMs }
+    }
+
+    /** [p] with the app's own graphics found again for what's switched on; ones the person made or changed stay. */
+    fun refreshed(p: com.reelcap.app.data.Project): com.reelcap.app.data.Project {
+        val manual = p.graphics.filterNot { it.auto }
+        val auto = com.reelcap.app.data.PopupDesigns.dress(forProject(p, p.groups.flatMap { it.words }, manual), p.id)
+        return p.copy(graphics = (manual + auto).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
     }
 
     fun detect(words: List<Word>): List<Graphic> {

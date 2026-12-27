@@ -16,7 +16,7 @@ import kotlinx.serialization.json.intOrNull
  */
 @Serializable
 data class CaptionLook(
-    /** What happens to the word being said: color, fill, box, marker, underline or none. */
+    /** What happens to the word being said: color, spoken (only that word, never key words), fill, box, marker, underline or none. */
     val word: String = COLOR,
     val outline: Float = 0f,
     @Serializable(with = ColorInt::class) val outlineColor: Int = BLACK,
@@ -34,6 +34,8 @@ data class CaptionLook(
     val colors: List<@Serializable(with = ColorInt::class) Int> = emptyList(),
     /** How visible the words around the spoken one are. */
     val others: Float = 1f,
+    /** How visible the words still to come are, on top of [others]. */
+    val ahead: Float = 1f,
     /** A plate behind the whole caption. */
     @Serializable(with = ColorInt::class) val panel: Int? = null,
     /** Corners of the plate and of the box behind a word. */
@@ -52,13 +54,14 @@ data class CaptionLook(
     fun safe() = copy(
         word = word.trim().lowercase(), enter = enter.trim().lowercase(),
         outline = outline.within(0f, 0.2f), shadowX = shadowX.within(-0.3f, 0.3f), shadowY = shadowY.within(-0.3f, 0.3f),
-        soft = soft.within(0f, 0.5f), glow = glow.within(0f, 0.8f), colors = colors.take(8), others = others.within(0.15f, 1f),
+        soft = soft.within(0f, 0.5f), glow = glow.within(0f, 0.8f), colors = colors.take(8), others = others.within(0.15f, 1f), ahead = ahead.within(0f, 1f),
         corner = corner.within(0f, 0.8f), spacing = spacing.within(-0.08f, 0.3f), tilt = tilt.within(-15f, 15f),
         lean = lean.within(-0.35f, 0.35f), pop = pop.within(0.9f, 1.5f),
     )
 
     companion object {
         const val COLOR = "color"
+        const val SPOKEN = "spoken"
         const val FILL = "fill"
         const val BOX = "box"
         const val MARKER = "marker"

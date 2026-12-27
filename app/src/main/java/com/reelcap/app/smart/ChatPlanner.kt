@@ -17,9 +17,13 @@ import com.reelcap.app.data.PopupDesigns
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.Zoom
 import com.reelcap.app.data.TitleCard
+import com.reelcap.app.data.TitleKind
+import com.reelcap.app.data.TitleMark
+import com.reelcap.app.data.TitleRow
 import com.reelcap.app.data.Templates
 import com.reelcap.app.caption.GraphicDetector
 import com.reelcap.app.caption.SceneArt
+import com.reelcap.app.caption.TitlePlanner
 import com.reelcap.app.caption.TopicDetector
 import com.reelcap.app.data.SceneKind
 import com.reelcap.app.data.withCaptionStyle
@@ -46,6 +50,8 @@ object ChatPlanner {
 
     /** Caption looks the model may pick, by id, with words it can match a request to. */
     private val CAPTIONS = listOf(
+        "creator" to "small clean words, goes with titles",
+        "creator_plate" to "small words on a black plate that light up as they're said",
         "bold_pop" to "bold words that pop",
         "hormozi" to "big yellow condensed words",
         "box_slide" to "highlight box behind the word",
@@ -67,7 +73,7 @@ object ChatPlanner {
 
     private val FILTERS = ColorFilterKind.entries.map { it.name.lowercase() }
     private val EFFECTS = listOf("viral", "punch", "emoji", "bars", "vignette", "progress", "fade")
-    private val REMOVABLE = listOf("popups", "scenes", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro", "badge")
+    private val REMOVABLE = listOf("titles", "popups", "scenes", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro", "badge")
 
     private val SYSTEM = """
 You are Edio, a friendly video editor inside a phone app. First the user sends the numbered transcript of their short vertical video. Read all of it carefully and answer with:
@@ -78,7 +84,7 @@ After that the user asks for changes in a chat, each with the current edit. Reme
 Answer in exactly this format, one item per line:
 say|Your reply to the user, one or two short sentences, in the language the user wrote in
 then the edits, if any:
-style|NAME                 a whole edit style: tutorial (clean, light cards, steady), hype (fast, loud, punchy), podcast (calm talk), story (warm, emotional), business (sharp, clean)
+style|NAME                 a whole edit style: creator (big titles over the head, small captions), tutorial (clean, light cards, steady), hype (fast, loud, punchy), podcast (calm talk), story (warm, emotional), business (sharp, clean)
 captions|ID                caption look: ${CAPTIONS.joinToString("; ") { "${it.first} (${it.second})" }}
 grade|FILTER               colour: ${FILTERS.joinToString(", ")}
 size|S, size|M, size|L, size|XL      caption size
@@ -87,6 +93,10 @@ on|EFFECT and off|EFFECT   effects: viral (camera moves and big-word slams), pun
 cuts|on and cuts|off       cut out pauses and filler words, or keep them
 look|dark, look|light, look|color, look|auto   colour of pop-ups and cards
 hook|1|Title               a 2 to 5 word title over the first seconds
+title|LINE|ROW;ROW;ROW      big words over the speaker's head on that line, each row landing as it's said; it replaces the title there. 1 to 4 short rows of 1 to 4 words.
+                           A row is KIND:words. KIND: white, colour (bigger, the main words), small, label (like STEP 1), stamp (tilted tag), no (red cross),
+                           yes (tick), strike (words crossed out)
+titles|on and titles|off   write titles over the head for the whole video from what is said, or take them out and use pop-ups
 pop|LINE|Label|icon        a small pop-up naming the thing said on that line
 list|LINE|A;B;C            a list, when the speaker lists 3 or more things
 quote|LINE|Quote           the punchline on screen, in the speaker's words
@@ -131,6 +141,7 @@ Rules:
 - When they ask for a new screen, an animation of a thing or place, or something the other scenes can't show, use scene with draw. For a general wish with a scene, choose draw for the strongest picture in the words. Draw one or two in an answer, or as many as they ask for, up to $MAX_DRAWN. To change a drawn scene send draw again on its line with the same name, saying only what to change. The speaker's own video can play inside the thing (them in a TV, a phone, a picture frame): say so in What to show. No other people, faces or animals.
 - For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line. Only add a badge when the user asks for one, never for a general wish, and leave its Text out unless they gave the words.
 - Edio has icons, not brand logos. When the user names a brand (Claude, YouTube, Instagram), use the icon that fits best and tell them in say that Edio doesn't have that logo, so this is a similar icon.
+- One title for the whole video, over its first seconds, is a hook. Big words over the head for something said on a line are a title; to change one, send title again on its line. For titles all through the video use titles|on, not many title lines.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
 - Labels, lists and quotes use the language and script of the transcript. Never invent facts the speaker did not say.
 - icon is one of: ${SmartPlanner.ICONS.joinToString(", ")}
@@ -267,7 +278,8 @@ Rules:
             if (e.cinemaBars) add("bars"); if (e.vignette) add("vignette"); if (e.progressBar) add("progress")
             if (e.fadeIn || e.fadeOut) add("fade")
         }
-        val pops = p.graphics.count { it.type != GraphicType.TEXT && !it.isScene }
+        val pops = p.graphics.count { it.isPopUp }
+        val titles = p.graphics.count { it.isTitle }
         val scenes = p.graphics.count { it.isScene }
         val texts = p.graphics.count { it.type == GraphicType.TEXT }
         fun n(k: Int, one: String) = if (k == 0) "no ${one}s" else if (k == 1) "1 $one" else "$k ${one}s"
@@ -275,7 +287,7 @@ Rules:
             (c.ink?.let { ", ${colourName(it)} words" } ?: "") + ")"
         val badge = e.badge?.let { b -> "corner badge ${listOf(b.icon.ifEmpty { "no icon" }, b.text).filter { it.isNotEmpty() }.joinToString(" ")} (${b.corner.label})" } ?: "no corner badge"
         return "captions $caption, size ${p.style.size.label}; colour ${p.grade.filter.label}; effects ${on.joinToString(", ").ifEmpty { "none" }}; " +
-            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(pops, "pop-up")}; ${n(scenes, "scene")}${drawn(p)}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
+            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(titles, "title")}; ${n(pops, "pop-up")}; ${n(scenes, "scene")}${drawn(p)}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
             "${card(p.intro, "opening screen")}; ${card(p.outro, "ending screen")}."
     }
 
@@ -483,7 +495,8 @@ Rules:
                 }
                 "remove" -> {
                     p = when (arg) {
-                        "popups" -> p.copy(graphics = p.graphics.filter { it.type == GraphicType.TEXT || it.isScene })
+                        "titles" -> p.copy(graphics = p.graphics.filterNot { it.isTitle }, autoTitles = false)
+                        "popups" -> p.copy(graphics = p.graphics.filterNot { it.isPopUp })
                         "scenes" -> p.copy(graphics = p.graphics.filterNot { it.isScene }, autoScenes = false)
                         "text" -> p.copy(graphics = p.graphics.filter { it.type != GraphicType.TEXT })
                         "zooms" -> p.copy(zooms = emptyList(), autoZoom = false)
@@ -580,6 +593,26 @@ Rules:
                     p = p.placed(Graphic(id(), GraphicType.TEXT, line.startMs, dur, label = t, auto = false, design = design))
                     note(when (parts[0]) { "heading" -> "Heading"; "card" -> "Full-screen card"; else -> "Typing prompt" })
                 }
+                "title" -> {
+                    val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
+                    val g = TitlePlanner.custom(titleRows(parts.drop(2).joinToString(";")), line.words) ?: continue
+                    val end = g.atMs + g.durationMs
+                    // It takes the place of the titles that would share the screen with it. One that began before it just ends sooner.
+                    p = p.copy(graphics = (p.graphics.mapNotNull { o ->
+                        when {
+                            !o.isTitle || o.atMs >= end || o.atMs + o.durationMs <= g.atMs -> o
+                            g.atMs - o.atMs >= TitlePlanner.SHORTEST_MS -> o.copy(durationMs = g.atMs - o.atMs)
+                            else -> null
+                        }
+                    } + g).sortedBy { it.atMs })
+                    note("Title")
+                }
+                "titles" -> {
+                    val on = arg.equals("on", true)
+                    if (!on && !arg.equals("off", true)) continue
+                    p = GraphicDetector.refreshed(p.copy(autoTitles = on, autoGraphics = p.autoGraphics || on))
+                    note(if (on) "Titles" else "Pop-ups instead of titles")
+                }
                 "scene" -> {
                     val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
                     var g = scene(id(), parts.drop(2), line) ?: continue
@@ -624,7 +657,7 @@ Rules:
 
         if (placed.isNotEmpty()) {
             // Placed clear of what is already on screen, the same way Smart edit places them.
-            val plan = SmartPlanner.parse(placed.toString(), lines, p.graphics, asked = true)
+            val plan = SmartPlanner.parse(placed.toString(), lines, p.graphics.filterNot { it.isTitle }, asked = true)
             if (plan.graphics.isNotEmpty()) {
                 p = p.copy(graphics = (p.graphics.filter { it.id !in plan.replaced } + plan.graphics.map { it.copy(auto = false) }).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
                 plan.graphics.groupBy { it.type }.forEach { (type, gs) ->
@@ -651,6 +684,19 @@ Rules:
         }
         val say = said(answer) ?: if (changes.isEmpty()) "I couldn't find anything to change for that. Try saying it another way." else "Done."
         return Outcome(p, say, changes)
+    }
+
+    private val ROW_KINDS = mapOf(
+        "white" to TitleKind.LINE, "colour" to TitleKind.BIG, "color" to TitleKind.BIG, "big" to TitleKind.BIG, "yellow" to TitleKind.BIG, "small" to TitleKind.SMALL,
+        "label" to TitleKind.CHIP, "chip" to TitleKind.CHIP, "stamp" to TitleKind.STAMP, "no" to TitleKind.NO, "yes" to TitleKind.YES, "strike" to TitleKind.LINE, "pill" to TitleKind.PILL, "card" to TitleKind.CARD,
+    )
+
+    /** "label:Step 1;white:Pick one;colour:Folder" as rows. Words with no kind before them are white. */
+    private fun titleRows(text: String): List<TitleRow> = text.split(';').map { it.trim() }.filter { it.isNotEmpty() }.take(4).mapNotNull { part ->
+        val name = part.substringBefore(':').trim().lowercase()
+        val kind = if (':' in part) ROW_KINDS[name] else null
+        val words = (if (kind == null) part else part.substringAfter(':')).trim().take(32).trim()
+        if (words.isEmpty()) null else TitleRow(words, kind ?: TitleKind.LINE, mark = if (kind != null && name == "strike") TitleMark.STRIKE else TitleMark.NONE)
     }
 
     /** An amount the way people write it: "$50K", "50,000 dollars", "82%", "3x". */
@@ -729,7 +775,8 @@ Rules:
      */
     private fun Project.placed(g: Graphic): Project {
         val end = g.atMs + g.durationMs
-        val kept = graphics.filterNot { o -> o.auto && o.atMs < end && g.atMs < o.atMs + o.durationMs }
+        // Titles stay: they make room by themselves while something else is up there.
+        val kept = graphics.filterNot { o -> o.auto && !o.isTitle && o.atMs < end && g.atMs < o.atMs + o.durationMs }
         return copy(graphics = (kept + g).sortedBy { it.atMs })
     }
 
@@ -738,7 +785,7 @@ Rules:
         "vignette" to "vignette", "progress" to "progress bar", "fade" to "fades",
     )
     private val REMOVE_NAMES = mapOf(
-        "popups" to "pop-ups", "scenes" to "scenes", "text" to "text", "zooms" to "zooms", "broll" to "B-roll", "hook" to "hook title",
+        "titles" to "titles", "popups" to "pop-ups", "scenes" to "scenes", "text" to "text", "zooms" to "zooms", "broll" to "B-roll", "hook" to "hook title",
         "color" to "colour", "emoji" to "emoji", "intro" to "opening screen", "outro" to "ending screen", "badge" to "corner icon",
     )
 

@@ -17,7 +17,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `ai.rules` | Extra rules added to Spark's instructions, e.g. `["Always answer in English."]`. Up to 12, 240 characters each. Builds 128+. |
 | `ai.upcoming` | Models shown locked under Spark in the chat's model menu: `[{ "name": "Edio Vision", "about": "Sees your video", "note": "March 2027" }]`. `note` is the badge (default "Coming soon"). Up to 4. `[]` hides them. Builds 128+. |
 | `free.videosPerWeek` | How many new videos a week the free plan allows (default 3). Pro has no limit. `0` means every new video needs Pro. |
-| `flags.*` | Kill switches. Set one to `false` to hide that feature everywhere: `musicRemoval`, `cameraFollow`, `brollIdeas`, `keepOffFace`, `scenes` (full-screen scenes the app adds by itself), `drawnScenes` (brand new scenes Spark draws when asked; how it draws them is in `dashboard/app/api/spark/scene.ts` and changes without an app update), `updatePrompts` (the "new version" popup). `smartEdit: false` hides Smart edit and Chat in builds 95 and older (newer builds don't have them). |
+| `flags.*` | Kill switches. Set one to `false` to hide that feature everywhere: `musicRemoval`, `cameraFollow`, `brollIdeas`, `keepOffFace`, `scenes` (full-screen scenes the app adds by itself), `titles` (words that land over the speaker's head; off gives new videos pop-ups instead), `drawnScenes` (brand new scenes Spark draws when asked; how it draws them is in `dashboard/app/api/spark/scene.ts` and changes without an app update), `updatePrompts` (the "new version" popup). `smartEdit: false` hides Smart edit and Chat in builds 95 and older (newer builds don't have them). |
 | `tuning.musicThreshold` | Music check: how sure (0.15 to 0.8) a second must be to count as music. Higher blocks fewer videos. |
 | `tuning.musicMinShare` | Music check: share of the video (0.01 to 0.5) that must be music before it is blocked. |
 | `tuning.updateCheckHours` | How often the app looks for a new version (1 to 72). |
@@ -31,7 +31,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `links.voiceSetup` / `links.captionSetup` | New https home for the Remove music files / the caption engine files, if the usual one ever disappears. `captionSetup` is a folder; the file name is added to it. Builds 154+. |
 | `onboarding.skip` | First-run pages to leave out: Welcome, Make, Platforms, Captions, Speak, Cuts, Time, Graphics, BRoll, Editor, Goal, Spark, Building. Builds 154+. |
 | `onboarding.showPlans` | `false` skips the plans at the end of onboarding. Builds 154+. |
-| `newVideo.*` | What new videos start with: `template` (a template id), `cutPauses`, `autoZoom`, `popUps` (true or false). `null` leaves it to the person's settings. Builds 154+. |
+| `newVideo.*` | What new videos start with: `template` (a template id), `cutPauses`, `autoZoom`, `popUps`, `titles` (true or false). `null` leaves it to the person's settings. Builds 154+. |
 | `legal` | New privacy policy and terms: `{ "updated": "1 March 2027", "privacy": [{ "title", "body" }], "terms": [...] }`. Send the full text; fewer than 5 sections is ignored. Keep `dashboard/app/legal/legal.json` the same. Builds 154+. |
 | `signers` | SHA-256 fingerprints a real Edio is signed with (see "Copied apps" below). `[]` skips the check. Builds 154+. |
 | `flags.guard` | `false` switches off the check for changed copies of the app. Builds 154+. |

@@ -71,8 +71,13 @@ data class PlaceGuides(
     val label: String? = null,
 )
 
+/** What the app adds over the video by itself. */
+enum class AutoAdds(val label: String) { TITLES("Titles"), POPUPS("Pop-ups"), NONE("Nothing") }
+
+val Project.autoAdds: AutoAdds get() = when { titlesOn -> AutoAdds.TITLES; autoGraphics -> AutoAdds.POPUPS; else -> AutoAdds.NONE }
+
 /** The parts of the automatic edit the brief lists, each removable in one tap. */
-enum class BriefItem { PAUSES, FILLERS, VIRAL, FOLLOW, POPUPS, SCENES, TEXT, ZOOMS, EMOJI, BROLL, COLOR, HOOK }
+enum class BriefItem { PAUSES, FILLERS, VIRAL, FOLLOW, TITLES, POPUPS, SCENES, TEXT, ZOOMS, EMOJI, BROLL, COLOR, HOOK }
 
 data class EditorState(
     val project: Project? = null,
@@ -830,7 +835,7 @@ class EditorViewModel @Inject constructor(
 
     fun setAutoZoom(on: Boolean) = edit { p ->
         val manual = p.zooms.filterNot { it.auto }
-        p.copy(autoZoom = on, zooms = if (on) (manual + EmphasisDetector.autoZooms(p.groups)).sortedBy { it.atMs } else manual)
+        p.copy(autoZoom = on, zooms = if (on) (manual + EmphasisDetector.autoZooms(p.groups, p.titlesOn)).sortedBy { it.atMs } else manual)
     }
 
     fun setAudio(audio: AudioSettings) = edit { it.copy(audio = audio) }
@@ -1103,21 +1108,18 @@ class EditorViewModel @Inject constructor(
 
     fun setGraphicLook(look: com.reelcap.app.data.GraphicLook) = edit { it.copy(effects = it.effects.copy(graphicLook = look)) }
 
-    fun setAutoGraphics(on: Boolean) = edit { p ->
-        p.copy(autoGraphics = on, graphicsDetected = true, topicsDetected = true).redetected()
+    /** What the app puts over the video by itself. */
+    fun setAutoAdds(kind: AutoAdds) {
+        edit { p ->
+            GraphicDetector.refreshed(p.copy(autoTitles = kind == AutoAdds.TITLES, autoGraphics = kind != AutoAdds.NONE))
+        }
+        com.reelcap.app.analytics.Analytics.event("auto_adds", kind.name.lowercase())
     }
 
     /** Full-screen scenes the app adds by itself. */
     fun setAutoScenes(on: Boolean) {
-        edit { p -> p.copy(autoScenes = on, graphicsDetected = true, topicsDetected = true).redetected() }
+        edit { p -> GraphicDetector.refreshed(p.copy(autoScenes = on)) }
         com.reelcap.app.analytics.Analytics.event("auto_scenes", if (on) "on" else "off")
-    }
-
-    /** The app's own pop-ups and scenes found again for what's switched on; ones the person made or changed stay. */
-    private fun Project.redetected(): Project {
-        val manual = graphics.filterNot { it.auto }
-        val auto = com.reelcap.app.data.PopupDesigns.dress(GraphicDetector.forProject(this, groups.flatMap { it.words }, manual), id)
-        return copy(graphics = (manual + auto).sortedBy { it.atMs })
     }
 
     /** Adds a full-screen scene at the playhead, selects it so its words can be typed, and plays it once. */
@@ -1169,6 +1171,10 @@ class EditorViewModel @Inject constructor(
             GraphicType.QUOTE -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3600, label = "Your quote here", auto = false)
             GraphicType.TOPIC -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2800, label = "Business idea", suffix = "lightbulb", design = 1, auto = false)
             GraphicType.SCENE -> newScene(0, UUID.randomUUID().toString().take(10), src)
+            GraphicType.TITLE -> Graphic(
+                UUID.randomUUID().toString().take(10), type, src, 2600, auto = false, design = 0,
+                rows = listOf(com.reelcap.app.data.TitleRow("Your title"), com.reelcap.app.data.TitleRow("goes here", com.reelcap.app.data.TitleKind.BIG, atMs = 400)),
+            )
         }
         edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
         selectGraphic(g.id)
@@ -1422,7 +1428,8 @@ class EditorViewModel @Inject constructor(
                 BriefItem.PAUSES -> it.copy(cutSilences = false).withDerived()
                 BriefItem.FILLERS -> it.copy(cutFillers = false).withDerived()
                 BriefItem.VIRAL -> it.copy(effects = it.effects.copy(viral = false))
-                BriefItem.POPUPS -> it.copy(graphics = it.graphics.filter { g -> g.type == GraphicType.TEXT || g.isScene })
+                BriefItem.TITLES -> it.copy(graphics = it.graphics.filterNot { g -> g.isTitle })
+                BriefItem.POPUPS -> it.copy(graphics = it.graphics.filterNot { g -> g.isPopUp })
                 BriefItem.SCENES -> it.copy(graphics = it.graphics.filterNot { g -> g.isScene })
                 BriefItem.TEXT -> it.copy(graphics = it.graphics.filter { g -> g.type != GraphicType.TEXT })
                 BriefItem.ZOOMS -> it.copy(zooms = emptyList())
@@ -1445,7 +1452,8 @@ class EditorViewModel @Inject constructor(
                 BriefItem.PAUSES -> it.copy(cutSilences = before.cutSilences).withDerived()
                 BriefItem.FILLERS -> it.copy(cutFillers = before.cutFillers).withDerived()
                 BriefItem.VIRAL -> it.copy(effects = it.effects.copy(viral = before.effects.viral))
-                BriefItem.POPUPS -> it.copy(graphics = (before.graphics.filter { g -> g.type != GraphicType.TEXT && !g.isScene } + it.graphics.filter { g -> g.type == GraphicType.TEXT || g.isScene }).sortedBy { g -> g.atMs })
+                BriefItem.TITLES -> it.copy(graphics = (before.graphics.filter { g -> g.isTitle } + it.graphics.filterNot { g -> g.isTitle }).sortedBy { g -> g.atMs })
+                BriefItem.POPUPS -> it.copy(graphics = (before.graphics.filter { g -> g.isPopUp } + it.graphics.filterNot { g -> g.isPopUp }).sortedBy { g -> g.atMs })
                 BriefItem.SCENES -> it.copy(graphics = (it.graphics.filterNot { g -> g.isScene } + before.graphics.filter { g -> g.isScene }).sortedBy { g -> g.atMs })
                 BriefItem.TEXT -> it.copy(graphics = (it.graphics.filter { g -> g.type != GraphicType.TEXT } + before.graphics.filter { g -> g.type == GraphicType.TEXT }).sortedBy { g -> g.atMs })
                 BriefItem.ZOOMS -> it.copy(zooms = before.zooms)

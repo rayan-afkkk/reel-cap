@@ -169,7 +169,7 @@ class ClipAppender @Inject constructor(
                 words = latest.words + newWords,
                 groups = (latest.groups + groups).sortedBy { it.startMs },
                 silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, allWords, tight = latest.tightPacing),
-                zooms = if (latest.autoZoom) (latest.zooms + EmphasisDetector.autoZooms(groups)).sortedBy { it.atMs } else latest.zooms,
+                zooms = if (latest.autoZoom) (latest.zooms + EmphasisDetector.autoZooms(groups, latest.titlesOn)).sortedBy { it.atMs } else latest.zooms,
                 graphics = (latest.graphics + GraphicDetector.forProject(latest, newWords)).sortedBy { it.atMs },
             ).withDerived()
             repo.save(next)

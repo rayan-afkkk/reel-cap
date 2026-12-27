@@ -423,6 +423,7 @@ fun GraphicType.icon() = when (this) {
     GraphicType.QUOTE -> Lucide.MessageSquare
     GraphicType.TOPIC -> Lucide.Lightbulb
     GraphicType.SCENE -> Lucide.Fullscreen
+    GraphicType.TITLE -> Lucide.CaseUpper
 }
 
 /** Every icon a topic can have, in a row to swipe through. */
@@ -443,8 +444,8 @@ internal fun IconPicker(selected: String, onPick: (String) -> Unit) {
     }
 }
 
-/** Pop-ups that show over the video; full-screen scenes have their own sheet. */
-private val PopupTypes = GraphicType.entries - GraphicType.SCENE
+/** Pop-ups that show over the video and can turn into one another; full-screen scenes have their own sheet. */
+private val PopupTypes = GraphicType.entries - GraphicType.SCENE - GraphicType.TITLE
 
 fun Graphic.summary(): String = when (type) {
     GraphicType.CHART -> (fromValue?.let { GraphicDetector.format(it, prefix, suffix) + " → " } ?: "") + GraphicDetector.format(value, prefix, suffix)
@@ -461,6 +462,7 @@ fun Graphic.summary(): String = when (type) {
     GraphicType.QUOTE -> "“" + label.ifBlank { "Quote" }.take(30) + "”"
     GraphicType.TOPIC -> label.ifBlank { "Topic" }.take(30)
     GraphicType.SCENE -> sceneSummary()
+    GraphicType.TITLE -> rows.joinToString(" ") { it.text }.trim().ifBlank { "Title" }.take(40)
 }
 
 @Composable
@@ -468,12 +470,17 @@ fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onD
     RCBottomSheet(onDismiss = onDismiss) {
         SheetTitle("Motion graphics")
         Text(
-            "Animated pop-ups that show up on what you say: things, places, names, quotes, lists, comparisons and numbers.",
+            "Titles land over your head word by word. Pop-ups show the things, places, quotes and numbers you talk about.",
             style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
         )
         VSpacer(4.dp)
-        ListRow(Lucide.WandSparkles, "Auto graphics from speech", subtitle = "Topics, names, quotes, lists, numbers and more", trailing = RowTrailing.Toggle(project.autoGraphics, vm::setAutoGraphics))
-        Text("Look", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 8.dp))
+        Text("Added for you", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 10.dp, bottom = 8.dp))
+        com.reelcap.app.ui.components.PillSegmented(
+            AutoAdds.entries.filter { it != AutoAdds.TITLES || com.reelcap.app.update.Live.current.flags.titles }, project.autoAdds, vm::setAutoAdds,
+            Modifier.padding(horizontal = 22.dp), label = { it.label }, height = 38.dp,
+        )
+        VSpacer(6.dp)
+        Text("Look of pop-ups", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 8.dp))
         com.reelcap.app.ui.components.PillSegmented(
             com.reelcap.app.data.GraphicLook.entries.toList(), project.effects.graphicLook, vm::setGraphicLook,
             Modifier.padding(horizontal = 22.dp), label = { it.label }, height = 38.dp,
@@ -487,7 +494,7 @@ fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onD
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            PopupTypes.forEach { t ->
+            (listOf(GraphicType.TITLE) + PopupTypes).forEach { t ->
                 Row(
                     Modifier
                         .pressScale { vm.addGraphicAtPlayhead(t) }.clip(RCShapes.Pill).background(RC.SurfaceRaised).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -503,7 +510,7 @@ fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onD
         val popups = project.graphics.filterNot { it.isScene }
         if (popups.isEmpty()) {
             Text(
-                if (project.autoGraphics) "Nothing to animate was found in the speech. Add one at the playhead." else "No graphics yet.",
+                if (project.autoAdds != AutoAdds.NONE) "Nothing to animate was found in the speech. Add one at the playhead." else "No graphics yet.",
                 style = RCType.Body, modifier = Modifier.padding(22.dp),
             )
         }
@@ -536,8 +543,8 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
             HeaderIconButton(Lucide.Trash2, "Remove graphic", { vm.removeGraphic(g.id) }, tint = RC.Danger)
         }
         if (selected) {
-            VSpacer(10.dp)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!g.isTitle) VSpacer(10.dp)
+            if (!g.isTitle) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PopupTypes.forEach { t ->
                     val on = t == g.type
                     Box(
@@ -557,7 +564,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                 val current = when {
                     g.live != null -> -1
                     g.design in g.type.designs.indices -> g.design
-                    g.type == GraphicType.TOPIC -> 0
+                    g.type == GraphicType.TOPIC || g.isTitle -> 0
                     else -> kotlin.math.abs(g.id.hashCode() / 7) % 3
                 }
                 g.type.designs.forEachIndexed { i, name ->
@@ -620,6 +627,8 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                 GraphicField("Name", g.prefix, Modifier.fillMaxWidth(), maxLen = 30) { v -> vm.updateGraphic(g.id) { it.copy(prefix = v.trim()) } }
                 VSpacer(10.dp)
             }
+            if (g.isTitle) TitleRowsEditor(g, vm)
+            else {
             val textLabel = when (g.type) {
                 GraphicType.CALLOUT, GraphicType.TEXT, GraphicType.CTA -> "Text"
                 GraphicType.COMPARE -> "Names (left | right)"
@@ -635,6 +644,7 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                     it.copy(label = if (g.type.freeform) v.take(160) else v.uppercase().take(28), suffix = icon ?: it.suffix)
                 }
             }
+            }
             VSpacer(10.dp)
             var dur by remember(g.durationMs) { mutableFloatStateOf(g.durationMs.toFloat()) }
             Row {
@@ -648,6 +658,61 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                 PrimaryButton("Preview", { vm.seekEdited((timeMap.toEdited(g.atMs) - 200).coerceAtLeast(0)); vm.togglePlay() }, Modifier.weight(1f), kind = ButtonKind.Cream)
             }
         }
+    }
+}
+
+/** Looks a row can be given by hand. The others (stars, dots, bars...) are set by what was said. */
+private val RowLooks = listOf(
+    com.reelcap.app.data.TitleKind.LINE, com.reelcap.app.data.TitleKind.BIG, com.reelcap.app.data.TitleKind.SMALL, com.reelcap.app.data.TitleKind.CHIP, com.reelcap.app.data.TitleKind.STAMP,
+    com.reelcap.app.data.TitleKind.PILL, com.reelcap.app.data.TitleKind.CARD, com.reelcap.app.data.TitleKind.NO, com.reelcap.app.data.TitleKind.YES,
+)
+
+/** The rows of a title: tap one to give it another look or a line drawn on it. */
+@Composable
+private fun TitleRowsEditor(g: Graphic, vm: EditorViewModel) {
+    var open by remember(g.id) { mutableStateOf(-1) }
+    fun change(i: Int, f: (com.reelcap.app.data.TitleRow) -> com.reelcap.app.data.TitleRow) = vm.updateGraphic(g.id) { it.copy(rows = it.rows.mapIndexed { k, r -> if (k == i) f(r) else r }) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        g.rows.forEachIndexed { i, r ->
+            Column {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    GraphicField("Row ${i + 1}", r.text, Modifier.weight(1f), maxLen = 40) { v -> change(i) { it.copy(text = v.trim()) } }
+                    Box(Modifier.width(8.dp))
+                    Box(
+                        Modifier.pressScale { open = if (open == i) -1 else i }.clip(RCShapes.SmallCard).background(if (open == i) RC.TextPrimary else RC.SurfaceRaised).padding(horizontal = 12.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(r.kind.label, style = RCType.NavLabel, color = if (open == i) RC.OnInk else RC.TextPrimary, maxLines = 1) }
+                    if (g.rows.size > 1) HeaderIconButton(Lucide.X, "Remove row", { open = -1; vm.updateGraphic(g.id) { it.copy(rows = it.rows.filterIndexed { k, _ -> k != i }) } }, tint = RC.TextSecondary)
+                }
+                if (open == i) {
+                    VSpacer(8.dp)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        RowLooks.forEach { k -> LookPill(k.label, k == r.kind) { change(i) { it.copy(kind = k) }; vm.previewGraphic(g) } }
+                    }
+                    VSpacer(6.dp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.reelcap.app.data.TitleMark.entries.forEach { m -> LookPill(m.label, m == r.mark) { change(i) { it.copy(mark = m, markMs = it.atMs + 420) } } }
+                    }
+                }
+            }
+        }
+        if (g.rows.size < 4) {
+            Text(
+                "Add a row",
+                style = RCType.Meta.copy(fontWeight = FontWeight.SemiBold), color = RC.AccentSoft,
+                modifier = Modifier.pressScale {
+                    vm.updateGraphic(g.id) { t -> t.copy(rows = t.rows + com.reelcap.app.data.TitleRow("New row", atMs = ((t.rows.lastOrNull()?.atMs ?: -350) + 350).coerceAtMost((t.durationMs - 500).coerceAtLeast(0)))) }
+                    open = g.rows.size
+                }.padding(vertical = 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LookPill(label: String, on: Boolean, onClick: () -> Unit) {
+    Box(Modifier.pressScale(onClick = onClick).clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised).padding(horizontal = 12.dp, vertical = 7.dp)) {
+        Text(label, style = RCType.NavLabel, color = if (on) Color.White else RC.TextPrimary, maxLines = 1, softWrap = false)
     }
 }
 
@@ -733,13 +798,14 @@ fun LooksPanel(vm: EditorViewModel, onDismiss: () -> Unit) {
     RCBottomSheet(onDismiss = onDismiss) {
         SheetTitle("Looks")
         Text(
-            "Pick a look for the whole video. Your pop-ups, text and B-roll stay as they are.",
+            "Pick a look for the whole video. Your own text and B-roll stay as they are.",
             style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
         )
         VSpacer(8.dp)
         com.reelcap.app.data.EditStyle.entries.forEach { s ->
             ListRow(
                 when (s) {
+                    com.reelcap.app.data.EditStyle.CREATOR -> Lucide.CaseUpper
                     com.reelcap.app.data.EditStyle.TUTORIAL -> Lucide.GraduationCap
                     com.reelcap.app.data.EditStyle.HYPE -> Lucide.Zap
                     com.reelcap.app.data.EditStyle.PODCAST -> Lucide.Mic

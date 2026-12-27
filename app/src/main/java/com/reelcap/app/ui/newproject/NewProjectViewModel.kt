@@ -153,7 +153,7 @@ class NewProjectViewModel @Inject constructor(
 
     fun setAutoZoom(on: Boolean) = viewModelScope.launch {
         repo.update(id) { p ->
-            val zooms = if (on) (p.zooms.filterNot { it.auto } + EmphasisDetector.autoZooms(p.groups)) else p.zooms.filterNot { it.auto }
+            val zooms = if (on) (p.zooms.filterNot { it.auto } + EmphasisDetector.autoZooms(p.groups, p.titlesOn)) else p.zooms.filterNot { it.auto }
             p.copy(autoZoom = on, zooms = zooms)
         }
     }

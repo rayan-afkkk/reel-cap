@@ -2,12 +2,14 @@ package com.reelcap.app.data
 
 import com.reelcap.app.caption.CaptionGrouper
 import com.reelcap.app.caption.EmphasisDetector
+import com.reelcap.app.caption.GraphicDetector
 
 /**
  * Whole-video edit styles: the habits a pro editor brings to a kind of video, in one tap. Each sets
- * the caption look, the colour, the pacing and which effects run; pop-ups and B-roll stay as they are.
+ * the caption look, the colour, the pacing and which effects run; text and B-roll stay as they are.
  */
 enum class EditStyle(val label: String, val blurb: String) {
+    CREATOR("Creator", "Big titles over your head, small clean captions"),
     TUTORIAL("Tutorial", "Clean words, light cards, steady pace"),
     HYPE("Hype", "Fast cuts, loud captions, punchy camera"),
     PODCAST("Podcast", "Calm captions, film colour, no gimmicks"),
@@ -25,6 +27,15 @@ object EditStyles {
     fun apply(p: Project, style: EditStyle): Project {
         val e = p.effects
         return when (style) {
+            EditStyle.CREATOR -> GraphicDetector.refreshed(
+                p.withCaptionStyle(template(Templates.CREATOR, p)).copy(
+                    autoTitles = true, autoGraphics = true,
+                    grade = ColorGrade(),
+                    effects = e.copy(viral = true, punchCuts = true, emojiPops = false, vignette = false, cinemaBars = false, progressBar = false, fadeIn = false, fadeOut = false),
+                    zooms = p.zooms.filterNot { it.auto } + if (p.autoZoom) EmphasisDetector.autoZooms(p.groups, calm = true) else emptyList(),
+                    cutSilences = true, cutFillers = true,
+                ),
+            ).let { it.copy(zooms = it.zooms.sortedBy { z -> z.atMs }) }.withDerived()
             EditStyle.TUTORIAL -> p.withCaptionStyle(template("one_word", p).copy(position = CaptionPosition.LOWER_THIRD, size = CaptionSize.L))
                 .copy(
                     grade = ColorGrade(ColorFilterKind.GOLDEN, intensity = 0.35f, contrast = 0.08f),
@@ -33,7 +44,8 @@ object EditStyles {
                     // Explainer looks: lists tick off, steps get "STEP 2 / 6" labels, the title becomes a heading.
                     graphics = explainer(p.graphics),
                 ).withDerived()
-            EditStyle.HYPE -> p.withCaptionStyle(template("hormozi", p))
+            // Loud captions and a jumping camera don't share the screen with titles.
+            EditStyle.HYPE -> p.withCaptionStyle(template("hormozi", p)).let { if (it.titlesOn) GraphicDetector.refreshed(it.copy(autoTitles = false)) else it }
                 .copy(
                     grade = ColorGrade(ColorFilterKind.VIVID, intensity = 0.8f, contrast = 0.15f),
                     effects = e.copy(viral = true, punchCuts = true, emojiPops = true, graphicLook = GraphicLook.COLOR, vignette = false, cinemaBars = false),

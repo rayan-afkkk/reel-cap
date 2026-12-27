@@ -22,6 +22,7 @@ class CaptionFonts @Inject constructor(@ApplicationContext private val context: 
     fun typeface(font: CaptionFont): Typeface = load(
         when (font) {
             CaptionFont.GEIST_BLACK -> R.font.geist_black
+            CaptionFont.GEIST -> R.font.geist_semibold
             CaptionFont.MONTSERRAT -> R.font.montserrat_extrabold
             CaptionFont.ANTON -> R.font.anton_regular
             CaptionFont.BEBAS -> R.font.bebas_neue_regular

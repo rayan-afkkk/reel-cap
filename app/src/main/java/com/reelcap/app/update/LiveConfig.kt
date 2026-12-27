@@ -87,6 +87,7 @@ data class LiveConfig(
         val cutPauses: Boolean? = null,
         val autoZoom: Boolean? = null,
         val popUps: Boolean? = null,
+        val titles: Boolean? = null,
     )
 
     @Serializable
@@ -262,6 +263,8 @@ data class LiveConfig(
         val keepOffFace: Boolean = true,
         /** Off stops new videos getting full-screen scenes by themselves; they can still be added by hand. */
         val scenes: Boolean = true,
+        /** Off gives new videos pop-ups instead of titles above the speaker; titles already in a video stay. */
+        val titles: Boolean = true,
         /** Off stops Spark drawing new full-screen scenes from scratch; ones already in a video stay. */
         val drawnScenes: Boolean = true,
         val updatePrompts: Boolean = true,

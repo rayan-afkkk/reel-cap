@@ -13,9 +13,20 @@ data class CaptionTemplate(
 
 /** Built-in caption templates, all of them on every plan. */
 object Templates {
+    /** The style that goes with titles: what new videos start with. */
+    const val CREATOR = "creator"
+
     private fun c(hex: Long) = hex.toInt()
 
     private val builtIn: List<CaptionTemplate> = listOf(
+        CaptionTemplate(CREATOR, "Creator", TemplateCategory.VIRAL,
+            CaptionStyle(CaptionStyleType.MINIMAL, CaptionFont.GEIST, c(0xFFFFD42E), uppercase = false, animation = CaptionAnimation.FADE, templateId = CREATOR,
+                look = CaptionLook(CaptionLook.SPOKEN, outline = 0.04f, outlineColor = c(0xB30B0B0D), soft = 0.3f, pop = 1f)),
+            "Small words, big titles", "Small and clean, leaves room for titles"),
+        CaptionTemplate("creator_plate", "Live Plate", TemplateCategory.VIRAL,
+            CaptionStyle(CaptionStyleType.MINIMAL, CaptionFont.GEIST, c(0xFFFFD42E), wordsPerLine = 4, uppercase = false, animation = CaptionAnimation.FADE, templateId = "creator_plate",
+                look = CaptionLook(CaptionLook.SPOKEN, panel = c(0xEB0B0B0D), corner = 0.42f, soft = 0f, pop = 1f, ahead = 0.42f)),
+            "Words light up as you talk", "A black plate, words wake up as they're said"),
         CaptionTemplate("bold_pop", "Bold Pop", TemplateCategory.VIRAL,
             CaptionStyle(CaptionStyleType.BOLD_POP, CaptionFont.GEIST_BLACK, c(0xFFFF8A63), templateId = "bold_pop"),
             "This is how you go viral", "Punchy words that pop on every beat"),

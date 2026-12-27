@@ -8,6 +8,7 @@
     "brollIdeas": true,
     "keepOffFace": true,
     "scenes": true,
+    "titles": true,
     "drawnScenes": true,
     "updatePrompts": true,
     "cloudAnalytics": true,
@@ -88,7 +89,8 @@
     "template": null,
     "cutPauses": null,
     "autoZoom": null,
-    "popUps": null
+    "popUps": null,
+    "titles": null
   },
   "legal": null
 }

@@ -45,13 +45,15 @@ object EmphasisDetector {
     }
 
     /** One zoom on strong key words, spaced at least 3.5 s apart. */
-    fun autoZooms(groups: List<CaptionGroup>): List<Zoom> {
+    /** Punch-ins on key words. [calm]: with titles above the head they are rarer and barely move it. */
+    fun autoZooms(groups: List<CaptionGroup>, calm: Boolean = false): List<Zoom> {
         val zooms = mutableListOf<Zoom>()
         var last = -10_000L
         for (g in groups) {
             val key = g.words.firstOrNull { it.isKey } ?: continue
-            if (key.startMs - last < 3_500) continue
-            zooms += Zoom(UUID.randomUUID().toString(), key.startMs, holdMs = (key.endMs - key.startMs + 450).coerceIn(500, 1400))
+            if (key.startMs - last < if (calm) 7_000 else 3_500) continue
+            val hold = (key.endMs - key.startMs + 450).coerceIn(500, 1400)
+            zooms += Zoom(UUID.randomUUID().toString(), key.startMs, holdMs = if (calm) hold + 500 else hold, scale = if (calm) 1.06f else 1.15f)
             last = key.startMs
         }
         return zooms

@@ -62,7 +62,7 @@ private data class BriefRow(
 /** Which group a line sits in. */
 private fun group(item: BriefItem?): String = when (item) {
     BriefItem.PAUSES, BriefItem.FILLERS -> "Cuts"
-    BriefItem.POPUPS, BriefItem.SCENES, BriefItem.TEXT, BriefItem.EMOJI, BriefItem.HOOK, BriefItem.BROLL -> "On screen"
+    BriefItem.TITLES, BriefItem.POPUPS, BriefItem.SCENES, BriefItem.TEXT, BriefItem.EMOJI, BriefItem.HOOK, BriefItem.BROLL -> "On screen"
     BriefItem.COLOR -> "Look"
     else -> "Motion" // viral, follow (also while it is still finding you), zooms
 }
@@ -228,7 +228,7 @@ private fun briefRows(p: Project, state: EditorState, removed: Set<BriefItem>, f
         val slams = state.timeline.motion?.slams?.size ?: 0
         rows += BriefRow(
             BriefItem.VIRAL, Lucide.Zap, Color(0xFFFF8A1F), "Viral motion",
-            "The camera reframes as you talk" + if (slams > 0) ", and $slams big-word ${if (slams == 1) "hit" else "hits"}" else "",
+            (if (state.timeline.motion?.calm == true) "The camera reframes gently as you talk" else "The camera reframes as you talk") + if (slams > 0) ", and $slams big-word ${if (slams == 1) "hit" else "hits"}" else "",
         )
     }
     rows += when {
@@ -236,7 +236,11 @@ private fun briefRows(p: Project, state: EditorState, removed: Set<BriefItem>, f
         p.effects.follow || BriefItem.FOLLOW in removed -> BriefRow(BriefItem.FOLLOW, Lucide.ScanFace, Color(0xFF2F6BFF), "Camera follow", "The frame moves with you when you move")
         else -> BriefRow(BriefItem.FOLLOW, Lucide.ScanFace, Color(0xFF2F6BFF), "Camera follow", "Keeps you in frame when you move around", turnOn = "Turn on")
     }
-    val popups = p.graphics.count { it.type != GraphicType.TEXT && !it.isScene }
+    val titles = p.graphics.count { it.isTitle }
+    if (shown(BriefItem.TITLES, titles > 0)) {
+        rows += BriefRow(BriefItem.TITLES, Lucide.CaseUpper, Color(0xFFE0A000), "Titles", if (titles == 1) "A title lands over your head as you say it" else "$titles titles land over your head, word by word")
+    }
+    val popups = p.graphics.count { it.isPopUp }
     if (shown(BriefItem.POPUPS, popups > 0)) {
         rows += BriefRow(BriefItem.POPUPS, Lucide.ChartColumn, Color(0xFFE0A000), "Pop-ups", "$popups animated ${if (popups == 1) "card" else "cards"} for the things you talk about")
     }

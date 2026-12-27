@@ -37,11 +37,21 @@ class MotionPlan(
     val slams: List<Slam>,
     /** Small zoom pulses on highlighted words, so the frame keeps breathing between bigger hits. */
     val pulses: List<Long> = emptyList(),
+    /** Only plain cuts between framings and a slow creep: titles carry the energy. */
+    val calm: Boolean = false,
 ) {
     fun camera(t: Long, out: Camera) {
         val idx = shotIndexAt(t)
         val shot = shots.getOrNull(idx)
         val since = (t - (shot?.startMs ?: 0L)).coerceAtLeast(0L)
+        if (calm) {
+            out.scale = (shot?.scale ?: 1f) * (1f + CALM_PUSH * easeOut(since / PUSH_MS.toFloat()))
+            val room = (out.scale - 1f) / 2f
+            out.dx = (shot?.dx ?: 0f).coerceIn(-room, room)
+            out.dy = 0f
+            out.rotation = 0f
+            return
+        }
         var s = (shot?.scale ?: 1f) * (1f + PUSH * easeOut(since / PUSH_MS.toFloat()))
         // Every reframe lands with a snap: overshoot in, then settle, like a hard zoom cut.
         if (shot != null && shot.startMs > 0 && since < SNAP_MS) s *= 1f + SNAP * (1f - easeOut(since / SNAP_MS.toFloat()))
@@ -101,6 +111,7 @@ class MotionPlan(
 
     companion object {
         const val PUSH = 0.07f
+        const val CALM_PUSH = 0.025f
         const val PUSH_MS = 2400L
         const val OPEN_MS = 700L
         const val OPEN_ZOOM = 0.38f
@@ -126,6 +137,8 @@ object ViralMotion {
     private val LEFT = 1.24f to 0.075f
     private val RIGHT = 1.24f to -0.075f
     private val CYCLE = listOf(TIGHT, WIDE, LEFT, TIGHT, WIDE, RIGHT)
+    /** With titles over the head the framing stays close to what was filmed, so the head never moves into them. */
+    private val CALM = listOf(1.12f to 0f, 1f to 0f, 1.08f to 0.03f, 1.12f to 0f, 1f to 0f, 1.08f to -0.03f)
 
     /** Something on screen changes at least this often. */
     const val BEAT_MS = 1900L
@@ -165,7 +178,8 @@ object ViralMotion {
         return w in IMPACT || w in NUMBER_WORDS
     }
 
-    fun plan(groups: List<RenderGroup>, map: TimeMap, durationMs: Long): MotionPlan {
+    /** [calm]: titles are on. They carry the strong words, so there are no slams, shakes or flashes. */
+    fun plan(groups: List<RenderGroup>, map: TimeMap, durationMs: Long, calm: Boolean = false): MotionPlan {
         val words = groups.flatMap { it.words }
         val end = durationMs - 500
 
@@ -174,10 +188,10 @@ object ViralMotion {
         val cuts = (1 until map.segments.size).map { i -> map.offsetOf(i) to kotlin.math.abs(map.segments[i].startMs - map.segments[i - 1].endMs) }.filter { it.second > 0 }
 
         // Shots: change at cuts (unless the last change was very recent) and on a beat at a caption start.
-        val shots = mutableListOf(Shot(0, WIDE.first, WIDE.second))
+        val shots = mutableListOf(Shot(0, if (calm) 1f else WIDE.first, WIDE.second))
         var next = 0
         fun add(t: Long) {
-            val (s, dx) = CYCLE[next % CYCLE.size]
+            val (s, dx) = (if (calm) CALM else CYCLE)[next % CYCLE.size]
             shots += Shot(t, s, dx)
             next++
         }
@@ -189,6 +203,8 @@ object ViralMotion {
             val cutSoon = !isCut && cuts.any { it.first > t && it.first - t < MIN_SHOT_MS }
             if ((isCut && since >= MIN_SHOT_MS) || (since >= BEAT_MS && !cutSoon)) add(t)
         }
+
+        if (calm) return MotionPlan(shots, emptyList(), emptyList(), emptyList(), calm = true)
 
         // Slams on the strongest words, amounts first ("fifty thousand dollars" beats "zero"), kept well apart.
         class Pick(val i: Int, val j: Int, val score: Int)

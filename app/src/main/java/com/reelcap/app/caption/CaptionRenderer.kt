@@ -477,7 +477,8 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val size = lay.textSize
         val isCurrent = i == current
         val lt = t - word.startMs
-        var alpha = alphaIn * if (isCurrent || current < 0) 1f else look.others
+        var alpha = alphaIn * if (isCurrent || current < 0) 1f else if (i > current) look.others * look.ahead else look.others
+        if (alpha <= 0.01f) return
         if (look.enter == "rise" || look.enter == "drop" || look.enter == "pop") {
             if (lt < 0) return
             val k = easeOutCubic(lt / 200f)
@@ -509,6 +510,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val lit = when (look.word) {
             CaptionLook.FILL -> i < current
             CaptionLook.COLOR -> isCurrent || word.isKey
+            CaptionLook.SPOKEN -> isCurrent
             CaptionLook.BOX, CaptionLook.MARKER -> !isCurrent && word.isKey
             CaptionLook.UNDERLINE, CaptionLook.NONE -> word.isKey
             else -> isCurrent || word.isKey

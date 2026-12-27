@@ -244,7 +244,7 @@ private fun androidx.compose.ui.graphics.GraphicsLayerScope.pushIn(s: Float) {
 
 // ─────────────────────────────── Captions ───────────────────────────────
 
-internal val captionPicks = listOf("hormozi", "box_slide", "marker", "comic", "neon_glow", "clean_bar")
+internal val captionPicks = listOf("creator", "hormozi", "box_slide", "marker", "comic", "neon_glow", "clean_bar")
 
 /** Real caption styles over a video. They take turns until one is tapped; the tapped one becomes the default. */
 @Composable

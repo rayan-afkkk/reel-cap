@@ -5,7 +5,9 @@ object PopupSpot {
     /** Nothing goes higher: the apps draw their own buttons there. */
     private const val SAFE_TOP = 0.08f
     /** Room captions take above and below their centre. */
-    private const val CAPTION_HALF = 0.07f
+    const val CAPTION_HALF = 0.07f
+    /** The same for one small line of words. */
+    const val SMALL_CAPTION = 0.045f
     private const val SAFE_BOTTOM = 0.84f
     /** Half of a usual pop-up, and the gap that holds one comfortably. */
     private const val HALF = 0.09f
@@ -13,7 +15,7 @@ object PopupSpot {
     /** The measured face ends just above the chin: stay clear of it by this much of the head's height. */
     private const val CHIN = 0.12f
     /** Smaller than this and its text gets hard to read. */
-    private const val MIN_FIT = 0.7f
+    const val MIN_FIT = 0.7f
 
     /** All values are fractions of the frame height; [headTop] and [headBottom] are -1 when no face was found. */
     fun y(captionY: Float, headTop: Float, headBottom: Float): Float {
@@ -43,6 +45,32 @@ object PopupSpot {
         // Too tight everywhere: the face fills the frame, so keep the usual place.
         if (best.second - best.first < HALF) return usual
         return (best.first + best.second) / 2f
+    }
+
+    /** Titles start a little lower than pop-ups may: the apps' own tabs are drawn over the very top. */
+    private const val TITLE_TOP = 0.09f
+    /** As high as a title may go when the head is close to the top. */
+    private const val TITLE_TIGHT = 0.065f
+    /** What a title of two lines and a label needs. */
+    private const val TITLE_ROOM = 0.115f
+
+    /**
+     * Where titles go, top and bottom: over the speaker's head, or under the face when the head is too close to
+     * the top. The same for every title of a video, so they don't move around.
+     */
+    fun title(captionY: Float, headTop: Float, headBottom: Float, captionHalf: Float = CAPTION_HALF): Pair<Float, Float> {
+        val known = headTop >= 0f && headBottom > headTop
+        val capTop = captionY - captionHalf
+        val capBottom = captionY + captionHalf
+        // No face to stay clear of: the upper third.
+        val over = (if (captionY < 0.38f) maxOf(TITLE_TOP, capBottom) else TITLE_TOP) to (if (known) headTop else 0.32f)
+        if (over.second - over.first >= TITLE_ROOM) return over
+        if (captionY >= 0.38f && over.second - TITLE_TIGHT >= TITLE_ROOM) return over.second - TITLE_ROOM to over.second
+        val from = if (known) headBottom + (headBottom - headTop) * CHIN else maxOf(capBottom, 0.4f)
+        val under = (if (capTop <= from) maxOf(from, capBottom) else from) to (if (capTop > from) capTop else SAFE_BOTTOM)
+        return if (under.second - under.first > over.second - over.first && under.second - under.first >= TITLE_ROOM * MIN_FIT) under
+        // The face fills the frame: the forehead has to give way.
+        else TITLE_TOP to TITLE_TOP + TITLE_ROOM
     }
 
     /** The free space around [y]: from one edge, the captions or the face to the next. */

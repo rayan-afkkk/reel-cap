@@ -170,6 +170,7 @@ class CaptionTimeline(
             val spokenWords = if (graphics.any { it.isScene }) render.flatMap { it.words } else emptyList()
             val rg = graphics.filter { map.isKept(it.atMs, it.atMs + 1) }.map {
                 val s = map.toEdited(it.atMs)
+                if (it.isTitle) return@map title(it, map, s)
                 val e = (s + it.durationMs).coerceAtMost(map.videoEndMs)
                 if (!it.isScene) RenderGraphic(it, s, e)
                 else RenderGraphic(it, s, e, Scenes.beats(it, spokenWords, s, e), Scenes.spoken(it, spokenWords, s, e))
@@ -178,12 +179,21 @@ class CaptionTimeline(
             val punches = if (viral || !punchCuts || map.segments.size < 2) emptyList() else map.segments.mapIndexedNotNull { i, seg ->
                 if (i % 2 == 0) null else { val s = map.toEdited(seg.startMs); s until s + seg.editedMs }
             }
-            val motion = if (viral && render.isNotEmpty()) ViralMotion.plan(render, map, map.videoEndMs) else null
+            val motion = if (viral && render.isNotEmpty()) ViralMotion.plan(render, map, map.videoEndMs, calm = graphics.any { it.isTitle }) else null
             return CaptionTimeline(
                 render, rz, map.editedDurationMs, rg, punches, motion,
                 intro = intro.takeIf { map.leadMs > 0 }, outro = outro.takeIf { map.tailMs > 0 },
                 introEndMs = map.leadMs, outroStartMs = map.videoEndMs, frame = frame,
             )
+        }
+
+        /** A title with its rows on their words after cuts and speed changes; it goes when what it's about has been said. */
+        private fun title(g: com.reelcap.app.data.Graphic, map: TimeMap, s: Long): RenderGraphic {
+            fun at(ms: Long) = (map.toEdited(g.atMs + ms) - s).coerceAtLeast(0)
+            val beats = TitleRenderer.beats(g.rows).map(::at)
+            val last = g.rows.indices.maxOfOrNull { maxOf(beats[it * 2], if (g.rows[it].mark == com.reelcap.app.data.TitleMark.NONE) 0 else beats[it * 2 + 1]) } ?: 0L
+            val e = maxOf(map.toEdited(g.atMs + g.durationMs), s + minOf(last + 700, g.durationMs))
+            return RenderGraphic(g, s, e.coerceAtMost(map.videoEndMs), beats)
         }
 
         /** A looping sample for template previews and onboarding. */

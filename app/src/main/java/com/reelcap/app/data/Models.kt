@@ -93,7 +93,7 @@ enum class CaptionStyleType(val label: String) {
 }
 
 enum class CaptionFont(val label: String) {
-    GEIST_BLACK("Geist Black"), MONTSERRAT("Montserrat"), ANTON("Anton"), BEBAS("Bebas Neue"), POPPINS("Poppins"), INTER("Inter Black")
+    GEIST_BLACK("Geist Black"), GEIST("Geist"), MONTSERRAT("Montserrat"), ANTON("Anton"), BEBAS("Bebas Neue"), POPPINS("Poppins"), INTER("Inter Black")
 }
 
 enum class CaptionSize(val label: String, val factor: Float) {
@@ -278,13 +278,69 @@ enum class GraphicType(val label: String, val designs: List<String>) {
      * What each design reads is listed in [SceneKind].
      */
     SCENE("Scene", listOf("Big words", "Number", "Chart", "List", "Versus", "Quote", "With you", "Topic")),
+    /** Words above the speaker that land as they're said, made of [Graphic.rows]. */
+    TITLE("Title", listOf("Bold", "Clean")),
     ;
 
     /** Shows its text as typed (not forced to capitals) and allows longer text. */
-    val freeform: Boolean get() = this == TEXT || this == LIST || this == QUOTE || this == CTA || this == COMPARE || this == SOCIAL || this == TOPIC || this == SCENE
+    val freeform: Boolean get() = this == TEXT || this == LIST || this == QUOTE || this == CTA || this == COMPARE || this == SOCIAL || this == TOPIC || this == SCENE || this == TITLE
     /** Has a number the user can edit. */
-    val numeric: Boolean get() = this != CALLOUT && this != TEXT && this != LIST && this != CTA && this != QUOTE && this != TOPIC && this != SCENE
+    val numeric: Boolean get() = this != CALLOUT && this != TEXT && this != LIST && this != CTA && this != QUOTE && this != TOPIC && this != SCENE && this != TITLE
 }
+
+/** What one row of a title looks like. */
+@Serializable
+enum class TitleKind(val label: String) {
+    /** Tall white capitals. */
+    LINE("White"),
+    /** Bigger, in the highlight colour. */
+    BIG("Colour"),
+    SMALL("Small"),
+    /** A little label over the words, like "STEP 01". */
+    CHIP("Label"),
+    /** A tilted tag that stamps in. */
+    STAMP("Stamp"),
+    /** A dark pill, with an icon if there is one. */
+    PILL("Dark pill"),
+    /** A white card with an icon. */
+    CARD("White card"),
+    /** A dark pill with a red cross, or a green tick. */
+    NO("Crossed"),
+    YES("Ticked"),
+    /** An icon on a tile, with its name under it if there is one. */
+    ICON("Icon"),
+    /** Stars out of five: the text is the score. */
+    STARS("Stars"),
+    /** A bar in as many parts as the number in the text. */
+    BAR("Bar"),
+    /** Numbered dots, "2/3" lights up the second of three; "0/3" none. */
+    DOTS("Dots"),
+    /** A phone notification: "Mum: where are you?" */
+    NOTE("Message"),
+    /** An arrow, then the text in the highlight colour. */
+    TO("Arrow");
+
+    /** Drawn in tall capitals. */
+    val display: Boolean get() = this == LINE || this == BIG || this == SMALL || this == STAMP || this == TO
+}
+
+/** A line drawn by hand over a row: under the words, or through them. */
+@Serializable
+enum class TitleMark(val label: String) { NONE("No line"), UNDERLINE("Underline"), STRIKE("Crossed out") }
+
+/** One row of a title. [atMs] and [markMs] count from the start of the title, in SOURCE time, so each row stays on its word. */
+@Serializable
+data class TitleRow(
+    val text: String,
+    val kind: TitleKind = TitleKind.LINE,
+    val atMs: Long = 0,
+    /** A TopicIcons name, for the kinds that show one. */
+    val icon: String = "",
+    val mark: TitleMark = TitleMark.NONE,
+    val markMs: Long = 0,
+    /** Next to the row before it instead of under it. */
+    val beside: Boolean = false,
+)
 
 /** The full-screen scenes, as [Graphic.design] of a [GraphicType.SCENE], and the fields each one shows. */
 object SceneKind {
@@ -346,8 +402,13 @@ data class Graphic(
     val tint: Int? = null,
     /** A scene Spark drew itself, see [com.reelcap.app.caption.SceneArt]. */
     val art: String? = null,
+    /** What a title is made of, top to bottom. */
+    val rows: List<TitleRow> = emptyList(),
 ) {
     val isScene: Boolean get() = type == GraphicType.SCENE
+    val isTitle: Boolean get() = type == GraphicType.TITLE
+    /** A card over the video: not a title, a scene or a plain text. */
+    val isPopUp: Boolean get() = !isTitle && !isScene && type != GraphicType.TEXT
 }
 
 @Serializable
@@ -495,6 +556,8 @@ data class Project(
     val topicsDetected: Boolean = false,
     /** Turn the strongest moments into full-screen scenes. Off for projects made before them, so a finished edit doesn't change. */
     val autoScenes: Boolean = false,
+    /** Titles above the speaker instead of pop-ups. Off for projects made before them, so a finished edit doesn't change. */
+    val autoTitles: Boolean = false,
     /** The "add B-roll to these moments" prompt was shown for this project. */
     val brollPrompted: Boolean = false,
     val style: CaptionStyle = CaptionStyle(),
@@ -547,6 +610,9 @@ data class Project(
 
     /** Scenes are added by themselves in this video (unless they're switched off for everyone). */
     val scenesOn: Boolean get() = autoScenes && com.reelcap.app.update.Live.current.flags.scenes
+
+    /** Titles above the speaker are written by themselves in this video. */
+    val titlesOn: Boolean get() = autoTitles && com.reelcap.app.update.Live.current.flags.titles
 
     /** The edited timeline: cards, cuts and speeds. */
     fun timeMap(): TimeMap = TimeMap(keepSegments, leadMs, tailMs)
