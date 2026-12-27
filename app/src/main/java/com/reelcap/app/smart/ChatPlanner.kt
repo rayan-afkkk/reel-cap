@@ -84,7 +84,7 @@ After that the user asks for changes in a chat, each with the current edit. Reme
 Answer in exactly this format, one item per line:
 say|Your reply to the user, one or two short sentences, in the language the user wrote in
 then the edits, if any:
-style|NAME                 a whole edit style: creator (big titles over the head, small captions), tutorial (clean, light cards, steady), hype (fast, loud, punchy), podcast (calm talk), story (warm, emotional), business (sharp, clean)
+style|NAME                 a whole edit style: creator (big titles over the head, small captions), popups (cards and icons that pop in, bold captions, lively camera), tutorial (clean, light cards, steady), hype (fast, loud, punchy), podcast (calm talk), story (warm, emotional), business (sharp, clean)
 captions|ID                caption look: ${CAPTIONS.joinToString("; ") { "${it.first} (${it.second})" }}
 grade|FILTER               colour: ${FILTERS.joinToString(", ")}
 size|S, size|M, size|L, size|XL      caption size
@@ -503,7 +503,7 @@ Rules:
                         "broll" -> p.copy(broll = emptyList())
                         "hook" -> {
                             val start = lines.firstOrNull()?.startMs ?: 0L
-                            p.copy(graphics = p.graphics.filterNot { it.type == GraphicType.TEXT && it.atMs <= start + 1500 }, effects = p.effects.copy(hookText = ""))
+                            p.copy(graphics = p.graphics.filterNot { (it.type == GraphicType.TEXT || it.isTitle && !it.auto) && it.atMs <= start + 1500 }, effects = p.effects.copy(hookText = ""))
                         }
                         "color" -> p.copy(grade = ColorGrade())
                         "emoji" -> p.copy(effects = p.effects.copy(emojiPops = false))
@@ -553,6 +553,13 @@ Rules:
                 "hook" -> {
                     val t = parts.getOrNull(2)?.takeIf { it.length >= 3 } ?: continue
                     val start = lines.firstOrNull()?.startMs ?: 0L
+                    // Where titles run through the video, the hook is one of them instead of a box on top of them.
+                    val asTitle = if (p.titlesOn) lines.firstOrNull()?.let { TitlePlanner.custom(TitlePlanner.rowsOf(t), it.words) } else null
+                    if (asTitle != null) {
+                        p = withTitle(p.copy(graphics = p.graphics.filterNot { it.type == GraphicType.TEXT && it.atMs <= start + 1500 }), asTitle)
+                        note("Hook title")
+                        continue
+                    }
                     val g = Graphic(id(), GraphicType.TEXT, start, 2600, label = t, auto = false, design = 1, y = 0.2f)
                     // One title: a new one replaces the old.
                     p = p.copy(graphics = (p.graphics.filterNot { it.type == GraphicType.TEXT && it.atMs <= start + 1500 } + g).sortedBy { it.atMs })
@@ -596,15 +603,7 @@ Rules:
                 "title" -> {
                     val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
                     val g = TitlePlanner.custom(titleRows(parts.drop(2).joinToString(";")), line.words) ?: continue
-                    val end = g.atMs + g.durationMs
-                    // It takes the place of the titles that would share the screen with it. One that began before it just ends sooner.
-                    p = p.copy(graphics = (p.graphics.mapNotNull { o ->
-                        when {
-                            !o.isTitle || o.atMs >= end || o.atMs + o.durationMs <= g.atMs -> o
-                            g.atMs - o.atMs >= TitlePlanner.SHORTEST_MS -> o.copy(durationMs = g.atMs - o.atMs)
-                            else -> null
-                        }
-                    } + g).sortedBy { it.atMs })
+                    p = withTitle(p, g)
                     note("Title")
                 }
                 "titles" -> {
@@ -690,6 +689,18 @@ Rules:
         "white" to TitleKind.LINE, "colour" to TitleKind.BIG, "color" to TitleKind.BIG, "big" to TitleKind.BIG, "yellow" to TitleKind.BIG, "small" to TitleKind.SMALL,
         "label" to TitleKind.CHIP, "chip" to TitleKind.CHIP, "stamp" to TitleKind.STAMP, "no" to TitleKind.NO, "yes" to TitleKind.YES, "strike" to TitleKind.LINE, "pill" to TitleKind.PILL, "card" to TitleKind.CARD,
     )
+
+    /** [p] with title [g] in the place of the ones that would share the screen with it. One that began before it just ends sooner. */
+    private fun withTitle(p: Project, g: Graphic): Project {
+        val end = g.atMs + g.durationMs
+        return p.copy(graphics = (p.graphics.mapNotNull { o ->
+            when {
+                !o.isTitle || o.atMs >= end || o.atMs + o.durationMs <= g.atMs -> o
+                g.atMs - o.atMs >= TitlePlanner.SHORTEST_MS -> o.copy(durationMs = g.atMs - o.atMs)
+                else -> null
+            }
+        } + g).sortedBy { it.atMs })
+    }
 
     /** "label:Step 1;white:Pick one;colour:Folder" as rows. Words with no kind before them are white. */
     private fun titleRows(text: String): List<TitleRow> = text.split(';').map { it.trim() }.filter { it.isNotEmpty() }.take(4).mapNotNull { part ->

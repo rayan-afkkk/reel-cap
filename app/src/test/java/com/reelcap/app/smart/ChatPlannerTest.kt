@@ -78,6 +78,31 @@ class ChatPlannerTest {
     }
 
     @Test
+    fun aHookIsATitleWhereTitlesRun() {
+        val on = ChatPlanner.apply("say|Done\ntitles|on\nend", project()).project
+        val out = ChatPlanner.apply("say|Added\nhook|1|Watch this until the end\nend", on).project
+        val first = out.graphics.first { it.isTitle }
+        assertEquals(listOf("Watch this", "until the end"), first.rows.map { it.text })
+        assertTrue(out.graphics.none { it.type == GraphicType.TEXT })
+        // Nothing else is over the head at the same time.
+        val titles = out.graphics.filter { it.isTitle }
+        assertTrue(titles.zipWithNext().all { (a, b) -> a.atMs + a.durationMs <= b.atMs })
+        assertTrue(ChatPlanner.apply("say|Gone\nremove|hook\nend", out).project.graphics.none { it.isTitle && !it.auto })
+        // Without titles it stays the box it was.
+        assertTrue(ChatPlanner.apply("say|Added\nhook|1|Watch this until the end\nend", project()).project.graphics.any { it.type == GraphicType.TEXT })
+    }
+
+    @Test
+    fun switchesTheEditingStyleByName() {
+        val big = ChatPlanner.apply("say|Done\nstyle|creator\nend", project()).project
+        assertTrue(big.titlesOn && big.graphics.any { it.isTitle })
+        for (name in listOf("popups", "pop-ups", "Pop-ups")) {
+            val pop = ChatPlanner.apply("say|Done\nstyle|$name\nend", big).project
+            assertTrue(!pop.titlesOn && pop.graphics.none { it.isTitle } && pop.style.templateId == "bold_pop")
+        }
+    }
+
+    @Test
     fun appliesLooksAndEffects() {
         val p = project()
         val out = ChatPlanner.apply(

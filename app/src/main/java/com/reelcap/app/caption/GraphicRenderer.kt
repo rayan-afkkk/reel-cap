@@ -1283,6 +1283,13 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val t = cy - ch / 2
         listOf(Triple(cx - gap / 2 - cw - off, na, g.fromValue), Triple(cx + gap / 2 + off, nb, g.value.takeIf { g.fromValue != null || it != 0.0 })).forEachIndexed { i, (l, name, v) ->
             panel(c, l, t, l + cw, t + ch, u, a)
+            if (g.fromValue == null && g.value == 0.0) {
+                // Names only: they fill their card, clear of the badge between them.
+                val under = 4.5f * u
+                val size = fit(name.uppercase(), 7 * u, cw - under - 5 * u, true)
+                label(c, name.uppercase(), l + (cw + if (i == 0) -under else under) / 2, t + ch / 2 + size * 0.36f, size, withAlpha(if (i == 1) hot() else fg, a), Paint.Align.CENTER, bold = true)
+                return@forEachIndexed
+            }
             val nameSize = fit(name.uppercase(), 4.2f * u, cw - 6 * u, false)
             label(c, name.uppercase(), l + cw / 2, t + 7 * u, nameSize, withAlpha(fg, 0.7f * a), Paint.Align.CENTER)
             if (v != null) {

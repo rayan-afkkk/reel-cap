@@ -44,6 +44,10 @@ class SettingsViewModel @Inject constructor(
     fun setLanguage(v: Language) = viewModelScope.launch { repo.setLanguage(v) }
     fun setScript(v: ScriptMode) = viewModelScope.launch { repo.setScript(v) }
     fun setModel(v: WhisperModel) = viewModelScope.launch { repo.setModel(v) }
+    fun setEditStyle(v: com.reelcap.app.data.EditStyle) = viewModelScope.launch {
+        repo.setEditStyle(v)
+        com.reelcap.app.analytics.Analytics.event("edit_style_default", v.name.lowercase())
+    }
     fun setTemplate(id: String) = viewModelScope.launch { repo.setDefaultTemplate(id) }
     fun setCutSilences(v: Boolean) = viewModelScope.launch { repo.setCutSilences(v) }
     fun setThreshold(v: Float) = viewModelScope.launch { repo.setSilenceThreshold(v) }

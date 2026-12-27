@@ -162,4 +162,12 @@ class TitlePlannerTest {
         val (a, b) = PopupSpot.title(0.72f, 0.1f, 0.52f, PopupSpot.SMALL_CAPTION)
         assertTrue("$a..$b", a >= 0.52f && b <= 0.72f && b - a > 0.08f)
     }
+
+    @Test
+    fun aShortTextBecomesRows() {
+        assertEquals(listOf("Wait for it"), TitlePlanner.rowsOf("Wait for it").map { it.text })
+        assertEquals(listOf("Watch this", "until the end"), TitlePlanner.rowsOf(" Watch this  until the end ").map { it.text })
+        assertEquals(3, TitlePlanner.rowsOf("The one habit that changed how I edit").size)
+        assertTrue(TitlePlanner.rowsOf("  ").isEmpty())
+    }
 }

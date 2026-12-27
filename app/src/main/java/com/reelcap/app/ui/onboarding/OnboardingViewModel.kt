@@ -34,9 +34,10 @@ class OnboardingViewModel @Inject constructor(
     fun download() = models.download(modelCard.value.model)
 
     /** Saves what the user told us in onboarding as their defaults. */
-    fun applyAnswers(language: Language, script: ScriptMode, templateId: String) = viewModelScope.launch {
+    fun applyAnswers(language: Language, script: ScriptMode, editStyle: com.reelcap.app.data.EditStyle, templateId: String) = viewModelScope.launch {
         settings.setLanguage(language)
         settings.setScript(script)
+        settings.setEditStyle(editStyle)
         settings.setDefaultTemplate(templateId)
     }
 }

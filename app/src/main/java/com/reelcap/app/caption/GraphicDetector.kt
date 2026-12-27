@@ -162,7 +162,7 @@ object GraphicDetector {
     private val clauseBreaks = setOf("and", "so", "but", "then", "because", "or", "like", "which", "while", "aur", "phir", "lekin")
 
     /** A label never ends on one of these ("PAID IN"). */
-    private val DANGLING = setOf("in", "on", "at", "of", "for", "to", "a", "an", "the", "with", "by", "per", "my", "your", "our", "is", "was", "from", "over", "under", "every", "each", "that", "this", "i", "we")
+    private val DANGLING = setOf("in", "on", "at", "of", "for", "to", "a", "an", "the", "with", "by", "per", "my", "your", "our", "is", "was", "from", "over", "under", "every", "each", "that", "this", "i", "we", "just", "only")
 
     private class Cand(val g: Graphic, val prio: Int, val first: Int, val last: Int)
 
@@ -470,7 +470,7 @@ object GraphicDetector {
                     add(2, n.start, n.end, Graphic(id(), GraphicType.COUNTER, at(i), 1800, value = n.value, label = noun.uppercase()))
                 }
                 isMoney(words, n) && (n.prefix.isNotEmpty() || n.value >= 1000) ->
-                    add(3, n.start, n.end, Graphic(id(), GraphicType.COUNTER, at(i), 2100, value = n.value, prefix = n.prefix, suffix = n.suffix, label = (topic ?: clauseAfter(words, n.end, 3)).uppercase()))
+                    add(3, n.start, n.end, Graphic(id(), GraphicType.COUNTER, at(i), 2100, value = n.value, prefix = n.prefix, suffix = n.suffix, label = (topic ?: clauseAfter(words, n.end).takeIf { it.length <= 20 } ?: clauseAfter(words, n.end, 3)).uppercase()))
                 (n.prefix.isNotEmpty() || n.value >= 100) && window.any { it in growth } ->
                     add(3, n.start, n.end, Graphic(id(), GraphicType.CHART, at(i), 2600, value = n.value, prefix = n.prefix, suffix = n.suffix, label = (topic ?: "revenue").uppercase()))
                 n.value >= 100 && topic != null ->

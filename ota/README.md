@@ -31,7 +31,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `links.voiceSetup` / `links.captionSetup` | New https home for the Remove music files / the caption engine files, if the usual one ever disappears. `captionSetup` is a folder; the file name is added to it. Builds 154+. |
 | `onboarding.skip` | First-run pages to leave out: Welcome, Make, Platforms, Captions, Speak, Cuts, Time, Graphics, BRoll, Editor, Goal, Spark, Building. Builds 154+. |
 | `onboarding.showPlans` | `false` skips the plans at the end of onboarding. Builds 154+. |
-| `newVideo.*` | What new videos start with: `template` (a template id), `cutPauses`, `autoZoom`, `popUps`, `titles` (true or false). `null` leaves it to the person's settings. Builds 154+. |
+| `newVideo.*` | What new videos start with: `template` (a template id), `cutPauses`, `autoZoom`, `popUps`, `titles` (true or false). `null` leaves it to the person's settings (for `titles`, builds 192+: the editing style they picked, big titles or pop-ups). Builds 154+. |
 | `legal` | New privacy policy and terms: `{ "updated": "1 March 2027", "privacy": [{ "title", "body" }], "terms": [...] }`. Send the full text; fewer than 5 sections is ignored. Keep `dashboard/app/legal/legal.json` the same. Builds 154+. |
 | `signers` | SHA-256 fingerprints a real Edio is signed with (see "Copied apps" below). `[]` skips the check. Builds 154+. |
 | `flags.guard` | `false` switches off the check for changed copies of the app. Builds 154+. |

@@ -162,11 +162,17 @@ class ProcessingWorker @AssistedInject constructor(
             val annotated = AudioAnalysis.annotateRms(pcm, words)
             // Deleted while it was being captioned: nothing left to finish.
             project = projects.load(projectId)?.copy(detectedLanguage = project.detectedLanguage) ?: return@withContext Result.failure()
-            val groups = EmphasisDetector.markKeys(CaptionGrouper.group(annotated, project.style.wordsPerLine))
-            val keyed = groups.flatMap { it.words }
-            val silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, keyed, tight = project.tightPacing)
-            val zooms = if (project.autoZoom) EmphasisDetector.autoZooms(groups, project.titlesOn) else emptyList()
-            val graphics = com.reelcap.app.data.PopupDesigns.dress(com.reelcap.app.caption.GraphicDetector.forProject(project, keyed), projectId)
+            fun edited(p: Project): Project {
+                val groups = EmphasisDetector.markKeys(CaptionGrouper.group(annotated, p.style.wordsPerLine))
+                val keyed = groups.flatMap { it.words }
+                return p.copy(
+                    words = keyed, groups = groups,
+                    zooms = if (p.autoZoom) EmphasisDetector.autoZooms(groups, p.titlesOn) else emptyList(),
+                    graphics = com.reelcap.app.data.PopupDesigns.dress(com.reelcap.app.caption.GraphicDetector.forProject(p, keyed), projectId),
+                )
+            }
+            val made = edited(project)
+            val silences = AudioAnalysis.detectSilences(pcm, s.silenceThresholdDb, made.words, tight = project.tightPacing)
             // Where the speaker's face is, so pop-ups stay off it. Nice to have: never fails the video.
             val head = try {
                 com.reelcap.app.render.SubjectTracker.head(projects.sourceFile(projectId), project.durationMs, project.displayWidth, project.displayHeight)
@@ -181,13 +187,16 @@ class ProcessingWorker @AssistedInject constructor(
             publish(3, 0.5f, "Applying caption template", force = true)
             val spoken = project.detectedLanguage
             projects.update(projectId) { latest ->
+                // The editing style can be changed while this runs: what was made for the old one is made again.
+                val same = latest.titlesOn == made.titlesOn && latest.autoZoom == made.autoZoom && latest.style.wordsPerLine == made.style.wordsPerLine
+                val fresh = if (same) made else edited(latest)
                 latest.copy(
                     detectedLanguage = spoken,
-                    words = keyed,
-                    groups = groups,
+                    words = fresh.words,
+                    groups = fresh.groups,
                     silences = silences,
-                    zooms = zooms,
-                    graphics = graphics,
+                    zooms = fresh.zooms,
+                    graphics = fresh.graphics,
                     effects = latest.effects.copy(headTop = head?.first ?: -1f, headBottom = head?.second ?: -1f),
                     graphicsDetected = true,
                     topicsDetected = true,

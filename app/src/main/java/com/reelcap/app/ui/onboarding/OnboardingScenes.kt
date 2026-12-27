@@ -32,6 +32,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -70,6 +73,7 @@ import com.reelcap.app.caption.RenderWord
 import com.reelcap.app.caption.TitleRenderer
 import com.reelcap.app.data.CaptionPlace
 import com.reelcap.app.data.CaptionStyle
+import com.reelcap.app.data.EditStyle
 import com.reelcap.app.data.Effects
 import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicType
@@ -412,37 +416,69 @@ private fun Bubble(text: String, key: Boolean) {
 
 // ─────────────────────────────── Titles ───────────────────────────────
 
-/** Three titles build up word by word over the speaker, drawn by the same code that draws them in a video. */
-@Composable
-internal fun PopUpsStep(renderer: CaptionRenderer) {
-    val per = 2500L
-    val clock = rememberLoopClock(per * 3)
-    val film = remember {
-        val rows = listOf(
-            listOf(TitleRow("I made"), TitleRow("$50,000", TitleKind.BIG, 420), TitleRow("in one year", TitleKind.SMALL, 1050)),
-            listOf(TitleRow("Step 01", TitleKind.CHIP), TitleRow("Hook them", TitleKind.LINE, 320), TitleRow("in 3 seconds", TitleKind.BIG, 900)),
-            listOf(TitleRow("Talent", TitleKind.LINE, 0, mark = TitleMark.STRIKE, markMs = 620), TitleRow("Consistency", TitleKind.BIG, 900)),
-        )
-        val said = listOf("I made fifty thousand dollars", "Step one hook them fast", "It's not talent it's consistency")
-        val style = look(Templates.CREATOR).copy(place = CaptionPlace(0.5f, 0.565f, 1.1f))
-        val titles = rows.mapIndexed { i, r ->
-            val g = Graphic("t$i", GraphicType.TITLE, i * per, per, x = 0.5f, y = 0.42f, scale = 1.28f, rows = r)
-            RenderGraphic(g, i * per, (i + 1) * per - 60, TitleRenderer.beats(r))
-        }
-        val words = said.flatMapIndexed { i, t -> caption(t, style, "t$i", per = 340, startMs = i * per + 120).timeline.groups }
-        Caption(style, CaptionTimeline(words, emptyList(), per * 3, titles))
+private const val FILM_PER = 2500L
+
+/** Three moments over the speaker, drawn by the same code that draws them in a video: as titles, or as pop-ups. */
+private fun film(style: EditStyle): Caption {
+    val titles = style == EditStyle.CREATOR
+    val said = listOf("I made fifty thousand dollars", "Step one hook them fast", "It's not luck it's hard work")
+    val rows = listOf(
+        listOf(TitleRow("I made"), TitleRow("$50,000", TitleKind.BIG, 420), TitleRow("in one year", TitleKind.SMALL, 1050)),
+        listOf(TitleRow("Step 01", TitleKind.CHIP), TitleRow("Hook them", TitleKind.LINE, 320), TitleRow("in 3 seconds", TitleKind.BIG, 900)),
+        listOf(TitleRow("Luck", TitleKind.LINE, 0, mark = TitleMark.STRIKE, markMs = 620), TitleRow("Hard work", TitleKind.BIG, 900)),
+    )
+    val cards = listOf(
+        Graphic("c0", GraphicType.CHART, 0, value = 50000.0, fromValue = 0.0, prefix = "$", label = "REVENUE", design = 1, scale = 1.02f),
+        Graphic("c1", GraphicType.STEP, 0, value = 1.0, label = "HOOK THEM FAST", design = 0, scale = 1.2f),
+        Graphic("c2", GraphicType.COMPARE, 0, label = "Luck | Work", design = 0, scale = 1.2f),
+    )
+    val list = said.indices.map { i ->
+        val from = i * FILM_PER
+        if (titles) RenderGraphic(Graphic("t$i", GraphicType.TITLE, from, FILM_PER, x = 0.5f, y = 0.42f, scale = 1.28f, rows = rows[i]), from, from + FILM_PER - 60, TitleRenderer.beats(rows[i]))
+        else RenderGraphic(cards[i].copy(atMs = from, x = 0.5f, y = 0.42f), from + 420, from + FILM_PER - 60)
     }
+    val captions = look(style.captions).copy(place = CaptionPlace(0.5f, 0.565f, if (titles) 1.1f else 0.85f))
+    val words = said.flatMapIndexed { i, t -> caption(t, captions, "t$i", per = 340, startMs = i * FILM_PER + 120).timeline.groups }
+    return Caption(captions, CaptionTimeline(words, emptyList(), FILM_PER * 3, list))
+}
+
+/** How videos get edited: big titles or pop-ups. Tapping one plays it and makes it theirs. */
+@Composable
+internal fun PopUpsStep(renderer: CaptionRenderer, picked: EditStyle, onPick: (EditStyle) -> Unit) {
+    val haptic = rememberHaptic()
+    val offered = remember { EditStyle.starts }
+    val films = remember { offered.associateWith(::film) }
+    val shown = films.getValue(if (picked in offered) picked else offered.first())
+    // Starts over with the first moment when the other one is tapped.
+    val clock = key(picked) { rememberLoopClock(FILM_PER * 3) }
+    val choice = offered.size > 1
     PhotoStep(
-        "Big titles, right\non your words",
-        "Steps, prices and key points show up as you say them. Change them or turn them off.",
+        if (choice) "Pick your\nediting style" else "Pop-ups, right\non your words",
+        if (choice) "Big titles over your head, or cards that pop in. You can switch any time." else "Steps, prices and key points show up as you say them.",
         photo = { Photo(R.drawable.man_c) },
     ) {
-        Canvas(Modifier.fillMaxWidth().height(196.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(if (choice) 176.dp else 196.dp)) {
             // A whole 9:16 frame, of which only the part with the words is in view.
             val w = size.width.toInt(); val h = w * 16 / 9
             withTransform({ translate(0f, size.height / 2f - h * 0.465f) }) {
-                drawIntoCanvas { renderer.draw(it.nativeCanvas, w, h, clock.value, film.timeline, film.style, plain) }
+                drawIntoCanvas { renderer.draw(it.nativeCanvas, w, h, clock.value, shown.timeline, shown.style, plain) }
             }
+        }
+        if (choice) {
+            VSpacer(6.dp)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                offered.forEach { s ->
+                    val on = s == picked
+                    val bg by animateColorAsState(if (on) Color.White else Color.White.copy(alpha = 0.18f), tween(180), label = "chip")
+                    val ink by animateColorAsState(if (on) Color(0xFF111114) else Color.White, tween(180), label = "chipInk")
+                    Box(
+                        Modifier.weight(1f).semantics { selected = on }.pressScale { haptic.tick(); onPick(s) }
+                            .clip(SmoothCorners(13.dp)).background(bg).padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(s.label, style = RCType.Button.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = ink, maxLines = 1) }
+                }
+            }
+            VSpacer(12.dp)
         }
         VSpacer(6.dp)
     }

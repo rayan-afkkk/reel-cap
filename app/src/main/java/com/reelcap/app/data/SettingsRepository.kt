@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -39,6 +40,8 @@ data class Settings(
     val language: Language = Language.AUTO,
     val script: ScriptMode = ScriptMode.ROMAN,
     val model: WhisperModel = WhisperModel.BASE,
+    /** How new videos are edited, one of [EditStyle.starts]. */
+    val editStyle: EditStyle = EditStyle.CREATOR,
     val defaultTemplateId: String = Templates.CREATOR,
     val cutSilences: Boolean = true,
     val silenceThresholdDb: Float = -40f,
@@ -62,6 +65,7 @@ class SettingsRepository @Inject constructor(
         val language = stringPreferencesKey("language")
         val script = stringPreferencesKey("script")
         val model = stringPreferencesKey("model")
+        val editStyle = stringPreferencesKey("edit_style")
         val template = stringPreferencesKey("default_template")
         val looks = intPreferencesKey("looks")
         val cutSilences = booleanPreferencesKey("cut_silences")
@@ -90,6 +94,7 @@ class SettingsRepository @Inject constructor(
             language = p.enum(K.language, Language.AUTO),
             script = p.enum(K.script, ScriptMode.ROMAN),
             model = p.enum(K.model, WhisperModel.BASE),
+            editStyle = if (p.enum(K.editStyle, EditStyle.CREATOR) == EditStyle.POPUPS) EditStyle.POPUPS else EditStyle.CREATOR,
             // Styles picked before titles existed were too big to go with them: those start on the new look once.
             defaultTemplateId = p[K.template]?.takeIf { (p[K.looks] ?: 1) >= LOOKS } ?: Templates.CREATOR,
             cutSilences = p[K.cutSilences] ?: true,
@@ -106,12 +111,14 @@ class SettingsRepository @Inject constructor(
 
     suspend fun current(): Settings = settings.first { it.loaded }
 
-    private suspend fun <T> set(key: Preferences.Key<T>, value: T) {
+    private suspend fun <T> set(key: Preferences.Key<T>, value: T) = change(key.name) { it[key] = value }
+
+    private suspend fun change(name: String, block: (MutablePreferences) -> Unit) {
         // A full disk must not crash whoever changed a setting; the old value just stays.
         try {
-            context.dataStore.edit { it[key] = value }
+            context.dataStore.edit { block(it) }
         } catch (e: java.io.IOException) {
-            android.util.Log.w("Settings", "Could not save ${key.name}", e)
+            android.util.Log.w("Settings", "Could not save $name", e)
         }
     }
 
@@ -119,7 +126,16 @@ class SettingsRepository @Inject constructor(
     suspend fun setLanguage(v: Language) = set(K.language, v.name)
     suspend fun setScript(v: ScriptMode) = set(K.script, v.name)
     suspend fun setModel(v: WhisperModel) = set(K.model, v.name)
-    suspend fun setDefaultTemplate(id: String) { set(K.template, id); set(K.looks, LOOKS) }
+    suspend fun setDefaultTemplate(id: String) = change("template") { it[K.template] = id; it[K.looks] = LOOKS }
+
+    /** How new videos are edited, with the captions that go with it (which can still be changed on their own after). */
+    suspend fun setEditStyle(v: EditStyle) = change("edit style") {
+        // Going back to pop-ups brings back the captions someone had picked before titles existed.
+        val before = it[K.template]?.takeIf { _ -> v == EditStyle.POPUPS && (it[K.looks] ?: 1) < LOOKS }
+        it[K.editStyle] = v.name
+        it[K.template] = before ?: v.captions
+        it[K.looks] = LOOKS
+    }
     suspend fun setCutSilences(v: Boolean) = set(K.cutSilences, v)
     suspend fun setSilenceThreshold(v: Float) = set(K.threshold, v)
     suspend fun setAutoZoom(v: Boolean) = set(K.autoZoom, v)

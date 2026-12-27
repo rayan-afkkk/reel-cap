@@ -15,6 +15,7 @@ import com.reelcap.app.data.ScriptMode
 import com.reelcap.app.data.SettingsRepository
 import com.reelcap.app.data.Stage
 import com.reelcap.app.data.Templates
+import com.reelcap.app.data.startStyle
 import com.reelcap.app.whisper.ModelManager
 import com.reelcap.app.whisper.ModelState
 import com.reelcap.app.whisper.WhisperModel
@@ -137,6 +138,11 @@ class NewProjectViewModel @Inject constructor(
         if (p.script == script) return@launch
         repo.update(id) { it.copy(script = script) }
         restartWithChoice(p)
+    }
+
+    fun setEditStyle(style: com.reelcap.app.data.EditStyle) = viewModelScope.launch {
+        repo.update(id) { if (it.startStyle == style) it else com.reelcap.app.data.EditStyles.start(it, style) }
+        com.reelcap.app.analytics.Analytics.event("edit_style", style.name.lowercase())
     }
 
     fun setTemplate(templateId: String) = viewModelScope.launch {

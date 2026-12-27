@@ -67,6 +67,7 @@ import com.reelcap.app.R
 import com.reelcap.app.ui.components.DarkBehindBars
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.reelcap.app.data.EditStyle
 import com.reelcap.app.data.Language
 import com.reelcap.app.data.ScriptMode
 import com.reelcap.app.ui.components.RCProgressBar
@@ -141,6 +142,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
     var time by rememberSaveable { mutableIntStateOf(-1) }
     var goals by rememberSaveable { mutableStateOf(setOf<Int>()) }
     var look by rememberSaveable { mutableStateOf<String?>(null) }
+    var edit by rememberSaveable { mutableStateOf("") }
     // The Spark page only shows while the AI plan is on (it can be switched off over the air).
     val ai = com.reelcap.app.update.Live.current.ai
     val steps = remember { Step.entries.filter { (it != Step.Spark || ai.on) && com.reelcap.app.update.Live.current.onboarding.shows(it.name) }
@@ -156,11 +158,13 @@ fun OnboardingScreen(onFinish: () -> Unit) {
         stepIdx = next
         if (delta > 0) com.reelcap.app.analytics.CloudAnalytics.capture("onboarding_step", mapOf("step" to steps[next].name, "index" to next))
     }
-    // The style tapped on the captions page, or the one that goes with titles.
-    fun templateId() = look ?: com.reelcap.app.data.Templates.CREATOR
+    // How their videos get edited, and the captions tapped on the captions page or the ones that go with it.
+    val editing = EditStyle.byName(edit).takeIf { it in EditStyle.starts } ?: EditStyle.starts.first()
+    val extras = if (editing == EditStyle.CREATOR) "Titles" else "Pop-ups"
+    fun templateId() = look ?: editing.captions
     fun applyAnswers() {
         val language = when (speak) { 0 -> Language.ENGLISH; 1 -> other; else -> Language.AUTO }
-        vm.applyAnswers(language, ScriptMode.ROMAN, templateId())
+        vm.applyAnswers(language, ScriptMode.ROMAN, editing, templateId())
         if (!isMetered(context)) vm.download()
     }
     fun finish() {
@@ -174,6 +178,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 "speaks" to if (speak == 1 && other != Language.AUTO) other.label else speakOpts.getOrNull(speak)?.label,
                 "edit_time" to timeOpts.getOrNull(time)?.label,
                 "caption_style" to look,
+                "editing_style" to edit.ifEmpty { null },
                 "goals" to goals.sorted().mapNotNull { goalOpts.getOrNull(it)?.label }.joinToString(", "),
             ),
         )
@@ -224,7 +229,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                 Step.Captions -> CaptionsStep(vm.renderer, look) { look = it }
                 Step.Cuts -> CutsStep()
                 Step.Spark -> ChatStep(vm.renderer, ai.safeName)
-                Step.Graphics -> PopUpsStep(vm.renderer)
+                Step.Graphics -> PopUpsStep(vm.renderer, editing) { edit = it.name }
                 Step.BRoll -> BRollStep(vm.renderer)
                 Step.Editor -> EditorStep(vm.renderer)
                 Step.Make -> SheetStep(R.drawable.man_a, "What do you make?", "Edio picks a style that fits.") {
@@ -268,7 +273,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         captionWords(speak, other),
                         "Style picked for " + (makeOpts.getOrNull(make)?.label?.lowercase() ?: "your videos"),
                         "Silence cuts and auto zoom on",
-                        "Titles and B-roll ideas on",
+                        "$extras and B-roll ideas on",
                     ),
                 ) {
                     applyAnswers()
@@ -279,7 +284,7 @@ fun OnboardingScreen(onFinish: () -> Unit) {
                         "Captions" to captionWords(speak, other),
                         "Style" to (com.reelcap.app.data.Templates.byId(templateId())?.name ?: "Creator"),
                         "Silences" to "Cut for you",
-                        "Titles" to "On key points",
+                        extras to "On key points",
                         if (ai.on) "AI chat" to "With Pro + AI" else null,
                     ),
                     vm = vm,

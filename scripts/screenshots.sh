@@ -88,6 +88,11 @@ if [ "$ONLY" = chat ]; then
   done
 fi
 if [ "$ONLY" = titles ]; then
+  # How videos are edited: the choice in Settings and in onboarding.
+  launch --es debug_tab settings; shot 57_settings_style 5; tap_text "Pop-ups"; shot 57b_settings_popups 3
+  frames_start; sleep 4; frames "the style previews"
+  launch --ez debug_dark true; shot 57c_settings_style_dark 3; launch --ez debug_dark false; sleep 1
+  tap_text "Big titles"; sleep 1; launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
   titles() { project_json | python3 -c '
 import sys, json
 p = json.load(sys.stdin); ts = [g for g in p["graphics"] if g["type"] == "TITLE"]
@@ -100,7 +105,8 @@ if len(sys.argv) > 2:
   launch --es debug_panel none; sleep 1; launch --ei debug_seek 0; sleep 2
   frames_start; tap $((W / 2)) $((H * 30 / 100)); sleep 5; frames "playing with titles"; tap $((W / 2)) $((H * 30 / 100)); sleep 1
   launch --es debug_panel Brief; shot 62_brief 3; launch --es debug_panel none; sleep 1
-  launch --es debug_panel Looks; shot 62b_looks 3; launch --es debug_panel none; sleep 1
+  launch --es debug_panel Looks; shot 62b_looks 3; tap_text "Pop-ups"; sleep 2; titles "after the Pop-ups look:"; shot 62b2_looks_popups 1
+  tap_text "Big titles"; sleep 2; titles "after the Big titles look:"; launch --es debug_panel none; sleep 1
   launch --es debug_panel Style; shot 62c_style 3; launch --es debug_panel none; sleep 1
   launch --es debug_panel Graphics; shot 63_graphics 3
   tap_text "Pop-ups"; sleep 2; titles "after Pop-ups:"; shot 63b_popups 1
@@ -246,7 +252,7 @@ shot 03i_onboarding_chat2 2.5
 frames_start; sleep 3; frames "onboarding chat"
 launch --ei debug_step 5; shot 03c_onboarding_cuts 2.6
 launch --ei debug_step 6; shot 03j_onboarding_platforms 2
-launch --ei debug_step 7; shot 03d_onboarding_popups 3
+launch --ei debug_step 7; shot 03d_onboarding_titles 3; tap_text "Pop-ups"; shot 03d2_onboarding_popups 2.4; tap_text "Big titles"; sleep 1
 launch --ei debug_step 8; shot 03e_onboarding_broll 2.2
 launch --ei debug_step 9; shot 03k_onboarding_time 2
 launch --ei debug_step 10; shot 03g_onboarding_editor 3
@@ -284,6 +290,8 @@ launch --es debug_live_ui off; sleep 1
 launch --es debug_tab settings; shot 08_settings 3
 tap_text "Usage"; shot 08t_usage 2.5; back; sleep 1
 # Every choice in Settings: open it, change it, see the change.
+tap_text "Pop-ups"; shot 08f_settings_popups 3; tap_text "Big titles"; shot 08f2_settings_titles 2
+scroll_down 45; sleep 1
 tap_text "Change"; shot 08g_settings_style 3; tap_text "Karaoke" || back; sleep 1.5; shot 08g2_settings_style_set 1
 tap_text "Change"; sleep 4; tap_text "One Word" || back; sleep 1.5
 tap_text "Language"; shot 08h_settings_language 1.5; tap_text "Hindi" || back; sleep 1

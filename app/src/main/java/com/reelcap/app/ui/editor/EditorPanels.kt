@@ -462,7 +462,7 @@ fun Graphic.summary(): String = when (type) {
     GraphicType.QUOTE -> "“" + label.ifBlank { "Quote" }.take(30) + "”"
     GraphicType.TOPIC -> label.ifBlank { "Topic" }.take(30)
     GraphicType.SCENE -> sceneSummary()
-    GraphicType.TITLE -> rows.joinToString(" ") { it.text }.trim().ifBlank { "Title" }.take(40)
+    GraphicType.TITLE -> rows.joinToString(" ") { it.text }.trim().ifBlank { "Title" }.let { if (it.length > 40) it.take(39).trimEnd() + "…" else it }
 }
 
 @Composable
@@ -806,6 +806,7 @@ fun LooksPanel(vm: EditorViewModel, onDismiss: () -> Unit) {
             ListRow(
                 when (s) {
                     com.reelcap.app.data.EditStyle.CREATOR -> Lucide.CaseUpper
+                    com.reelcap.app.data.EditStyle.POPUPS -> Lucide.MessageSquare
                     com.reelcap.app.data.EditStyle.TUTORIAL -> Lucide.GraduationCap
                     com.reelcap.app.data.EditStyle.HYPE -> Lucide.Zap
                     com.reelcap.app.data.EditStyle.PODCAST -> Lucide.Mic

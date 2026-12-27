@@ -8,35 +8,65 @@ import com.reelcap.app.caption.GraphicDetector
  * Whole-video edit styles: the habits a pro editor brings to a kind of video, in one tap. Each sets
  * the caption look, the colour, the pacing and which effects run; text and B-roll stay as they are.
  */
-enum class EditStyle(val label: String, val blurb: String) {
-    CREATOR("Creator", "Big titles over your head, small clean captions"),
-    TUTORIAL("Tutorial", "Clean words, light cards, steady pace"),
-    HYPE("Hype", "Fast cuts, loud captions, punchy camera"),
-    PODCAST("Podcast", "Calm captions, film colour, no gimmicks"),
-    STORY("Story", "Warm colour, soft captions, gentle fades"),
-    BUSINESS("Business", "Sharp captions, cool colour, tight cuts"),
+enum class EditStyle(
+    val label: String, val blurb: String,
+    /** The caption template that goes with it. */
+    val captions: String,
+) {
+    CREATOR("Big titles", "Big words over your head, small clean captions", Templates.CREATOR),
+    POPUPS("Pop-ups", "Cards and icons pop in, bold captions, lively camera", "bold_pop"),
+    TUTORIAL("Tutorial", "Clean words, light cards, steady pace", "one_word"),
+    HYPE("Hype", "Fast cuts, loud captions, punchy camera", "hormozi"),
+    PODCAST("Podcast", "Calm captions, film colour, no gimmicks", "podcast_clean"),
+    STORY("Story", "Warm colour, soft captions, gentle fades", "minimal_soft"),
+    BUSINESS("Business", "Sharp captions, cool colour, tight cuts", "box_slide"),
     ;
 
     companion object {
-        fun byName(name: String): EditStyle? = entries.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }
+        /** The ways a new video can be edited; titles can be switched off over the air. */
+        val starts: List<EditStyle> get() = if (com.reelcap.app.update.Live.current.flags.titles) listOf(CREATOR, POPUPS) else listOf(POPUPS)
+
+        fun byName(name: String): EditStyle? {
+            fun key(s: String) = s.lowercase().filter { it.isLetter() }
+            val k = key(name)
+            return entries.firstOrNull { key(it.name) == k || key(it.label) == k }
+        }
     }
 }
 
+/** Which of [EditStyle.starts] this video is edited in. */
+val Project.startStyle: EditStyle get() = if (titlesOn) EditStyle.CREATOR else EditStyle.POPUPS
+
 object EditStyles {
+    /**
+     * [p] edited in one of [EditStyle.starts]: its captions, what lands on screen and how the camera moves.
+     * Cuts, colour and everything the person added themselves stay.
+     */
+    fun start(p: Project, style: EditStyle): Project {
+        val titles = style == EditStyle.CREATOR
+        val s = p.withCaptionStyle(template(style, p)).copy(
+            autoTitles = titles, autoGraphics = true,
+            // Titles carry the energy, so nothing else jumps around them.
+            effects = p.effects.copy(viral = true, emojiPops = !titles),
+        )
+        // Not captioned yet: the rest is added once the words are there.
+        if (s.groups.isEmpty()) return s
+        val zooms = s.zooms.filterNot { it.auto } + if (s.autoZoom) EmphasisDetector.autoZooms(s.groups, calm = s.titlesOn) else emptyList()
+        return GraphicDetector.refreshed(s.copy(zooms = zooms.sortedBy { it.atMs })).withDerived()
+    }
+
     /** Applies [style] to [p]. Captions moved by hand keep their spot. */
     fun apply(p: Project, style: EditStyle): Project {
         val e = p.effects
         return when (style) {
-            EditStyle.CREATOR -> GraphicDetector.refreshed(
-                p.withCaptionStyle(template(Templates.CREATOR, p)).copy(
-                    autoTitles = true, autoGraphics = true,
+            EditStyle.CREATOR, EditStyle.POPUPS -> start(p, style).let {
+                it.copy(
                     grade = ColorGrade(),
-                    effects = e.copy(viral = true, punchCuts = true, emojiPops = false, vignette = false, cinemaBars = false, progressBar = false, fadeIn = false, fadeOut = false),
-                    zooms = p.zooms.filterNot { it.auto } + if (p.autoZoom) EmphasisDetector.autoZooms(p.groups, calm = true) else emptyList(),
+                    effects = it.effects.copy(punchCuts = true, vignette = false, cinemaBars = false, progressBar = false, fadeIn = false, fadeOut = false),
                     cutSilences = true, cutFillers = true,
-                ),
-            ).let { it.copy(zooms = it.zooms.sortedBy { z -> z.atMs }) }.withDerived()
-            EditStyle.TUTORIAL -> p.withCaptionStyle(template("one_word", p).copy(position = CaptionPosition.LOWER_THIRD, size = CaptionSize.L))
+                )
+            }.withDerived()
+            EditStyle.TUTORIAL -> p.withCaptionStyle(template(style, p).copy(position = CaptionPosition.LOWER_THIRD, size = CaptionSize.L))
                 .copy(
                     grade = ColorGrade(ColorFilterKind.GOLDEN, intensity = 0.35f, contrast = 0.08f),
                     effects = e.copy(viral = false, punchCuts = true, emojiPops = false, graphicLook = GraphicLook.LIGHT, progressBar = true, vignette = false, cinemaBars = false),
@@ -45,25 +75,25 @@ object EditStyles {
                     graphics = explainer(p.graphics),
                 ).withDerived()
             // Loud captions and a jumping camera don't share the screen with titles.
-            EditStyle.HYPE -> p.withCaptionStyle(template("hormozi", p)).let { if (it.titlesOn) GraphicDetector.refreshed(it.copy(autoTitles = false)) else it }
+            EditStyle.HYPE -> p.withCaptionStyle(template(style, p)).let { if (it.titlesOn) GraphicDetector.refreshed(it.copy(autoTitles = false)) else it }
                 .copy(
                     grade = ColorGrade(ColorFilterKind.VIVID, intensity = 0.8f, contrast = 0.15f),
                     effects = e.copy(viral = true, punchCuts = true, emojiPops = true, graphicLook = GraphicLook.COLOR, vignette = false, cinemaBars = false),
                     cutSilences = true, cutFillers = true,
                 ).withDerived()
-            EditStyle.PODCAST -> p.withCaptionStyle(template("podcast_clean", p))
+            EditStyle.PODCAST -> p.withCaptionStyle(template(style, p))
                 .copy(
                     grade = ColorGrade(ColorFilterKind.CINEMA, intensity = 0.55f),
                     effects = e.copy(viral = false, punchCuts = false, emojiPops = false, graphicLook = GraphicLook.DARK, vignette = true, cinemaBars = false, progressBar = false),
                     cutSilences = true, cutFillers = true,
                 ).withDerived()
-            EditStyle.STORY -> p.withCaptionStyle(template("minimal_soft", p).copy(size = CaptionSize.L))
+            EditStyle.STORY -> p.withCaptionStyle(template(style, p).copy(size = CaptionSize.L))
                 .copy(
                     grade = ColorGrade(ColorFilterKind.WARM, intensity = 0.7f, saturation = -0.05f),
                     effects = e.copy(viral = false, punchCuts = false, emojiPops = false, graphicLook = GraphicLook.DARK, vignette = true, fadeIn = true, fadeOut = true, cinemaBars = false),
                     cutSilences = true, cutFillers = true,
                 ).withDerived()
-            EditStyle.BUSINESS -> p.withCaptionStyle(template("box_slide", p))
+            EditStyle.BUSINESS -> p.withCaptionStyle(template(style, p))
                 .copy(
                     grade = ColorGrade(ColorFilterKind.COOL, intensity = 0.45f, contrast = 0.1f),
                     effects = e.copy(viral = true, punchCuts = true, emojiPops = false, graphicLook = GraphicLook.DARK, vignette = false, cinemaBars = false),
@@ -85,9 +115,9 @@ object EditStyles {
         }
     }
 
-    /** A built-in template's caption style, keeping where the user placed captions. */
-    private fun template(id: String, p: Project): CaptionStyle =
-        (Templates.byId(id)?.style ?: CaptionStyle(templateId = id)).copy(place = p.style.place)
+    /** The captions that go with [style], keeping where the user placed captions. */
+    private fun template(style: EditStyle, p: Project): CaptionStyle =
+        (Templates.byId(style.captions)?.style ?: CaptionStyle(templateId = style.captions)).copy(place = p.style.place)
 }
 
 /**

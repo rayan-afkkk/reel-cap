@@ -99,6 +99,19 @@ object TitlePlanner {
         return Graphic(UUID.randomUUID().toString().take(10), GraphicType.TITLE, from, length, design = 0, rows = timed, auto = false)
     }
 
+    /** A short [text] as the rows of a title: split where the rows come out about equally long, the last one in colour. */
+    fun rowsOf(text: String): List<TitleRow> {
+        val said = text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (said.isEmpty()) return emptyList()
+        val whole = said.joinToString(" ")
+        val parts = when { whole.length <= 13 || said.size == 1 -> 1; whole.length <= 30 || said.size == 2 -> 2; else -> 3 }
+        fun split(from: Int, left: Int): List<String> {
+            if (left == 1) return listOf(said.drop(from).joinToString(" "))
+            return (from + 1..said.size - left + 1).map { k -> listOf(said.subList(from, k).joinToString(" ")) + split(k, left - 1) }.minBy { r -> r.maxOf { it.length } }
+        }
+        return split(0, parts).let { r -> r.mapIndexed { i, t -> TitleRow(t, if (i == r.lastIndex) TitleKind.BIG else TitleKind.LINE) } }
+    }
+
     // ------------------------------------------------------------------ timing
 
     private fun time(drafts: List<Draft>, toks: List<Tok>, busy: List<Graphic>): List<Graphic> {

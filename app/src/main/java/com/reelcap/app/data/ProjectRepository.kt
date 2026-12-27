@@ -228,7 +228,7 @@ class ProjectRepository @Inject constructor(
         val now = System.currentTimeMillis()
         // What a new video starts with can be set over the air; otherwise the person's own settings decide.
         val start = com.reelcap.app.update.Live.current.newVideo
-        val titles = (start.titles ?: true) && com.reelcap.app.update.Live.current.flags.titles
+        val titles = (start.titles ?: (settings.editStyle == EditStyle.CREATOR)) && com.reelcap.app.update.Live.current.flags.titles
         val template = Templates.byId(start.template) ?: Templates.byId(settings.defaultTemplateId) ?: Templates.all.first()
         val project = Project(
             id = id,

@@ -54,10 +54,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.reelcap.app.data.EditStyle
 import com.reelcap.app.data.Language
 import com.reelcap.app.data.ScriptMode
 import com.reelcap.app.data.Stage
 import com.reelcap.app.data.Templates
+import com.reelcap.app.data.startStyle
 import com.reelcap.app.ui.components.AlertAction
 import com.reelcap.app.ui.components.AppAlert
 import com.reelcap.app.ui.components.ListRow
@@ -202,6 +204,9 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                 Modifier.padding(horizontal = RCDimens.ScreenPadding, vertical = 10.dp).fillMaxWidth()
                     .glass(RCShapes.BigCard, strong = true, elevation = 6.dp).padding(vertical = 6.dp),
             ) {
+                if (EditStyle.starts.size > 1) {
+                    ListRow(Lucide.WandSparkles, "Editing style", trailing = RowTrailing.Value(project.startStyle.label), onClick = { sheet = "style" })
+                }
                 ListRow(Lucide.Globe, "Language", trailing = RowTrailing.Value(project.language.label), onClick = { sheet = "language" })
                 if (Language.twoScripts(project.language, project.detectedLanguage)) {
                     ListRow(Lucide.Languages, "Caption letters", trailing = RowTrailing.Value(project.script.label), onClick = { sheet = "script" })
@@ -257,6 +262,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
             "Caption letters", ScriptMode.entries, project?.script ?: ScriptMode.ROMAN, { it.label }, { vm.setScript(it); sheet = null }, { sheet = null },
             detail = ::scriptDetail,
         )
+        "style" -> com.reelcap.app.ui.templates.EditStyleSheet(project?.startStyle ?: EditStyle.CREATOR, { vm.setEditStyle(it); sheet = null }, { sheet = null })
         "template" -> com.reelcap.app.ui.templates.TemplateSheet(
             "Caption style", (Templates.byId(project?.style?.templateId) ?: Templates.all.first()).id, { vm.setTemplate(it.id); sheet = null }, { sheet = null },
         )

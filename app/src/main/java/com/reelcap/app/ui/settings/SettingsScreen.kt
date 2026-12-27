@@ -62,6 +62,7 @@ import com.reelcap.app.BuildConfig
 import com.reelcap.app.analytics.CloudAnalytics
 import com.reelcap.app.data.Appearance
 import com.reelcap.app.data.CaptionTemplate
+import com.reelcap.app.data.EditStyle
 import com.reelcap.app.data.Language
 import com.reelcap.app.data.Resolution
 import com.reelcap.app.data.ScriptMode
@@ -86,6 +87,7 @@ import com.reelcap.app.ui.icons.Lucide
 import com.reelcap.app.ui.icons.LucideIcon
 import com.reelcap.app.ui.navigation.LocalFreeLeft
 import com.reelcap.app.ui.navigation.LocalOpenPaywall
+import com.reelcap.app.ui.templates.EditStylePicker
 import com.reelcap.app.ui.templates.TemplatePreview
 import com.reelcap.app.ui.templates.TemplateSheet
 import com.reelcap.app.ui.theme.RC
@@ -139,6 +141,16 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenUsage: () -> Unit) {
                         onClick = onOpenUsage,
                     )
                 }
+            }
+
+            if (EditStyle.starts.size > 1) item(key = "style") {
+                SectionTitle("Editing style")
+                EditStylePicker(s.editStyle, vm.renderer, onPick = vm::setEditStyle)
+                VSpacer(10.dp)
+                Text(
+                    "New videos are edited this way. To switch a video you already have, open it and tap Looks.",
+                    style = RCType.Meta, modifier = Modifier.padding(horizontal = 7.dp),
+                )
             }
 
             item(key = "captions") {
