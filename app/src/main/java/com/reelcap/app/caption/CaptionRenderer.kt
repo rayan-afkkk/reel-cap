@@ -42,14 +42,16 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     private val boxPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val graphicRenderer = GraphicRenderer(fonts)
     private val sceneRenderer = SceneRenderer(fonts)
+    private val noticeRenderer by lazy { NoticeRenderer(fonts) }
 
     /** The caption drawn in the last [draw] call, in canvas pixels (for dragging captions on the preview). */
     var lastCaptionBox: CaptionBox? = null
         private set
 
     /** The motion graphic drawn in the last [draw] call (for on-preview selection). */
-    val lastGraphicBox: GraphicBox? get() = sceneBox ?: graphicRenderer.lastBox
+    val lastGraphicBox: GraphicBox? get() = noticeBox ?: sceneBox ?: graphicRenderer.lastBox
     private var sceneBox: GraphicBox? = null
+    private var noticeBox: GraphicBox? = null
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val rect = RectF()
     private val prevRect = RectF()
@@ -74,6 +76,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         if (width <= 0 || height <= 0) return
         lastCaptionBox = null
         sceneBox = null
+        noticeBox = null
         // A title card before or after the video takes the whole frame.
         timeline.cardAt(timeMs)?.let { (card, at, len) ->
             graphicRenderer.clear()
@@ -93,7 +96,11 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         }
         if (effects.progressBar && timeline.durationMs > 0) drawProgress(canvas, width, height, timeMs, timeline.durationMs, style)
         effects.badge?.let { drawBadge(canvas, width, height, it, effects.cinemaBars) }
-        if (!covered && timeline.popups.isNotEmpty()) graphicRenderer.draw(canvas, width, height, timeMs, timeline.popups, style, effects) else graphicRenderer.clear()
+        val notice = timeline.noticeAt(timeMs)
+        if (!covered && timeline.popups.isNotEmpty()) graphicRenderer.draw(
+            canvas, width, height, timeMs, timeline.popups, style, effects,
+            over = notice?.let { noticeRenderer.area(it, width, height, style) }, overK = notice?.let { noticeRenderer.presence(it, timeMs) } ?: 0f,
+        ) else graphicRenderer.clear()
         if (!covered) {
             // A big-word slam takes the caption's place while it's on screen.
             val slam = timeline.motion?.slamAt(timeMs)
@@ -107,6 +114,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
             lastCaptionBox = null
             sceneRenderer.draw(canvas, width, height, timeMs, scene, style, effects.graphicLook, timeline.groupAt(timeMs)?.first)
         }
+        if (notice != null) noticeBox = noticeRenderer.draw(canvas, width, height, timeMs, notice, style, effects.graphicLook)
         // Fades to and from black, over everything.
         val dur = timeline.durationMs
         var dark = 0f

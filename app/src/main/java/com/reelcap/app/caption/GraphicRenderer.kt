@@ -112,17 +112,25 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
 
     private val titles by lazy { TitleRenderer(fonts) }
 
-    fun draw(canvas: Canvas, w: Int, h: Int, t: Long, list: List<RenderGraphic>, style: CaptionStyle, effects: com.reelcap.app.data.Effects) {
+    // A phone notification on top at the moment, and how far it's in: what sits behind it steps aside.
+    private var over: RectF? = null
+    private var overK = 0f
+
+    fun draw(
+        canvas: Canvas, w: Int, h: Int, t: Long, list: List<RenderGraphic>, style: CaptionStyle, effects: com.reelcap.app.data.Effects,
+        over: RectF? = null, overK: Float = 0f,
+    ) {
         lastBox = null
+        this.over = over; this.overK = overK
         val on = list.lastOrNull { t >= it.startMs && t < it.endMs && !it.g.isTitle }
         if (on != null) popUp(canvas, w, h, t, on, list, style, effects)
         val title = list.lastOrNull { t >= it.startMs && t < it.endMs && it.g.isTitle } ?: return
-        val over = lastBox
-        val box = title(canvas, w, h, t, title, style, effects, over?.let { b ->
+        val below = lastBox
+        val box = title(canvas, w, h, t, title, style, effects, below?.let { b ->
             val (l, tp) = b.toScreen(b.rect.left, b.rect.top); val (rr, bt) = b.toScreen(b.rect.right, b.rect.bottom)
             RectF(min(l, rr), min(tp, bt), max(l, rr), max(tp, bt))
         })
-        if (over == null) lastBox = box
+        if (below == null) lastBox = box
     }
 
     /** Draws the words above the speaker, unless [taken] (a pop-up on at the same time) is already there. */
@@ -141,16 +149,20 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val top = if (g.y >= 0f) g.y * h - tall * size / 2 else from * h + min(free * 0.4f, 0.03f * h) - tall * fit * (userScale - 1f) / 2
         val cx = if (g.x >= 0f) g.x * w else w / 2f
         val cy = top + tall * size / 2
-        val out = clamp01((r.endMs - t) / TitleRenderer.EXIT_MS)
-        if (taken != null && RectF.intersects(taken, RectF(cx - 43 * u * size, top, cx + 43 * u * size, top + tall * size))) return null
+        val area = RectF(cx - 43 * u * size, top, cx + 43 * u * size, top + tall * size)
+        val out = clamp01((r.endMs - t) / TitleRenderer.EXIT_MS) * aside(area)
+        if (out <= 0f || taken != null && RectF.intersects(taken, area)) return null
         canvas.save()
         canvas.rotate(g.rotation, cx, cy)
-        val area = titles.draw(canvas, cx, top, u, size, t - r.startMs, g, r.beats, g.tint ?: titleColor(style.highlightColor), out)
+        val drawn = titles.draw(canvas, cx, top, u, size, t - r.startMs, g, r.beats, g.tint ?: titleColor(style.highlightColor), out)
         canvas.restore()
         // The outline works from the size it would have at 1, around its centre.
-        val halfW = area.width() / 2 / size; val halfH = area.height() / 2 / size
+        val halfW = drawn.width() / 2 / size; val halfH = drawn.height() / 2 / size
         return GraphicBox(g.id, cx, cy, RectF(cx - halfW, cy - halfH, cx + halfW, cy + halfH), size, g.rotation, fit)
     }
+
+    /** How much of something in [area] still shows: all of it, unless a notification is on its way over it. */
+    private fun aside(area: RectF): Float = if (over?.let { RectF.intersects(it, area) } == true) 1f - overK else 1f
 
     /** The captions' highlight colour, unless it's white too and the big row would look like the others. */
     private fun titleColor(highlight: Int): Int {
@@ -209,13 +221,16 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
             fit = spot[1]
         }
         val size = CARD_SCALE * userScale * fit
+        val seen = if (over == null || overK <= 0f) 1f else reach(g, w, h, u, design, size).let { (above, below) -> aside(RectF(cx - 1f, cy - above, cx + 1f, cy + below)) }
+        // Glass pills have no see-through state of their own.
+        if (seen <= 0f || calm && seen < 0.5f) return
         canvas.save()
         canvas.translate(0f, rise)
         canvas.rotate(g.rotation, cx, cy)
         canvas.scale(pop * size, pop * size, cx, cy)
         bounds.setEmpty()
         soften(frameBlur)
-        paint(canvas, cx, cy, u, lt, g, design, alpha)
+        paint(canvas, cx, cy, u, lt, g, design, alpha * seen)
         soften(0f)
         canvas.restore()
         if (!bounds.isEmpty) lastBox = GraphicBox(g.id, cx, cy, RectF(bounds), size, g.rotation, fit)
@@ -259,6 +274,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
             GraphicType.TEXT -> when (design) {
                 3 -> heading(canvas, cx, cy, u, lt, g, alpha)
                 5 -> promptWindow(canvas, cx, cy, u, lt, g, alpha)
+                com.reelcap.app.data.NOTICE_DESIGN -> Unit // drawn by NoticeRenderer
                 else -> freeText(canvas, cx, cy, u, g, alpha, design)
             }
             GraphicType.COMPARE -> when (design) {

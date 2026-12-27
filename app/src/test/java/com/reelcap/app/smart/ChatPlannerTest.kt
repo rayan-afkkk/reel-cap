@@ -302,7 +302,7 @@ class ChatPlannerTest {
         val lines = SmartPlanner.lines(p.groups.flatMap { it.words })
         val all = ChatPlanner.memory(lines) + ChatPlanner.turn("make it hype", p, listOf(ChatPlanner.Turn("warmer colours", "Done, warmer now.")))
         val text = all.joinToString("\n") { it.text }
-        assertTrue(ChatPlanner.weight(ChatPlanner.system + text) < 22_000)
+        assertTrue(ChatPlanner.weight(ChatPlanner.system + text) < 23_000)
         assertTrue("1: This is sentence" in text)
         assertTrue(all.last().fromUser && "Request: make it hype" in all.last().text)
         assertTrue(all.any { "Request: warmer colours" in it.text })
@@ -343,9 +343,23 @@ class ChatPlannerTest {
     }
 
     @Test
-    fun aPopUpNeverPushesOutWhatThePersonAddedAndCostsNothing() {
-        val p = busy(auto = false, type = GraphicType.TEXT).let { p -> p.copy(graphics = p.graphics.map { it.copy(durationMs = 9000) }) }
-        val out = ChatPlanner.apply("say|Added a bot.\npop|2|Claude|bot\nend", p)
+    fun aPopUpOnlyPushesOutWhatThePersonAddedWhenThereIsNoOtherWay() {
+        // Their own text is on at the moment: it ends sooner, and the pop-up comes in after it.
+        val own = busy(auto = false, type = GraphicType.TEXT).let { p -> p.copy(graphics = p.graphics.take(2).map { it.copy(durationMs = 3500) }) }
+        val fits = ChatPlanner.apply("say|Added a bot.\npop|2|Claude|bot\nend", own)
+        assertEquals(own.graphics.map { it.id }, fits.project.graphics.filter { it.label != "Claude" }.map { it.id })
+        assertEquals(listOf("1 pop-up"), fits.changes)
+        // Long texts over each other the whole way: it says that something went.
+        val full = busy(auto = false, type = GraphicType.TEXT).let { p -> p.copy(graphics = p.graphics.map { it.copy(durationMs = 9000) }) }
+        val out = ChatPlanner.apply("say|Added a bot.\npop|2|Claude|bot\nend", full)
+        assertTrue(!out.failed && out.project.graphics.any { it.label == "Claude" })
+        assertTrue("Took the place of what was there" in out.changes)
+    }
+
+    @Test
+    fun whatCannotBeDoneCostsNothing() {
+        val p = busy()
+        val out = ChatPlanner.apply("say|Added a bot.\npop|900|Claude|bot\nend", p)
         assertTrue(out.failed)
         assertEquals(p.graphics, out.project.graphics)
         assertTrue("didn't use up a request" in out.say)
@@ -471,5 +485,63 @@ class ChatPlannerTest {
         // When it couldn't be drawn, the rest still happens and it says so.
         val without = ChatPlanner.drawn(answer, d, null)
         assertTrue("scene|" !in without && "couldn't draw" in without)
+    }
+
+    @Test
+    fun aNotificationNeedsNoRoom() {
+        val p = project()
+        val line = SmartPlanner.lines(p.words)[1]
+        // A scene, a title and a pop-up of their own are all on at that moment.
+        val busy = p.copy(graphics = listOf(
+            Graphic("s", GraphicType.SCENE, line.startMs, 3000, label = "BIG", auto = false),
+            Graphic("l", GraphicType.LIST, line.startMs, 3000, label = "a\nb\nc", auto = false),
+        ))
+        val out = ChatPlanner.apply("say|Done\nnotify|${line.index}|Credit Watch|Your score dropped|See what did it before it gets worse.|triangle-alert\nend", busy)
+        assertTrue(!out.failed)
+        assertEquals(listOf("Notification"), out.changes)
+        val g = out.project.graphics.single { it.isNotice }
+        assertEquals("Credit Watch", g.prefix); assertEquals("triangle-alert", g.suffix)
+        assertEquals("Your score dropped\nSee what did it before it gets worse.", g.label)
+        assertTrue(!g.auto && !g.isPopUp && g.durationMs in 3000..5000)
+        assertEquals(3, out.project.graphics.size)
+        assertTrue(ChatPlanner.describe(out.project), "; 1 notification;" in ChatPlanner.describe(out.project))
+        // Asked for again, the new one takes its place; without an app or an icon it still works.
+        val again = ChatPlanner.apply("say|Done\nnotify|${line.index}|Your score is ready|Tap to see it\nend", out.project).project
+        val n = again.graphics.single { it.isNotice }
+        assertEquals("", n.prefix); assertEquals("Your score is ready\nTap to see it", n.label); assertTrue(n.suffix.isNotEmpty())
+        // Taking the texts away leaves it, and it goes when asked.
+        assertEquals(1, ChatPlanner.apply("say|Gone\nremove|text\nend", again).project.graphics.count { it.isNotice })
+        assertEquals(1, ChatPlanner.apply("say|Gone\nremove|popups\nend", again).project.graphics.count { it.isNotice })
+        assertEquals(0, ChatPlanner.apply("say|Gone\nremove|notifications\nend", again).project.graphics.count { it.isNotice })
+    }
+
+    @Test
+    fun whatIsAskedForAlwaysFindsRoom() {
+        val p = project()
+        val lines = SmartPlanner.lines(p.words)
+        val line = lines[1]
+        for (type in listOf(GraphicType.LIST, GraphicType.QUOTE, GraphicType.TEXT, GraphicType.CTA, GraphicType.SCENE)) for (from in listOf(-2000L, -300L, 0L, 400L)) {
+            val at = (line.startMs + from).coerceAtLeast(0)
+            val busy = p.copy(graphics = listOf(Graphic("own", type, at, 6000, label = "a\nb", auto = false)))
+            val out = ChatPlanner.apply("say|Done\npop|${line.index}|Credit score|message-circle\nend", busy)
+            assertTrue("$type $from", !out.failed)
+            val pop = out.project.graphics.single { it.label == "Credit score" }
+            if (type == GraphicType.SCENE) assertTrue("$from", out.project.graphics.any { it.id == "own" })
+            assertTrue("$type $from ${pop.durationMs}", pop.durationMs >= 1200 && pop.atMs - line.startMs in -200..6600)
+            // Two never lie over each other, and what stays is on long enough to be seen.
+            out.project.graphics.firstOrNull { it.id == "own" }?.let {
+                assertTrue("$type $from", it.atMs + it.durationMs <= pop.atMs || pop.atMs + pop.durationMs <= it.atMs)
+                assertTrue("$type $from ${it.durationMs}", it.durationMs >= 1200)
+            }
+        }
+        // A video full of their own pop-ups still takes one more.
+        val full = p.copy(graphics = (0 until p.words.last().endMs step 1500L).mapIndexed { i, t -> Graphic("g$i", GraphicType.LIST, t, 1500, label = "a\nb", auto = false) })
+        for (l in lines) for (cmd in listOf("pop|${l.index}|Credit score|wallet", "list|${l.index}|One;Two;Three", "quote|${l.index}|Say it")) {
+            val out = ChatPlanner.apply("say|Done\n$cmd\nend", full, lines)
+            assertTrue(cmd, !out.failed)
+            val new = out.project.graphics.filter { g -> full.graphics.none { it.id == g.id } }
+            assertEquals(cmd, 1, new.size)
+            assertTrue(cmd, new.single().durationMs >= 1200 && new.single().atMs < p.words.last().endMs)
+        }
     }
 }

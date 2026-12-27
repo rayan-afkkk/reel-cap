@@ -22,7 +22,8 @@ object SmartPlanner {
     }
 
     /** [replaced]: ids of graphics already on screen that a new one takes the place of. */
-    data class Plan(val graphics: List<Graphic>, val zooms: List<Zoom>, val replaced: Set<String> = emptySet())
+    /** [replaced]: graphics these take the place of. [shortened]: ones that end sooner to make room, with their new lengths. */
+    data class Plan(val graphics: List<Graphic>, val zooms: List<Zoom>, val replaced: Set<String> = emptySet(), val shortened: Map<String, Long> = emptyMap())
 
     /**
      * Icon names the model may pick, a spread over every kind of reel; drawn by TopicIcons
@@ -62,6 +63,9 @@ object SmartPlanner {
     private const val HOOK_MS = 2600L
     /** The longest a pop-up the person asked for waits for room after its words. */
     private const val MAX_WAIT_MS = 3000L
+    /** The same when it would otherwise not fit at all, and what a graphic already there keeps at least. */
+    private const val MAX_SHIFT_MS = 6000L
+    private const val SEEN_MS = 1400L
     /** Longest label and list item or notification that still reads at a glance. */
     private const val MAX_LABEL = 26
     private const val MAX_ITEM = 24
@@ -86,6 +90,27 @@ object SmartPlanner {
                 graphics.none { kotlin.math.abs(it.atMs - at) < GAP_MS }
         }
         val replaced = mutableSetOf<String>()
+        val shortened = mutableMapOf<String, Long>()
+        /** The last one asked for gets its moment, whatever is there: between what stays, as close to [at] as it goes. Its place and length. */
+        fun squeeze(at: Long, dur: Long): Pair<Long, Long> {
+            val stays = taken.filter { it.id !in replaced && !it.auto && it.type != GraphicType.TOPIC } + graphics
+            fun length(g: Graphic) = shortened[g.id] ?: g.durationMs
+            // It waits for a scene to end, however long that is; only one that runs to the end of the video ends sooner.
+            fun place(cutScenes: Boolean): Long? {
+                fun seen(g: Graphic) = if (g.isScene && !cutScenes) length(g) + 100 else minOf(length(g), maxOf(SEEN_MS, length(g) * 6 / 10))
+                return (stays.filter { it.atMs + seen(it) - at <= MAX_SHIFT_MS || it.isScene && it.atMs <= at }.map { it.atMs + seen(it) }.filter { it > at && it < lines.last().endMs } + at).sorted()
+                    .firstOrNull { s -> stays.none { s >= it.atMs && s < it.atMs + seen(it) || it.atMs > s && it.atMs < s + SEEN_MS } }
+            }
+            val s = place(false) ?: place(true)
+            // Nowhere at all: the newest wish wins.
+            val from = s ?: at
+            val next = if (s == null) null else stays.map { it.atMs }.filter { it > from }.minOrNull()
+            val length = minOf(dur, (next ?: Long.MAX_VALUE) - from)
+            taken.filter { it.id !in replaced && it.atMs < from + length && from < it.atMs + length(it) }.forEach { g ->
+                if (s != null && g in stays) shortened[g.id] = from - g.atMs else replaced += g.id
+            }
+            return from to length
+        }
         fun spot(at: Long, dur: Long): Long? {
             if (free(at, dur)) return at
             if (!asked) return null
@@ -117,9 +142,10 @@ object SmartPlanner {
                     val notes = if (burst) parts.getOrNull(4).orEmpty().split(';').map { it.trim() }.filter { it.length in 2..MAX_ITEM }.distinctBy { it.lowercase() }.take(4) else emptyList()
                     val isBurst = burst && notes.size >= 3
                     val dur = if (isBurst) 2800L else 2000L
-                    val at = spot((anchor(line, label) - 80).coerceAtLeast(0), dur) ?: continue
+                    val want = (anchor(line, label) - 80).coerceAtLeast(0)
+                    val (at, length) = spot(want, dur)?.let { it to dur } ?: (if (asked) squeeze(want, dur) else null) ?: continue
                     graphics += Graphic(
-                        id = id(), type = GraphicType.TOPIC, atMs = at, durationMs = dur,
+                        id = id(), type = GraphicType.TOPIC, atMs = at, durationMs = length,
                         label = label, suffix = icon, design = if (isBurst) cluster else single,
                         prefix = if (isBurst) encodeNotes(notes) else "",
                     )
@@ -129,8 +155,8 @@ object SmartPlanner {
                     if (quotes > 0) continue
                     val text = parts.getOrNull(2)?.takeIf { it.length >= 6 } ?: continue
                     val dur = (900L + text.split(' ').size * 260L).coerceIn(2400, 4200)
-                    val at = spot(line.startMs, dur) ?: continue
-                    graphics += Graphic(id(), GraphicType.QUOTE, at, dur, label = text.trimEnd('.'))
+                    val (at, length) = spot(line.startMs, dur)?.let { it to dur } ?: (if (asked) squeeze(line.startMs, dur) else null) ?: continue
+                    graphics += Graphic(id(), GraphicType.QUOTE, at, length, label = text.trimEnd('.'))
                     quotes++
                 }
                 "list" -> {
@@ -138,8 +164,8 @@ object SmartPlanner {
                         .filter { it.length in 2..MAX_ITEM }.distinctBy { it.lowercase() }.take(5)
                     if (items.size < (if (asked) 2 else 3)) continue
                     val dur = 1400L + items.size * 650L
-                    val at = spot(line.startMs, dur) ?: continue
-                    graphics += Graphic(id(), GraphicType.LIST, at, dur, label = items.joinToString("\n"))
+                    val (at, length) = spot(line.startMs, dur)?.let { it to dur } ?: (if (asked) squeeze(line.startMs, dur) else null) ?: continue
+                    graphics += Graphic(id(), GraphicType.LIST, at, length, label = items.joinToString("\n"))
                 }
                 "cta" -> {
                     val text = parts.getOrNull(2)?.takeIf { it.length >= 3 } ?: continue
@@ -166,7 +192,7 @@ object SmartPlanner {
                 }
             }
         }
-        return Plan(graphics.sortedBy { it.atMs }, zooms.sortedBy { it.atMs }, replaced)
+        return Plan(graphics.sortedBy { it.atMs }, zooms.sortedBy { it.atMs }, replaced, shortened)
     }
 
     /** [s] cut at a word so it fits [max] letters; empty when not even the first word fits. */
@@ -174,7 +200,7 @@ object SmartPlanner {
         if (s.length <= max) s.takeIf { it.length >= 2 }.orEmpty() else s.take(max + 1).substringBeforeLast(' ', "").trimEnd(',', ' ', '-')
 
     /** Start of the word in [line] that best matches the label, so the pop-up lands as it's said. */
-    private fun anchor(line: Line, label: String): Long {
+    internal fun anchor(line: Line, label: String): Long {
         val keys = label.lowercase().split(' ').map { clean(it) }.filter { it.length >= 3 }
         val hit = line.words.firstOrNull { w -> val c = clean(w.text); c.length >= 3 && keys.any { k -> c.startsWith(k.take(4)) || k.startsWith(c.take(4)) } }
         return (hit ?: line.words.first()).startMs

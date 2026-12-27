@@ -124,6 +124,20 @@ if len(sys.argv) > 2:
   for q in "Add a title that says watch this until the end when the video starts" "Take the titles out" "Bring the titles back"; do
     n=$((n + 1)); launch --es debug_chat "'$q'"; sleep 25; shot 66q${n}_chat 0; back; shot 66q${n}_editor 2; titles "chat $n:" all
   done
+  # A phone notification, on top of whatever is on screen at that moment.
+  launch --es debug_chat "'Make it look like the viewer got a notification about their credit score at the start'"; sleep 28; shot 66r_chat 0; back; sleep 2
+  AT=$(project_json | python3 -c '
+import sys, json
+gs = [g for g in json.load(sys.stdin)["graphics"] if g["type"] == "TEXT" and g.get("design") == 6]
+print(gs[0]["atMs"] if gs else -1)' || echo -1)
+  project_json | python3 -c '
+import sys, json
+for g in json.load(sys.stdin)["graphics"]:
+    if g["type"] == "TEXT": print("NOTICE", g)' || true
+  if [ "$AT" -ge 0 ]; then
+    launch --ei debug_seek $((AT + 1500)); shot 66r_notice 3
+    tap $((W / 2)) $((H * 15 / 100)); sleep 1; launch --es debug_panel Graphics; shot 66r_fields 3; launch --es debug_panel none; sleep 1
+  else echo "NOTICE none was made"; fi
   launch --es debug_open export; sleep 5; tap $((W / 2)) $((H - NAV - $(dp 40)))
   for _ in $(seq 1 60); do project_json | grep -q '"status":"EXPORTED"' && { echo "export done"; break; }; sleep 5; done
   shot 67_export 2

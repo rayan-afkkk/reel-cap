@@ -258,8 +258,8 @@ enum class GraphicType(val label: String, val designs: List<String>) {
     /** A step number; [Graphic.fromValue] is the number of steps for "STEP 2 / 6". */
     STEP("Step", listOf("Badge", "Numeral", "Checklist", "Step label")),
     CALLOUT("Callout", listOf("Tag", "Highlight", "Bubble")),
-    /** Free text. Heading, Full card and Prompt show [Graphic.prefix] as a small line above, if set. */
-    TEXT("Text", listOf("Bold", "Box", "Outline", "Heading", "Full card", "Prompt")),
+    /** Free text. Heading, Full card and Prompt show [Graphic.prefix] as a small line above, if set; a notification is described in NoticeRenderer. */
+    TEXT("Text", listOf("Bold", "Box", "Outline", "Heading", "Full card", "Prompt", "Notification")),
     /** Two things side by side: names in [Graphic.label] as "A | B", amounts in fromValue (A) and value (B). */
     COMPARE("Compare", listOf("Versus", "Before/After", "Bars")),
     /** A score: value out of fromValue (5 or 10 when unset). */
@@ -407,9 +407,14 @@ data class Graphic(
 ) {
     val isScene: Boolean get() = type == GraphicType.SCENE
     val isTitle: Boolean get() = type == GraphicType.TITLE
+    /** A phone notification, on a layer of its own over everything else. */
+    val isNotice: Boolean get() = type == GraphicType.TEXT && design == NOTICE_DESIGN && live == null
     /** A card over the video: not a title, a scene or a plain text. */
     val isPopUp: Boolean get() = !isTitle && !isScene && type != GraphicType.TEXT
 }
+
+/** The place of "Notification" in the designs of [GraphicType.TEXT]. */
+const val NOTICE_DESIGN = 6
 
 @Serializable
 enum class BRollKind { VIDEO, IMAGE }

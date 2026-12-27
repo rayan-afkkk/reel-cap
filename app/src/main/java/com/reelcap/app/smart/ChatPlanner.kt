@@ -12,6 +12,7 @@ import com.reelcap.app.data.EditStyles
 import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicLook
 import com.reelcap.app.data.GraphicType
+import com.reelcap.app.data.NOTICE_DESIGN
 import com.reelcap.app.data.PopupDesign
 import com.reelcap.app.data.PopupDesigns
 import com.reelcap.app.data.Project
@@ -73,7 +74,7 @@ object ChatPlanner {
 
     private val FILTERS = ColorFilterKind.entries.map { it.name.lowercase() }
     private val EFFECTS = listOf("viral", "punch", "emoji", "bars", "vignette", "progress", "fade")
-    private val REMOVABLE = listOf("titles", "popups", "scenes", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro", "badge")
+    private val REMOVABLE = listOf("titles", "popups", "scenes", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro", "badge", "notifications")
 
     private val SYSTEM = """
 You are Edio, a friendly video editor inside a phone app. First the user sends the numbered transcript of their short vertical video. Read all of it carefully and answer with:
@@ -98,6 +99,8 @@ title|LINE|ROW;ROW;ROW      big words over the speaker's head on that line, each
                            yes (tick), strike (words crossed out)
 titles|on and titles|off   write titles over the head for the whole video from what is said, or take them out and use pop-ups
 pop|LINE|Label|icon        a small pop-up naming the thing said on that line
+notify|LINE|App|Title|Message|icon   a phone notification that drops in from the top of the screen at that line, as if the viewer's own phone got it. App: who sends it,
+                           1 to 3 words. Title: up to 5 words. Message: one short line, spoken to the viewer
 list|LINE|A;B;C            a list, when the speaker lists 3 or more things
 quote|LINE|Quote           the punchline on screen, in the speaker's words
 cta|LINE|Text              a follow or save prompt
@@ -142,6 +145,7 @@ Rules:
 - For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line. Only add a badge when the user asks for one, never for a general wish, and leave its Text out unless they gave the words.
 - Edio has icons, not brand logos. When the user names a brand (Claude, YouTube, Instagram), use the icon that fits best and tell them in say that Edio doesn't have that logo, so this is a similar icon.
 - One title for the whole video, over its first seconds, is a hook. Big words over the head for something said on a line are a title; to change one, send title again on its line. For titles all through the video use titles|on, not many title lines.
+- "Notification", "alert", "message pops up" or "like they got a text" in a request means notify, never pop. Name what the video talks about, not a real company, and make no numbers up.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
 - Labels, lists and quotes use the language and script of the transcript. Never invent facts the speaker did not say.
 - icon is one of: ${SmartPlanner.ICONS.joinToString(", ")}
@@ -195,6 +199,11 @@ Rules:
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 scene; 1 text; 1 zoom.",
                     "make a cool screen when I say the cheap one was the best",
                     "say|I'm drawing three cameras on a podium, with the cheap one jumping to first place as you say it.\nscene|2|draw|A winners' podium with a camera on each step. The small cheap camera starts on the lowest step and jumps up to first place as best is said, then a gold badge pops onto it|Cheap one wins\nend",
+                ),
+                Triple(
+                    "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 scene; 1 text; 1 zoom.",
+                    "make it look like they got a notification about the price",
+                    "say|A notification drops in from the top as you say the price, like it came to their own phone.\nnotify|3|Camera Deals|The winner costs $200|The cheap one beat them all. Tap to see it.|camera\nend",
                 ),
                 Triple(
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; no corner badge.",
@@ -281,13 +290,14 @@ Rules:
         val pops = p.graphics.count { it.isPopUp }
         val titles = p.graphics.count { it.isTitle }
         val scenes = p.graphics.count { it.isScene }
-        val texts = p.graphics.count { it.type == GraphicType.TEXT }
+        val texts = p.graphics.count { it.type == GraphicType.TEXT && !it.isNotice }
+        val notices = p.graphics.count { it.isNotice }.let { if (it == 0) "" else if (it == 1) "; 1 notification" else "; $it notifications" }
         fun n(k: Int, one: String) = if (k == 0) "no ${one}s" else if (k == 1) "1 $one" else "$k ${one}s"
         fun card(c: TitleCard?, what: String) = if (c == null) "no $what" else "$what \"${c.title.take(40)}\" (${colourName(c.background)}" +
             (c.ink?.let { ", ${colourName(it)} words" } ?: "") + ")"
         val badge = e.badge?.let { b -> "corner badge ${listOf(b.icon.ifEmpty { "no icon" }, b.text).filter { it.isNotEmpty() }.joinToString(" ")} (${b.corner.label})" } ?: "no corner badge"
         return "captions $caption, size ${p.style.size.label}; colour ${p.grade.filter.label}; effects ${on.joinToString(", ").ifEmpty { "none" }}; " +
-            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(titles, "title")}; ${n(pops, "pop-up")}; ${n(scenes, "scene")}${drawn(p)}; ${n(texts, "text")}; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
+            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(titles, "title")}; ${n(pops, "pop-up")}; ${n(scenes, "scene")}${drawn(p)}; ${n(texts, "text")}$notices; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
             "${card(p.intro, "opening screen")}; ${card(p.outro, "ending screen")}."
     }
 
@@ -498,12 +508,13 @@ Rules:
                         "titles" -> p.copy(graphics = p.graphics.filterNot { it.isTitle }, autoTitles = false)
                         "popups" -> p.copy(graphics = p.graphics.filterNot { it.isPopUp })
                         "scenes" -> p.copy(graphics = p.graphics.filterNot { it.isScene }, autoScenes = false)
-                        "text" -> p.copy(graphics = p.graphics.filter { it.type != GraphicType.TEXT })
+                        "text" -> p.copy(graphics = p.graphics.filter { it.type != GraphicType.TEXT || it.isNotice })
+                        "notifications", "notification" -> p.copy(graphics = p.graphics.filterNot { it.isNotice })
                         "zooms" -> p.copy(zooms = emptyList(), autoZoom = false)
                         "broll" -> p.copy(broll = emptyList())
                         "hook" -> {
                             val start = lines.firstOrNull()?.startMs ?: 0L
-                            p.copy(graphics = p.graphics.filterNot { (it.type == GraphicType.TEXT || it.isTitle && !it.auto) && it.atMs <= start + 1500 }, effects = p.effects.copy(hookText = ""))
+                            p.copy(graphics = p.graphics.filterNot { (it.type == GraphicType.TEXT && !it.isNotice || it.isTitle && !it.auto) && it.atMs <= start + 1500 }, effects = p.effects.copy(hookText = ""))
                         }
                         "color" -> p.copy(grade = ColorGrade())
                         "emoji" -> p.copy(effects = p.effects.copy(emojiPops = false))
@@ -542,6 +553,24 @@ Rules:
                     val g = Graphic(id(), GraphicType.TEXT, line.startMs, 2600, label = t, auto = false, design = 0, y = 0.3f)
                     p = p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }); note("Text on screen")
                 }
+                "notify", "notification" -> {
+                    val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
+                    // "notify|5|Title|Message" without the app still works.
+                    val said = parts.drop(2).toMutableList()
+                    val icon = said.lastOrNull()?.lowercase()?.takeIf { it in SmartPlanner.ICONS || it == "bell" }?.also { said.removeAt(said.lastIndex) }
+                    val app = if (said.size > 2) said.removeAt(0).take(24) else ""
+                    val title = said.firstOrNull()?.take(60)?.takeIf { it.length >= 2 } ?: continue
+                    val message = said.getOrNull(1).orEmpty().take(120)
+                    val at = (SmartPlanner.anchor(line, "$title $app") - 150).coerceAtLeast(0)
+                    val g = Graphic(
+                        id(), GraphicType.TEXT, at, (2600L + "$title $message".split(' ').size * 150L).coerceIn(3000, 5000),
+                        label = listOf(title, message).filter { it.isNotBlank() }.joinToString("\n"), prefix = app,
+                        suffix = icon ?: TopicDetector.lookup(app)?.second ?: TopicDetector.lookup(title)?.second ?: "bell", auto = false, design = NOTICE_DESIGN,
+                    )
+                    // Over everything else, so nothing has to go; only another notification on at the time does.
+                    p = p.copy(graphics = (p.graphics.filterNot { it.isNotice && it.atMs < g.atMs + g.durationMs && g.atMs < it.atMs + it.durationMs } + g).sortedBy { it.atMs })
+                    note("Notification")
+                }
                 "cta" -> {
                     val line = arg.toIntOrNull()?.let { byIndex[it] } ?: continue
                     val t = parts.getOrNull(2)?.takeIf { it.length >= 3 } ?: continue
@@ -556,13 +585,13 @@ Rules:
                     // Where titles run through the video, the hook is one of them instead of a box on top of them.
                     val asTitle = if (p.titlesOn) lines.firstOrNull()?.let { TitlePlanner.custom(TitlePlanner.rowsOf(t), it.words) } else null
                     if (asTitle != null) {
-                        p = withTitle(p.copy(graphics = p.graphics.filterNot { it.type == GraphicType.TEXT && it.atMs <= start + 1500 }), asTitle)
+                        p = withTitle(p.copy(graphics = p.graphics.filterNot { it.type == GraphicType.TEXT && !it.isNotice && it.atMs <= start + 1500 }), asTitle)
                         note("Hook title")
                         continue
                     }
                     val g = Graphic(id(), GraphicType.TEXT, start, 2600, label = t, auto = false, design = 1, y = 0.2f)
                     // One title: a new one replaces the old.
-                    p = p.copy(graphics = (p.graphics.filterNot { it.type == GraphicType.TEXT && it.atMs <= start + 1500 } + g).sortedBy { it.atMs })
+                    p = p.copy(graphics = (p.graphics.filterNot { it.type == GraphicType.TEXT && !it.isNotice && it.atMs <= start + 1500 } + g).sortedBy { it.atMs })
                     note("Hook title")
                 }
                 "intro", "outro" -> {
@@ -656,12 +685,14 @@ Rules:
 
         if (placed.isNotEmpty()) {
             // Placed clear of what is already on screen, the same way Smart edit places them.
-            val plan = SmartPlanner.parse(placed.toString(), lines, p.graphics.filterNot { it.isTitle }, asked = true)
+            val plan = SmartPlanner.parse(placed.toString(), lines, p.graphics.filterNot { it.isTitle || it.isNotice }, asked = true)
             if (plan.graphics.isNotEmpty()) {
-                p = p.copy(graphics = (p.graphics.filter { it.id !in plan.replaced } + plan.graphics.map { it.copy(auto = false) }).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
+                val gone = p.graphics.any { it.id in plan.replaced && !it.auto && it.type != GraphicType.TOPIC }
+                p = p.copy(graphics = (p.graphics.filter { it.id !in plan.replaced }.map { g -> plan.shortened[g.id]?.let { g.copy(durationMs = it) } ?: g } + plan.graphics.map { it.copy(auto = false) }).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
                 plan.graphics.groupBy { it.type }.forEach { (type, gs) ->
                     note(when (type) { GraphicType.LIST -> "List"; GraphicType.QUOTE -> "Quote"; else -> if (gs.size == 1) "1 pop-up" else "${gs.size} pop-ups" })
                 }
+                if (gone) note("Took the place of what was there")
             }
             // A zoom asked for where one already is takes its place and goes in further, so the change shows.
             fun Zoom.near(z: Zoom) = kotlin.math.abs(atMs - z.atMs) < 1200
@@ -679,7 +710,7 @@ Rules:
         val tried = answer.lineSequence().map { it.trim() }.filter { '|' in it }
             .count { it.substringBefore('|').trim('-', '*', '`', ' ') !in setOf("say", "brief") }
         if (changes.isEmpty() && tried > 0) {
-            return Outcome(p, "I couldn't fit that in, so nothing changed and it didn't use up a request. Try another moment, or remove what's on screen there first.", changes, failed = true)
+            return Outcome(p, "That didn't work, so nothing changed and it didn't use up a request. Try saying it another way, or name the words it should go on.", changes, failed = true)
         }
         val say = said(answer) ?: if (changes.isEmpty()) "I couldn't find anything to change for that. Try saying it another way." else "Done."
         return Outcome(p, say, changes)
@@ -797,7 +828,7 @@ Rules:
     )
     private val REMOVE_NAMES = mapOf(
         "titles" to "titles", "popups" to "pop-ups", "scenes" to "scenes", "text" to "text", "zooms" to "zooms", "broll" to "B-roll", "hook" to "hook title",
-        "color" to "colour", "emoji" to "emoji", "intro" to "opening screen", "outro" to "ending screen", "badge" to "corner icon",
+        "color" to "colour", "emoji" to "emoji", "intro" to "opening screen", "outro" to "ending screen", "badge" to "corner icon", "notifications" to "notifications", "notification" to "notifications",
     )
 
     /** New screens drawn for one request. */

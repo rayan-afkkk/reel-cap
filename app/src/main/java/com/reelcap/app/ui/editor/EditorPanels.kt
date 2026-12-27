@@ -454,7 +454,7 @@ fun Graphic.summary(): String = when (type) {
     GraphicType.PERCENT -> GraphicDetector.format(value, "", "%")
     GraphicType.STEP -> "Step ${value.toInt()}"
     GraphicType.CALLOUT -> label.ifBlank { "Callout" }
-    GraphicType.TEXT -> label.ifBlank { "Text" }
+    GraphicType.TEXT -> label.ifBlank { "Text" }.replace('\n', ' ')
     GraphicType.COMPARE -> label.split('|').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" vs ").ifBlank { "Before vs after" }
     GraphicType.RATING -> GraphicDetector.format(value) + "/" + GraphicDetector.format(fromValue?.takeIf { it > 0 } ?: if (value <= 5) 5.0 else 10.0)
     GraphicType.SOCIAL -> GraphicDetector.format(value) + (if (label.isNotBlank()) " · $label" else "")
@@ -624,13 +624,19 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                 IconPicker(g.suffix) { key -> vm.updateGraphic(g.id) { it.copy(suffix = key) } }
                 VSpacer(10.dp)
             }
+            if (g.isNotice) {
+                IconPicker(g.suffix.ifEmpty { "bell" }) { key -> vm.updateGraphic(g.id) { it.copy(suffix = key) } }
+                VSpacer(10.dp)
+                GraphicField("App name", g.prefix, Modifier.fillMaxWidth(), maxLen = 24) { v -> vm.updateGraphic(g.id) { it.copy(prefix = v.trim()) } }
+                VSpacer(10.dp)
+            }
             if (g.type == GraphicType.QUOTE) {
                 GraphicField("Name", g.prefix, Modifier.fillMaxWidth(), maxLen = 30) { v -> vm.updateGraphic(g.id) { it.copy(prefix = v.trim()) } }
                 VSpacer(10.dp)
             }
             if (g.isTitle) TitleRowsEditor(g, vm)
             else {
-            val textLabel = when (g.type) {
+            val textLabel = if (g.isNotice) "Title, then the message on a new line" else when (g.type) {
                 GraphicType.CALLOUT, GraphicType.TEXT, GraphicType.CTA -> "Text"
                 GraphicType.COMPARE -> "Names (left | right)"
                 GraphicType.SOCIAL -> "Handle or text"

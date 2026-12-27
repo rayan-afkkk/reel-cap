@@ -41,13 +41,17 @@ class CaptionTimeline(
     /** The shape of the frame and where the face is, for scenes that keep the speaker on screen. */
     val frame: SceneFrame = SceneFrame(),
 ) {
-    /** Full-screen scenes, and the pop-ups that show over the video. */
+    /** Full-screen scenes, phone notifications, and the pop-ups that show over the video. */
     val scenes: List<RenderGraphic> = graphics.filter { it.g.isScene }
-    val popups: List<RenderGraphic> = if (scenes.isEmpty()) graphics else graphics.filterNot { it.g.isScene }
+    val notices: List<RenderGraphic> = graphics.filter { it.g.isNotice }
+    val popups: List<RenderGraphic> = if (scenes.isEmpty() && notices.isEmpty()) graphics else graphics.filterNot { it.g.isScene || it.g.isNotice }
     private val speakerScenes = scenes.filter { Scenes.keepsSpeaker(it.g) }
 
     /** The full-screen scene on at [t]. */
     fun sceneAt(t: Long): RenderGraphic? = scenes.lastOrNull { t >= it.startMs && t < it.endMs }
+
+    /** The phone notification on at [t]. */
+    fun noticeAt(t: Long): RenderGraphic? = notices.lastOrNull { t >= it.startMs && t < it.endMs }
 
     /** The title card on screen at [t], with how far into it that is and how long it lasts. */
     fun cardAt(t: Long): Triple<com.reelcap.app.data.TitleCard, Long, Long>? = when {
