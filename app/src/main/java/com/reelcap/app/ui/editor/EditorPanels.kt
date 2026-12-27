@@ -793,8 +793,9 @@ fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
 
 /** One tap sets the whole edit to a style: captions, colour, pacing and effects. Undo puts it back. */
 @Composable
-fun LooksPanel(vm: EditorViewModel, onDismiss: () -> Unit) {
+fun LooksPanel(project: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
     var picked by remember { mutableStateOf<com.reelcap.app.data.EditStyle?>(null) }
+    val now = picked ?: project.look
     RCBottomSheet(onDismiss = onDismiss) {
         SheetTitle("Looks")
         Text(
@@ -815,9 +816,9 @@ fun LooksPanel(vm: EditorViewModel, onDismiss: () -> Unit) {
                 },
                 s.label,
                 subtitle = s.blurb,
-                trailing = if (picked == s) RowTrailing.Value("On") else RowTrailing.None,
+                trailing = if (now == s) RowTrailing.Value("On") else RowTrailing.None,
             ) {
-                if (picked != s) {
+                if (now != s) {
                     vm.applyEditStyle(s)
                     picked = s
                     com.reelcap.app.analytics.Analytics.event("look", s.name.lowercase())

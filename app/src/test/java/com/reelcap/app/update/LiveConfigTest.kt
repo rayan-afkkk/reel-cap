@@ -170,4 +170,16 @@ class LiveConfigTest {
         assertTrue(com.reelcap.app.guard.AppGuard.allowed(listOf(a.uppercase().chunked(2).joinToString(":")), listOf(a)))
         assertFalse(com.reelcap.app.guard.AppGuard.allowed(listOf(a), listOf(b)))
     }
+
+    @Test fun ratingCardWaitsForAFewReelsAndThenALongTime() {
+        val day = 86_400_000L
+        val r = LiveConfig().rating
+        assertFalse(RateApp.due(r, reels = 1, askedAt = 0, now = 100 * day))
+        assertTrue(RateApp.due(r, reels = 2, askedAt = 0, now = 100 * day))
+        assertFalse(RateApp.due(r, reels = 9, askedAt = 100 * day, now = 159 * day))
+        assertTrue(RateApp.due(r, reels = 9, askedAt = 100 * day, now = 160 * day))
+        assertFalse(RateApp.due(parse("""{"rating":{"on":false}}""").rating, reels = 9, askedAt = 0, now = 100 * day))
+        // A typo over the air can't make it nag.
+        assertFalse(RateApp.due(parse("""{"rating":{"afterReels":0,"everyDays":0}}""").rating, reels = 9, askedAt = 100 * day, now = 101 * day))
+    }
 }

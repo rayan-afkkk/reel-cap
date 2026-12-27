@@ -171,6 +171,7 @@ dependencies {
     implementation(libs.onnxruntime)
     implementation(libs.commons.compress)
     implementation(libs.play.app.update)
+    implementation(libs.play.review)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
 }

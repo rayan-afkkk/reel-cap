@@ -37,6 +37,11 @@ enum class EditStyle(
 /** Which of [EditStyle.starts] this video is edited in. */
 val Project.startStyle: EditStyle get() = if (titlesOn) EditStyle.CREATOR else EditStyle.POPUPS
 
+/** The one of [EditStyle.starts] this video still looks like, or null once its captions, colour or motion are something else. */
+val Project.look: EditStyle? get() = startStyle.takeIf {
+    it.captions == style.templateId && effects.viral && autoGraphics && grade.filter == ColorFilterKind.NONE && it in EditStyle.starts
+}
+
 object EditStyles {
     /**
      * [p] edited in one of [EditStyle.starts]: its captions, what lands on screen and how the camera moves.

@@ -82,7 +82,9 @@ import com.reelcap.app.ui.icons.LucideIcon
 import com.reelcap.app.ui.theme.RC
 import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
+import com.reelcap.app.update.RateApp
 import com.reelcap.app.util.Format
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
@@ -271,6 +273,12 @@ private fun Done(project: Project?, uri: Uri?, onHome: () -> Unit) {
         haptic.tick()
         launch { pop.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow)) }
         burst.animateTo(1f, tween(1400, easing = FastOutSlowInEasing))
+    }
+    LaunchedEffect(uri) {
+        RateApp.reelDone(context, (uri ?: return@LaunchedEffect).toString())
+        // Once they've seen that it worked.
+        delay(2500)
+        RateApp.askIfDue(context as? android.app.Activity)
     }
     val pieces = remember {
         val colors = listOf(RC.Accent, RC.AccentSoft, Color(0xFF2F6BFF), Color(0xFFFFD23D), RC.TextPrimary, Color(0xFF3DD6FF))

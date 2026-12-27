@@ -53,6 +53,7 @@ private val libraries = listOf(
     Library("Apache Commons Compress", "Apache License 2.0", "https://commons.apache.org/proper/commons-compress/"),
     Library("Google Play Billing Library", "Android SDK License", "https://developer.android.com/google/play/billing"),
     Library("Google Play In-App Updates", "Android SDK License", "https://developer.android.com/guide/playcore/in-app-updates"),
+    Library("Google Play In-App Review", "Android SDK License", "https://developer.android.com/guide/playcore/in-app-review"),
     Library("Lucide icons", "ISC License", "https://lucide.dev"),
     Library("Geist", "SIL Open Font License 1.1", "https://vercel.com/font"),
     Library("Montserrat", "SIL Open Font License 1.1", "https://fonts.google.com/specimen/Montserrat"),

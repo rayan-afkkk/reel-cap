@@ -373,7 +373,7 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                                 onShowAllTools = { vm.setSimpleEditor(false); panel = null },
                                 onOpenStyle = { panel = Panel.Style },
                             ) { panel = null }
-                            Panel.Looks -> LooksPanel(vm) { panel = null }
+                            Panel.Looks -> LooksPanel(project, vm) { panel = null }
                             Panel.Position -> PositionPanel(vm) { panel = null }
                             Panel.Captions -> CaptionsPanel(project, state.timeMap, vm) { panel = null }
                             Panel.Style -> CaptionStyleSheet(

@@ -62,12 +62,20 @@ project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json
 ONLY=${ONLY:-}
 if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
+  if [ "$ONLY" = titles ]; then
+    # How videos are edited: the choice in Settings.
+    launch --es debug_tab settings; shot 57_settings_style 5; tap_text "Pop-ups"; shot 57b_settings_popups 3
+    frames_start; sleep 4; frames "the style previews"
+    launch --ez debug_dark true; shot 57c_settings_style_dark 3; launch --ez debug_dark false; sleep 1
+    tap_text "Big titles"; sleep 1; launch --es debug_tab home; sleep 1
+  fi
   VIDEO=test.mp4; [ "$ONLY" = scenes ] && VIDEO=talk.mp4
   adb push $VIDEO /data/local/tmp/test.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/test.mp4
   adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/test.mp4 files/inbox/'"
   adb push $VIDEO /sdcard/Movies/test.mp4 >/dev/null
   adb shell content call --uri content://media --method scan_file --arg /sdcard/Movies/test.mp4 >/dev/null 2>&1 || true
   launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/test.mp4"
+  if [ "$ONLY" = titles ]; then sleep 5; scroll_down 40; sleep 1; tap_text "Editing style"; shot 58_new_video_style 3; tap_text "Big titles" || back; sleep 1; fi
   for _ in $(seq 1 60); do
     project_json | grep -q '"stage":"READY"' && { echo "processing ready"; break; }
     # The speech model comes from the internet, which sometimes fails here.
@@ -88,11 +96,6 @@ if [ "$ONLY" = chat ]; then
   done
 fi
 if [ "$ONLY" = titles ]; then
-  # How videos are edited: the choice in Settings and in onboarding.
-  launch --es debug_tab settings; shot 57_settings_style 5; tap_text "Pop-ups"; shot 57b_settings_popups 3
-  frames_start; sleep 4; frames "the style previews"
-  launch --ez debug_dark true; shot 57c_settings_style_dark 3; launch --ez debug_dark false; sleep 1
-  tap_text "Big titles"; sleep 1; launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
   titles() { project_json | python3 -c '
 import sys, json
 p = json.load(sys.stdin); ts = [g for g in p["graphics"] if g["type"] == "TITLE"]

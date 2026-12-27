@@ -30,6 +30,13 @@ class EditStylesTest {
     }
 
     @Test
+    fun aVideoKnowsWhichStyleItIsIn() {
+        for (s in EditStyle.starts) assertEquals(s, EditStyles.start(video(), s).look)
+        assertEquals(null, EditStyles.apply(EditStyles.start(video(), EditStyle.CREATOR), EditStyle.HYPE).look)
+        assertEquals(null, EditStyles.apply(video(), EditStyle.STORY).look)
+    }
+
+    @Test
     fun cutsAndOwnAdditionsStay() {
         val mine = Graphic("mine", GraphicType.TEXT, 1000, label = "Mine", auto = false)
         val p = video().copy(cutSilences = false, cutFillers = false, graphics = listOf(mine), grade = ColorGrade(ColorFilterKind.WARM))

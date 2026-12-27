@@ -92,5 +92,10 @@
     "popUps": null,
     "titles": null
   },
+  "rating": {
+    "on": true,
+    "afterReels": 2,
+    "everyDays": 60
+  },
   "legal": null
 }

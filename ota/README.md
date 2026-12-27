@@ -32,6 +32,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `onboarding.skip` | First-run pages to leave out: Welcome, Make, Platforms, Captions, Speak, Cuts, Time, Graphics, BRoll, Editor, Goal, Spark, Building. Builds 154+. |
 | `onboarding.showPlans` | `false` skips the plans at the end of onboarding. Builds 154+. |
 | `newVideo.*` | What new videos start with: `template` (a template id), `cutPauses`, `autoZoom`, `popUps`, `titles` (true or false). `null` leaves it to the person's settings (for `titles`, builds 192+: the editing style they picked, big titles or pop-ups). Builds 154+. |
+| `rating.*` | Google Play's own rating card, right after a finished export: `on`, `afterReels` (how many finished exports first, 1–100), `everyDays` (how long to wait before asking again, 7–365). Google decides whether it really shows, limits how often, and only shows it to people who installed from Play. Builds 194+. |
 | `legal` | New privacy policy and terms: `{ "updated": "1 March 2027", "privacy": [{ "title", "body" }], "terms": [...] }`. Send the full text; fewer than 5 sections is ignored. Keep `dashboard/app/legal/legal.json` the same. Builds 154+. |
 | `signers` | SHA-256 fingerprints a real Edio is signed with (see "Copied apps" below). `[]` skips the check. Builds 154+. |
 | `flags.guard` | `false` switches off the check for changed copies of the app. Builds 154+. |
@@ -160,6 +161,13 @@ Example look change:
   "banners": [{ "id": "music-removal", "title": "Music removal is here", "message": "Keep just your voice.", "link": "https://example.com", "button": "See how" }],
   "paywall": { "highlight": "monthly", "badge": "Most loved" }
 }
+```
+
+Asking for ratings on Home (works on every build; use it once the app is public on Play, as testers' ratings stay private).
+Keep it neutral: Google doesn't allow asking for 5 stars or giving something in return.
+
+```json
+"ui": { "banners": [{ "id": "rate-1", "title": "Rate Edio on Google Play", "message": "Tell us what works and what to fix next.", "link": "https://play.google.com/store/apps/details?id=com.reelcap.app", "button": "Rate Edio" }] }
 ```
 
 What can't change over the air: new screens, new buttons, layout and bug fixes in code. Google Play doesn't allow apps to

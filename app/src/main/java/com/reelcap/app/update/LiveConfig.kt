@@ -49,6 +49,7 @@ data class LiveConfig(
     val links: Links = Links(),
     val onboarding: Onboarding = Onboarding(),
     val newVideo: NewVideo = NewVideo(),
+    val rating: Rating = Rating(),
     /** Replaces the privacy policy and terms in the app. Null keeps the built-in text. */
     val legal: Legal? = null,
     /** SHA-256 of the certificates a real Edio is signed with. Empty skips that check (see AppGuard). */
@@ -89,6 +90,13 @@ data class LiveConfig(
         val popUps: Boolean? = null,
         val titles: Boolean? = null,
     )
+
+    /** When Google Play's rating card is asked for: after [afterReels] finished exports, then not again for [everyDays] days. */
+    @Serializable
+    data class Rating(val on: Boolean = true, val afterReels: Int = 2, val everyDays: Int = 60) {
+        val reels: Int get() = afterReels.coerceIn(1, 100)
+        val days: Int get() = everyDays.coerceIn(7, 365)
+    }
 
     @Serializable
     data class Legal(val updated: String = "", val privacy: List<Section> = emptyList(), val terms: List<Section> = emptyList()) {
