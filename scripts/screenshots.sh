@@ -52,6 +52,18 @@ tap_text() {
   set -- $b
   tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
 }
+# Scrolls down until $1 is well clear of the nav bar, then taps it, so a page can grow without breaking the test.
+reach() {
+  local y
+  for _ in 1 2 3 4 5 6 7; do
+    adb shell rm -f /data/local/tmp/ui.xml
+    adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1
+    y=$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]' | grep -oE '[0-9]+' | sed -n 2p)
+    [ -n "$y" ] && [ "$y" -gt $((H * 12 / 100)) ] && [ "$y" -lt $((H * 80 / 100)) ] && break
+    scroll_down 50; sleep 1.2
+  done
+  tap_text "$1"
+}
 scroll_down() { adb shell input swipe $((W / 2)) $((H * 75 / 100)) $((W / 2)) $((H * ${1:-35} / 100)) 350; }
 swipe_left() { adb shell input swipe $((W * 85 / 100)) $((H / 2)) $((W * 15 / 100)) $((H / 2)) 220; }
 project_json() { adb shell "run-as $PKG sh -c 'cat files/projects/*/project.json 2>/dev/null'" 2>/dev/null; }
@@ -64,7 +76,7 @@ if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
   if [ "$ONLY" = titles ]; then
     # How videos are edited: the choice in Settings.
-    launch --es debug_tab settings; shot 57_settings_style 5; tap_text "Pop-ups"; shot 57b_settings_popups 3
+    launch --es debug_tab settings; sleep 8; shot 57a_settings_closed 1; tap_text "Editing style"; shot 57_settings_style 3; tap_text "Pop-ups"; shot 57b_settings_popups 3
     frames_start; sleep 4; frames "the style previews"
     launch --ez debug_dark true; shot 57c_settings_style_dark 3; launch --ez debug_dark false; sleep 1
     tap_text "Big titles"; sleep 1; launch --es debug_tab home; sleep 1
@@ -307,22 +319,21 @@ launch --es debug_live_ui off; sleep 1
 launch --es debug_tab settings; shot 08_settings 3
 tap_text "Usage"; shot 08t_usage 2.5; back; sleep 1
 # Every choice in Settings: open it, change it, see the change.
-tap_text "Pop-ups"; shot 08f_settings_popups 3; tap_text "Big titles"; shot 08f2_settings_titles 2
-scroll_down 45; sleep 1
-tap_text "Change"; shot 08g_settings_style 3; tap_text "Bold Pop" || back; sleep 1.5; shot 08g2_settings_style_set 1
+tap_text "Editing style"; shot 08f0_settings_style 3; tap_text "Pop-ups"; shot 08f_settings_popups 2; tap_text "Big titles"; shot 08f2_settings_titles 2; tap_text "Editing style"; sleep 1.5
+reach "Automatic edits"; sleep 1.5; shot 08k_settings_open 1
+reach "Auto zoom"; sleep 1; tap_text "Auto zoom"; sleep 1; reach "Export quality"; sleep 1.5
+reach "4K"; sleep 1; tap_text "1080p"; sleep 1; reach "24 fps"; sleep 1; tap_text "30 fps"; shot 08k2_settings_export 1
+reach "Change"; shot 08g_settings_style 3; tap_text "Bold Pop" || back; sleep 1.5; shot 08g2_settings_style_set 1
 tap_text "Change"; sleep 4; tap_text "Creator" || back; sleep 1.5
-tap_text "Language"; shot 08h_settings_language 1.5; tap_text "Hindi" || back; sleep 1
-tap_text "Caption letters"; shot 08i_settings_letters 1.5; tap_text "Original" || back; sleep 1
+reach "Language"; shot 08h_settings_language 1.5; tap_text "Hindi" || back; sleep 1
+reach "Caption letters"; shot 08i_settings_letters 1.5; tap_text "Original" || back; sleep 1
 tap_text "Caption letters"; sleep 1.5; tap_text "A to Z" || back; sleep 1
 tap_text "Language"; sleep 1.5; tap_text "Auto" || back; sleep 1
-tap_text "Caption quality"; shot 08j_settings_quality 1.5; back; sleep 1
-scroll_down; sleep 1; scroll_down 40; sleep 1; tap_text "Automatic edits"; sleep 1; tap_text "Export quality"; shot 08k_settings_open 1.5
-tap_text "Auto zoom"; sleep 1; tap_text "Auto zoom"; sleep 1
-tap_text "4K"; sleep 1; tap_text "1080p"; sleep 1; scroll_down 50; sleep 1; tap_text "24 fps"; sleep 1; tap_text "30 fps"; sleep 1
+reach "Caption quality"; shot 08j_settings_quality 1.5; back; sleep 1
 scroll_down 25; shot 08l_settings_theme 1.5
 launch --ez debug_theme_setting true; sleep 1; tap_text "Dark"; shot 08m_settings_dark_picked 3; tap_text "Light"; sleep 1.5; launch --ez debug_dark false; sleep 1
 scroll_down 20; shot 08n_settings_end 1.5
-tap_text "Restore purchases"; shot 08o_settings_restore 5; back; sleep 1
+reach "Restore purchases"; shot 08o_settings_restore 5; back; sleep 1
 # The reviewers' code: a wrong one, then the right one (a test code; the hash is the same one the unit test uses).
 launch --es debug_review_hash 9cd837615707eed7d0a31b61d962021fb45034a2861df3d2ba16f4dd28b5ffa4; sleep 1
 tap_text "Enter code"; sleep 1.5; adb shell input text "EDIO-NOPE-0000"; shot 08p_code_typed 1; tap_text "Unlock"; shot 08q_code_wrong 10; back; sleep 1

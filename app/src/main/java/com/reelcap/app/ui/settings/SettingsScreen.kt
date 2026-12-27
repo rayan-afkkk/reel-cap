@@ -120,6 +120,7 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenUsage: () -> Unit) {
     val context = LocalContext.current
     val openPaywall = LocalOpenPaywall.current
     var sheet by rememberSaveable { mutableStateOf<SheetKind?>(null) }
+    var styleOpen by rememberSaveable { mutableStateOf(false) }
     var editingOpen by rememberSaveable { mutableStateOf(false) }
     var exportOpen by rememberSaveable { mutableStateOf(false) }
     val template = Templates.byId(s.defaultTemplateId) ?: Templates.all.first()
@@ -143,34 +144,20 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenUsage: () -> Unit) {
                 }
             }
 
-            if (EditStyle.starts.size > 1) item(key = "style") {
-                SectionTitle("Editing style")
-                EditStylePicker(s.editStyle, vm.renderer, onPick = vm::setEditStyle)
-                VSpacer(10.dp)
-                Text(
-                    "New videos are edited this way. To switch a video you already have, open it and tap Looks.",
-                    style = RCType.Meta, modifier = Modifier.padding(horizontal = 7.dp),
-                )
-            }
-
-            item(key = "captions") {
-                SectionTitle("Captions")
-                LookCard(template, vm.renderer) { sheet = SheetKind.Template }
-                VSpacer(10.dp)
-                Group {
-                    SRow(Lucide.Globe, "Language", value = s.language.label) { sheet = SheetKind.Language }
-                    Divider()
-                    if (Language.twoScripts(s.language)) {
-                        SRow(Lucide.Languages, "Caption letters", value = s.script.label) { sheet = SheetKind.Script }
-                        Divider()
-                    }
-                    SRow(Lucide.AudioLines, "Caption quality", subtitle = qualityLine(s.model, modelStates[s.model]), value = s.model.label) { sheet = SheetKind.Model }
-                }
-            }
-
             item(key = "editing") {
                 SectionTitle("Editing")
                 Group {
+                    if (EditStyle.starts.size > 1) {
+                        ExpandHeader(Lucide.Clapperboard, "Editing style", s.editStyle.label, styleOpen) { styleOpen = !styleOpen }
+                        Expand(styleOpen) {
+                            EditStylePicker(s.editStyle, vm.renderer, Modifier.padding(horizontal = 9.dp), onPick = vm::setEditStyle)
+                            Text(
+                                "Used for new videos. To switch one you already have, open it and tap Looks.",
+                                style = RCType.Meta, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+                            )
+                        }
+                        Divider()
+                    }
                     SRow(Lucide.LayoutGrid, "Simple editor", subtitle = if (s.simpleEditor) "Only the main tools are shown" else "Every tool is shown", toggle = s.simpleEditor, onToggle = vm::setSimpleEditor)
                     Divider()
                     ExpandHeader(Lucide.WandSparkles, "Automatic edits", automaticLine(s), editingOpen) { editingOpen = !editingOpen }
@@ -201,6 +188,21 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenUsage: () -> Unit) {
                     }
                     Divider()
                     SRow(Lucide.Vibrate, "Vibration", subtitle = "A light tap when things snap or switch", toggle = s.haptics, onToggle = vm::setHaptics)
+                }
+            }
+
+            item(key = "captions") {
+                SectionTitle("Captions")
+                LookCard(template, vm.renderer) { sheet = SheetKind.Template }
+                VSpacer(10.dp)
+                Group {
+                    SRow(Lucide.Globe, "Language", value = s.language.label) { sheet = SheetKind.Language }
+                    Divider()
+                    if (Language.twoScripts(s.language)) {
+                        SRow(Lucide.Languages, "Caption letters", value = s.script.label) { sheet = SheetKind.Script }
+                        Divider()
+                    }
+                    SRow(Lucide.AudioLines, "Caption quality", subtitle = qualityLine(s.model, modelStates[s.model]), value = s.model.label) { sheet = SheetKind.Model }
                 }
             }
 
