@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -109,6 +110,7 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
     val restoring by vm.restoring.collectAsStateWithLifecycle()
     val restoreMessage by vm.restoreMessage.collectAsStateWithLifecycle()
     val isPro by vm.isPro.collectAsStateWithLifecycle()
+    val hasAi by vm.hasAi.collectAsStateWithLifecycle()
     val live by Live.config.collectAsStateWithLifecycle()
     val activity = LocalContext.current as? Activity
     val scope = rememberCoroutineScope()
@@ -119,13 +121,17 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
     LaunchedEffect(Unit) { if (closeAfterMs > 0) closeWait.animateTo(1f, tween(closeAfterMs.toInt(), easing = LinearEasing)) }
     val canClose by remember { derivedStateOf { closeWait.value >= 1f } }
     BackHandler { if (canClose) onClose() }
-    LaunchedEffect(isPro) { if (isPro) onClose() }
+    // On Pro already: they came for the AI plan, the only one left to get. Everyone else is done once a plan is theirs.
+    val upgrading = rememberSaveable { vm.isPro.value }
+    LaunchedEffect(isPro, hasAi) { if (if (upgrading) hasAi else isPro) onClose() }
+    LaunchedEffect(Unit) { vm.consumeEvent() } // nothing left over from an earlier try, such as in the chat
     LaunchedEffect(Unit) { com.reelcap.app.analytics.Analytics.event("paywall_view", if (reason != null) "limit" else "upgrade") }
 
     var legal by remember { mutableStateOf<LegalDoc?>(null) }
 
     // The AI plan leads. Over the air: which plans show and in what order, which is picked first, and its badge.
     val offers = live.ui.paywall.arrange(loaded.offers.sortedBy { if (it.plan == Plan.AI) -1 else it.plan.ordinal }) { it.plan.name }
+        .filter { !upgrading || it.plan == Plan.AI }
     val aiSold = offers.any { it.plan == Plan.AI }
     val livePlan = live.ui.paywall.highlight?.let { h -> Plan.entries.firstOrNull { it.name.equals(h.trim(), true) } }
     val badgePlan = livePlan ?: if (aiSold) Plan.AI else Plan.YEARLY
@@ -154,13 +160,16 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
                 Hero(live.ui.paywall.safeImage, hero)
                 Column(Modifier.fillMaxWidth().padding(top = hero - HeroOverlap).padding(horizontal = 20.dp)) {
                     Text(
-                        liveText("paywall.headline", "Reels without a limit"),
+                        if (upgrading) liveText("paywall.upgrade.headline", "Add ${live.ai.safeName} to your plan") else liveText("paywall.headline", "Reels without a limit"),
                         style = RCType.ScreenTitle.copy(fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.035).em, lineHeight = 33.sp),
                         color = RC.TextPrimary,
                     )
                     VSpacer(4.dp)
                     Text(
-                        reason ?: liveText("paywall.subline", "The free plan makes ${live.free.perWeek} a week."),
+                        when {
+                            upgrading -> liveText("paywall.upgrade.subline", "The time left on Pro counts towards it.")
+                            else -> reason ?: liveText("paywall.subline", "The free plan makes ${live.free.perWeek} a week.")
+                        },
                         style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 20.sp),
                         color = RC.TextSecondary,
                     )
@@ -197,7 +206,7 @@ fun PaywallScreen(onClose: () -> Unit, reason: String? = null, closeAfterMs: Lon
                         Ticks(live.ui.paywall.ai, AiLines)
                     }
                 }
-                Section("Pro", "For when ${live.free.perWeek} videos a week isn't enough.") { Ticks(live.ui.paywall.pro, ProLines) }
+                if (!upgrading) Section("Pro", "For when ${live.free.perWeek} videos a week isn't enough.") { Ticks(live.ui.paywall.pro, ProLines) }
                 Section("Side by side", null) { Compare(live.free.perWeek, live.ai.videos, aiSold) }
                 Section("Good to know", null) {
                     Ticks(null, listOf("Google Play handles the payment", "Cancel anytime and keep your plan until it ends", "Your projects stay on your phone"))

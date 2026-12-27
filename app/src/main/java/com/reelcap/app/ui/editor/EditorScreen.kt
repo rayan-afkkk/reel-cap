@@ -609,6 +609,7 @@ private fun Toolbar(
 private fun DebugHooks(vm: EditorViewModel, ready: Boolean, onPanel: (Panel?, all: Boolean) -> Unit, onCloseBrief: () -> Unit, onChat: () -> Unit) {
     LaunchedEffect(vm) {
         launch { DebugNav.broll.collect { uri -> if (uri != null) { DebugNav.broll.value = null; vm.addBRoll(uri) } } }
+        launch { DebugNav.addClip.collect { uri -> if (uri != null) { DebugNav.addClip.value = null; vm.addClip(uri) } } }
         launch { DebugNav.autoBroll.collect { uris -> if (uris != null) { DebugNav.autoBroll.value = null; vm.autoBRoll(uris) } } }
         launch { DebugNav.clearSelection.collect { c -> if (c) { DebugNav.clearSelection.value = false; vm.clearSelection() } } }
         launch { DebugNav.closeIdeas.collect { c -> if (c) { DebugNav.closeIdeas.value = false; vm.closeBRollIdeas(); onCloseBrief() } } }

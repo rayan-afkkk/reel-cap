@@ -81,9 +81,10 @@ print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["end
 # ONLY=chat: just the AI chat's edits, seen on the video, then the shrunk build further down.
 # ONLY=scenes: just the full-screen scenes, in the editor and in an exported file, then the shrunk build.
 # ONLY=titles: just the words above the speaker, in the editor, the chat and an exported file, then the shrunk build.
+# ONLY=editor: every tool in the editor, used and checked in the saved project, then the screens around it and an export.
 # ONLY=open: opens the editor again and again and says how often its preview came up black.
 ONLY=${ONLY:-}
-if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = open ]; then
+if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = open ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
   if [ "$ONLY" = titles ]; then
     # How videos are edited: the choice in Settings.
@@ -99,6 +100,7 @@ if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONL
   adb shell content call --uri content://media --method scan_file --arg /sdcard/Movies/test.mp4 >/dev/null 2>&1 || true
   launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/test.mp4"
   if [ "$ONLY" = titles ]; then sleep 5; scroll_down 40; sleep 1; tap_text "Editing style"; shot 58_new_video_style 3; tap_text "Big titles" || back; sleep 1; fi
+  if [ "$ONLY" = editor ]; then shot e00_making 5; shot e00b_making 12; fi
   for _ in $(seq 1 60); do
     project_json | grep -q '"stage":"READY"' && { echo "processing ready"; break; }
     # The speech model comes from the internet, which sometimes fails here.
@@ -106,6 +108,7 @@ if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONL
     sleep 5
   done
   pauses
+  if [ "$ONLY" = editor ]; then shot e00c_ready 3; scroll_down 45; shot e00d_ready_more 1.5; fi
   launch --es debug_open editor; sleep 6; launch --ez debug_close_ideas true; sleep 1
   # Open the same project again, as the full run does: the edits must still reach the editor on screen.
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
@@ -256,6 +259,72 @@ open("drawn_at.txt", "w").write(" ".join(str(g["atMs"]) for g in gs))' || true
     ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
     ffmpeg -loglevel error -y -i "$MP4" -vf "scale=540:-2" -c:v libx264 -crf 30 -preset veryfast -c:a aac -b:a 64k "$OUT/scenes_export.mp4" && echo "shot scenes_export.mp4"
   else echo "EXPORT no file found"; fi
+fi
+if [ "$ONLY" = editor ]; then
+  tool() { launch --es debug_panel "$1"; }
+  closetool() { launch --es debug_panel none; sleep 1; launch --es debug_clear 1; sleep 0.6; }
+  # What the saved project says after a tool was used.
+  edits() { sleep 1.2; project_json | python3 -c '
+import sys, json
+p = json.load(sys.stdin); k = p["keepSegments"]
+print("EDITS", sys.argv[1], "| clips", len(k), "length", sum(int((s["endMs"] - s["startMs"]) / (s.get("speed") or 1)) for s in k), "splits", p.get("splits"),
+  "looks", [{a: b for a, b in l.items() if a not in ("startMs", "endMs")} for l in p.get("looks", [])], "transitions", [t["kind"] for t in p.get("transitions", [])],
+  "canvas", p.get("canvas"), "words on video", [(g["type"], g.get("label", "")[:16]) for g in p["graphics"] if g["type"] in ("TEXT", "STICKER") or "TEXT" in g["type"]],
+  "words", sum(len(g["words"]) for g in p["groups"]))' "$1" || true; }
+  launch --ez debug_simple true; shot e01_editor_simple 2; launch --ez debug_simple false; shot e01b_editor 2; edits start
+  tool tools; shot e02_all_tools 2.5; scroll_down 45; shot e02b_all_tools 1.5; closetool
+  launch --ei debug_seek 3500; sleep 1; tool Split; shot e03_split 2; edits split; launch --es debug_clear 1; sleep 1
+  tool Volume; shot e04_volume 2.5; tap_text "Mute"; shot e04b_muted 1; edits muted; tap_text "Unmute"; edits unmuted; closetool
+  tool Crop; shot e05_crop 2.5; tap_text "Mirror"; sleep 1; tap_text "Turn"; shot e05b_turned 2; edits turned; tap_text "Reset"; edits reset
+  # Two fingers aren't possible here, one is: drag the video itself.
+  adb shell input swipe $((W / 2)) $((H * 28 / 100)) $((W * 62 / 100)) $((H * 24 / 100)) 500; shot e05c_dragged 1.5; edits dragged; tap_text "Reset"; sleep 1; closetool
+  tool Ratio; shot e06_ratio 2.5; tap_text "1:1"; shot e06b_square 2.5; edits square; tap_text "Show all of it"; shot e06c_fit 2; tap_text "16:9"; shot e06d_wide 2.5; tap_text "Fill the frame"; sleep 1; tap_text "9:16"; edits vertical; closetool
+  tool Transitions; shot e07_transitions 3; tap_text "Zoom"; sleep 0.7; shot e07b_zoom_playing 0; shot e07c_after 2; edits transition; closetool
+  tool Speed; shot e08_speed 2.5; tap_text "1.5x"; shot e08b_speed_set 2; edits speed; closetool
+  tool Stickers; shot e09_stickers 2.5; scroll_down 60; shot e09b_stickers_scrolled 1.5; tap $((W * 30 / 100)) $((H * 82 / 100)); shot e09c_sticker_on 2.5; edits sticker; closetool
+  tool Text; shot e10_text 2.5; launch --es debug_text "'Save this for later'"; shot e10b_text_added 3; scroll_down 60; shot e10c_text_scrolled 1.5; edits text; closetool
+  for t in Captions Style Position Graphics Scenes BRoll Trim Color Zoom Effects Sounds Looks Brief; do
+    tool $t; shot "e11_$t" 3; adb shell input swipe $((W / 2)) $((H * 88 / 100)) $((W / 2)) $((H * 66 / 100)) 300; shot "e11_${t}_down" 1.5; closetool
+  done
+  edits "after every tool"
+  # Playing, stopping, full screen, undo and redo.
+  tap_text "Play"; shot e12_playing 2; frames_start; sleep 4; frames "editor playing"; tap_text "Pause"; sleep 1
+  frames_start; for _ in 1 2 3 4; do adb shell input swipe $((W * 80 / 100)) $((H * 70 / 100)) $((W * 20 / 100)) $((H * 70 / 100)) 250; sleep 0.6; done; frames "scrolling the timeline"
+  tap_text "Full screen"; shot e13_full 2; back; shot e13b_full_left 2
+  for _ in 1 2 3; do tap_text "Undo"; sleep 0.8; done; edits "three undos"; for _ in 1 2 3; do tap_text "Redo"; sleep 0.8; done; edits "three redos"
+  tool SaveFrame; shot e14_saved_frame 2; echo "PICTURES $(adb shell find /sdcard/Pictures /sdcard/DCIM -name '*dio*' 2>/dev/null | tr -d '\r' | tr '\n' ' ')"
+  # A second video joins on the end.
+  adb push talk.mp4 /data/local/tmp/clip2.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/clip2.mp4; adb shell "run-as $PKG cp /data/local/tmp/clip2.mp4 files/inbox/clip2.mp4"
+  launch --es debug_add_clip "file:///data/user/0/$PKG/files/inbox/clip2.mp4"; shot e15_adding_clip 4
+  LEN=$(project_json | grep -o '"durationMs":[0-9]*' | head -1)
+  for _ in $(seq 1 40); do sleep 4; [ "$(project_json | grep -o '"durationMs":[0-9]*' | head -1)" != "$LEN" ] && { echo "clip added"; break; }; done
+  shot e15b_clip_added 5; edits "second clip"
+  tool Transitions; shot e15c_two_clips 3; closetool
+  launch --ez debug_dark true; shot e16_dark_editor 2.5
+  for t in Volume Crop Ratio Transitions Stickers Text tools; do tool $t; shot "e16_dark_$t" 2.5; closetool; done
+  launch --ez debug_dark false; sleep 1
+  # -------------------------------------------------------------- the screens around the editor
+  launch --es debug_tab projects; shot e20_projects 4
+  NAME=$(project_json | python3 -c 'import sys, json; print(json.load(sys.stdin)["name"])' 2>/dev/null || true); MORE="More options for $NAME"
+  tap_text "$MORE"; shot e20b_menu 1.5; tap_text "Duplicate"; shot e20c_two 4; tap_text "$MORE copy"; sleep 1; tap_text "Rename"; shot e20d_rename 1.5; back; sleep 0.6; back; sleep 1
+  launch --es debug_tab projects; sleep 1.5; tap_text "$MORE copy"; sleep 1; tap_text "Delete"; shot e20e_deleted 1; tap_text "Undo"; shot e20f_undone 1.5
+  launch --es debug_tab templates; shot e21_templates 4; tap_text "Bold Pop"; shot e21b_template_sheet 2.5; back; sleep 1; scroll_down 25; shot e21c_templates_more 2
+  # The latest project is the copy now: open that one's export.
+  launch --es debug_open export; shot e22_export 6; tap_text "1:1"; shot e22b_export_square 2; tap_text "9:16"; sleep 1; scroll_down 40; shot e22c_export_more 1.5
+  launch --ez debug_dark true; shot e22d_dark_export 2; launch --ez debug_dark false; sleep 1
+  adb shell rm -rf /sdcard/Movies/Edio >/dev/null 2>&1 || true
+  tap_text "Export video" || tap $((W / 2)) $((H - NAV - $(dp 40))); shot e23_exporting 6
+  # Leave while it exports: it must go on, and coming back must find it still there.
+  adb shell input keyevent 3; sleep 8; adb shell cmd statusbar expand-notifications; shot e23b_away 2; adb shell cmd statusbar collapse; sleep 1; launch; shot e23c_back 3
+  for _ in $(seq 1 90); do project_json | grep -q '"status":"EXPORTED"' && { echo "export done"; break; }; sleep 4; done
+  shot e24_done 4
+  mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
+  MP4=$(find export -name '*.mp4' | head -1)
+  if [ -n "$MP4" ]; then
+    ffprobe -v error -show_entries stream=codec_type,width,height:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
+    ffmpeg -loglevel error -y -i "$MP4" -vf "fps=2,scale=270:-2,tile=10x4" -frames:v 1 "$OUT/e25_export_frames.png" && echo "shot e25_export_frames"
+  else echo "EXPORT no file found"; fi
+  timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -40 | sed 's/^/ERRLOG /' || true
 fi
 # ONLY=home: the tabs, on the free plan and with everything on, then the usage page.
 if [ "$ONLY" = home ]; then

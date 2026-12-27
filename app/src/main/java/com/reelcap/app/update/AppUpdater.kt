@@ -148,6 +148,8 @@ object AppUpdater {
                 _state.value = UpdateState.Downloading(st.bytesDownloaded().toFloat() / total, updateRequired)
             }
             InstallStatus.DOWNLOADED -> _state.value = UpdateState.Ready(updateRequired, UpdateSource.PLAY)
+            // Stopped from Play's own notification: offer it again.
+            InstallStatus.CANCELED -> { _state.value = UpdateState.Idle; check() }
             InstallStatus.FAILED -> _state.value = UpdateState.Failed("The update didn't download. Try again later.")
             else -> Unit
         }
@@ -218,7 +220,7 @@ object AppUpdater {
                 runCatching {
                     m.startUpdateFlowForResult(info, activity, AppUpdateOptions.newBuilder(type).build(), REQUEST_CODE)
                 }.onFailure { _state.value = UpdateState.Failed("Couldn't start the update.") }
-            }
+            }.addOnFailureListener { _state.value = UpdateState.Failed("Couldn't reach Google Play. Try again later.") }
             return
         }
         val info = release ?: return

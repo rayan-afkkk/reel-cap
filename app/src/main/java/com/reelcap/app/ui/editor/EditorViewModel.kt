@@ -1348,7 +1348,11 @@ class EditorViewModel @Inject constructor(
     fun undoChat(requestId: String) {
         val (rid, after) = _chatUndo.value ?: return
         if (rid != requestId) return
-        if (_state.value.project == after) undo() else _message.value = "You edited after that, so use Undo at the top."
+        if (_state.value.project != after) {
+            _message.value = "You changed the video after that. Use Undo in the editor to go back."
+            return
+        }
+        undo()
         _chatUndo.value = null
         viewModelScope.launch { chatStore.updateOne(id, requestId) { it.copy(changes = emptyList(), reply = it.reply + " (undone)") } }
     }

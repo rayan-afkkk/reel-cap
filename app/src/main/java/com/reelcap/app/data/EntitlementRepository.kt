@@ -355,6 +355,8 @@ class EntitlementRepository @Inject constructor(
                 purchases?.forEach { acknowledge(it) }
                 val active = purchases?.any { it.purchaseState == Purchase.PurchaseState.PURCHASED } == true
                 if (active) setPro(true)
+                // Buying the AI plan next must replace this plan, not add to it.
+                purchases?.firstOrNull { it.purchaseState == Purchase.PurchaseState.PURCHASED && BillingConfig.SUBSCRIPTION_ID in it.products }?.let { proSubToken = it.purchaseToken }
                 if (purchases?.any { it.purchaseState == Purchase.PurchaseState.PURCHASED && BillingConfig.AI_ID in it.products } == true) setAi(true, purchases.first { BillingConfig.AI_ID in it.products })
                 com.reelcap.app.analytics.Analytics.event(if (active) "purchase_done" else "purchase_pending", lastPlan)
                 _events.value = if (active) PurchaseEvent.Success else PurchaseEvent.Error("Your purchase is pending. Pro unlocks once it completes.")

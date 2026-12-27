@@ -86,6 +86,7 @@ fun ChatScreen(vm: EditorViewModel, draft: String = "", onClose: () -> Unit) {
     val offer by vm.aiOffer.collectAsStateWithLifecycle()
     val check by vm.aiCheck.collectAsStateWithLifecycle()
     val purchase by vm.purchaseEvents.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
     val ai = com.reelcap.app.update.Live.current.ai
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
     val haptic = rememberHaptic()
@@ -176,6 +177,10 @@ fun ChatScreen(vm: EditorViewModel, draft: String = "", onClose: () -> Unit) {
                 }
             }
             ModelMenu(models, ai.safeName, ai.safeUpcoming) { models = false }
+            // The chat covers the editor, so what the editor has to say shows here too.
+            com.reelcap.app.ui.components.MessagePill(
+                message, Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), onGone = vm::clearMessage,
+            )
         }
 
         // -------------------------------------------------------------------- composer, or the plan

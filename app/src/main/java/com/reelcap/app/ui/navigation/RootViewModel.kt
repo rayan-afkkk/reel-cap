@@ -38,6 +38,8 @@ object DebugNav {
     val tab = kotlinx.coroutines.flow.MutableStateFlow<com.reelcap.app.ui.components.Tab?>(null)
     /** Media to add as B-roll in the open editor. */
     val broll = kotlinx.coroutines.flow.MutableStateFlow<Uri?>(null)
+    /** Video to add as the next clip in the open editor (screenshot runs). */
+    val addClip = kotlinx.coroutines.flow.MutableStateFlow<Uri?>(null)
     /** Media to auto-place as B-roll in the open editor. */
     val autoBroll = kotlinx.coroutines.flow.MutableStateFlow<List<Uri>?>(null)
     /** Index of a motion graphic to jump to in the editor (screenshot runs). */

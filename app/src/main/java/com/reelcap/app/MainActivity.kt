@@ -182,6 +182,7 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra("debug_tab")?.let { name -> Tab.entries.firstOrNull { it.name.equals(name, true) }?.let { DebugNav.tab.value = it } }
         intent.getStringExtra("debug_panel")?.let { DebugNav.panel.value = it }
         intent.getStringExtra("debug_broll")?.let { DebugNav.broll.value = Uri.parse(it) }
+        intent.getStringExtra("debug_add_clip")?.let { DebugNav.addClip.value = Uri.parse(it) }
         if (intent.hasExtra("debug_step")) DebugNav.onboardingStep.value = intent.getIntExtra("debug_step", 0)
         // Back to what Settings says.
         if (intent.hasExtra("debug_theme_setting")) DebugNav.dark.value = null

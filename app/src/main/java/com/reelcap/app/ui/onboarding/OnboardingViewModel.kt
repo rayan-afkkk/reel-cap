@@ -35,9 +35,12 @@ class OnboardingViewModel @Inject constructor(
 
     /** Saves what the user told us in onboarding as their defaults. */
     fun applyAnswers(language: Language, script: ScriptMode, editStyle: com.reelcap.app.data.EditStyle, templateId: String) = viewModelScope.launch {
-        settings.setLanguage(language)
-        settings.setScript(script)
-        settings.setEditStyle(editStyle)
-        settings.setDefaultTemplate(templateId)
+        // Saved to the end, also when onboarding closes right after.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            settings.setLanguage(language)
+            settings.setScript(script)
+            settings.setEditStyle(editStyle)
+            settings.setDefaultTemplate(templateId)
+        }
     }
 }

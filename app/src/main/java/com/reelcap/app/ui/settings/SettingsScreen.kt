@@ -141,6 +141,11 @@ fun SettingsScreen(onOpenLegal: (LegalDoc) -> Unit, onOpenUsage: () -> Unit) {
                         subtitle = if (hasAi) "${vm.scenesLeft(used)} of ${Live.current.ai.scenes} AI scenes left this month" else "What you've used on your plan",
                         onClick = onOpenUsage,
                     )
+                    // On Pro: the one plan above theirs, which "Manage" (Google Play) can't show.
+                    if (isPro && !hasAi && Live.current.ai.on) {
+                        Divider()
+                        SRow(Lucide.Sparkles, "Add AI editing", subtitle = "Ask for a change and ${Live.current.ai.safeName} makes it", onClick = openPaywall)
+                    }
                 }
             }
 
