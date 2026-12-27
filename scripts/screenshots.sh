@@ -81,8 +81,9 @@ print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["end
 # ONLY=chat: just the AI chat's edits, seen on the video, then the shrunk build further down.
 # ONLY=scenes: just the full-screen scenes, in the editor and in an exported file, then the shrunk build.
 # ONLY=titles: just the words above the speaker, in the editor, the chat and an exported file, then the shrunk build.
+# ONLY=open: opens the editor again and again and says how often its preview came up black.
 ONLY=${ONLY:-}
-if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ]; then
+if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = open ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
   if [ "$ONLY" = titles ]; then
     # How videos are edited: the choice in Settings.
@@ -108,6 +109,24 @@ if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ]; then
   launch --es debug_open editor; sleep 6; launch --ez debug_close_ideas true; sleep 1
   # Open the same project again, as the full run does: the edits must still reach the editor on screen.
   launch --es debug_open editor; sleep 5; launch --ez debug_close_ideas true; sleep 1
+fi
+if [ "$ONLY" = open ]; then
+  # The brightest spot in the middle of the preview; a frame of the test video is never this dark.
+  bright() { adb exec-out screencap | python3 -c '
+import sys, struct
+d = sys.stdin.buffer.read(); w, h = struct.unpack("<II", d[:8]); o = len(d) - w * h * 4
+print(max(max(d[o + (y * w + x) * 4 : o + (y * w + x) * 4 + 3]) for y in range(h * 17 // 100, h * 26 // 100, 9) for x in range(w * 42 // 100, w * 58 // 100, 9)))' 2>/dev/null || echo 999; }
+  player_log() { timeout 20 adb logcat -d -v time | grep -iE "EdioPlayer|MediaCodec|CCodec|BufferQueue|TextureView|SurfaceTexture|goldfish|c2\." | tail -${2:-45} | cut -c1-210 | sed "s/^/OPENLOG $1 /"; }
+  black=0; opens=24
+  for i in $(seq 1 $opens); do
+    launch --es debug_tab projects; sleep 1.5; adb logcat -c || true
+    launch --es debug_open editor; sleep 6; b=$(bright)
+    if [ "$b" -lt 24 ]; then
+      black=$((black + 1)); shot open_black_$i 0; sleep 4; echo "OPEN $i black ($b), 4 s later $(bright)"
+      [ $black -le 3 ] && player_log "black$i"
+    else echo "OPEN $i fine ($b)"; [ $i = 2 ] && { shot open_fine_$i 0; player_log "fine$i"; }; fi
+  done
+  echo "OPEN black $black of $opens"
 fi
 if [ "$ONLY" = chat ]; then
   n=0
