@@ -45,3 +45,15 @@ ffmpeg -y -loglevel error \
   -map 0:v -map "[a]" -vf "scale=720:1280,format=yuv420p" -t 6 \
   -c:v libx264 -preset veryfast -c:a aac -b:a 128k -shortest "$DIR/music.mp4"
 echo "made music sample"
+
+# LONG=1: two minutes of the same talk the way a phone saves it (1080p, a lot of data) but with a frame to start from only
+# every ten seconds, as many apps export. Once as it is, and once with music under the voice.
+if [ -n "${LONG:-}" ]; then
+  ffmpeg -y -loglevel error -loop 1 -framerate 30 -i "$(dirname "$0")/speaker.jpg" -stream_loop -1 -i "$TMP/speech.wav" \
+    -vf "scale=1152:2048,crop=1080:1920:'36+36*sin(2*PI*t/9)':60,noise=alls=7:allf=t+u,format=yuv420p" -t 125 \
+    -c:v libx264 -preset ultrafast -b:v 14M -maxrate 18M -bufsize 18M -g 300 -keyint_min 300 -sc_threshold 0 -c:a aac -b:a 128k "$DIR/long.mp4"
+  ffmpeg -y -loglevel error -i "$DIR/long.mp4" -stream_loop -1 -i "$(dirname "$0")/test_music.m4a" \
+    -filter_complex "[1:a]volume=0.35[m];[0:a]aresample=44100[s];[s][m]amix=2:duration=first:normalize=0[a]" -map 0:v -map "[a]" -t 125 \
+    -c:v copy -c:a aac -b:a 128k "$DIR/long_music.mp4"
+  ls -la "$DIR/long.mp4" "$DIR/long_music.mp4"
+fi

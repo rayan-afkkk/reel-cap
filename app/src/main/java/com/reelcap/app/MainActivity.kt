@@ -224,6 +224,10 @@ class MainActivity : ComponentActivity() {
             )
         }
         intent.getStringExtra("debug_review_hash")?.let { com.reelcap.app.update.Live.override(com.reelcap.app.update.Live.current.copy(reviewCode = it)) }
+        // The editor with and without its light copy of the video, to compare the two on a long one.
+        if (intent.hasExtra("debug_smooth")) com.reelcap.app.update.Live.current.let { live ->
+            com.reelcap.app.update.Live.override(live.copy(flags = live.flags.copy(smoothPreview = intent.getBooleanExtra("debug_smooth", true))))
+        }
         // Pop-up designs the way they arrive in live.json, as base64 (ota/examples/popups.json in screenshot runs).
         intent.getStringExtra("debug_live_popups")?.let { b64 ->
             runCatching {

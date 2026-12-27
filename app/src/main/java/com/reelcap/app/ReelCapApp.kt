@@ -58,6 +58,8 @@ class ReelCapApp : Application(), Configuration.Provider {
             // Half-made exports from a run that was closed midway can be as big as the video itself.
             val dayAgo = System.currentTimeMillis() - 24 * 60 * 60_000L
             java.io.File(cacheDir, "export").listFiles { f -> f.lastModified() < dayAgo }?.forEach { it.deleteRecursively() }
+            // Light copies of videos nobody opened for two weeks; opening one makes a new copy.
+            java.io.File(cacheDir, "preview").listFiles { f -> f.lastModified() < dayAgo - 13 * 86_400_000L }?.forEach { it.delete() }
         }.start()
     }
 

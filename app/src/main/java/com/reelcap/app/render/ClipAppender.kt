@@ -72,6 +72,7 @@ class ClipAppender @Inject constructor(
     private val models: ModelManager,
     private val whisper: WhisperEngine,
     private val pauses: PauseFinder,
+    private val previewCopy: PreviewCopy,
 ) {
     /** [onProgress] gets 0..1 and what is happening, in words. Returns the updated, saved project. */
     suspend fun append(id: String, uri: Uri, onProgress: (Float, String) -> Unit): AppendResult = withContext(Dispatchers.Default) {
@@ -123,7 +124,7 @@ class ClipAppender @Inject constructor(
             // 3. Join the two videos into one.
             val joinFrom = if (musicRemoved) 0.35f else 0.15f
             onProgress(joinFrom, "Joining the videos")
-            join(repo.sourceFile(id), clip, joined, p0) { f -> onProgress(joinFrom + f * (0.6f - joinFrom), "Joining the videos") }
+            previewCopy.pausedFor { join(repo.sourceFile(id), clip, joined, p0) { f -> onProgress(joinFrom + f * (0.6f - joinFrom), "Joining the videos") } }
             val source = repo.sourceFile(id)
             val (newMs, w, h) = metadataOf(joined)
             val offset = p0.durationMs

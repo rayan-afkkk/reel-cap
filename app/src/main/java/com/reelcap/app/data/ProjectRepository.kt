@@ -174,6 +174,8 @@ class ProjectRepository @Inject constructor(
         writeLock.withLock {
             deleted += id
             dir(id).deleteRecursively()
+            // The light copy the editor played (render/PreviewCopy) goes with it.
+            File(context.cacheDir, "preview").listFiles { f -> f.name.startsWith("${id}_") }?.forEach { it.delete() }
             _projects.update { it?.filterNot { p -> p.id == id } }
         }
         Unit

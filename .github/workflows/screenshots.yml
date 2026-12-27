@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "home = only the tabs, usage page and an export, chat = only the AI chat edits, scenes = only the full-screen scenes, titles = only the words above the speaker, editor = every tool in the editor and the other screens around it, open = opens the editor 24 times looking for a black preview, each with the shrunk build (about 20 minutes); empty = everything"
+        description: "home = only the tabs, usage page and an export, chat = only the AI chat edits, scenes = only the full-screen scenes, titles = only the words above the speaker, editor = every tool in the editor and the other screens around it, open = opens the editor 24 times looking for a black preview, long = a 2 minute video through the editor, an export and the music remover, each with the shrunk build (about 20 minutes); empty = everything"
         default: ""
 
 concurrency:
@@ -44,7 +44,12 @@ jobs:
           # Test runs must not show up in the analytics dashboard.
           NO_CLOUD_ANALYTICS: "1"
 
+      - name: Check the shrunk build kept what native code needs
+        run: bash scripts/check_mapping.sh app/build/outputs/mapping/preview/mapping.txt
+
       - name: Make test video
+        env:
+          LONG: ${{ inputs.only == 'long' && '1' || '' }}
         run: |
           # A third-party apt source on the runner sometimes refuses (403); Ubuntu's own mirrors are enough.
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft*.sources || true

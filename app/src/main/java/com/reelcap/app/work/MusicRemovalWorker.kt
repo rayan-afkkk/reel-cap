@@ -91,6 +91,12 @@ class MusicRemovalWorker @AssistedInject constructor(
         val started = SystemClock.elapsedRealtime()
         val source = projects.sourceFile(projectId)
         val tmp = File(projects.dir(projectId), "source.voice.mp4")
+        // Android starts this again after the app was closed on it. If that keeps happening, stop instead of closing the app again.
+        if (runAttemptCount >= MAX_TRIES) {
+            tmp.delete()
+            Analytics.event("music_remove_gave_up")
+            return@withContext failure("Couldn't remove the music from this video.")
+        }
         try {
             runCatching { setForeground(foreground("Removing the music…", 0)) }
             if (!source.exists()) return@withContext failure("The video file is missing.")
@@ -112,7 +118,7 @@ class MusicRemovalWorker @AssistedInject constructor(
             val pcm = AudioDecoder.decode(source, VoiceIsolator.SAMPLE_RATE) { f -> p = 0.2f + f * 0.1f }
             p = 0.3f
 
-            // 3. Keep the voice.
+            // 3. Keep the voice (it takes the place of [pcm]).
             status = "Removing the music"
             val voice = VoiceIsolator(VoiceModels.vocals(applicationContext), VoiceModels.accompaniment(applicationContext)).use { iso ->
                 iso.isolate(pcm) { f -> p = 0.3f + f * 0.55f }
@@ -163,6 +169,7 @@ class MusicRemovalWorker @AssistedInject constructor(
     private fun failure(message: String): Result = Result.failure(workDataOf(KEY_ERROR to message))
 
     companion object {
+        private const val MAX_TRIES = 3
         const val KEY_PROJECT = "project"
         const val KEY_PROGRESS = "progress"
         const val KEY_STATUS = "status"

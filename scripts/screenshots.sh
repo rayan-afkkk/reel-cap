@@ -86,6 +86,7 @@ print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["end
 # ONLY=titles: just the words above the speaker, in the editor, the chat and an exported file, then the shrunk build.
 # ONLY=editor: every tool in the editor, used and checked in the saved project, then the screens around it and an export.
 # ONLY=open: opens the editor again and again and says how often its preview came up black.
+# ONLY=long: a 2 minute video in the editor and exported, then with music through the shrunk build's music remover.
 ONLY=${ONLY:-}
 if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = open ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
@@ -334,6 +335,44 @@ print("EDITS", sys.argv[1], "| clips", len(k), "length", sum(int((s["endMs"] - s
     ffmpeg -loglevel error -y -i "$MP4" -vf "fps=1,scale=270:-2,tile=10x5" -frames:v 1 "$OUT/e25_export_frames.png" && echo "shot e25_export_frames"
   else echo "EXPORT no file found"; fi
   timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -40 | sed 's/^/ERRLOG /' || true
+fi
+# ONLY=long: a 2 minute 1080p video in the editor, first playing the video itself, then its light copy, then an export.
+if [ "$ONLY" = long ]; then
+  play_log() { timeout 20 adb logcat -d -v time -s EdioPlayer:* | grep EdioPlayer | cut -c1-200 | sed "s/^/LONG $1: /"; }
+  # Plays 40 seconds, then drags the timeline about: the log says how long the picture stood still and where it got to.
+  play_test() {
+    launch --es debug_tab projects; sleep 2; launch --es debug_open editor; sleep 9; launch --ez debug_close_ideas true; sleep 1; back; sleep 2
+    launch --es debug_open editor; sleep 8; shot "$1_open" 0; clear_log
+    frames_start; tap_text "Play"; shot "$1_play_a" 8; shot "$1_play_b" 14; shot "$1_play_c" 14; frames "$1 playing"
+    tap_text "Pause"; sleep 1
+    frames_start; for _ in 1 2 3 4 5 6; do adb shell input swipe $((W * 80 / 100)) $((H * 66 / 100)) $((W * 20 / 100)) $((H * 66 / 100)) 700; done; frames "$1 scrubbing"
+    shot "$1_scrubbed" 2; play_log "$1"
+    timeout 20 adb shell dumpsys meminfo $PKG 2>/dev/null | grep -E "Java Heap|Native Heap|TOTAL PSS" | sed "s/^ */LONG $1 memory: /"
+  }
+  launch --ez debug_onboarding_done true --ez debug_unlock true --ez debug_smooth false --es debug_model tiny --es debug_consent allow; sleep 4
+  adb push long.mp4 /data/local/tmp/test.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/test.mp4
+  adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/test.mp4 files/inbox/'"; T0=$(date +%s)
+  launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/test.mp4"
+  for _ in $(seq 1 100); do
+    project_json | grep -q '"stage":"READY"' && { echo "LONG captioned after $(($(date +%s) - T0))s"; break; }
+    project_json | grep -q '"stage":"FAILED"' && { echo "processing failed, trying again"; tap_text "Try again" || tap_text "Retry"; }
+    sleep 5
+  done
+  pauses | cut -c1-300
+  play_test long1_video
+  # Now with the copy: it is made in the background once the editor is open.
+  launch --ez debug_smooth true; launch --es debug_tab projects; sleep 2; clear_log; launch --es debug_open editor; T0=$(date +%s)
+  for _ in $(seq 1 120); do timeout 20 adb logcat -d -s EdioPlayer:* | grep -qE "copy of|No preview copy" && break; sleep 5; done
+  echo "LONG copy after $(($(date +%s) - T0))s"; play_log copy; sleep 2
+  play_test long2_copy
+  # The export takes the video itself, in full quality.
+  clear_log; launch --es debug_tab projects; sleep 1; launch --es debug_open export; sleep 5; tap_text "Export video"; T0=$(date +%s); shot long3_export 20
+  for _ in $(seq 1 150); do project_json | grep -q '"status":"EXPORTED"' && { echo "LONG exported after $(($(date +%s) - T0))s"; break; }; sleep 5; done
+  shot long3_export_done 3
+  mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
+  MP4=$(find export -name '*.mp4' | head -1)
+  if [ -n "$MP4" ]; then ffprobe -v error -show_entries stream=codec_type,width,height,duration:format=duration,bit_rate -of compact "$MP4" | sed 's/^/EXPORT /'; else echo "EXPORT no file found"; fi
+  timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -30 | sed 's/^/ERRLOG /' || true
 fi
 # ONLY=home: the tabs, on the free plan and with everything on, then the usage page.
 if [ "$ONLY" = home ]; then
@@ -730,6 +769,28 @@ if [ -f "$PREVIEW_APK" ]; then
     shot 94_preview_processing 0
     pstart --es debug_open editor; shot 95_preview_editor 8
     pstart --ez debug_close_ideas true; sleep 1; pstart --es debug_panel Style; shot 96_preview_style 3
+  fi
+  # The music remover: its engine is the part of the app that broke in the shrunk build only.
+  MUSIC=music.mp4; [ "$ONLY" = long ] && MUSIC=long_music.mp4
+  if [ -f $MUSIC ]; then
+    adb push $MUSIC /sdcard/Movies/withmusic.mp4 >/dev/null
+    adb shell content call --uri content://media --method scan_file --arg /sdcard/Movies/withmusic.mp4 >/dev/null 2>&1 || true; sleep 2
+    VID=$(adb shell "content query --uri content://media/external/video/media --projection _id --where \"_display_name='withmusic.mp4'\"" 2>/dev/null | grep -o '_id=[0-9]*' | tail -1 | cut -d= -f2)
+    V="content://media/external/video/media/$VID"; echo "PREVIEW music video $VID"
+    pstart --es debug_tab home; sleep 2; clear_log
+    adb shell am start -n "$PPKG/com.reelcap.app.MainActivity" -a android.intent.action.SEND -d "$V" -t video/mp4 \
+      --grant-read-uri-permission --eu android.intent.extra.STREAM "$V" >/dev/null
+    ui() { adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "$1"; }
+    for _ in $(seq 1 40); do ui "Remove music" && { echo "PREVIEW music found"; break; }; sleep 4; done
+    shot 97_preview_music 1; tap_text "Remove music"; T0=$(date +%s); shot 97b_preview_removing 15
+    for _ in $(seq 1 150); do
+      adb shell pidof "$PPKG" >/dev/null || { echo "PREVIEW closed while removing the music"; break; }
+      ui "Open in editor" && { echo "PREVIEW music removed and captioned after $(($(date +%s) - T0))s"; break; }
+      sleep 5
+    done
+    shot 98_preview_music_removed 1; timeout 20 adb logcat -d -s EdioMusic:* | grep EdioMusic | tail -8 | sed 's/^/PREVIEW /'
+    pstart --es debug_open editor; sleep 8; tap_text "Edit summary" >/dev/null; back; sleep 1; pstart --es debug_open editor; sleep 6
+    tap_text "Play"; shot 99_preview_music_editor 6; timeout 20 adb logcat -d -v time -s EdioPlayer:* | grep EdioPlayer | cut -c1-200 | tail -20 | sed 's/^/PREVIEW /'
   fi
   timeout 20 adb logcat -d -b crash > "$OUT/preview-crash-log.txt" || true
   echo "CRASHES preview: $(grep -c 'FATAL EXCEPTION\|Fatal signal' "$OUT/preview-crash-log.txt" || true)"

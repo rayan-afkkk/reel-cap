@@ -57,6 +57,7 @@ class ProcessingWorker @AssistedInject constructor(
     private val models: ModelManager,
     private val whisper: WhisperEngine,
     private val pauses: PauseFinder,
+    private val previewCopy: com.reelcap.app.render.PreviewCopy,
 ) : CoroutineWorker(context, params) {
 
     private val projectId = inputData.getString(KEY_PROJECT)!!
@@ -98,6 +99,11 @@ class ProcessingWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.Default) {
         val started = android.os.SystemClock.elapsedRealtime()
+        // Android starts this again after the app was closed on it. If that keeps happening, stop instead of closing the app again.
+        if (runAttemptCount >= MAX_TRIES) {
+            com.reelcap.app.analytics.Analytics.event("captions_gave_up")
+            return@withContext fail("Edio kept stopping on this video. Try a shorter clip, or pick Fast caption quality in Settings.")
+        }
         try {
             runCatching { setForeground(foreground("Preparing your reel…", 0)) }
             val s = settings.current()
@@ -143,6 +149,9 @@ class ProcessingWorker @AssistedInject constructor(
                 return@withContext Result.failure(workDataOf(KEY_ERROR to MUSIC_MESSAGE))
             }
 
+            // The light copy the editor plays is made while the captions are written.
+            previewCopy.start(project)
+
             // 1. Word timings
             project = projects.load(projectId) ?: return@withContext Result.failure()
             val words = if (pcm.size < AudioDecoder.SAMPLE_RATE / 2) {
@@ -181,9 +190,11 @@ class ProcessingWorker @AssistedInject constructor(
             val silences = pauses.listen(projectId, pcm, strength)
                 .pauses(project.tightPacing, strength, made.words, PauseFinder.pacing(), project.durationMs)
             android.util.Log.i("EdioPauses", "${silences.size} pauses, ${silences.sumOf { it.durationMs }} ms of ${project.durationMs}")
+            // Most of it is done by now. A long video on a slow phone goes on without it: the editor changes over when it's ready.
+            previewCopy.await(projectId, (project.durationMs / 2).coerceIn(8_000, 45_000)) { f -> publish(2, f, "Getting the preview ready") }
             // Where the speaker's face is, so pop-ups stay off it. Nice to have: never fails the video.
             val head = try {
-                com.reelcap.app.render.SubjectTracker.head(projects.sourceFile(projectId), project.durationMs, project.displayWidth, project.displayHeight)
+                com.reelcap.app.render.SubjectTracker.head(previewCopy.best(projectId), project.durationMs, project.displayWidth, project.displayHeight)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -288,6 +299,7 @@ class ProcessingWorker @AssistedInject constructor(
     }
 
     companion object {
+        private const val MAX_TRIES = 3
         const val KEY_PROJECT = "project"
         const val KEY_STEP = "step"
         const val KEY_PROGRESS = "progress"

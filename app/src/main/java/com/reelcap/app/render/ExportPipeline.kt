@@ -49,6 +49,24 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
 
+/** Frames a second in a video file, or 0 when it doesn't say. */
+internal fun frameRateOf(file: File): Float {
+    val ex = android.media.MediaExtractor()
+    return try {
+        ex.setDataSource(file.absolutePath)
+        (0 until ex.trackCount).map { ex.getTrackFormat(it) }
+            .firstOrNull { it.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+            ?.let { f ->
+                if (!f.containsKey(android.media.MediaFormat.KEY_FRAME_RATE)) 0f
+                else try { f.getInteger(android.media.MediaFormat.KEY_FRAME_RATE).toFloat() } catch (_: ClassCastException) { f.getFloat(android.media.MediaFormat.KEY_FRAME_RATE) }
+            } ?: 0f
+    } catch (_: Exception) {
+        0f
+    } finally {
+        ex.release()
+    }
+}
+
 class ExportFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 @Singleton
@@ -56,6 +74,7 @@ class ExportPipeline @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: ProjectRepository,
     private val fonts: CaptionFonts,
+    private val previewCopy: PreviewCopy,
 ) {
 
     /** Output frame size for a project at [resolution]. Always even. */
@@ -82,7 +101,9 @@ class ExportPipeline @Inject constructor(
      * Renders [p] to an MP4 and saves it to Movies/ReelCap. Returns the MediaStore uri.
      * Falls back to 1080p once if the device encoder refuses the requested size.
      */
-    suspend fun export(p: Project, onProgress: (Float) -> Unit): Uri {
+    suspend fun export(p: Project, onProgress: (Float) -> Unit): Uri = previewCopy.pausedFor { exportNow(p, onProgress) }
+
+    private suspend fun exportNow(p: Project, onProgress: (Float) -> Unit): Uri {
         // The reel is written to the cache, then copied to the gallery: it needs room twice.
         val need = estimateBytes(p, p.export.resolution, p.export.fps, p.audio.keepOriginal) * 2 + 64L * 1024 * 1024
         val free = runCatching { context.cacheDir.usableSpace }.getOrDefault(Long.MAX_VALUE)
@@ -252,7 +273,7 @@ class ExportPipeline @Inject constructor(
         }
         // Only drop frames when the source is actually faster than the target. The adaptive
         // dropper fails on some GPUs (GL 0x506), so use the fixed-ratio one after Presentation.
-        val sourceFps = sourceFrameRate(repo.sourceFile(p.id))
+        val sourceFps = frameRateOf(repo.sourceFile(p.id))
         if (sourceFps > 0f && p.export.fps < sourceFps - 1f) {
             video += FrameDropEffect.createSimpleFrameDropEffect(sourceFps, p.export.fps.toFloat())
         }
@@ -388,23 +409,6 @@ class ExportPipeline @Inject constructor(
             (0 until ex.trackCount).any { ex.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
         } catch (_: Exception) {
             true
-        } finally {
-            ex.release()
-        }
-    }
-
-    private fun sourceFrameRate(file: File): Float {
-        val ex = android.media.MediaExtractor()
-        return try {
-            ex.setDataSource(file.absolutePath)
-            (0 until ex.trackCount).map { ex.getTrackFormat(it) }
-                .firstOrNull { it.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true }
-                ?.let { f ->
-                    if (!f.containsKey(android.media.MediaFormat.KEY_FRAME_RATE)) 0f
-                    else try { f.getInteger(android.media.MediaFormat.KEY_FRAME_RATE).toFloat() } catch (_: ClassCastException) { f.getFloat(android.media.MediaFormat.KEY_FRAME_RATE) }
-                } ?: 0f
-        } catch (_: Exception) {
-            0f
         } finally {
             ex.release()
         }

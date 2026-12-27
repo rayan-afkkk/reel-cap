@@ -275,6 +275,8 @@ data class LiveConfig(
         val titles: Boolean = true,
         /** Off stops Spark drawing new full-screen scenes from scratch; ones already in a video stay. */
         val drawnScenes: Boolean = true,
+        /** Off lets the editor play the video itself instead of a light copy (see [com.reelcap.app.render.PreviewCopy]). */
+        val smoothPreview: Boolean = true,
         val updatePrompts: Boolean = true,
         /** Off stops sending anonymous usage to the dashboard (events wait on the phone). */
         val cloudAnalytics: Boolean = true,

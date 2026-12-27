@@ -27,71 +27,12 @@ class VoiceIsolator(vocalsModel: File, accompanimentModel: File) : AutoCloseable
     private val vocals = env.createSession(vocalsModel.absolutePath, options)
     private val accompaniment = env.createSession(accompanimentModel.absolutePath, options)
 
-    /** [pcm] is 44.1 kHz mono; returns the voice alone, same length, levelled. */
-    suspend fun isolate(pcm: FloatArray, onProgress: (Float) -> Unit): FloatArray {
-        val n = pcm.size
-        val padded = FloatArray(n + N) // N/2 of silence on each side, like a centred transform
-        System.arraycopy(pcm, 0, padded, N / 2, n)
-        val frames = 1 + (padded.size - N) / HOP
-        val out = FloatArray(padded.size + N)
-        val weight = FloatArray(padded.size + N)
-        val segments = (frames + SEG - 1) / SEG
-
-        val re = FloatArray(N)
-        val im = FloatArray(N)
-        // One segment at a time: SEG frames of spectra in, masks out, back to sound by overlap-add.
-        val specRe = Array(SEG) { FloatArray(BINS) }
-        val specIm = Array(SEG) { FloatArray(BINS) }
-        val input = FloatArray(2 * SEG * MODEL_BINS)
-        for (s in 0 until segments) {
-            currentCoroutineContext().ensureActive()
-            val first = s * SEG
-            val count = min(SEG, frames - first)
-            input.fill(0f)
-            for (f in 0 until count) {
-                val start = (first + f) * HOP
-                for (k in 0 until N) { re[k] = padded[start + k] * WINDOW[k]; im[k] = 0f }
-                fft(re, im, false)
-                for (b in 0 until BINS) { specRe[f][b] = re[b]; specIm[f][b] = im[b] }
-                for (b in 0 until MODEL_BINS) {
-                    val mag = sqrt(re[b] * re[b] + im[b] * im[b])
-                    input[f * MODEL_BINS + b] = mag // channel 0
-                    input[SEG * MODEL_BINS + f * MODEL_BINS + b] = mag // channel 1: same (mono)
-                }
-            }
-            val v = run(vocals, input)
-            val a = run(accompaniment, input)
-            for (f in 0 until count) {
-                // Soft ratio mask from both estimates (averaged over the two identical channels), sharpened.
-                val mask = FloatArray(BINS)
-                for (b in 0 until MODEL_BINS) {
-                    val i0 = f * MODEL_BINS + b
-                    val i1 = SEG * MODEL_BINS + i0
-                    val vv = (v[i0] * v[i0] + v[i1] * v[i1]) / 2f
-                    val aa = (a[i0] * a[i0] + a[i1] * a[i1]) / 2f
-                    val m = (vv + EPS / 2) / (vv + aa + EPS)
-                    mask[b] = m * m
-                }
-                for (b in MODEL_BINS until BINS) mask[b] = mask[MODEL_BINS - 1]
-                // Back to sound: masked spectrum, conjugate-symmetric, inverse transform, windowed overlap-add.
-                for (b in 0 until BINS) { re[b] = specRe[f][b] * mask[b]; im[b] = specIm[f][b] * mask[b] }
-                for (b in 1 until N / 2) { re[N - b] = re[b]; im[N - b] = -im[b] }
-                fft(re, im, true)
-                val start = (first + f) * HOP
-                for (k in 0 until N) {
-                    out[start + k] += re[k] * WINDOW[k]
-                    weight[start + k] += WINDOW[k] * WINDOW[k]
-                }
-            }
-            onProgress((s + 1f) / segments)
-        }
-        val voice = FloatArray(n)
-        for (i in 0 until n) {
-            val w = weight[i + N / 2]
-            voice[i] = if (w > 1e-6f) out[i + N / 2] / w else 0f
-        }
-        return level(voice)
-    }
+    /**
+     * [pcm] is 44.1 kHz mono. The voice alone, levelled, takes its place in the same array: a long video's sound is
+     * tens of megabytes, too much to keep several copies of.
+     */
+    suspend fun isolate(pcm: FloatArray, onProgress: (Float) -> Unit): FloatArray =
+        level(keepVoice(pcm, onProgress) { input -> run(vocals, input) to run(accompaniment, input) })
 
     private fun run(session: OrtSession, input: FloatArray): FloatArray {
         OnnxTensor.createTensor(env, FloatBuffer.wrap(input), longArrayOf(2, 1, SEG.toLong(), MODEL_BINS.toLong())).use { x ->
@@ -118,6 +59,81 @@ class VoiceIsolator(vocalsModel: File, accompanimentModel: File) : AutoCloseable
         private const val SEG = 512
         private const val EPS = 1e-10f
         private val WINDOW = FloatArray(N) { (0.5 - 0.5 * cos(2 * PI * it / N)).toFloat() }
+
+        /**
+         * Splits [pcm] with [split] (one segment's spectrum in, the voice's and the rest's out) and writes the voice
+         * over it. A segment only needs sound from its own start on, and what it finishes lies before that, so nothing
+         * is overwritten that is still to be read; what the next one adds to waits in a small tail.
+         */
+        suspend fun keepVoice(pcm: FloatArray, onProgress: (Float) -> Unit, split: (FloatArray) -> Pair<FloatArray, FloatArray>): FloatArray {
+            val n = pcm.size
+            val frames = 1 + n / HOP // N/2 of silence on each side, like a centred transform
+            val segments = (frames + SEG - 1) / SEG
+            val re = FloatArray(N)
+            val im = FloatArray(N)
+            // One segment at a time: SEG frames of spectra in, masks out, back to sound by overlap-add.
+            val specRe = Array(SEG) { FloatArray(BINS) }
+            val specIm = Array(SEG) { FloatArray(BINS) }
+            val input = FloatArray(2 * SEG * MODEL_BINS)
+            val mask = FloatArray(BINS)
+            val span = SEG * HOP
+            val out = FloatArray(span + N)
+            val weight = FloatArray(span + N)
+            for (s in 0 until segments) {
+                currentCoroutineContext().ensureActive()
+                val first = s * SEG
+                val count = min(SEG, frames - first)
+                val base = first * HOP - N / 2 // where this segment starts in [pcm]
+                input.fill(0f)
+                for (f in 0 until count) {
+                    val start = base + f * HOP
+                    for (k in 0 until N) {
+                        val i = start + k
+                        re[k] = if (i in 0 until n) pcm[i] * WINDOW[k] else 0f
+                        im[k] = 0f
+                    }
+                    fft(re, im, false)
+                    for (b in 0 until BINS) { specRe[f][b] = re[b]; specIm[f][b] = im[b] }
+                    for (b in 0 until MODEL_BINS) {
+                        val mag = sqrt(re[b] * re[b] + im[b] * im[b])
+                        input[f * MODEL_BINS + b] = mag // channel 0
+                        input[SEG * MODEL_BINS + f * MODEL_BINS + b] = mag // channel 1: same (mono)
+                    }
+                }
+                val (v, a) = split(input)
+                for (f in 0 until count) {
+                    // Soft ratio mask from both estimates (averaged over the two identical channels), sharpened.
+                    for (b in 0 until MODEL_BINS) {
+                        val i0 = f * MODEL_BINS + b
+                        val i1 = SEG * MODEL_BINS + i0
+                        val vv = (v[i0] * v[i0] + v[i1] * v[i1]) / 2f
+                        val aa = (a[i0] * a[i0] + a[i1] * a[i1]) / 2f
+                        val m = (vv + EPS / 2) / (vv + aa + EPS)
+                        mask[b] = m * m
+                    }
+                    for (b in MODEL_BINS until BINS) mask[b] = mask[MODEL_BINS - 1]
+                    // Back to sound: masked spectrum, conjugate-symmetric, inverse transform, windowed overlap-add.
+                    for (b in 0 until BINS) { re[b] = specRe[f][b] * mask[b]; im[b] = specIm[f][b] * mask[b] }
+                    for (b in 1 until N / 2) { re[N - b] = re[b]; im[N - b] = -im[b] }
+                    fft(re, im, true)
+                    val start = f * HOP
+                    for (k in 0 until N) {
+                        out[start + k] += re[k] * WINDOW[k]
+                        weight[start + k] += WINDOW[k] * WINDOW[k]
+                    }
+                }
+                // Everything before the next segment's first frame is finished; after the last one, all of it is.
+                val done = if (s == segments - 1) out.size else span
+                for (k in 0 until done) {
+                    val i = base + k
+                    if (i in 0 until n) pcm[i] = if (weight[k] > 1e-6f) out[k] / weight[k] else 0f
+                }
+                System.arraycopy(out, span, out, 0, N); out.fill(0f, N, out.size)
+                System.arraycopy(weight, span, weight, 0, N); weight.fill(0f, N, weight.size)
+                onProgress((s + 1f) / segments)
+            }
+            return pcm
+        }
 
         /** Brings speech up to a steady level (about -20 dBFS), never clipping. */
         fun level(x: FloatArray): FloatArray {

@@ -14,7 +14,10 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** Writes a copy of a video with its sound replaced: the picture is copied as is, the new sound is encoded to AAC. */
+/**
+ * Writes a copy of a video with its sound replaced: the picture is copied as is, the new sound is encoded to AAC. The two
+ * are written side by side: with all the sound at the end of the file, playing a long video meant jumping back and forth.
+ */
 object AudioReplacer {
     suspend fun replace(video: File, pcm: FloatArray, sampleRate: Int, out: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
         val extractor = MediaExtractor()
@@ -89,6 +92,14 @@ object AudioReplacer {
             var buf = ByteBuffer.allocate(vFormat.takeIf { it.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE) }?.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE)?.coerceAtLeast(1 shl 20) ?: (4 shl 20))
             val vInfo = MediaCodec.BufferInfo()
             val durationUs = if (vFormat.containsKey(MediaFormat.KEY_DURATION)) vFormat.getLong(MediaFormat.KEY_DURATION) else 0L
+            var next = 0
+            fun soundUpTo(us: Long) {
+                while (next < packets.size && packets[next].second.presentationTimeUs <= us) {
+                    val (bytes, i) = packets[next++]
+                    if (i.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 && i.size == 0) continue
+                    muxer.writeSampleData(muxAudio, ByteBuffer.wrap(bytes), i)
+                }
+            }
             while (true) {
                 currentCoroutineContext().ensureActive()
                 // Some phones record key frames bigger than the file says (4K, high bitrate): make room and read again.
@@ -104,15 +115,13 @@ object AudioReplacer {
                 }
                 if (size < 0) break
                 val keyFrame = extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+                soundUpTo(extractor.sampleTime)
                 vInfo.set(0, size, extractor.sampleTime, if (keyFrame) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                 muxer.writeSampleData(muxVideo, buf, vInfo)
                 if (durationUs > 0) onProgress(0.7f + 0.3f * (extractor.sampleTime.toFloat() / durationUs).coerceIn(0f, 1f))
                 extractor.advance()
             }
-            for ((bytes, i) in packets) {
-                if (i.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0 && i.size == 0) continue
-                muxer.writeSampleData(muxAudio, ByteBuffer.wrap(bytes), i)
-            }
+            soundUpTo(Long.MAX_VALUE)
             muxer.stop()
             onProgress(1f)
         } finally {

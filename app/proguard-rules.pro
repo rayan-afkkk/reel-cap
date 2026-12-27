@@ -3,6 +3,10 @@
 -keep interface com.reelcap.app.whisper.WhisperLib$ProgressListener { *; }
 -keepclasseswithmembernames class * { native <methods>; }
 
+# The music remover's engine makes its objects from native code, by name, and ships no rules of its own: renamed, the
+# app closed the moment music was being removed. scripts/check_mapping.sh stops a build where these get renamed.
+-keep class ai.onnxruntime.** { *; }
+
 # kotlinx.serialization brings its own rules; these only quiet it. Saved names (projects, live config)
 # are fixed when the app is compiled, so classes can be renamed safely.
 -keepattributes *Annotation*, InnerClasses

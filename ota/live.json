@@ -10,6 +10,7 @@
     "scenes": true,
     "titles": true,
     "drawnScenes": true,
+    "smoothPreview": true,
     "updatePrompts": true,
     "cloudAnalytics": true,
     "guard": true

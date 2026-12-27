@@ -124,6 +124,7 @@ class EditorViewModel @Inject constructor(
     private val clipAppender: com.reelcap.app.render.ClipAppender,
     private val pauses: com.reelcap.app.audio.PauseFinder,
     private val frameSaver: com.reelcap.app.render.FrameSaver,
+    private val previewCopy: com.reelcap.app.render.PreviewCopy,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
 
@@ -148,7 +149,13 @@ class EditorViewModel @Inject constructor(
     private val undo = ArrayDeque<Project>()
     private val redo = ArrayDeque<Project>()
     private var saveJob: Job? = null
-    private var playlistKey: List<Segment>? = null
+    /** What the player has now: the file, and the parts of it. */
+    private var playlistKey: Pair<java.io.File, List<Segment>>? = null
+    /** The light copy of the video was finished while it played: it changes over at the next pause. */
+    private var copyWaiting = false
+    private var copyErrors = 0
+    /** Since when the player has been waiting for the video, while it should be playing. */
+    private var waitingSince = 0L
 
     private var playerRetries = 0
     /** The preview has a new surface. While paused it gets one single frame, and a phone can lose that one: it stayed
@@ -168,6 +175,7 @@ class EditorViewModel @Inject constructor(
             true,
         )
         .setHandleAudioBecomingNoisy(true)
+        .setLoadControl(com.reelcap.app.render.readAhead(32))
         .build().apply {
         addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
@@ -180,6 +188,14 @@ class EditorViewModel @Inject constructor(
             // Phones take the video decoder back when another app needs it (the camera, a call): start it again where it was.
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 android.util.Log.w("EdioPlayer", "Preview stopped: ${error.errorCodeName}", error)
+                // The light copy is gone (the cache was cleared) or won't play here: the video itself takes over.
+                val file = playlistKey?.first
+                if (file != null && previewCopy.isCopy(file) && (++copyErrors > 1 || !file.exists())) {
+                    copyErrors = 0
+                    previewCopy.refuse(file)
+                    _state.value.project?.let { updatePlaylist(it, editedPosition()); syncClip() }
+                    return
+                }
                 if (playerRetries >= 3) {
                     this@EditorViewModel.pause()
                     _message.value = "The preview stopped. Press play to try again."
@@ -188,8 +204,12 @@ class EditorViewModel @Inject constructor(
                 playerRetries++
                 viewModelScope.launch { delay(300L * playerRetries); wakePlayer() }
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (cardJob?.isActive != true) _playing.value = isPlaying }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (cardJob?.isActive != true) _playing.value = isPlaying
+                android.util.Log.i("EdioPlayer", "${if (isPlaying) "plays" else "stands"} at ${editedPosition()} ms")
+            }
             override fun onPlaybackStateChanged(state: Int) {
+                noteWaiting(state)
                 if (state != Player.STATE_ENDED) return
                 // With an end card, play on into it; otherwise go back to the start.
                 val map = _state.value.timeMap
@@ -200,12 +220,31 @@ class EditorViewModel @Inject constructor(
         })
     }
 
+    init {
+        player.addAnalyticsListener(object : androidx.media3.exoplayer.analytics.AnalyticsListener {
+            override fun onDroppedVideoFrames(eventTime: androidx.media3.exoplayer.analytics.AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+                android.util.Log.i("EdioPlayer", "dropped $droppedFrames frames in $elapsedMs ms")
+            }
+        })
+    }
+
     /** Second, always-muted player that shows B-roll video clips in the preview. */
-    val brollPlayer: ExoPlayer = ExoPlayer.Builder(context).build().apply {
+    val brollPlayer: ExoPlayer = ExoPlayer.Builder(context).setLoadControl(com.reelcap.app.render.readAhead(16)).build().apply {
         volume = 0f
         repeatMode = Player.REPEAT_MODE_OFF
     }
     private var brollLoaded: String? = null
+
+    /** Keeps count of the moments the preview stood still, so a phone that struggles shows up in the numbers. */
+    private fun noteWaiting(state: Int) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (state == Player.STATE_BUFFERING && player.playWhenReady) { waitingSince = now; return }
+        if (state != Player.STATE_READY || waitingSince == 0L) return
+        val ms = now - waitingSince
+        waitingSince = 0L
+        android.util.Log.i("EdioPlayer", "waited $ms ms at part ${player.currentMediaItemIndex}, copy ${previewCopy.isCopy(playlistKey?.first)}")
+        if (ms >= 500) com.reelcap.app.analytics.Analytics.timing("Preview waits", ms)
+    }
 
     private val _brollThumbs = MutableStateFlow<Map<String, ImageBitmap>>(emptyMap())
     val brollThumbs: StateFlow<Map<String, ImageBitmap>> = _brollThumbs.asStateFlow()
@@ -301,6 +340,8 @@ class EditorViewModel @Inject constructor(
                 p = p.copy(graphics = com.reelcap.app.data.PopupDesigns.dress((base + com.reelcap.app.caption.TopicDetector.detect(words, base)).sortedBy { it.atMs }, p.id), graphicsDetected = true, topicsDetected = true)
             }
             apply(p.withDerived(), pushHistory = false, save = needsGraphics)
+            launch { previewCopy.made.collect { useCopy() } }
+            previewCopy.start(p)
             // Chat answers that finished while the editor was closed (or arrive while it's open) land here.
             launch { chatStore.requests(id).collect { list -> list.filter { it.state == com.reelcap.app.smart.ChatState.DONE && !it.applied }.forEach { applyChat(it) } } }
             chatRunner.kick(id) // anything left waiting when the app last closed
@@ -399,6 +440,16 @@ class EditorViewModel @Inject constructor(
         cardJob = null
         player.pause()
         _playing.value = false
+        if (copyWaiting) useCopy()
+    }
+
+    /** Changes over to the light copy of the video when there is one, at the same spot. */
+    private fun useCopy() {
+        val p = _state.value.project ?: return
+        copyWaiting = moving
+        if (copyWaiting) return
+        updatePlaylist(p, editedPosition())
+        syncClip()
     }
 
     /**
@@ -440,9 +491,10 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun updatePlaylist(p: Project, keepPositionEdited: Long?) {
-        if (playlistKey == p.keepSegments) return
-        playlistKey = p.keepSegments
-        val uri = Uri.fromFile(repo.sourceFile(p.id))
+        val key = previewCopy.best(p.id) to p.keepSegments
+        if (playlistKey == key) return
+        playlistKey = key
+        val uri = Uri.fromFile(key.first)
         val items = p.keepSegments.map { s ->
             MediaItem.Builder()
                 .setUri(uri)
@@ -942,6 +994,7 @@ class EditorViewModel @Inject constructor(
                 player.stop()
                 player.clearMediaItems()
                 apply(next, pushHistory = false, save = false)
+                previewCopy.start(next)
                 next.clips().firstOrNull { it.startMs == before }?.let { c ->
                     _state.value = _state.value.copy(selectedClip = c, selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedCard = null)
                     _state.value.timeMap.rangeOf(c.startMs, c.endMs)?.let { seekEdited(it.first) }
@@ -1214,7 +1267,7 @@ class EditorViewModel @Inject constructor(
             if (track == null) {
                 _faceProgress.value = 0f
                 track = try {
-                    com.reelcap.app.render.SubjectTracker.track(repo.sourceFile(id), p0.durationMs, p0.displayWidth, p0.displayHeight) { f -> _faceProgress.value = f }
+                    com.reelcap.app.render.SubjectTracker.track(previewCopy.best(id), p0.durationMs, p0.displayWidth, p0.displayHeight) { f -> _faceProgress.value = f }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1875,7 +1928,7 @@ class EditorViewModel @Inject constructor(
             val t0 = android.os.SystemClock.elapsedRealtime()
             try {
                 val track = com.reelcap.app.render.SubjectTracker.track(
-                    repo.sourceFile(id), p.durationMs, p.displayWidth, p.displayHeight,
+                    previewCopy.best(id), p.durationMs, p.displayWidth, p.displayHeight,
                 ) { f -> _followProgress.value = f }
                 apply(_state.value.project?.copy(track = track) ?: return@launch, pushHistory = false)
                 com.reelcap.app.analytics.Analytics.timing("Camera follow", android.os.SystemClock.elapsedRealtime() - t0)
@@ -1906,7 +1959,7 @@ class EditorViewModel @Inject constructor(
     // ------------------------------------------------------------ filmstrip
 
     private fun loadFilmstrip(p: Project) {
-        val file = repo.sourceFile(p.id)
+        val file = previewCopy.best(p.id)
         if (!file.exists() || p.durationMs <= 0) return
         val count = (p.durationMs / 1500).toInt().coerceIn(6, 48)
         val r = MediaMetadataRetriever()
