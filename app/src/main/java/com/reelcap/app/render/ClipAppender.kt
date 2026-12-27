@@ -280,7 +280,6 @@ class ClipAppender @Inject constructor(
             if (w == 0 || h == 0) throw UserFacingException("This file isn't a video Edio can add.")
             if (rot % 180 == 0) Triple(ms, w, h) else Triple(ms, h, w)
         } catch (e: RuntimeException) {
-            if (e is UserFacingException) throw e
             throw UserFacingException("This file isn't a video Edio can add.", e)
         } finally {
             r.release()
