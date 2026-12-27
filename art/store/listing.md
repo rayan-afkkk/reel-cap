@@ -34,6 +34,8 @@ CAPTIONS THAT POP
 
 A REAL EDIT, AUTOMATICALLY
 • Silent gaps and filler words ("um", "uh") cut out so the video moves fast
+• Two editing styles: big titles over your head, or pop-up cards and icons
+• Titles that write themselves from what you say, word by word
 • Zoom punches and camera moves on the moments that matter
 • Animated pop-ups for numbers, lists, steps, quotes and topics you mention
 • Camera follow keeps you in frame when you move
@@ -115,11 +117,12 @@ Category: **Utility, Productivity, Communication or Other**. Answer **No** to vi
 ## Release notes for this version (max 500)
 
 ```
-• New Settings, easier to read and change
-• Pick your caption style by how it looks
-• New first-run tour and plans page
-• More caption languages to choose from
-• The preview is steadier, and pop-ups stay off your face
+• New: big titles land over your head as you say the key words
+• Choose how your videos are edited: Big titles or Pop-ups
+• Full-screen scenes for numbers, lists and steps
+• New home screen and menu
+• See your weekly videos and AI use in Settings
+• New Settings and caption styles, easier to pick from
 • Fixes and speed-ups
 ```
 
