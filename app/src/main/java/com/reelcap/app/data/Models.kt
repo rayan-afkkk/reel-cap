@@ -641,6 +641,12 @@ data class Project(
     /** The edited timeline: cards, cuts and speeds. */
     fun timeMap(): TimeMap = TimeMap(keepSegments, leadMs, tailMs)
 
+    /** The pauses inside the trimmed part, each only as far as it lies in there. */
+    fun pausesInTrim(): List<Segment> {
+        val t = trim ?: return silences
+        return silences.mapNotNull { s -> Segment(maxOf(s.startMs, t.startMs), minOf(s.endMs, t.endMs)).takeIf { it.endMs > it.startMs } }
+    }
+
     /** Recomputes [keepSegments] from trim and silences. */
     fun withDerived(): Project = copy(keepSegments = computeKeepSegments())
 

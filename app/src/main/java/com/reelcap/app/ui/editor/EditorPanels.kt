@@ -215,13 +215,14 @@ fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss
             TrimStrip(frames, project.durationMs, range, onChange = { range = it }) { vm.setTrim(range.first, range.last) }
         }
         VSpacer(12.dp)
-        val removed = project.durationMs - project.videoEditedMs - ((project.trim?.let { project.durationMs - it.durationMs }) ?: 0)
+        val pauses = remember(project.silences, project.trim) { project.pausesInTrim() }
+        val pausesName = if (pauses.size == 1) "pause" else "pauses"
         ListRow(
             Lucide.Scissors, "Cut silences",
             subtitle = when {
-                project.silences.isEmpty() -> "No pauses found"
-                project.cutSilences -> "${project.silences.size} ${if (project.silences.size == 1) "pause" else "pauses"} cut · ${"%.1f".format(removed.coerceAtLeast(0) / 1000f)} s shorter"
-                else -> "${project.silences.size} ${if (project.silences.size == 1) "pause" else "pauses"} found"
+                pauses.isEmpty() -> "No pauses found"
+                project.cutSilences -> "${pauses.size} $pausesName cut · ${"%.1f".format(pauses.sumOf { it.durationMs } / 1000f)} s shorter"
+                else -> "${pauses.size} $pausesName found"
             },
             trailing = RowTrailing.Toggle(project.cutSilences, vm::setCutSilences),
         )
@@ -523,7 +524,7 @@ fun GraphicsPanel(state: EditorState, vm: EditorViewModel, onDismiss: () -> Unit
 
 @Composable
 private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: EditorViewModel) {
-    val cut = !timeMap.isKept(g.atMs, g.atMs + 1)
+    val cut = !timeMap.shows(g.atMs)
     Column(Modifier.fillMaxWidth().padding(horizontal = PanelSide).bottomLine(RC.Border).padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressScale(scaleTo = 0.99f) { vm.selectGraphic(if (selected) null else g.id); if (!selected) vm.previewGraphic(g) }) {
             Box(

@@ -65,6 +65,7 @@ import com.reelcap.app.ui.components.MessagePill
 import com.reelcap.app.ui.components.Shimmer
 import com.reelcap.app.ui.components.Text
 import com.reelcap.app.ui.components.TextInputDialog
+import com.reelcap.app.ui.components.fadingSides
 import com.reelcap.app.ui.components.glass
 import com.reelcap.app.ui.components.keyboardOpen
 import com.reelcap.app.ui.components.pressScale
@@ -591,8 +592,9 @@ private fun Toolbar(
             ToolItem(Lucide.Palette, "Style") { onPanel(Panel.Style) }
         }
         else -> Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            val along = rememberScrollState()
             Row(
-                Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp),
+                Modifier.weight(1f).fillMaxHeight().fadingSides(along).horizontalScroll(along).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 toolsNow(simple).forEach { p -> ToolItem(p.icon, p.title, enabled = project != null, width = if (p.label.length > 9) 72.dp else ToolWidth) { onTool(p) } }

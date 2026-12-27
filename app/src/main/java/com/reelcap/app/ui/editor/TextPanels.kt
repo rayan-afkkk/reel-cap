@@ -9,13 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
@@ -33,6 +32,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
@@ -131,7 +131,7 @@ private fun TextRow(t: Graphic, state: EditorState, vm: EditorViewModel) {
     ) {
         Box(Modifier.size(36.dp).clip(RCShapes.Tile).background(RC.SurfaceRaised), contentAlignment = Alignment.Center) { LIcon(if (t.isSticker) Lucide.Smile else Lucide.Type, null, size = 16.dp) }
         Text(t.label.replace('\n', ' ').ifBlank { "Text" }, style = RCType.BodyRow.copy(fontSize = 15.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-        Text(if (state.timeMap.isKept(t.atMs, t.atMs + 1)) Format.clock(state.timeMap.toEdited(t.atMs)) else "In a cut part", style = RCType.Meta)
+        Text(if (state.timeMap.shows(t.atMs)) Format.clock(state.timeMap.toEdited(t.atMs)) else "In a cut part", style = RCType.Meta)
     }
 }
 
@@ -201,11 +201,12 @@ private fun GraphicActions(g: Graphic, vm: EditorViewModel) = ActionPills(
 
 /** Things and signs only: no faces, people, hands or animals. */
 private val StickerSets: List<Pair<String, List<String>>> = listOf(
-    "Popular" to listOf("🔥", "⭐", "✨", "💯", "⚡", "💥", "✅", "❌", "❗", "❓", "💡", "🚀", "🎯", "🏆", "🔔", "📌", "❤️", "💬"),
-    "Point at it" to listOf("⬇️", "⬆️", "➡️", "⬅️", "↘️", "↙️", "↗️", "↖️", "⤵️", "🔄", "➕", "➖", "✔️", "✖️", "⭕", "🚫", "⚠️", "🔴"),
-    "Money and work" to listOf("💰", "💵", "💸", "💳", "📈", "📉", "📊", "💼", "💻", "📱", "⌨️", "📷", "🎥", "🎬", "📝", "📚", "📅", "⏰", "⏳", "✉️", "📦", "🔒", "🔑", "🔍", "⚙️", "🛒"),
-    "Life" to listOf("🏠", "🚗", "✈️", "🌍", "☕", "🍔", "🍕", "🍎", "🥗", "⚽", "🏀", "🎮", "🎁", "🎉", "🎈", "🛏️", "👟", "⌚"),
-    "Outdoors" to listOf("☀️", "🌙", "🌧️", "❄️", "🌊", "🌱", "🌴", "🌹", "🌈", "⛰️", "🏙️", "🌅"),
+    // 24 each: full rows, with 6 or with 8 in a row.
+    "Popular" to listOf("🔥", "⭐", "✨", "💯", "⚡", "💥", "✅", "❌", "❗", "❓", "💡", "🚀", "🎯", "🏆", "🔔", "📌", "❤️", "💬", "💎", "👑", "🚨", "🥇", "📣", "🆕"),
+    "Point at it" to listOf("⬇️", "⬆️", "➡️", "⬅️", "↘️", "↙️", "↗️", "↖️", "⤵️", "🔄", "➕", "➖", "✔️", "✖️", "⭕", "🚫", "⚠️", "🔴", "🟡", "🟢", "🔵", "‼️", "🔝", "🆓"),
+    "Money and work" to listOf("💰", "💵", "💸", "💳", "📈", "📉", "📊", "💼", "💻", "📱", "📷", "🎥", "🎬", "📝", "📚", "📅", "⏰", "⏳", "✉️", "📦", "🔒", "🔑", "🔍", "🛒"),
+    "Life" to listOf("🏠", "🚗", "✈️", "🌍", "☕", "🍔", "🍕", "🍎", "🥗", "⚽", "🏀", "🎮", "🎁", "🎉", "🎈", "🛏️", "👟", "⌚", "🚲", "🥤", "🍰", "🛍️", "🧳", "🕶️"),
+    "Outdoors" to listOf("☀️", "🌙", "⛅", "🌧️", "⛈️", "❄️", "🌊", "🌱", "🌴", "🌲", "🌵", "🌹", "🌻", "🍂", "🍀", "🌈", "⛰️", "🌋", "🏖️", "🏕️", "🏙️", "🌅", "🌕", "🪐"),
 )
 
 /** Emoji to put on the video. With one picked, tapping another swaps it. */
@@ -220,11 +221,9 @@ fun StickersPanel(state: EditorState, vm: EditorViewModel, onDismiss: () -> Unit
     ToolSheet("Stickers", onDismiss, scroll = false, action = {
         if (g != null) TitleAction("New", Lucide.Plus) { vm.selectGraphic(null) }
     }) {
-        LazyVerticalGrid(
-            GridCells.Adaptive(52.dp), Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 460.dp),
-            contentPadding = PaddingValues(bottom = 8.dp),
-        ) {
-            if (g != null) item(span = { GridItemSpan(maxLineSpan) }, key = "picked") {
+        val inRow = if (LocalConfiguration.current.screenWidthDp >= 400) 8 else 6
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 460.dp), contentPadding = PaddingValues(bottom = 8.dp)) {
+            if (g != null) item(key = "picked") {
                 Column {
                     Column(Modifier.padding(horizontal = PanelSide)) { SizeAndLength(g, vm); VSpacer(6.dp) }
                     GraphicActions(g, vm)
@@ -234,14 +233,20 @@ fun StickersPanel(state: EditorState, vm: EditorViewModel, onDismiss: () -> Unit
                 }
             }
             sets.forEach { (name, all) ->
-                item(span = { GridItemSpan(maxLineSpan) }, key = name) { PanelLabel(name, Modifier.padding(start = PanelSide, top = 8.dp)) }
-                items(all, key = { "$name$it" }) { e ->
-                    val on = g?.label == e
-                    Box(
-                        Modifier.size(52.dp).pressScale(scaleTo = 0.85f) { vm.placeSticker(e) }.clip(RCShapes.Tile)
-                            .then(if (on) Modifier.background(RC.AccentTint).border(1.5.dp, RC.Accent, RCShapes.Tile) else Modifier),
-                        contentAlignment = Alignment.Center,
-                    ) { androidx.compose.material3.Text(e, fontSize = 28.sp, fontWeight = FontWeight.Normal) }
+                item(key = name) { PanelLabel(name, Modifier.padding(start = PanelSide, top = 8.dp)) }
+                items(all.chunked(inRow), key = { name + it.first() }) { row ->
+                    // The first emoji lines up with the title, not its larger touch area.
+                    Row(Modifier.fillMaxWidth().padding(horizontal = PanelSide - 8.dp)) {
+                        row.forEach { e ->
+                            val on = g?.label == e
+                            Box(
+                                Modifier.weight(1f).height(50.dp).pressScale(scaleTo = 0.85f) { vm.placeSticker(e) }.clip(RCShapes.Tile)
+                                    .then(if (on) Modifier.background(RC.AccentTint).border(1.5.dp, RC.Accent, RCShapes.Tile) else Modifier),
+                                contentAlignment = Alignment.Center,
+                            ) { androidx.compose.material3.Text(e, fontSize = 28.sp, fontWeight = FontWeight.Normal) }
+                        }
+                        repeat(inRow - row.size) { Box(Modifier.weight(1f)) }
+                    }
                 }
             }
         }

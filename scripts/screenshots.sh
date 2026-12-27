@@ -281,14 +281,15 @@ print("EDITS", sys.argv[1], "| clips", len(k), "length", sum(int((s["endMs"] - s
   tool Ratio; shot e06_ratio 2.5; tap_text "1:1"; shot e06b_square 2.5; edits square; tap_text "Show all of it"; shot e06c_fit 2; tap_text "16:9"; shot e06d_wide 2.5; tap_text "Fill the frame"; sleep 1; tap_text "9:16"; edits vertical; closetool
   tool Transitions; shot e07_transitions 3; tap_text "Zoom"; sleep 0.7; shot e07b_zoom_playing 0; shot e07c_after 2; edits transition; closetool
   tool Speed; shot e08_speed 2.5; tap_text "1.5x"; shot e08b_speed_set 2; edits speed; closetool
-  tool Stickers; shot e09_stickers 2.5; scroll_down 60; shot e09b_stickers_scrolled 1.5; tap $((W * 30 / 100)) $((H * 82 / 100)); shot e09c_sticker_on 2.5; edits sticker; closetool
+  # The fourth one of the first row.
+  tool Stickers; shot e09_stickers 2.5; tap $((W * 44 / 100)) $((H * 626 / 1000)); shot e09c_sticker_on 2.5; edits sticker; scroll_down 60; shot e09b_stickers_scrolled 1.5; closetool
   tool Text; shot e10_text 2.5; launch --es debug_text "'Save this for later'"; shot e10b_text_added 3; scroll_down 60; shot e10c_text_scrolled 1.5; edits text; closetool
   for t in Captions Style Position Graphics Scenes BRoll Trim Color Zoom Effects Sounds Looks Brief; do
     tool $t; shot "e11_$t" 3; adb shell input swipe $((W / 2)) $((H * 88 / 100)) $((W / 2)) $((H * 66 / 100)) 300; shot "e11_${t}_down" 1.5; closetool
   done
   edits "after every tool"
   # Playing, stopping, full screen, undo and redo.
-  tap_text "Play"; shot e12_playing 2; frames_start; sleep 4; frames "editor playing"; tap_text "Pause"; sleep 1
+  tap_text "Play"; shot e12_playing 2; frames_start; sleep 4; frames "editor playing"; tap $((W / 2)) $((H * 518 / 1000)); sleep 1
   frames_start; for _ in 1 2 3 4; do adb shell input swipe $((W * 80 / 100)) $((H * 70 / 100)) $((W * 20 / 100)) $((H * 70 / 100)) 250; sleep 0.6; done; frames "scrolling the timeline"
   tap_text "Full screen"; shot e13_full 2; back; shot e13b_full_left 2
   for _ in 1 2 3; do tap_text "Undo"; sleep 0.8; done; edits "three undos"; for _ in 1 2 3; do tap_text "Redo"; sleep 0.8; done; edits "three redos"
@@ -298,12 +299,16 @@ print("EDITS", sys.argv[1], "| clips", len(k), "length", sum(int((s["endMs"] - s
   launch --es debug_add_clip "file:///data/user/0/$PKG/files/inbox/clip2.mp4"; shot e15_adding_clip 4
   LEN=$(project_json | grep -o '"durationMs":[0-9]*' | head -1)
   for _ in $(seq 1 40); do sleep 4; [ "$(project_json | grep -o '"durationMs":[0-9]*' | head -1)" != "$LEN" ] && { echo "clip added"; break; }; done
+  # Its captions are written after that; the tools are free again when the message is gone.
+  for _ in $(seq 1 60); do sleep 4; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "Adding clip" || { echo "clip ready"; break; }; done
   shot e15b_clip_added 5; edits "second clip"
   tool Transitions; shot e15c_two_clips 3; closetool
   launch --ez debug_dark true; shot e16_dark_editor 2.5
   for t in Volume Crop Ratio Transitions Stickers Text tools; do tool $t; shot "e16_dark_$t" 2.5; closetool; done
   launch --ez debug_dark false; sleep 1
   # -------------------------------------------------------------- the screens around the editor
+  # Out of the editor first: the tabs are under it.
+  for _ in 1 2 3; do back; sleep 2; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q 'content-desc="Templates"' && { echo "left the editor"; break; }; done
   launch --es debug_tab projects; shot e20_projects 4
   NAME=$(project_json | python3 -c 'import sys, json; print(json.load(sys.stdin)["name"])' 2>/dev/null || true); MORE="More options for $NAME"
   tap_text "$MORE"; shot e20b_menu 1.5; tap_text "Duplicate"; shot e20c_two 4; tap_text "$MORE copy"; sleep 1; tap_text "Rename"; shot e20d_rename 1.5; back; sleep 0.6; back; sleep 1
@@ -315,14 +320,15 @@ print("EDITS", sys.argv[1], "| clips", len(k), "length", sum(int((s["endMs"] - s
   adb shell rm -rf /sdcard/Movies/Edio >/dev/null 2>&1 || true
   tap_text "Export video" || tap $((W / 2)) $((H - NAV - $(dp 40))); shot e23_exporting 6
   # Leave while it exports: it must go on, and coming back must find it still there.
-  adb shell input keyevent 3; sleep 8; adb shell cmd statusbar expand-notifications; shot e23b_away 2; adb shell cmd statusbar collapse; sleep 1; launch; shot e23c_back 3
+  adb shell input keyevent 3; sleep 8; adb shell cmd statusbar expand-notifications; shot e23b_away 4; adb shell cmd statusbar collapse; sleep 1; launch; shot e23c_back 3
   for _ in $(seq 1 90); do project_json | grep -q '"status":"EXPORTED"' && { echo "export done"; break; }; sleep 4; done
   shot e24_done 4
   mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
   MP4=$(find export -name '*.mp4' | head -1)
   if [ -n "$MP4" ]; then
-    ffprobe -v error -show_entries stream=codec_type,width,height:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
-    ffmpeg -loglevel error -y -i "$MP4" -vf "fps=2,scale=270:-2,tile=10x4" -frames:v 1 "$OUT/e25_export_frames.png" && echo "shot e25_export_frames"
+    # The picture and the sound must be as long as each other, with a sped-up clip in between.
+    ffprobe -v error -show_entries stream=codec_type,width,height,duration:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
+    ffmpeg -loglevel error -y -i "$MP4" -vf "fps=1,scale=270:-2,tile=10x5" -frames:v 1 "$OUT/e25_export_frames.png" && echo "shot e25_export_frames"
   else echo "EXPORT no file found"; fi
   timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -40 | sed 's/^/ERRLOG /' || true
 fi

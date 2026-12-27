@@ -175,12 +175,12 @@ class CaptionTimeline(
                 runs.map { r -> r.filter { it.text.isNotBlank() } }.filter { it.isNotEmpty() }
                     .map { r -> RenderGroup(g.id, r.first().startMs, r.last().endMs, r, g.place) }
             }.sortedBy { it.startMs }
-            val rz = zooms.filter { map.isKept(it.atMs, it.atMs + 1) }.map {
+            val rz = zooms.filter { map.shows(it.atMs) }.map {
                 val s = map.toEdited(it.atMs)
                 RenderZoom(s, s + it.holdMs, it.scale)
             }
             val spokenWords = if (graphics.any { it.isScene }) render.flatMap { it.words } else emptyList()
-            val rg = graphics.filter { map.isKept(it.atMs, it.atMs + 1) }.map {
+            val rg = graphics.filter { map.shows(it.atMs) }.map {
                 val s = map.toEdited(it.atMs)
                 if (it.isTitle) return@map title(it, map, s)
                 val e = (s + it.durationMs).coerceAtMost(map.videoEndMs)

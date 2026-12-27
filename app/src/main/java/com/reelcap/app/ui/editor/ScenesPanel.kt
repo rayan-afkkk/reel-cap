@@ -188,7 +188,7 @@ private const val LOOP_MS = 4000L
 
 @Composable
 private fun SceneRow(g: Graphic, timeMap: TimeMap, vm: EditorViewModel) {
-    val cut = !timeMap.isKept(g.atMs, g.atMs + 1)
+    val cut = !timeMap.shows(g.atMs)
     val kind = Scenes.kind(g)
     Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).bottomLine(RC.Border).padding(vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressScale(scaleTo = 0.99f) { vm.selectGraphic(g.id); vm.previewGraphic(g) }) {

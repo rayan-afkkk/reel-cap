@@ -194,7 +194,7 @@ private fun briefRows(p: Project, state: EditorState, removed: Set<BriefItem>, f
     val rows = mutableListOf<BriefRow>()
     fun shown(item: BriefItem, has: Boolean) = has || item in removed
 
-    val pauses = p.silences.filter { s -> p.trim == null || (s.endMs > p.trim.startMs && s.startMs < p.trim.endMs) }
+    val pauses = p.pausesInTrim()
     if (shown(BriefItem.PAUSES, p.cutSilences && pauses.isNotEmpty())) {
         val secs = pauses.sumOf { it.durationMs } / 1000f
         rows += BriefRow(BriefItem.PAUSES, Lucide.Scissors, RC.Success, "Pauses cut", "Took out ${pauses.size} silent ${if (pauses.size == 1) "gap" else "gaps"} (${"%.1f".format(secs)} s) so it moves fast")

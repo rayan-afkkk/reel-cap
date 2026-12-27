@@ -237,6 +237,7 @@ class ClipAppender @Inject constructor(
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(encoders)
+            .setMaxDelayBetweenMuxerSamplesMs(ExportPipeline.MAX_WAIT_MS)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) { done.complete(Unit) }
                 override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {

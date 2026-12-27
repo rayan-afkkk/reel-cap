@@ -12,6 +12,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
+import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.OverlayEffect
@@ -199,10 +200,7 @@ class ExportPipeline @Inject constructor(
             val audioProcessors = loudness(seg)
             val (audio, videoFx) = when {
                 seg.speed == 1f -> audioProcessors to emptyList<Effect>()
-                withSound -> {
-                    val linked = androidx.media3.transformer.Effects.createExperimentalSpeedChangingEffect(ConstantSpeed(seg.speed))
-                    (listOf(linked.first) + audioProcessors) to listOf(linked.second)
-                }
+                withSound -> (listOf(SteadySpeed(seg.speed)) + audioProcessors) to listOf<Effect>(androidx.media3.effect.SpeedChangeEffect(seg.speed))
                 else -> audioProcessors to listOf<Effect>(androidx.media3.effect.SpeedChangeEffect(seg.speed))
             }
             EditedMediaItem.Builder(mi)
@@ -320,6 +318,7 @@ class ExportPipeline @Inject constructor(
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(encoderFactory)
+            .setMaxDelayBetweenMuxerSamplesMs(MAX_WAIT_MS)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                     done.complete(Unit)
@@ -368,9 +367,18 @@ class ExportPipeline @Inject constructor(
         override fun getMatrix(presentationTimeUs: Long): Matrix = at(presentationTimeUs)
     }
 
-    private class ConstantSpeed(private val speed: Float) : androidx.media3.common.audio.SpeedProvider {
-        override fun getSpeed(timeUs: Long): Float = speed
-        override fun getNextSpeedChangeTimeUs(timeUs: Long): Long = androidx.media3.common.C.TIME_UNSET
+    /**
+     * One clip's sound at its own [speed], with the voice at its natural pitch, as the preview plays it.
+     *
+     * Media3's own linked speed effect isn't used: it counts the speed from the start of the whole video, not of the
+     * clip, so any clip but the first got times from the past and the export stopped dead. It also raised the pitch.
+     */
+    private class SteadySpeed(
+        private val speed: Float,
+        private val sonic: SonicAudioProcessor = SonicAudioProcessor().apply { setSpeed(speed) },
+    ) : AudioProcessor by sonic {
+        // Always the same answer, so the picture and the sound of the next clip start together.
+        override fun getDurationAfterProcessorApplied(durationUs: Long): Long = (durationUs / speed.toDouble()).toLong()
     }
 
     private fun hasAudio(file: File): Boolean {
@@ -441,10 +449,14 @@ class ExportPipeline @Inject constructor(
         ExportException.ERROR_CODE_DECODER_INIT_FAILED, ExportException.ERROR_CODE_DECODING_FAILED,
         ExportException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> "This video's format couldn't be decoded on this phone."
         ExportException.ERROR_CODE_IO_FILE_NOT_FOUND, ExportException.ERROR_CODE_IO_NO_PERMISSION -> "The source video is missing. Re-import it and try again."
-        else -> "Export failed (${e.errorCodeName}). Try again, or lower the resolution."
+        ExportException.ERROR_CODE_MUXING_TIMEOUT -> "Your phone got stuck while exporting. Close other apps and try again, or choose a lower resolution."
+        else -> "Export failed. Try again, or choose a lower resolution."
     }
 
-    private companion object {
+    internal companion object {
+        /** How long the export may go without writing anything before it gives up: a busy phone can need a while. */
+        const val MAX_WAIT_MS = 60_000L
+
         val ENCODER_ERRORS = setOf(
             ExportException.ERROR_CODE_ENCODER_INIT_FAILED,
             ExportException.ERROR_CODE_ENCODING_FAILED,

@@ -288,6 +288,27 @@ fun Modifier.fadingEdges(state: androidx.compose.foundation.ScrollState, edge: a
         )
     }
 
+/** The same for a row that scrolls sideways, so its last item fades out instead of being cut off. */
+fun Modifier.fadingSides(state: androidx.compose.foundation.ScrollState, edge: androidx.compose.ui.unit.Dp = 22.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val w = edge.toPx().coerceAtMost(size.width / 4)
+        if (w <= 0f) return@drawWithContent
+        val left = (state.value / w).coerceIn(0f, 1f)
+        val right = ((state.maxValue - state.value) / w).coerceIn(0f, 1f)
+        val solid = androidx.compose.ui.graphics.Color.Black
+        if (left > 0f) drawRect(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(solid.copy(alpha = 1f - left), solid), 0f, w),
+            size = androidx.compose.ui.geometry.Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+        if (right > 0f) drawRect(
+            androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(solid, solid.copy(alpha = 1f - right)), size.width - w, size.width),
+            topLeft = androidx.compose.ui.geometry.Offset(size.width - w, 0f),
+            size = androidx.compose.ui.geometry.Size(w, size.height), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+    }
+
 /** A short message that floats over the screen for a moment. */
 @Composable
 fun MessagePill(message: String?, modifier: Modifier = Modifier, onGone: () -> Unit) {

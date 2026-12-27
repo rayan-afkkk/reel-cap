@@ -80,4 +80,15 @@ class TimeMap(keep: List<Segment>, val leadMs: Long = 0, val tailMs: Long = 0) {
 
     /** Whether a source range survives the cuts at all. */
     fun isKept(startMs: Long, endMs: Long): Boolean = segments.any { it.startMs < endMs && it.endMs > startMs }
+
+    /**
+     * Whether something put at [sourceMs] shows. A title starts a beat before its word, so when the pause before that
+     * word was cut its start is gone but the word isn't: it then shows from the first moment that was kept, which is
+     * where [toEdited] puts it.
+     */
+    fun shows(sourceMs: Long): Boolean = isKept(sourceMs, sourceMs + BEAT_MS)
+
+    private companion object {
+        const val BEAT_MS = 350L
+    }
 }

@@ -49,6 +49,7 @@ import com.reelcap.app.ui.components.RowTrailing
 import com.reelcap.app.ui.components.Text
 import com.reelcap.app.ui.components.ToolSheet
 import com.reelcap.app.ui.components.VSpacer
+import com.reelcap.app.ui.components.fadingSides
 import com.reelcap.app.ui.components.glass
 import com.reelcap.app.ui.components.pressScale
 import com.reelcap.app.ui.icons.LIcon
@@ -59,11 +60,11 @@ import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
 import com.reelcap.app.util.Format
 
-/** Main tools scroll sideways; the cut-off last one hints there is more. */
+/** Main tools scroll sideways; the last one fades out where there is more. */
 internal val ToolWidth = 60.dp
 
 /** Where a tool stands in the All tools list. */
-internal enum class ToolGroup(val label: String) { EASY("Done for you"), CUT("Cut and arrange"), WORDS("Captions"), ADD("Add to the video"), PICTURE("Picture and sound") }
+internal enum class ToolGroup(val label: String) { EASY("Done for you"), CUT("Your clips"), WORDS("Words"), ADD("Add to the video"), PICTURE("Picture and sound") }
 
 /**
  * Every tool in the order the toolbar shows them. The names are used in the live settings (ota/README.md) and by the
@@ -76,7 +77,7 @@ internal enum class Panel(val label: String, val icon: LucideIcon, val group: To
     Captions("Captions", Lucide.Captions, ToolGroup.WORDS),
     Style("Style", Lucide.Palette, ToolGroup.WORDS),
     Position("Position", Lucide.Move, ToolGroup.WORDS),
-    Text("Text", Lucide.Type, ToolGroup.ADD),
+    Text("Text", Lucide.Type, ToolGroup.WORDS),
     Stickers("Stickers", Lucide.Sticker, ToolGroup.ADD),
     Graphics("Graphics", Lucide.ChartColumn, ToolGroup.ADD),
     Scenes("Scenes", Lucide.Fullscreen, ToolGroup.ADD),
@@ -87,12 +88,12 @@ internal enum class Panel(val label: String, val icon: LucideIcon, val group: To
     Trim("Trim", Lucide.Scissors, ToolGroup.CUT),
     Speed("Speed", Lucide.Gauge, ToolGroup.CUT),
     Transitions("Transitions", Lucide.Blend, ToolGroup.CUT),
-    Volume("Volume", Lucide.Volume2, ToolGroup.PICTURE),
-    Crop("Crop", Lucide.Crop, ToolGroup.PICTURE),
-    Ratio("Ratio", Lucide.Ratio, ToolGroup.PICTURE),
+    Volume("Volume", Lucide.Volume2, ToolGroup.CUT),
+    Crop("Crop", Lucide.Crop, ToolGroup.CUT),
+    Ratio("Ratio", Lucide.Ratio, ToolGroup.CUT),
     Color("Color", Lucide.Contrast, ToolGroup.PICTURE),
     Zoom("Zoom", Lucide.ZoomIn, ToolGroup.PICTURE),
-    Effects("Effects", Lucide.Sparkles, ToolGroup.PICTURE),
+    Effects("Effects", Lucide.Sparkles, ToolGroup.EASY),
     Sounds("Sounds", Lucide.AudioLines, ToolGroup.PICTURE),
     /** Saves what is on screen as a picture. */
     SaveFrame("Save frame", Lucide.Image, ToolGroup.PICTURE);
@@ -185,8 +186,9 @@ internal fun ContextBar(title: String, onBack: () -> Unit, scroll: Boolean = tru
         Box(Modifier.width(1.dp).height(36.dp).background(RC.Border))
         // Each kind of thing starts at its first action.
         key(title) {
+            val along = rememberScrollState()
             Row(
-                Modifier.weight(1f).fillMaxHeight().then(if (scroll) Modifier.horizontalScroll(rememberScrollState()) else Modifier).padding(horizontal = 4.dp),
+                Modifier.weight(1f).fillMaxHeight().then(if (scroll) Modifier.fadingSides(along).horizontalScroll(along) else Modifier).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, content = items,
             )
         }
