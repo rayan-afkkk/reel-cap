@@ -40,7 +40,12 @@ class CaptionTimeline(
     val outroStartMs: Long = durationMs,
     /** The shape of the frame and where the face is, for scenes that keep the speaker on screen. */
     val frame: SceneFrame = SceneFrame(),
+    /** How the clips give way to one another. */
+    val transitions: List<com.reelcap.app.data.RenderTransition> = emptyList(),
 ) {
+    /** The transition playing at [t]. */
+    fun transitionAt(t: Long): com.reelcap.app.data.RenderTransition? = if (transitions.isEmpty()) null else transitions.firstOrNull { it.covers(t) }
+
     /** Full-screen scenes, phone notifications, and the pop-ups that show over the video. */
     val scenes: List<RenderGraphic> = graphics.filter { it.g.isScene }
     val notices: List<RenderGraphic> = graphics.filter { it.g.isNotice }
@@ -61,7 +66,7 @@ class CaptionTimeline(
     }
 
     /** Whether the speaker video moves at all (zooms, punch-ins or the viral camera). */
-    val hasCamera: Boolean get() = zooms.isNotEmpty() || punches.isNotEmpty() || motion != null || speakerScenes.isNotEmpty()
+    val hasCamera: Boolean get() = zooms.isNotEmpty() || punches.isNotEmpty() || motion != null || speakerScenes.isNotEmpty() || transitions.isNotEmpty()
 
     /** The camera at [t]: zooms and punch-ins, times the viral camera when it's on. */
     fun camera(t: Long, out: Camera) {
@@ -69,6 +74,7 @@ class CaptionTimeline(
         val z = zoomAt(t)
         if (motion != null) motion.camera(t, out)
         out.scale *= z
+        transitionAt(t)?.let { TransitionMotion.move(it, t, out) }
         // A zoom only adds room around the shift, so the picture still covers the frame.
         // The speaker shrinking into a scene's card takes over from every other move.
         if (speakerScenes.isNotEmpty()) sceneAt(t)?.takeIf { Scenes.keepsSpeaker(it.g) }?.let { Scenes.aim(out, frame, Scenes.card(it, t), Scenes.cardRect(it.g, frame.aspect)) }
@@ -121,16 +127,17 @@ class CaptionTimeline(
 
         /** Width over height of the picture [p] makes. */
         fun aspect(p: com.reelcap.app.data.Project): Float =
-            if (p.fillsVertical) 9f / 16f else p.displayWidth.coerceAtLeast(1).toFloat() / p.displayHeight.coerceAtLeast(1)
+            p.frameAspect
 
         /** Everything drawn over [p]'s video, on the edited timeline [map]. */
         fun of(p: com.reelcap.app.data.Project, map: TimeMap): CaptionTimeline {
-            val e = p.effects
+            val e = FramePlan.effects(p)
             val head = if (e.headTop >= 0f && e.headBottom > e.headTop) (e.headTop + e.headBottom) / 2f else SceneFrame().headY
             val aspect = aspect(p)
             return build(
                 p.groups, p.zooms, map, p.style.uppercase, romanize = false, graphics = p.graphics,
                 punchCuts = e.punchCuts, viral = e.viral, intro = p.intro, outro = p.outro, frame = SceneFrame(aspect, head),
+                transitions = com.reelcap.app.data.Transitions.plan(p, map),
             )
         }
 
@@ -142,6 +149,7 @@ class CaptionTimeline(
             intro: com.reelcap.app.data.TitleCard? = null,
             outro: com.reelcap.app.data.TitleCard? = null,
             frame: SceneFrame = SceneFrame(),
+            transitions: List<com.reelcap.app.data.RenderTransition> = emptyList(),
         ): CaptionTimeline {
             val reordered = map.segments.zipWithNext().any { (x, y) -> y.startMs < x.startMs }
             val render = groups.flatMap { g ->
@@ -187,7 +195,7 @@ class CaptionTimeline(
             return CaptionTimeline(
                 render, rz, map.editedDurationMs, rg, punches, motion,
                 intro = intro.takeIf { map.leadMs > 0 }, outro = outro.takeIf { map.tailMs > 0 },
-                introEndMs = map.leadMs, outroStartMs = map.videoEndMs, frame = frame,
+                introEndMs = map.leadMs, outroStartMs = map.videoEndMs, frame = frame, transitions = transitions,
             )
         }
 

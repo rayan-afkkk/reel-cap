@@ -1,5 +1,7 @@
 package com.reelcap.app.ui.editor
 
+import com.reelcap.app.ui.components.ToolSheet
+import com.reelcap.app.ui.components.LabeledSlider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,13 +32,10 @@ import com.reelcap.app.ui.components.ButtonKind
 import com.reelcap.app.ui.components.ListRow
 import com.reelcap.app.ui.components.PillSegmented
 import com.reelcap.app.ui.components.PrimaryButton
-import com.reelcap.app.ui.components.RCBottomSheet
-import com.reelcap.app.ui.components.RCSlider
 import com.reelcap.app.ui.components.RowTrailing
 import com.reelcap.app.ui.components.VSpacer
 import com.reelcap.app.ui.components.pressScale
 import com.reelcap.app.ui.components.rememberHaptic
-import com.reelcap.app.ui.icons.LIcon
 import com.reelcap.app.ui.icons.Lucide
 import com.reelcap.app.ui.theme.RC
 import com.reelcap.app.ui.theme.RCShapes
@@ -86,12 +84,8 @@ fun PositionPanel(vm: EditorViewModel, onDismiss: () -> Unit) {
     }
     fun done() { vm.commitLive(); vm.endGuides() }
 
-    RCBottomSheet(onDismiss = onDismiss) {
-        SheetTitle("Position")
-        Text(
-            "Drag captions on the video to move them, pinch to resize. Or use the controls here.",
-            style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
-        )
+    ToolSheet("Position", onDismiss) {
+        PanelHint("Drag captions on the video to move them, pinch to resize. Or use the controls here.")
         VSpacer(12.dp)
         Column(Modifier.padding(horizontal = 22.dp)) {
             PillSegmented(
@@ -124,12 +118,13 @@ fun PositionPanel(vm: EditorViewModel, onDismiss: () -> Unit) {
             }
             VSpacer(14.dp)
 
-            SliderRow(Lucide.MoveVertical, "Up and down", "${(place.y * 100).toInt()}%", place.y, 0.08f..0.92f, canEdit, { live(place.copy(y = it)) }, ::done)
-            SliderRow(Lucide.AlignCenter, "Left and right", sideLabel(place.x), place.x, 0.12f..0.88f, canEdit, {
+            LabeledSlider("Up and down", "${(place.y * 100).toInt()}%", place.y, 0.08f..0.92f, { live(place.copy(y = it)) }, ::done, icon = Lucide.MoveVertical, enabled = canEdit)
+            LabeledSlider(
+                "Left and right", sideLabel(place.x), place.x, 0.12f..0.88f,
                 // A little pull towards the middle.
-                live(place.copy(x = if (kotlin.math.abs(it - 0.5f) < 0.02f) 0.5f else it))
-            }, ::done)
-            SliderRow(Lucide.Type, "Size", "${(place.scale * 100).toInt()}%", place.scale, CaptionPlace.MIN_SCALE..CaptionPlace.MAX_SCALE, canEdit, { live(place.copy(scale = it)) }, ::done)
+                { live(place.copy(x = if (kotlin.math.abs(it - 0.5f) < 0.02f) 0.5f else it)) }, ::done, icon = Lucide.AlignCenter, enabled = canEdit, from = 0.5f,
+            )
+            LabeledSlider("Size", "${(place.scale * 100).toInt()}%", place.scale, CaptionPlace.MIN_SCALE..CaptionPlace.MAX_SCALE, { live(place.copy(scale = it)) }, ::done, icon = Lucide.Type, enabled = canEdit)
 
             if (scope == PlaceScope.ONE && focusId != null && ownPlace) {
                 VSpacer(6.dp)
@@ -162,27 +157,6 @@ private fun sideLabel(x: Float): String = when {
     kotlin.math.abs(x - 0.5f) < 0.01f -> "Centre"
     x < 0.5f -> "${((0.5f - x) * 200).toInt()}% left"
     else -> "${((x - 0.5f) * 200).toInt()}% right"
-}
-
-@Composable
-private fun SliderRow(
-    icon: com.reelcap.app.ui.icons.LucideIcon,
-    label: String,
-    value: String,
-    v: Float,
-    range: ClosedFloatingPointRange<Float>,
-    enabled: Boolean,
-    onChange: (Float) -> Unit,
-    onDone: () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LIcon(icon, null, size = 16.dp, tint = if (enabled) RC.TextSecondary else RC.TextTertiary)
-            Text(label, style = RCType.BodyRow.copy(fontSize = 14.sp), color = if (enabled) RC.TextPrimary else RC.TextTertiary, modifier = Modifier.padding(start = 8.dp).weight(1f))
-            Text(value, style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = if (enabled) RC.AccentSoft else RC.TextTertiary)
-        }
-        RCSlider(v.coerceIn(range), { if (enabled) onChange(it) }, range, onFinished = onDone)
-    }
 }
 
 /** A tiny frame with a bar where the captions would sit. */

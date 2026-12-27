@@ -101,6 +101,8 @@ fun EditorTimeline(
     onMoveClip: (com.reelcap.app.data.Segment, Int) -> Unit = { _, _ -> },
     /** The "+" after the last clip; null hides it. */
     onAddClip: (() -> Unit)? = null,
+    /** The button between two clips: the SOURCE start of the clip that comes in. */
+    onCut: (Long) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val haptic = rememberHaptic()
@@ -115,6 +117,7 @@ fun EditorTimeline(
     // A clip picked up with a long press, and where the finger is (x) while it is carried.
     var rdrag by remember { mutableStateOf<Triple<com.reelcap.app.data.Segment, Float, Float>?>(null) }
     val addFn by rememberUpdatedState(onAddClip)
+    val cutFn by rememberUpdatedState(onCut)
     var canvasW by remember { mutableFloatStateOf(0f) }
     // Where the carried clip would land, eased so the other clips glide out of its way.
     val carryN = state.project?.orderedClips()?.size ?: 0
@@ -175,6 +178,11 @@ fun EditorTimeline(
                     val plusW = 30.dp.toPx()
                     val plusL = (xOf(duration) + 10.dp.toPx()).coerceAtMost(size.width - plusW - 10.dp.toPx())
                     if (addFn != null && down.position.y in vTop..vBottom && down.position.x in plusL..(plusL + plusW)) mode = -1
+                    // -2: the button between two clips.
+                    var cutAt = 0L
+                    if (mode == 0 && down.position.y in vTop..vBottom) joints(s, ::xOf, 28.dp.toPx()).minByOrNull { abs(it.second - down.position.x) }?.let { (at, x) ->
+                        if (abs(x - down.position.x) < 17.dp.toPx() && abs(down.position.y - (vTop + vBottom) / 2) < 20.dp.toPx()) { cutAt = at; mode = -2 }
+                    }
                     val selId = s.selectedGroupId
                     var selB = s.selectedBRollId
                     var dStart = 0L
@@ -290,7 +298,7 @@ fun EditorTimeline(
                             totalDx += dx
                             if (!moved && abs(totalDx) > touchSlop) {
                                 moved = true
-                                if (mode == -1) mode = 0
+                                if (mode < 0) mode = 0
                                 if (mode == 0) { scrubbing = true; onScrubStart() }
                             }
                             if (moved) when (mode) {
@@ -334,6 +342,8 @@ fun EditorTimeline(
                     }
                     if (!moved && mode == -1) {
                         haptic.tick(); addFn?.invoke()
+                    } else if (!moved && mode == -2) {
+                        cutFn(cutAt)
                     } else if (!moved) {
                         val y = down.position.y
                         val t = tOf(down.position.x)
@@ -655,6 +665,27 @@ fun EditorTimeline(
             }
         }
 
+        // --- A button on every cut between two clips: how one gives way to the next.
+        if (rdrag == null && cdrag == null) joints(state, ::xOf, 28.dp.toPx()).forEach { (at, x) ->
+            if (x < -20.dp.toPx() || x > w + 20.dp.toPx()) return@forEach
+            val on = state.project?.transitions?.any { it.atMs == at && it.kind != com.reelcap.app.data.TransitionKind.NONE } == true
+            val bw = 24.dp.toPx()
+            val c = Offset(x, vidTop + vidH / 2)
+            val box = Offset(c.x - bw / 2, c.y - bw / 2)
+            drawRoundRect(RC.Bg, Offset(box.x - 1.5.dp.toPx(), box.y - 1.5.dp.toPx()), Size(bw + 3.dp.toPx(), bw + 3.dp.toPx()), CornerRadius(8.5.dp.toPx()))
+            drawRoundRect(if (on) RC.Accent else RC.TextPrimary, box, Size(bw, bw), CornerRadius(7.dp.toPx()))
+            // Two triangles that meet: one clip going into the other.
+            val a = 6.2.dp.toPx()
+            val hh = 4.6.dp.toPx()
+            drawPath(
+                Path().apply {
+                    moveTo(c.x - a, c.y - hh); lineTo(c.x - 0.6.dp.toPx(), c.y); lineTo(c.x - a, c.y + hh); close()
+                    moveTo(c.x + a, c.y - hh); lineTo(c.x + 0.6.dp.toPx(), c.y); lineTo(c.x + a, c.y + hh); close()
+                },
+                if (on) Color.White else RC.Bg,
+            )
+        }
+
         // --- "+" after the last clip, pinned to the right edge while the end is off screen.
         if (onAddClip != null && rdrag == null) {
             val pw = 30.dp.toPx()
@@ -740,6 +771,22 @@ fun EditorTimeline(
                 }
             }
         }
+    }
+}
+
+/**
+ * The cuts between the user's clips that get a button, as the SOURCE start of the clip that comes in and its x. The picked
+ * clip's own edges are left to its handles, and a button that would touch the one before it is left out.
+ */
+private fun joints(s: EditorState, xOf: (Long) -> Float, apart: Float): List<Pair<Long, Float>> {
+    val clips = s.project?.orderedClips() ?: return emptyList()
+    if (clips.size < 2) return emptyList()
+    var last = Float.NEGATIVE_INFINITY
+    return clips.zipWithNext().mapNotNull { (a, b) ->
+        val sel = s.selectedClip?.startMs
+        if (sel == a.startMs || sel == b.startMs) return@mapNotNull null
+        val x = xOf(s.timeMap.rangeOf(b.startMs, b.endMs)?.first ?: return@mapNotNull null)
+        if (x - last < apart) null else { last = x; b.startMs to x }
     }
 }
 

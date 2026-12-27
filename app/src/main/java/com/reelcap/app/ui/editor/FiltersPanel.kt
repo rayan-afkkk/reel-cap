@@ -1,5 +1,10 @@
 package com.reelcap.app.ui.editor
 
+import com.reelcap.app.ui.icons.Lucide
+import com.reelcap.app.ui.components.PillSegmented
+import com.reelcap.app.ui.components.TitleAction
+import com.reelcap.app.ui.components.ToolSheet
+import com.reelcap.app.ui.components.LabeledSlider
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,12 +42,9 @@ import androidx.compose.ui.unit.sp
 import com.reelcap.app.data.ColorFilterKind
 import com.reelcap.app.data.ColorGrade
 import com.reelcap.app.render.ColorMath
-import com.reelcap.app.ui.components.RCBottomSheet
-import com.reelcap.app.ui.components.RCSlider
 import com.reelcap.app.ui.components.VSpacer
 import com.reelcap.app.ui.components.pressScale
 import com.reelcap.app.ui.theme.RC
-import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -62,31 +64,11 @@ fun FiltersPanel(grade: ColorGrade, vm: EditorViewModel, onDismiss: () -> Unit) 
     }
     var tab by remember { mutableStateOf(0) }
 
-    RCBottomSheet(onDismiss = { vm.previewGrade(null); onDismiss() }) {
-        Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Color", style = RCType.CardTitle.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold), modifier = Modifier.weight(1f))
-            if (!grade.isIdentity) {
-                Text(
-                    "Reset", style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = RC.Accent,
-                    modifier = Modifier.pressScale { vm.setGrade(ColorGrade()) }.clip(RCShapes.Pill).padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
-        VSpacer(10.dp)
-        Row(
-            Modifier.padding(horizontal = 20.dp).clip(RCShapes.Pill).background(RC.Surface).padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            listOf("Filters", "Adjust").forEachIndexed { i, label ->
-                Text(
-                    label,
-                    style = RCType.NavLabel.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                    color = if (tab == i) RC.TextPrimary else RC.TextSecondary,
-                    modifier = Modifier
-                        .pressScale { tab = i }.clip(RCShapes.Pill).background(if (tab == i) RC.Bg else androidx.compose.ui.graphics.Color.Transparent).padding(horizontal = 18.dp, vertical = 7.dp),
-                )
-            }
-        }
+    ToolSheet(
+        "Color", { vm.previewGrade(null); onDismiss() },
+        action = { if (!grade.isIdentity) TitleAction("Reset", Lucide.RotateCcw) { vm.previewGrade(null); vm.setGrade(ColorGrade()) } },
+    ) {
+        PillSegmented(listOf(0, 1), tab, { tab = it }, Modifier.padding(horizontal = 22.dp), label = { if (it == 0) "Filters" else "Adjust" }, height = 42.dp)
         VSpacer(14.dp)
         if (tab == 0) {
             Row(
@@ -148,21 +130,15 @@ private fun GradeSlider(
     range: ClosedFloatingPointRange<Float> = -1f..1f,
 ) {
     var local by remember(grade) { mutableStateOf(get(grade)) }
-    Column(Modifier.padding(horizontal = 22.dp, vertical = 2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = RCType.BodyRow.copy(fontSize = 14.sp), modifier = Modifier.weight(1f))
-            val shown = (local * 100).roundToInt()
-            Text(if (range.start < 0 && shown > 0) "+$shown" else "$shown", style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = if (shown == 0) RC.TextTertiary else RC.TextPrimary)
-        }
-        RCSlider(
-            local,
-            { v ->
-                // Snap to zero near the middle so "untouched" is easy to hit.
-                local = if (range.start < 0 && kotlin.math.abs(v) < 0.04f) 0f else v
-                vm.previewGrade(set(grade, local))
-            },
-            range,
-            onFinished = { vm.setGrade(set(grade, local)); vm.previewGrade(null) },
-        )
-    }
+    val shown = (local * 100).roundToInt()
+    LabeledSlider(
+        label, if (range.start < 0 && shown > 0) "+$shown" else "$shown", local, range,
+        { v ->
+            // Snap to zero near the middle so "untouched" is easy to hit.
+            local = if (range.start < 0 && kotlin.math.abs(v) < 0.04f) 0f else v
+            vm.previewGrade(set(grade, local))
+        },
+        { vm.setGrade(set(grade, local)); vm.previewGrade(null) },
+        Modifier.padding(horizontal = 22.dp, vertical = 2.dp), from = if (range.start < 0) 0f else null,
+    )
 }

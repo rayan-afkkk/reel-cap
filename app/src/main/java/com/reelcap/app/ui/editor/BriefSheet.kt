@@ -1,25 +1,20 @@
 package com.reelcap.app.ui.editor
 
-import androidx.compose.animation.animateColorAsState
+import com.reelcap.app.ui.components.ToolSheet
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import com.reelcap.app.ui.components.Text
 import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
@@ -30,14 +25,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.reelcap.app.caption.FillerWords
 import com.reelcap.app.data.GraphicType
 import com.reelcap.app.data.Project
-import com.reelcap.app.ui.components.RCBottomSheet
 import com.reelcap.app.ui.components.RCSwitch
 import com.reelcap.app.ui.components.VSpacer
 import com.reelcap.app.ui.components.pressScale
@@ -85,72 +78,58 @@ fun BriefSheet(
     val followProgress by vm.followProgress.collectAsStateWithLifecycle()
     val rows = briefRows(project, state, removed, followProgress)
 
-    RCBottomSheet(onDismiss = onDismiss) {
-        Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState())) {
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                val docked = com.reelcap.app.ui.components.LocalDockedSheet.current
-                Text(
-                    com.reelcap.app.ui.update.liveText("brief.title", "Edit summary"),
-                    style = RCType.SubTitle.copy(fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-0.4).sp),
-                    modifier = Modifier.padding(end = if (docked) 40.dp else 0.dp),
-                )
-                VSpacer(4.dp)
-                Text(
-                    com.reelcap.app.ui.update.liveText("brief.subtitle", "What Edio did to your video. Switch off anything you don't want."),
-                    style = RCType.Meta.copy(fontSize = 13.sp, lineHeight = 18.sp), color = RC.TextSecondary,
-                )
-                VSpacer(16.dp)
-                StatStrip(project)
-                VSpacer(20.dp)
-            }
-            // Captions are the heart of the edit: no switch, just a way to change their look.
-            Section("Captions") {
-                BriefLine(Lucide.Captions, "Captions", "${project.groups.size} lines, key words highlighted", removed = false) {
-                    Row(
-                        Modifier.pressScale(scaleTo = 0.94f, onClick = onOpenStyle).clip(RoundedCornerShape(8.dp)).padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Style", style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = RC.TextSecondary)
-                        LIcon(Lucide.ChevronRight, null, size = 16.dp, tint = RC.TextTertiary)
-                    }
-                }
-            }
-            listOf("Cuts", "Motion", "On screen", "Look").forEach { name ->
-                val inGroup = rows.filter { group(it.item) == name }
-                if (inGroup.isNotEmpty()) Section(name) {
-                    inGroup.forEachIndexed { i, row ->
-                        if (i > 0) Box(Modifier.padding(start = 50.dp).fillMaxWidth().height(1.dp).background(RC.Divider))
-                        val isRemoved = row.item != null && row.item in removed
-                        val on = row.item != null && !isRemoved && row.turnOn == null
-                        BriefLine(row.icon, row.title, if (isRemoved) "Off. Switch on to put it back" else row.detail, isRemoved || row.turnOn != null) {
-                            if (row.item != null) RCSwitch(on, { want ->
-                                when {
-                                    !want -> vm.briefRemove(row.item)
-                                    isRemoved -> vm.briefRestore(row.item)
-                                    row.item == BriefItem.FOLLOW -> vm.setFollow(true)
-                                }
-                            }, description = row.title)
-                        }
-                    }
-                }
-            }
-            if (simple) {
+    ToolSheet(com.reelcap.app.ui.update.liveText("brief.title", "Edit summary"), onDismiss) {
+        PanelHint(com.reelcap.app.ui.update.liveText("brief.subtitle", "What Edio did to your video. Switch off anything you don't want."))
+        VSpacer(14.dp)
+        Column(Modifier.padding(horizontal = PanelSide)) { StatStrip(project) }
+        VSpacer(20.dp)
+        // Captions are the heart of the edit: no switch, just a way to change their look.
+        Section("Captions") {
+            BriefLine(Lucide.Captions, "Captions", "${project.groups.size} lines, key words highlighted", removed = false) {
                 Row(
-                    Modifier.padding(horizontal = 16.dp).fillMaxWidth()
-                        .pressScale(onClick = onShowAllTools).clip(SmoothCorners(14.dp))
-                        .border(1.dp, RC.Border, SmoothCorners(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                    Modifier.pressScale(scaleTo = 0.94f, onClick = onOpenStyle).clip(RoundedCornerShape(8.dp)).padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LIcon(Lucide.SlidersHorizontal, null, size = 18.dp, tint = RC.TextSecondary)
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("Simple editor is on", style = RCType.BodyRow.copy(fontWeight = FontWeight.SemiBold))
-                        Text("Only the main tools show. Tap to see every tool.", style = RCType.Meta, color = RC.TextSecondary)
-                    }
-                    LIcon(Lucide.ChevronRight, null, size = 18.dp, tint = RC.TextTertiary)
+                    Text("Style", style = RCType.Meta.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold), color = RC.TextSecondary)
+                    LIcon(Lucide.ChevronRight, null, size = 16.dp, tint = RC.TextTertiary)
                 }
             }
-            VSpacer(18.dp)
         }
+        listOf("Cuts", "Motion", "On screen", "Look").forEach { name ->
+            val inGroup = rows.filter { group(it.item) == name }
+            if (inGroup.isNotEmpty()) Section(name) {
+                inGroup.forEachIndexed { i, row ->
+                    if (i > 0) Box(Modifier.padding(start = 50.dp).fillMaxWidth().height(1.dp).background(RC.Divider))
+                    val isRemoved = row.item != null && row.item in removed
+                    val on = row.item != null && !isRemoved && row.turnOn == null
+                    BriefLine(row.icon, row.title, if (isRemoved) "Off. Switch on to put it back" else row.detail, isRemoved || row.turnOn != null) {
+                        if (row.item != null) RCSwitch(on, { want ->
+                            when {
+                                !want -> vm.briefRemove(row.item)
+                                isRemoved -> vm.briefRestore(row.item)
+                                row.item == BriefItem.FOLLOW -> vm.setFollow(true)
+                            }
+                        }, description = row.title)
+                    }
+                }
+            }
+        }
+        if (simple) {
+            Row(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+                    .pressScale(onClick = onShowAllTools).clip(SmoothCorners(14.dp))
+                    .border(1.dp, RC.Border, SmoothCorners(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LIcon(Lucide.SlidersHorizontal, null, size = 18.dp, tint = RC.TextSecondary)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("Simple editor is on", style = RCType.BodyRow.copy(fontWeight = FontWeight.SemiBold))
+                    Text("Only the main tools show. Tap to see all of them.", style = RCType.Meta, color = RC.TextSecondary)
+                }
+                LIcon(Lucide.ChevronRight, null, size = 18.dp, tint = RC.TextTertiary)
+            }
+        }
+        VSpacer(18.dp)
     }
 }
 

@@ -87,6 +87,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val scene = timeline.sceneAt(timeMs)
         val covered = scene != null && (Scenes.keepsSpeaker(scene.g) || Scenes.cover(scene, timeMs) >= 1f)
         if (scene != null) sceneBox = GraphicBox(scene.g.id, width / 2f, height / 2f, RectF(0f, 0f, width.toFloat(), height.toFloat()), 1f, 0f)
+        if (!covered) timeline.transitionAt(timeMs)?.let { TransitionMotion.cover(canvas, width, height, coverPaint, it, timeMs, style.highlightColor) }
         if (effects.vignette) drawVignette(canvas, width, height)
         if (effects.cinemaBars) {
             // Bars slide in over the first 400 ms.
@@ -124,6 +125,8 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     }
 
     private val barPaint = Paint().apply { color = android.graphics.Color.BLACK }
+    private val coverPaint = Paint()
+
     private val cardGlow = Paint(Paint.ANTI_ALIAS_FLAG)
     private var cardGlowKey = 0L
 

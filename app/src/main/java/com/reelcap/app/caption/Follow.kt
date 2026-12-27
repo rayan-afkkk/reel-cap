@@ -129,10 +129,11 @@ class FollowPath(val stepMs: Long, private val cx: FloatArray, private val cy: F
 
 /** The follow path for [p] when camera follow is on and there's someone to follow, else null. */
 fun followPathFor(p: com.reelcap.app.data.Project): FollowPath? {
-    if (!p.effects.follow) return null
+    // With the whole video in view there's nothing outside the frame to pan to.
+    if (!p.effects.follow || p.canvas.fit) return null
     val track = p.track ?: return null
     val va = p.displayWidth.coerceAtLeast(1).toFloat() / p.displayHeight.coerceAtLeast(1)
-    val fa = if (p.fillsVertical) 9f / 16f else va
+    val fa = p.frameAspect
     val (w, h) = FollowPath.window(va, fa)
     return FollowPath.build(track, w, h)?.takeIf { !it.isStill }
 }

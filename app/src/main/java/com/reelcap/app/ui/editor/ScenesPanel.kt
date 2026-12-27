@@ -1,9 +1,10 @@
 package com.reelcap.app.ui.editor
 
+import com.reelcap.app.ui.components.LabeledSlider
+import com.reelcap.app.ui.components.TitleAction
+import com.reelcap.app.ui.components.ToolSheet
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,9 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,9 +37,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.reelcap.app.caption.Camera
 import com.reelcap.app.caption.CaptionRenderer
@@ -49,19 +45,14 @@ import com.reelcap.app.caption.CaptionTimeline
 import com.reelcap.app.caption.GraphicDetector
 import com.reelcap.app.caption.SceneFrame
 import com.reelcap.app.caption.Scenes
-import com.reelcap.app.data.CardColors
 import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicType
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.SceneKind
 import com.reelcap.app.data.Segment
 import com.reelcap.app.data.TimeMap
-import com.reelcap.app.ui.components.ButtonKind
 import com.reelcap.app.ui.components.HeaderIconButton
 import com.reelcap.app.ui.components.ListRow
-import com.reelcap.app.ui.components.PrimaryButton
-import com.reelcap.app.ui.components.RCBottomSheet
-import com.reelcap.app.ui.components.RCSlider
 import com.reelcap.app.ui.components.RowTrailing
 import com.reelcap.app.ui.components.VSpacer
 import com.reelcap.app.ui.components.bottomLine
@@ -105,33 +96,22 @@ fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDra
     val scenes = project.graphics.filter { it.isScene }
     // One picked: the sheet is all about that scene, so its words are in reach without scrolling.
     scenes.firstOrNull { it.id == state.selectedGraphicId }?.let { g ->
-        RCBottomSheet(onDismiss = onDismiss) {
-            SheetTitle(if (g.art != null) g.label.ifBlank { "Drawn scene" } else GraphicType.SCENE.designs[Scenes.kind(g)] + " scene") {
-                HeaderIconButton(Lucide.Trash2, "Remove scene", { vm.removeGraphic(g.id) }, tint = RC.Danger)
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(start = 16.dp, bottom = 10.dp).pressScale { vm.selectGraphic(null) },
-            ) {
-                LIcon(Lucide.ChevronLeft, null, tint = RC.AccentSoft, size = 18.dp)
-                Text("All scenes", style = RCType.Button, color = RC.AccentSoft)
-            }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+        ToolSheet(
+            if (g.art != null) g.label.ifBlank { "Drawn scene" } else GraphicType.SCENE.designs[Scenes.kind(g)] + " scene", onDismiss,
+            action = { TitleAction("All scenes", Lucide.LayoutGrid) { vm.selectGraphic(null) } },
+        ) {
+            Column(Modifier.padding(horizontal = PanelSide)) {
                 androidx.compose.runtime.key(g.id) { SceneFields(g, vm) }
-                VSpacer(16.dp)
+                VSpacer(10.dp)
             }
         }
         return
     }
-    RCBottomSheet(onDismiss = onDismiss) {
-        SheetTitle("Full-screen scenes")
+    ToolSheet("Full-screen scenes", onDismiss, scroll = false) {
         // All of it scrolls, so the scenes in the video aren't squeezed in under the pickers.
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 12.dp)) {
             item(key = "add") {
-                Text(
-                    "The whole screen turns into an animated scene for a moment while your voice keeps going.",
-                    style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
-                )
+                PanelHint("The whole screen turns into an animated scene for a moment while your voice keeps going.")
                 VSpacer(14.dp)
                 ScenePicker(project, vm)
                 VSpacer(6.dp)
@@ -153,10 +133,7 @@ fun ScenesPanel(project: Project, state: EditorState, vm: EditorViewModel, onDra
                     )
                 }
                 if (scenes.isEmpty()) {
-                    Text(
-                        if (project.autoScenes) "No moment stood out enough in this video. Tap a scene above to add one at the playhead." else "Tap a scene above to add it at the playhead.",
-                        style = RCType.Body, modifier = Modifier.padding(22.dp),
-                    )
+                    PanelEmpty(if (project.autoScenes) "No moment stood out enough in this video. Tap a scene above to add one at the playhead." else "Tap a scene above to add it at the playhead.")
                 }
             }
             items(scenes, key = { it.id }) { g -> SceneRow(g, state.timeMap, vm) }
@@ -281,37 +258,24 @@ private fun SceneFields(g: Graphic, vm: EditorViewModel) {
         }
         // A drawing has its own colours.
         if (kind != SceneKind.DRAWN) {
-            VSpacer(12.dp)
-            Text("Background", style = RCType.Meta, color = RC.TextTertiary)
-            VSpacer(6.dp)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val auto = g.tint == null
-                Box(
-                    Modifier.pressScale { edit { it.copy(tint = null) } }.clip(RCShapes.Pill).background(if (auto) RC.Accent else RC.SurfaceRaised).padding(horizontal = 14.dp, vertical = 8.dp),
-                ) { Text("Auto", style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (auto) Color.White else RC.TextPrimary) }
-                CardColors.SWATCHES.forEach { (_, argb) ->
-                    val on = g.tint == argb
-                    Box(
-                        Modifier.size(32.dp).pressScale(scaleTo = 0.9f) { edit { it.copy(tint = argb) } }.clip(CircleShape)
-                            .border(if (on) 2.dp else 1.dp, if (on) RC.Accent else RC.Border, CircleShape)
-                            .padding(if (on) 4.dp else 0.dp).clip(CircleShape).background(Color(argb)),
-                    )
-                }
-            }
+            VSpacer(14.dp)
+            PanelLabel("Background")
+            SwatchRow(PanelColors, g.tint, autoLabel = "Auto") { c -> edit { it.copy(tint = c) } }
         }
         VSpacer(12.dp)
         var dur by remember(g.durationMs) { mutableFloatStateOf(g.durationMs.toFloat()) }
-        Row {
-            Text("Length", style = RCType.Body, color = RC.TextPrimary, modifier = Modifier.weight(1f))
-            Text("${"%.1f".format(java.util.Locale.US, dur / 1000f)} s", style = RCType.Body)
-        }
-        val range = Scenes.MIN_MS.toFloat()..Scenes.MAX_MS.toFloat()
-        RCSlider(dur.coerceIn(range), { dur = it }, range, onFinished = { edit { it.copy(durationMs = dur.toLong()) } })
+        LabeledSlider(
+            "Length", "${"%.1f".format(java.util.Locale.US, dur / 1000f)} s", dur, Scenes.MIN_MS.toFloat()..Scenes.MAX_MS.toFloat(),
+            { dur = it }, { edit { it.copy(durationMs = dur.toLong()) } },
+        )
         VSpacer(6.dp)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton("Move to playhead", { vm.moveGraphicToPlayhead(g.id) }, Modifier.weight(1f), kind = ButtonKind.Surface)
-            PrimaryButton("Preview", { vm.playGraphic(g) }, Modifier.weight(1f), kind = ButtonKind.Cream)
-        }
+        ActionPills(
+            Triple("Play", Lucide.Play) { vm.playGraphic(g) },
+            Triple("Duplicate", Lucide.Copy) { vm.duplicateGraphic(g.id) },
+            Triple("Move here", Lucide.LocateFixed) { vm.moveGraphicToPlayhead(g.id) },
+            Triple("Delete", Lucide.Trash2) { vm.removeGraphic(g.id) },
+            side = 0.dp,
+        )
     }
 }
 

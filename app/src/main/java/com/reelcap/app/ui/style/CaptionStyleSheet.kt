@@ -1,5 +1,8 @@
 package com.reelcap.app.ui.style
 
+import com.reelcap.app.ui.icons.Lucide
+import com.reelcap.app.ui.components.TitleAction
+import com.reelcap.app.ui.components.ToolSheet
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import com.reelcap.app.ui.components.Text
 import com.reelcap.app.ui.theme.SmoothCorners
 import androidx.compose.runtime.Composable
@@ -50,7 +52,6 @@ import com.reelcap.app.data.CaptionSize
 import com.reelcap.app.data.CaptionStyle
 import com.reelcap.app.data.CaptionStyleType
 import com.reelcap.app.ui.components.PillSegmented
-import com.reelcap.app.ui.components.RCBottomSheet
 import com.reelcap.app.ui.components.RCChip
 import com.reelcap.app.ui.components.RCSwitch
 import com.reelcap.app.ui.components.VSpacer
@@ -70,16 +71,11 @@ fun CaptionStyleSheet(
     onDismiss: () -> Unit,
 ) {
     val haptic = rememberHaptic()
-    RCBottomSheet(onDismiss = onDismiss) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Caption style", style = RCType.SubTitle, modifier = Modifier.weight(1f))
-            if (!com.reelcap.app.ui.components.LocalDockedSheet.current) {
-                Text("Done", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale(onClick = onDismiss).padding(10.dp))
-            } else androidx.compose.foundation.layout.Spacer(Modifier.width(44.dp))
-        }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
+    val docked = com.reelcap.app.ui.components.LocalDockedSheet.current
+    ToolSheet("Caption style", onDismiss, action = { if (!docked) TitleAction("Done", Lucide.Check, onClick = onDismiss) }) {
+        Column(Modifier.padding(horizontal = 22.dp)) {
             // Live preview (the docked editor already shows the real video above)
-            if (!com.reelcap.app.ui.components.LocalDockedSheet.current) {
+            if (!docked) {
                 LivePreview(style, sampleText, renderer, Modifier.fillMaxWidth().height(200.dp))
                 VSpacer(18.dp)
             }

@@ -1,5 +1,6 @@
 package com.reelcap.app.ui.editor
 
+import com.reelcap.app.ui.components.fadingEdges
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -84,7 +84,8 @@ fun BRollIdeasSheet(vm: EditorViewModel, thumbs: Map<String, ImageBitmap>) {
             )
             VSpacer(14.dp)
         }
-        Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f, fill = false).fadingEdges(scroll).verticalScroll(scroll).padding(horizontal = 16.dp)) {
             ideas.forEach { idea ->
                 IdeaCard(
                     idea = idea,

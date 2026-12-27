@@ -96,7 +96,13 @@ data class EditorState(
     val selectedClip: Segment? = null,
     /** The opening ("intro") or ending ("outro") screen picked on the timeline. */
     val selectedCard: String? = null,
-)
+    /** The cut picked for a transition: the SOURCE start of the clip that comes in. */
+    val selectedCut: Long? = null,
+) {
+    val selectedGraphic: Graphic? get() = selectedGraphicId?.let { id -> project?.graphics?.firstOrNull { it.id == id } }
+    /** Anything picked, on the video or the timeline. */
+    val anySelected: Boolean get() = selectedGroupId != null || selectedBRollId != null || selectedGraphicId != null || selectedClip != null || selectedCard != null
+}
 
 /** How far (fraction of frame height) a caption keeps from the face centre. */
 private const val FACE_CLEAR = 0.2f
@@ -117,6 +123,7 @@ class EditorViewModel @Inject constructor(
     private val entitlements: com.reelcap.app.data.EntitlementRepository,
     private val clipAppender: com.reelcap.app.render.ClipAppender,
     private val pauses: com.reelcap.app.audio.PauseFinder,
+    private val frameSaver: com.reelcap.app.render.FrameSaver,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
 
@@ -154,7 +161,14 @@ class EditorViewModel @Inject constructor(
         player.seekTo(player.currentPosition + 1)
     }
 
-    val player: ExoPlayer = ExoPlayer.Builder(context).build().apply {
+    val player: ExoPlayer = ExoPlayer.Builder(context)
+        // Other apps' sound stops while the preview plays, and the preview stops for a call or when headphones come out.
+        .setAudioAttributes(
+            androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA).setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+            true,
+        )
+        .setHandleAudioBecomingNoisy(true)
+        .build().apply {
         addListener(object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 playerRetries = 0
@@ -182,7 +196,7 @@ class EditorViewModel @Inject constructor(
                 if (map.tailMs > 0 && playWhenReady) { cardAt = map.videoEndMs; runCard() }
                 else { this@EditorViewModel.pause(); seekEdited(0) }
             }
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = syncSpeed()
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = syncClip()
         })
     }
 
@@ -307,10 +321,27 @@ class EditorViewModel @Inject constructor(
         return (s.timeMap.offsetOf(i) + (player.currentPosition / s.timeMap.speedOf(i)).toLong()).coerceIn(0, s.timeMap.editedDurationMs)
     }
 
-    /** Each clip plays at the speed the user gave it. */
-    private fun syncSpeed() {
-        val speed = _state.value.timeMap.speedOf(player.currentMediaItemIndex)
+    /** Each clip plays at the speed and as loud as the user made it. */
+    private fun syncClip() {
+        val s = _state.value
+        val speed = s.timeMap.speedOf(player.currentMediaItemIndex)
         if (player.playbackParameters.speed != speed) player.setPlaybackSpeed(speed)
+        val clip = s.project?.keepSegments?.getOrNull(player.currentMediaItemIndex)
+        val p = s.project ?: return
+        setLoudness(p.volumeAt(clip?.let { (it.startMs + it.endMs) / 2 } ?: 0L))
+    }
+
+    private var booster: android.media.audiofx.LoudnessEnhancer? = null
+
+    /** A player only goes up to its own full volume; anything above that is boosted, so the preview sounds like the export. */
+    private fun setLoudness(volume: Float) {
+        player.volume = volume.coerceIn(0f, 1f)
+        if (volume <= 1f && booster == null) return
+        runCatching {
+            val b = booster ?: android.media.audiofx.LoudnessEnhancer(player.audioSessionId).also { booster = it }
+            b.setTargetGain(if (volume > 1f) (2000 * kotlin.math.log10(volume)).toInt() else 0)
+            b.enabled = volume > 1f
+        }
     }
 
     fun seekEdited(ms: Long) {
@@ -334,6 +365,19 @@ class EditorViewModel @Inject constructor(
     val moving: Boolean get() = _playing.value || player.isPlaying || cardJob?.isActive == true
 
     fun togglePlay() { if (_playing.value) pause() else play() }
+
+    /** Plays from [ms] on the edited timeline, wherever the playhead is and whether or not it was playing. */
+    fun playFrom(ms: Long) {
+        pause()
+        seekEdited(ms.coerceAtLeast(0))
+        play()
+    }
+
+    /** A finger on the time bar: the video stands still and follows it. */
+    fun scrub(ms: Long) {
+        if (_playing.value) pause()
+        seekEdited(ms)
+    }
 
     /** Gets the preview going again if it stopped on an error. */
     private fun wakePlayer() {
@@ -410,11 +454,6 @@ class EditorViewModel @Inject constructor(
         val (idx, off) = map.locate(keepPositionEdited ?: 0)
         player.setMediaItems(items, idx.coerceIn(0, (items.size - 1).coerceAtLeast(0)), off)
         player.prepare()
-        syncSpeed()
-    }
-
-    private fun applyAudio(a: AudioSettings) {
-        player.volume = if (a.keepOriginal) a.volume.coerceIn(0f, 1f) else 0f
     }
 
     // ------------------------------------------------------------ editing core
@@ -437,7 +476,10 @@ class EditorViewModel @Inject constructor(
             project = p, timeline = timeline, timeMap = map,
             canUndo = undo.isNotEmpty(), canRedo = redo.isNotEmpty(),
             brolls = brolls,
+            selectedGroupId = _state.value.selectedGroupId?.takeIf { sel -> p.groups.any { it.id == sel } },
+            selectedGraphicId = _state.value.selectedGraphicId?.takeIf { sel -> p.graphics.any { it.id == sel } },
             selectedBRollId = _state.value.selectedBRollId?.takeIf { sel -> p.broll.any { it.id == sel } },
+            selectedCut = _state.value.selectedCut?.takeIf { sel -> p.clips().any { it.startMs == sel } },
             selectedClip = _state.value.selectedClip?.let { sel -> p.clips().firstOrNull { it.startMs == sel.startMs && it.endMs == sel.endMs } },
             selectedCard = _state.value.selectedCard?.takeIf { (it == INTRO && p.intro != null) || (it == OUTRO && p.outro != null) },
         )
@@ -449,7 +491,9 @@ class EditorViewModel @Inject constructor(
             if (cardJob?.isActive == true) { cardJob?.cancel(); cardJob = null; _playing.value = false }
         }
         updatePlaylist(p, position?.let { map.toEdited(it) })
-        applyAudio(p.audio)
+        syncClip()
+        // Something the summary took out may be back (undo, a tool): its line then shows as on again.
+        if (_briefRemoved.value.any { p.has(it) }) _briefRemoved.value = _briefRemoved.value.filterNot { p.has(it) }.toSet()
         if (save) scheduleSave(p)
     }
 
@@ -488,7 +532,8 @@ class EditorViewModel @Inject constructor(
         if (addJob?.isActive == true || saveJob?.isActive == true || flushJob?.isActive == true) return
         val saved = repo.get(id) ?: return
         val next = p.copy(export = saved.export, audio = saved.audio, status = saved.status, lastExportUri = saved.lastExportUri)
-        if (next != p) apply(next, pushHistory = false, save = false)
+        // The frame's shape is an edit like any other, so undo takes it back.
+        if (next != p) apply(next, pushHistory = next.export.frame != p.export.frame, save = false)
     }
 
     private inline fun edit(transform: (Project) -> Project) {
@@ -510,12 +555,13 @@ class EditorViewModel @Inject constructor(
         track = now.track ?: track,
         briefSeen = now.briefSeen,
         brollPrompted = now.brollPrompted,
-        export = now.export,
+        export = now.export.copy(frame = export.frame),
         status = now.status,
         lastExportUri = now.lastExportUri,
     )
 
     fun redo() {
+        commitLive()
         val next = redo.removeLastOrNull() ?: return
         val now = _state.value.project
         now?.let { undo.addLast(it) }
@@ -524,11 +570,11 @@ class EditorViewModel @Inject constructor(
 
     /** Only one thing is selected at a time; the bottom toolbar switches to its actions. */
     fun select(groupId: String?) {
-        _state.value = _state.value.copy(selectedGroupId = groupId, selectedBRollId = null, selectedGraphicId = null, selectedClip = null, selectedCard = null)
+        _state.value = _state.value.copy(selectedGroupId = groupId, selectedBRollId = null, selectedGraphicId = null, selectedClip = null, selectedCard = null, selectedCut = null)
     }
 
     fun clearSelection() {
-        _state.value = _state.value.copy(selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedClip = null, selectedCard = null)
+        _state.value = _state.value.copy(selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedClip = null, selectedCard = null, selectedCut = null)
     }
 
     // ------------------------------------------------------------ captions
@@ -569,13 +615,36 @@ class EditorViewModel @Inject constructor(
         p.copy(groups = p.groups.toMutableList().apply { this[i] = CaptionGrouper.retime(this[i], start, end) })
     }
 
-    fun addCaptionAtPlayhead() = edit { p ->
+    /** A new caption where nothing is said yet. Where one already is, that one is picked instead. Returns the caption picked. */
+    fun addCaptionAtPlayhead(): String? {
+        val p = _state.value.project ?: return null
+        pause()
         val src = _state.value.timeMap.toSource(editedPosition())
-        val nextStart = p.groups.firstOrNull { it.startMs > src }?.startMs ?: (src + 1500)
-        val end = minOf(src + 1500, nextStart).coerceAtLeast(src + 300)
-        val g = CaptionGroup(UUID.randomUUID().toString(), listOf(Word("New", src, (src + end) / 2), Word("caption", (src + end) / 2, end)))
-        _state.value = _state.value.copy(selectedGroupId = g.id)
-        p.copy(groups = (p.groups + g).sortedBy { it.startMs })
+        val room = com.reelcap.app.caption.CaptionEdits.roomAt(p.groups, src, p.trim?.endMs ?: p.durationMs)
+        if (room == null) {
+            val near = p.groups.firstOrNull { src >= it.startMs && src < it.endMs } ?: p.groups.minByOrNull { kotlin.math.abs(it.startMs - src) }
+            _message.value = "There's already a caption here. Edit it, or move the playhead to a quiet spot."
+            select(near?.id)
+            return near?.id
+        }
+        val (start, end) = room
+        val mid = (start + end) / 2
+        val g = CaptionGroup(UUID.randomUUID().toString(), listOf(Word("New", start, mid), Word("caption", mid, end)))
+        edit { it.copy(groups = (it.groups + g).sortedBy { c -> c.startMs }) }
+        select(g.id)
+        return g.id
+    }
+
+    /** How many times something is said in the captions and titles. */
+    fun countWords(find: String): Int = _state.value.project?.let { com.reelcap.app.caption.CaptionEdits.count(it, find) } ?: 0
+
+    /** Fixes a word everywhere at once, such as a name that was heard wrong. */
+    fun replaceWords(find: String, with: String) {
+        val n = countWords(find)
+        if (n == 0) return
+        edit { com.reelcap.app.caption.CaptionEdits.replace(it, find, with) }
+        _message.value = if (n == 1) "Changed 1 word." else "Changed it in $n places."
+        com.reelcap.app.analytics.Analytics.event("caption_replace")
     }
 
     fun setStyle(style: CaptionStyle) = edit { p -> p.withCaptionStyle(style) }
@@ -608,7 +677,7 @@ class EditorViewModel @Inject constructor(
     fun selectClipAt(editedMs: Long) {
         val p = _state.value.project ?: return
         pause()
-        _state.value = _state.value.copy(selectedClip = clipAt(p, editedMs), selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedCard = null)
+        _state.value = _state.value.copy(selectedClip = clipAt(p, editedMs), selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedCard = null, selectedCut = null)
     }
 
     /** Cuts the video in two at the playhead, like a razor; the left part stays picked. */
@@ -622,7 +691,7 @@ class EditorViewModel @Inject constructor(
             return
         }
         edit { it.copy(splits = (it.splits + src).distinct().sorted()).withDerived() }
-        _state.value = _state.value.copy(selectedClip = Segment(clip.startMs, src, clip.speed), selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedCard = null)
+        _state.value = _state.value.copy(selectedClip = Segment(clip.startMs, src, clip.speed), selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedCard = null, selectedCut = null)
         com.reelcap.app.analytics.Analytics.event("clip_split")
     }
 
@@ -687,6 +756,8 @@ class EditorViewModel @Inject constructor(
                 splits = splits.sorted(),
                 removed = q.removed.map { it.moved() }.filter { it.durationMs > 0 },
                 speeds = q.speeds.map { it.moved() }.filter { it.durationMs > 0 },
+                looks = q.looks.map { l -> l.copy(startMs = if (l.startMs == old) new else l.startMs, endMs = if (l.endMs == old) new else l.endMs) }.filter { it.endMs > it.startMs },
+                transitions = q.transitions.map { if (it.atMs == old) it.copy(atMs = new) else it },
                 order = q.order.map { if (it == old) new else it },
             ).withDerived()
         }
@@ -711,6 +782,132 @@ class EditorViewModel @Inject constructor(
         com.reelcap.app.analytics.Analytics.event("clip_move")
     }
 
+    // ------------------------------------------------------------ clips: volume, framing, transitions
+
+    /** The clip a tool works on: the picked one, else the one under the playhead. */
+    fun workingClip(): Segment? {
+        val s = _state.value
+        return s.selectedClip ?: s.project?.let { clipAt(it, editedPosition()) }
+    }
+
+    /** Picks the clip a tool is about to change and makes sure it's the one on screen. */
+    fun focusClip() {
+        val p = _state.value.project ?: return
+        val clip = _state.value.selectedClip ?: clipAt(p, editedPosition()) ?: return
+        _state.value = _state.value.copy(selectedClip = clip, selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedCard = null, selectedCut = null)
+        val r = _state.value.timeMap.rangeOf(clip.startMs, clip.endMs) ?: return
+        val pos = editedPosition()
+        if (pos < r.first || pos >= r.second) { pause(); seekEdited(r.first + 20) }
+    }
+
+    /** Picks the clip under the playhead, for a tool that works on one clip while the playhead is moved. */
+    fun pickClipHere() {
+        val s = _state.value
+        val clip = clipAt(s.project ?: return, editedPosition()) ?: return
+        if (clip.startMs != s.selectedClip?.startMs) _state.value = s.copy(selectedClip = clip)
+    }
+
+    /** How loud a clip sounds while the slider moves; [setClipVolume] keeps it. */
+    fun hearVolume(volume: Float) {
+        val a = _state.value.project?.audio ?: return
+        setLoudness(if (a.keepOriginal) a.volume * volume else 0f)
+    }
+
+    /** Makes a clip (every clip if null) quieter, louder or silent. */
+    fun setClipVolume(clip: Segment?, volume: Float) {
+        edit { p ->
+            val clips = clip?.let { listOf(it) } ?: p.clips()
+            p.copy(looks = clips.fold(p.looks) { l, c -> com.reelcap.app.data.Framing.with(l, c) { it.copy(volume = volume) } }).withDerived()
+        }
+        syncClip()
+        com.reelcap.app.analytics.Analytics.event("clip_volume")
+    }
+
+    /** Moves, resizes, turns or mirrors a clip while a finger is down; [commitLive] keeps it. */
+    fun frameLive(clip: Segment, change: (com.reelcap.app.data.ClipLook) -> com.reelcap.app.data.ClipLook) =
+        editLive { it.copy(looks = com.reelcap.app.data.Framing.with(it.looks, clip, change)) }
+
+    fun setFrame(clip: Segment, change: (com.reelcap.app.data.ClipLook) -> com.reelcap.app.data.ClipLook) =
+        edit { it.copy(looks = com.reelcap.app.data.Framing.with(it.looks, clip, change)) }
+
+    /** Gives every clip the framing of this one. */
+    fun useFrameEverywhere(clip: Segment) {
+        edit { p ->
+            val from = p.lookAt((clip.startMs + clip.endMs) / 2)
+            p.copy(looks = p.clips().fold(p.looks) { l, c ->
+                com.reelcap.app.data.Framing.with(l, c) { it.copy(zoom = from?.zoom ?: 1f, x = from?.x ?: 0f, y = from?.y ?: 0f, rotation = from?.rotation ?: 0f, flip = from?.flip ?: false) }
+            })
+        }
+        _message.value = "Every clip now looks like this one."
+    }
+
+    fun setFrameShape(mode: com.reelcap.app.data.FrameMode) {
+        edit { it.copy(export = it.export.copy(frame = mode)) }
+        com.reelcap.app.analytics.Analytics.event("frame", mode.name.lowercase())
+    }
+
+    fun setCanvas(canvas: com.reelcap.app.data.CanvasSettings) = edit { it.copy(canvas = canvas) }
+
+    /** Opens the transitions on a cut (the nearest one if null). */
+    fun selectCut(atMs: Long?) {
+        pause()
+        val s = _state.value
+        val p = s.project ?: return
+        val cuts = p.orderedClips().drop(1)
+        val pos = editedPosition()
+        val at = cuts.firstOrNull { it.startMs == atMs }
+            ?: cuts.minByOrNull { c -> s.timeMap.rangeOf(c.startMs, c.endMs)?.let { kotlin.math.abs(it.first - pos) } ?: Long.MAX_VALUE }
+        clearSelection()
+        _state.value = _state.value.copy(selectedCut = at?.startMs)
+    }
+
+    /** The transition into the clip that starts at [atMs], or at every cut if null; then plays through it. */
+    fun setTransition(atMs: Long?, kind: com.reelcap.app.data.TransitionKind) {
+        edit { p ->
+            val cuts = p.orderedClips().drop(1).map { it.startMs }.filter { atMs == null || it == atMs }
+            p.copy(transitions = p.transitions.filterNot { it.atMs in cuts } + if (kind == com.reelcap.app.data.TransitionKind.NONE) emptyList() else cuts.map { com.reelcap.app.data.ClipTransition(it, kind) })
+        }
+        playCut(atMs ?: _state.value.selectedCut)
+        com.reelcap.app.analytics.Analytics.event("transition", kind.name.lowercase())
+    }
+
+    /** Plays through a cut. */
+    fun playCut(atMs: Long?) {
+        val s = _state.value
+        val clip = s.project?.clips()?.firstOrNull { it.startMs == atMs } ?: return
+        s.timeMap.rangeOf(clip.startMs, clip.endMs)?.let { playFrom(it.first - 900) }
+    }
+
+    // ------------------------------------------------------------ save this frame
+
+    private val _savingFrame = MutableStateFlow(false)
+    val savingFrame: StateFlow<Boolean> = _savingFrame.asStateFlow()
+
+    /** Puts what's on screen into the gallery as a picture. */
+    fun saveFrame() {
+        val p = _state.value.project ?: return
+        if (_savingFrame.value) return
+        pause()
+        val t = editedPosition()
+        _savingFrame.value = true
+        viewModelScope.launch {
+            try {
+                frameSaver.save(p, t)
+                _message.value = "Saved to your gallery. You can use it as your cover."
+                com.reelcap.app.analytics.Analytics.event("frame_saved")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                com.reelcap.app.analytics.Analytics.error(e, "save frame")
+                _message.value = (e as? com.reelcap.app.render.ExportFailure)?.message ?: com.reelcap.app.data.UserErrors.message(e, "Couldn't save this frame. Try again.")
+            } finally {
+                _savingFrame.value = false
+            }
+        }
+    }
+
+    fun say(message: String) { _message.value = message }
+
     /** Progress while a clip is being added (0..1 and what is happening), null otherwise. */
     private val _adding = MutableStateFlow<Pair<Float, String>?>(null)
     val adding: StateFlow<Pair<Float, String>?> = _adding.asStateFlow()
@@ -720,6 +917,9 @@ class EditorViewModel @Inject constructor(
     fun addClip(uri: Uri) {
         if (addJob?.isActive == true) return
         pause()
+        // Their answers are about the video as it was before the clip.
+        pausesJob?.cancel()
+        followJob?.cancel()
         flush()
         _adding.value = 0f to "Adding your clip"
         addJob = viewModelScope.launch {
@@ -884,7 +1084,7 @@ class EditorViewModel @Inject constructor(
     // ------------------------------------------------------------ motion graphics
 
     fun selectGraphic(id: String?) {
-        _state.value = _state.value.copy(selectedGraphicId = id, selectedGroupId = null, selectedBRollId = null, selectedClip = null, selectedCard = null)
+        _state.value = _state.value.copy(selectedGraphicId = id, selectedGroupId = null, selectedBRollId = null, selectedClip = null, selectedCard = null, selectedCut = null)
         if (id != null) pause()
         // Make sure the graphic is on screen so it can be moved and resized on the preview.
         val rg = _state.value.timeline.graphics.firstOrNull { it.g.id == id } ?: return
@@ -1069,8 +1269,7 @@ class EditorViewModel @Inject constructor(
         updateGraphic(id) { it.copy(animSpeed = speed.coerceIn(0.25f, 4f), auto = false) }
         com.reelcap.app.analytics.Analytics.event("pop_speed", formatSpeed(speed))
         val g = _state.value.project?.graphics?.firstOrNull { it.id == id } ?: return
-        seekEdited((_state.value.timeMap.toEdited(g.atMs) - 150).coerceAtLeast(0))
-        play()
+        playFrom(_state.value.timeMap.toEdited(g.atMs) - 150)
     }
 
     // ---------------------------------------------------------------- Chat (AI plan)
@@ -1124,6 +1323,8 @@ class EditorViewModel @Inject constructor(
     fun setEditorVisible(on: Boolean) = chatStore.setVisible(id, on)
 
     private suspend fun applyChat(r: com.reelcap.app.smart.ChatRequest) {
+        // While a clip is being added the project is about to be replaced: the answer goes onto the new one.
+        addJob?.join()
         val p = _state.value.project ?: return
         val out = try {
             com.reelcap.app.smart.ChatPlanner.apply(r.answer, p)
@@ -1187,11 +1388,7 @@ class EditorViewModel @Inject constructor(
     }
 
     /** Plays [g] from just before it starts. */
-    fun playGraphic(g: Graphic) {
-        pause()
-        seekEdited((_state.value.timeMap.toEdited(g.atMs) - 200).coerceAtLeast(0))
-        play()
-    }
+    fun playGraphic(g: Graphic) = playFrom(_state.value.timeMap.toEdited(g.atMs) - 200)
 
     /** Adds a graphic at the playhead and jumps a little past its pop-in so it is visible. */
     fun addGraphicAtPlayhead(type: GraphicType) {
@@ -1257,6 +1454,74 @@ class EditorViewModel @Inject constructor(
         selectGraphic(g.id)
     }
 
+    // ------------------------------------------------------------ text and stickers
+
+    /**
+     * Words typed in the Text panel, shown on the video letter by letter. The first letter puts a new text at the
+     * playhead (unless one is picked); [commitText] keeps it, or takes it away again if nothing was left in it.
+     */
+    fun typeText(text: String) {
+        val words = text.take(160)
+        val sel = _state.value.selectedGraphic?.takeIf { it.isText }
+        if (sel != null) { transformGraphicLive(sel.id) { it.copy(label = words) }; return }
+        if (words.isBlank()) return
+        pause()
+        val pos = editedPosition()
+        val map = _state.value.timeMap
+        val g = Graphic(UUID.randomUUID().toString().take(10), GraphicType.TEXT, map.toSource(pos.coerceIn(map.leadMs, (map.videoEndMs - 700).coerceAtLeast(map.leadMs))), 3000, label = words, auto = false, design = 0)
+        editLive { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
+        _state.value = _state.value.copy(selectedGraphicId = g.id, selectedGroupId = null, selectedBRollId = null, selectedClip = null, selectedCard = null, selectedCut = null)
+        // Past its pop-in, so it can be seen while it's typed.
+        seekEdited(map.toEdited(g.atMs) + 700)
+    }
+
+    fun commitText(id: String) {
+        val sel = _state.value.project?.graphics?.firstOrNull { it.id == id && it.isText }
+        val base = liveBase
+        if (sel == null || sel.label.isNotBlank() || base == null) { commitLive(); return }
+        if (base.graphics.any { it.id == sel.id }) commitLive().also { removeGraphic(sel.id) }
+        else { liveBase = null; apply(base, pushHistory = false, save = false) }
+    }
+
+    /** Puts an emoji on the video, or swaps the picked one for it. */
+    fun placeSticker(emoji: String) {
+        val sel = _state.value.selectedGraphic?.takeIf { it.isSticker }
+        if (sel != null) { updateGraphic(sel.id) { it.copy(label = emoji) }; previewGraphic(sel, 700); return }
+        val pos = editedPosition()
+        val map = _state.value.timeMap
+        val g = Graphic(UUID.randomUUID().toString().take(10), GraphicType.TEXT, map.toSource(pos), 3000, label = emoji, auto = false, design = com.reelcap.app.data.STICKER_DESIGN)
+        edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
+        selectGraphic(g.id)
+        com.reelcap.app.analytics.Analytics.event("sticker_added")
+    }
+
+    /** A phone notification dropping in from the top at the playhead, with words to change. */
+    fun addNoticeAtPlayhead() {
+        val g = Graphic(
+            UUID.randomUUID().toString().take(10), GraphicType.TEXT, _state.value.timeMap.toSource(editedPosition()), 3200,
+            label = "New message\nTap to see what it says", prefix = "Messages", suffix = "message", auto = false, design = com.reelcap.app.data.NOTICE_DESIGN,
+        )
+        edit { p -> p.copy(graphics = (p.graphics + g).sortedBy { it.atMs }) }
+        selectGraphic(g.id)
+        playGraphic(g)
+        com.reelcap.app.analytics.Analytics.event("notice_added")
+    }
+
+    /** A second one just like it, right after the first where there's room, otherwise just under it. */
+    fun duplicateGraphic(id: String) {
+        val s = _state.value
+        val g = s.project?.graphics?.firstOrNull { it.id == id } ?: return
+        val shown = s.timeline.graphics.firstOrNull { it.g.id == id }
+        val end = shown?.endMs ?: (s.timeMap.toEdited(g.atMs) + g.durationMs)
+        val copy = g.copy(id = UUID.randomUUID().toString().take(10), auto = false).let {
+            if (end + 600 <= s.timeMap.videoEndMs) it.copy(atMs = s.timeMap.toSource(end))
+            else if (g.isScene) it else it.copy(y = ((if (g.y >= 0f) g.y else 0.35f) + 0.12f).coerceAtMost(0.88f), x = if (g.x >= 0f) g.x else 0.5f)
+        }
+        edit { p -> p.copy(graphics = (p.graphics + copy).sortedBy { it.atMs }) }
+        selectGraphic(copy.id)
+        com.reelcap.app.analytics.Analytics.event("duplicate", g.type.name.lowercase())
+    }
+
     fun updateGraphic(id: String, transform: (Graphic) -> Graphic) = edit { p ->
         p.copy(graphics = p.graphics.map { if (it.id == id) transform(it).copy(auto = false) else it })
     }
@@ -1276,7 +1541,7 @@ class EditorViewModel @Inject constructor(
     // ------------------------------------------------------------ opening and ending screens
 
     fun selectCard(which: String?) {
-        _state.value = _state.value.copy(selectedCard = which, selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedClip = null)
+        _state.value = _state.value.copy(selectedCard = which, selectedGroupId = null, selectedBRollId = null, selectedGraphicId = null, selectedClip = null, selectedCut = null)
     }
 
     private fun Project.card(which: String) = if (which == INTRO) intro else outro
@@ -1310,9 +1575,7 @@ class EditorViewModel @Inject constructor(
     /** Plays the screen from its start so a change can be seen. */
     fun showCard(which: String) {
         val map = _state.value.timeMap
-        pause()
-        seekEdited(if (which == INTRO) 0 else map.videoEndMs)
-        play()
+        playFrom(if (which == INTRO) 0 else map.videoEndMs)
     }
 
     fun removeGraphic(id: String) {
@@ -1320,16 +1583,16 @@ class EditorViewModel @Inject constructor(
         if (_state.value.selectedGraphicId == id) selectGraphic(null)
     }
 
-    fun previewGraphic(g: Graphic) {
+    fun previewGraphic(g: Graphic, intoMs: Long = 1300) {
         val map = _state.value.timeMap
         pause()
-        seekEdited(map.toEdited(g.atMs) + 1300)
+        seekEdited(map.toEdited(g.atMs) + intoMs)
     }
 
     // ------------------------------------------------------------ B-roll
 
     fun selectBRoll(id: String?) {
-        _state.value = _state.value.copy(selectedBRollId = id, selectedGroupId = null, selectedGraphicId = null, selectedClip = null, selectedCard = null)
+        _state.value = _state.value.copy(selectedBRollId = id, selectedGroupId = null, selectedGraphicId = null, selectedClip = null, selectedCard = null, selectedCut = null)
     }
 
     /** Imports a photo or clip and drops it in at the playhead (3 s, or the clip's length). */
@@ -1383,6 +1646,42 @@ class EditorViewModel @Inject constructor(
         }
     }
 
+    /** Another photo or clip in the same place, with the same length, motion and transition. */
+    fun replaceBRoll(bid: String, uri: Uri) {
+        if (_state.value.importingBRoll) return
+        _state.value = _state.value.copy(importingBRoll = true)
+        viewModelScope.launch {
+            try {
+                val b = repo.importBRoll(id, uri)
+                val p = _state.value.project ?: return@launch
+                val old = p.broll.firstOrNull { it.id == bid } ?: return@launch
+                val next = b.copy(atMs = old.atMs, durationMs = old.durationMs.coerceAtMost(b.maxDurationMs), motion = old.motion, transition = old.transition)
+                apply(p.copy(broll = p.broll.map { if (it.id == bid) next else it }))
+                selectBRoll(next.id)
+            } catch (e: Exception) {
+                _message.value = com.reelcap.app.data.UserErrors.message(e, "Couldn't add that file.")
+            } finally {
+                _state.value = _state.value.copy(importingBRoll = false)
+            }
+        }
+    }
+
+    /** Shows the same photo or clip once more, in the next free moment. */
+    fun duplicateBRoll(bid: String) {
+        val s = _state.value
+        val r = s.brolls.firstOrNull { it.id == bid } ?: return
+        val dur = r.endMs - r.startMs
+        // Every place it could start: right after each piece of B-roll that isn't before this one.
+        val start = s.brolls.filter { it.endMs >= r.endMs }.map { it.endMs }.sorted()
+            .firstOrNull { at -> at + dur <= s.timeMap.videoEndMs && s.brolls.none { at < it.endMs && at + dur > it.startMs } }
+        if (start == null) { _message.value = "No free spot after this one. Make some room first."; return }
+        val copy = r.b.copy(id = UUID.randomUUID().toString(), atMs = s.timeMap.toSource(start), durationMs = dur)
+        edit { it.copy(broll = it.broll + copy) }
+        selectBRoll(copy.id)
+        seekEdited(start + com.reelcap.app.data.BROLL_FADE_MS + 40)
+        com.reelcap.app.analytics.Analytics.event("duplicate", "broll")
+    }
+
     fun removeBRoll(bid: String) = edit { p -> p.copy(broll = p.broll.filterNot { it.id == bid }) }
 
     private inline fun editBRoll(bid: String, crossinline f: (BRoll, TimeMap) -> BRoll) = edit { p ->
@@ -1398,7 +1697,7 @@ class EditorViewModel @Inject constructor(
 
     fun setBRollMotion(bid: String, m: com.reelcap.app.data.BRollMotion) = editBRoll(bid) { b, _ -> b.copy(motion = m) }
     fun setBRollTransition(bid: String, tr: com.reelcap.app.data.BRollTransition) = editBRoll(bid) { b, _ -> b.copy(transition = tr) }
-        fun setBRollDuration(bid: String, ms: Long) = editBRoll(bid) { b, _ -> b.copy(durationMs = ms.coerceIn(300, b.maxDurationMs)) }
+    fun setBRollDuration(bid: String, ms: Long) = editBRoll(bid) { b, _ -> b.copy(durationMs = ms.coerceIn(300, b.maxDurationMs)) }
 
     fun setBRollClipStart(bid: String, ms: Long) = editBRoll(bid) { b, _ ->
         val start = ms.coerceIn(0, (b.mediaDurationMs - 300).coerceAtLeast(0))
@@ -1459,6 +1758,23 @@ class EditorViewModel @Inject constructor(
     private val briefStash = mutableMapOf<BriefItem, Project>()
     private val _briefRemoved = MutableStateFlow<Set<BriefItem>>(emptySet())
     val briefRemoved: StateFlow<Set<BriefItem>> = _briefRemoved.asStateFlow()
+
+    /** Whether the edit has this part right now. */
+    private fun Project.has(item: BriefItem): Boolean = when (item) {
+        BriefItem.PAUSES -> cutSilences
+        BriefItem.FILLERS -> cutFillers
+        BriefItem.VIRAL -> effects.viral
+        BriefItem.TITLES -> graphics.any { it.isTitle }
+        BriefItem.POPUPS -> graphics.any { it.isPopUp }
+        BriefItem.SCENES -> graphics.any { it.isScene }
+        BriefItem.TEXT -> graphics.any { it.type == GraphicType.TEXT }
+        BriefItem.ZOOMS -> zooms.isNotEmpty()
+        BriefItem.EMOJI -> effects.emojiPops
+        BriefItem.BROLL -> broll.isNotEmpty()
+        BriefItem.COLOR -> !grade.isIdentity
+        BriefItem.HOOK -> effects.hookText.isNotEmpty()
+        BriefItem.FOLLOW -> effects.follow
+    }
 
     /** Takes one part of the automatic edit out, from the brief. */
     fun briefRemove(item: BriefItem) {
@@ -1610,6 +1926,7 @@ class EditorViewModel @Inject constructor(
             if (pending != null) repo.save(pending)
             chatStore.detach(id)
         }
+        runCatching { booster?.release() }
         player.release()
         brollPlayer.release()
         if (soundIds.isNotEmpty()) soundPool.release()

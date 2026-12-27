@@ -30,6 +30,7 @@ class CaptionOverlay(
     private val style: CaptionStyle,
     private val effects: Effects,
     private val brolls: List<RenderBRoll> = emptyList(),
+    private val background: FrameBackground? = null,
     private val fileOf: (BRoll) -> File = { File(it.file) },
 ) : BitmapOverlay() {
 
@@ -62,6 +63,7 @@ class CaptionOverlay(
         val canvas = Canvas(bmp)
         canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
         val t = presentationTimeUs / 1000
+        background?.draw(canvas, width, height, t)
         brolls.activeAt(t)?.let { drawBRoll(canvas, it, t) }
         renderer.draw(canvas, width, height, presentationTimeUs / 1000, timeline, style, effects)
         return bmp

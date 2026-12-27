@@ -7,21 +7,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.SliderDefaults
 import com.reelcap.app.ui.components.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableFloatStateOf
@@ -47,11 +50,12 @@ import com.reelcap.app.data.Project
 import com.reelcap.app.data.TimeMap
 import com.reelcap.app.data.look
 import com.reelcap.app.ui.components.HeaderIconButton
+import com.reelcap.app.ui.components.LabeledSlider
 import com.reelcap.app.ui.components.ListRow
+import com.reelcap.app.ui.components.TitleAction
+import com.reelcap.app.ui.components.ToolSheet
 import com.reelcap.app.ui.components.PrimaryButton
 import com.reelcap.app.ui.components.ButtonKind
-import com.reelcap.app.ui.components.RCBottomSheet
-import com.reelcap.app.ui.components.RCSlider
 import com.reelcap.app.ui.components.RowTrailing
 import com.reelcap.app.ui.components.VSpacer
 import com.reelcap.app.ui.components.bottomLine
@@ -62,38 +66,49 @@ import com.reelcap.app.ui.theme.RCShapes
 import com.reelcap.app.ui.theme.RCType
 import com.reelcap.app.util.Format
 
-@Composable
-internal fun SheetTitle(title: String, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(start = 22.dp, end = if (com.reelcap.app.ui.components.LocalDockedSheet.current) 56.dp else 12.dp, top = 0.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = RCType.SubTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), modifier = Modifier.weight(1f))
-        trailing()
-    }
-}
-
 // ------------------------------------------------------------------ Captions
 
+/** Every caption with its time, to read through, fix and jump to. The picked one shows what can be done with it. */
 @Composable
-fun CaptionsPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismiss: () -> Unit) {
+fun CaptionsPanel(state: EditorState, playing: Boolean, positionMs: () -> Long, vm: EditorViewModel, onDismiss: () -> Unit) {
+    val project = state.project ?: return
     val focus = LocalFocusManager.current
-    RCBottomSheet(onDismiss = { focus.clearFocus(); onDismiss() }) {
-        SheetTitle("Captions") {
-            Text("Add at playhead", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale(onClick = vm::addCaptionAtPlayhead).padding(10.dp))
-        }
-        if (project.groups.isEmpty()) {
-            Text("No captions yet. Add one at the playhead.", style = RCType.Body, modifier = Modifier.padding(22.dp))
-        }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
-            items(project.groups, key = { it.id }) { g ->
+    val groups = project.groups
+    var finding by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    val timeline by rememberUpdatedState(state.timeline)
+    val spoken by remember { derivedStateOf { timeline.groupAt(positionMs())?.first?.id } }
+    val list = rememberLazyListState(
+        remember { groups.indexOfFirst { it.id == (state.selectedGroupId ?: timeline.groupAt(positionMs())?.first?.id) }.minus(1).coerceAtLeast(0) },
+    )
+    // Follows along: the picked caption comes into view, and so does the one being said while it plays.
+    LaunchedEffect(state.selectedGroupId, if (playing) spoken else null) {
+        if (typing) return@LaunchedEffect
+        val i = groups.indexOfFirst { it.id == (if (playing) spoken else state.selectedGroupId) }
+        if (i >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset >= 0 && it.offset + it.size <= list.layoutInfo.viewportEndOffset }) list.animateScrollToItem((i - 1).coerceAtLeast(0))
+    }
+    ToolSheet(
+        "Captions", onDismiss = { focus.clearFocus(); onDismiss() }, scroll = false,
+        action = {
+            if (groups.isNotEmpty()) TitleAction("Replace", Lucide.Search) { focus.clearFocus(); finding = !finding }
+            TitleAction("Add", Lucide.Plus) { focus.clearFocus(); vm.addCaptionAtPlayhead() }
+        },
+    ) {
+        if (finding) ReplaceWords(vm, project) { finding = false }
+        if (groups.isEmpty()) PanelEmpty("No captions yet. Move the playhead to where you talk, then tap Add.")
+        else LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+            itemsIndexed(groups, key = { _, g -> g.id }) { i, g ->
                 CaptionLine(
-                    timeLabel = Format.clock(timeMap.toEdited(g.startMs)),
+                    timeLabel = if (state.timeMap.isKept(g.startMs, g.endMs)) Format.clock(state.timeMap.toEdited(g.startMs)) else "Cut",
                     text = g.text,
-                    selected = g.id == vm.state.value.selectedGroupId,
-                    onSeek = { vm.select(g.id); vm.seekEdited(timeMap.toEdited(g.startMs)) },
+                    selected = g.id == state.selectedGroupId,
+                    spoken = g.id == spoken,
+                    onPick = { vm.select(g.id); vm.pause(); vm.seekEdited(state.timeMap.toEdited(g.startMs) + 60) },
+                    onTyping = { on -> typing = on },
                     onCommit = { vm.setGroupText(g.id, it) },
-                    onSplit = { vm.splitGroup(g.id) },
-                    onMerge = { vm.mergeWithNext(g.id) },
-                    onDelete = { vm.deleteGroup(g.id) },
-                    canSplit = g.words.size > 1,
+                    onSplit = if (g.words.size > 1) ({ focus.clearFocus(); vm.splitGroup(g.id) }) else null,
+                    onMerge = if (i < groups.lastIndex) ({ focus.clearFocus(); vm.mergeWithNext(g.id) }) else null,
+                    onDelete = { focus.clearFocus(); vm.deleteGroup(g.id) },
                 )
             }
         }
@@ -102,34 +117,82 @@ fun CaptionsPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDis
 
 @Composable
 private fun CaptionLine(
-    timeLabel: String, text: String, selected: Boolean, canSplit: Boolean,
-    onSeek: () -> Unit, onCommit: (String) -> Unit, onSplit: () -> Unit, onMerge: () -> Unit, onDelete: () -> Unit,
+    timeLabel: String, text: String, selected: Boolean, spoken: Boolean, onPick: () -> Unit, onTyping: (Boolean) -> Unit,
+    onCommit: (String) -> Unit, onSplit: (() -> Unit)?, onMerge: (() -> Unit)?, onDelete: () -> Unit,
 ) {
     var value by remember(text) { mutableStateOf(text) }
     var focused by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    Column(Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RCShapes.SmallCard).background(if (selected) RC.SurfaceRaised else Color.Transparent).padding(horizontal = 10.dp, vertical = 5.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(50.dp).pressScale(onClick = onPick).padding(vertical = 8.dp)) {
+                Text(timeLabel, style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = if (spoken || selected) RC.AccentSoft else RC.TextTertiary, maxLines = 1)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = { value = it.replace('\n', ' ') },
+                textStyle = RCType.BodyRow.copy(fontSize = 15.sp),
+                cursorBrush = SolidColor(RC.Accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp).onFocusChanged {
+                    if (it.isFocused && !focused) { onTyping(true); if (!selected) onPick() }
+                    if (focused && !it.isFocused) { onTyping(false); if (value != text) onCommit(value) }
+                    focused = it.isFocused
+                },
+            )
+        }
+        if (selected) Row(Modifier.padding(start = 50.dp, top = 2.dp, bottom = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (onSplit != null) LineAction("Split", Lucide.Split, onClick = onSplit)
+            if (onMerge != null) LineAction("Join next", Lucide.Merge, onClick = onMerge)
+            LineAction("Delete", Lucide.Trash2, danger = true, onClick = onDelete)
+        }
+    }
+}
+
+/** A small button under a picked row. */
+@Composable
+internal fun LineAction(label: String, icon: com.reelcap.app.ui.icons.LucideIcon, danger: Boolean = false, onClick: () -> Unit) {
+    val ink = if (danger) RC.Danger else RC.TextPrimary
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 22.dp).bottomLine(RC.Border).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.pressScale(scaleTo = 0.94f, onClick = onClick).clip(RCShapes.Pill).background(RC.Bg).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            Modifier.pressScale(onClick = onSeek).clip(RCShapes.Pill).background(if (selected) RC.AccentCircle else RC.SurfaceRaised).padding(horizontal = 8.dp, vertical = 5.dp),
-        ) { Text(timeLabel, style = RCType.NavLabel, color = if (selected) RC.AccentSoft else RC.TextSecondary) }
-        Box(Modifier.width(10.dp))
-        BasicTextField(
-            value = value,
-            onValueChange = { value = it },
-            textStyle = RCType.BodyRow.copy(fontSize = 15.sp),
-            cursorBrush = SolidColor(RC.Accent),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (value != text) onCommit(value) }),
-            modifier = Modifier.weight(1f).onFocusChanged {
-                if (focused && !it.isFocused && value != text) onCommit(value)
-                focused = it.isFocused
-            },
+        com.reelcap.app.ui.icons.LIcon(icon, null, tint = ink, size = 14.dp, strokeWidth = 2.1f)
+        Text(label, style = RCType.NavLabel.copy(fontSize = 13.sp), color = ink, maxLines = 1)
+    }
+}
+
+/** Fixes a word everywhere at once: a name that was heard wrong, or a word to take out. */
+@Composable
+private fun ReplaceWords(vm: EditorViewModel, project: Project, onClose: () -> Unit) {
+    var find by remember { mutableStateOf("") }
+    var with by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val n = remember(find, project.groups, project.graphics) { if (find.isBlank()) 0 else vm.countWords(find) }
+    Column(Modifier.padding(horizontal = PanelSide).padding(bottom = 10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LineField(find, { find = it }, "Find a word", Modifier.weight(1f))
+            LineField(with, { with = it }, "Change to", Modifier.weight(1f))
+        }
+        VSpacer(8.dp)
+        PrimaryButton(
+            when { find.isBlank() -> "Type the word to fix"; n == 0 -> "Not in your captions"; with.isBlank() -> if (n == 1) "Take it out" else "Take out all $n"; n == 1 -> "Change it"; else -> "Change all $n" },
+            { focus.clearFocus(); vm.replaceWords(find, with); onClose() }, enabled = n > 0, kind = ButtonKind.Cream,
         )
-        if (canSplit) HeaderIconButton(Lucide.Split, "Split caption", onSplit, tint = RC.TextSecondary)
-        HeaderIconButton(Lucide.Merge, "Merge with next", onMerge, tint = RC.TextSecondary)
-        HeaderIconButton(Lucide.Trash2, "Delete caption", onDelete, tint = RC.Danger)
+    }
+}
+
+/** A plain one-line field with a hint in it. */
+@Composable
+internal fun LineField(value: String, onChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
+    val focus = LocalFocusManager.current
+    Box(modifier.clip(RCShapes.SmallCard).background(RC.SurfaceRaised).padding(horizontal = 14.dp, vertical = 12.dp)) {
+        if (value.isEmpty()) Text(hint, style = RCType.BodyRow.copy(fontSize = 15.sp), color = RC.TextTertiary, maxLines = 1)
+        BasicTextField(
+            value, onChange, singleLine = true, textStyle = RCType.BodyRow.copy(fontSize = 15.sp), cursorBrush = SolidColor(RC.Accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }), modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -137,27 +200,21 @@ private fun CaptionLine(
 
 @Composable
 fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss: () -> Unit) {
-    var range by remember(project.trim, project.durationMs) {
-        mutableStateOf((project.trim?.startMs ?: 0L).toFloat()..(project.trim?.endMs ?: project.durationMs).toFloat())
-    }
+    val whole = 0L..project.durationMs
+    var range by remember(project.trim, project.durationMs) { mutableStateOf(project.trim?.let { it.startMs..it.endMs } ?: whole) }
     var db by remember { mutableFloatStateOf(threshold) }
-    RCBottomSheet(onDismiss = onDismiss) {
-        SheetTitle("Trim")
-        Column(Modifier.padding(horizontal = 22.dp)) {
+    val frames by vm.filmstrip.collectAsStateWithLifecycle()
+    ToolSheet("Trim", onDismiss, action = { if (project.trim != null) TitleAction("Reset", Lucide.RotateCcw) { vm.setTrim(0, project.durationMs) } }) {
+        Column(Modifier.padding(horizontal = PanelSide)) {
             Row {
-                Text("Start ${Format.clock(range.start.toLong())}", style = RCType.Meta, modifier = Modifier.weight(1f))
-                Text("End ${Format.clock(range.endInclusive.toLong())}", style = RCType.Meta)
+                Text(Format.clock(range.first), style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = RC.TextPrimary, modifier = Modifier.weight(1f))
+                Text("${Format.duration(project.editedDurationMs)} of ${Format.duration(project.durationMs)}", style = RCType.Meta, color = RC.TextTertiary)
+                Text(Format.clock(range.last), style = RCType.Meta.copy(fontWeight = FontWeight.Bold), color = RC.TextPrimary, textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1f))
             }
-            RangeSlider(
-                value = range,
-                onValueChange = { range = it },
-                valueRange = 0f..project.durationMs.toFloat().coerceAtLeast(1f),
-                onValueChangeFinished = { vm.setTrim(range.start.toLong(), range.endInclusive.toLong()) },
-                colors = SliderDefaults.colors(thumbColor = RC.TextPrimary, activeTrackColor = RC.Accent, inactiveTrackColor = RC.SurfaceRaised),
-            )
-            Text("Final length ${Format.duration(project.editedDurationMs)} of ${Format.duration(project.durationMs)}", style = RCType.Meta, color = RC.TextTertiary)
+            VSpacer(8.dp)
+            TrimStrip(frames, project.durationMs, range, onChange = { range = it }) { vm.setTrim(range.first, range.last) }
         }
-        VSpacer(10.dp)
+        VSpacer(12.dp)
         val removed = project.durationMs - project.videoEditedMs - ((project.trim?.let { project.durationMs - it.durationMs }) ?: 0)
         ListRow(
             Lucide.Scissors, "Cut silences",
@@ -173,18 +230,15 @@ fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss
             subtitle = "Cuts every pause, not just long ones",
             trailing = RowTrailing.Toggle(project.tightPacing) { vm.setTightPacing(it) },
         )
-        if (project.cutSilences) Column(Modifier.padding(horizontal = 22.dp, vertical = 10.dp)) {
-            Row {
-                Text("How much to cut", style = RCType.BodyRow, modifier = Modifier.weight(1f))
-                Text(com.reelcap.app.audio.PauseFinder.strengthWord(db), style = RCType.Body)
-            }
-            RCSlider(db, { db = it }, -55f..-25f, steps = 29, onFinished = { vm.redetectSilences(db) })
-        }
+        if (project.cutSilences) LabeledSlider(
+            "How much to cut", com.reelcap.app.audio.PauseFinder.strengthWord(db), db, -55f..-25f, { db = it }, { vm.redetectSilences(db) },
+            Modifier.padding(horizontal = PanelSide).padding(top = 12.dp, bottom = 4.dp),
+        )
         val fillerCount = remember(project.groups) { com.reelcap.app.caption.FillerWords.spans(project.groups.flatMap { it.words }).size }
         ListRow(
             Lucide.MicOff, "Cut filler words",
             subtitle = if (fillerCount == 0) "No um, uh or repeats found" else "$fillerCount um, uh and repeated words",
-            trailing = RowTrailing.Toggle(project.cutFillers, vm::setCutFillers),
+            trailing = RowTrailing.Toggle(project.cutFillers, vm::setCutFillers), divider = false,
         )
     }
 }
@@ -193,30 +247,43 @@ fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss
 
 @Composable
 fun ZoomPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismiss: () -> Unit) {
-    RCBottomSheet(onDismiss = onDismiss) {
-        SheetTitle("Zoom") {
-            Text("Add at playhead", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale(onClick = vm::addZoomAtPlayhead).padding(10.dp))
-        }
-        ListRow(Lucide.WandSparkles, "Auto zoom on key words", trailing = RowTrailing.Toggle(project.autoZoom, vm::setAutoZoom))
-        if (project.zooms.isEmpty()) Text("No zooms yet. Add a punch-in at the playhead.", style = RCType.Body, modifier = Modifier.padding(22.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 380.dp)) {
+    ToolSheet("Zoom", onDismiss, scroll = false, action = { TitleAction("Add", Lucide.Plus) { vm.addZoomAtPlayhead() } }) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 8.dp)) {
+            item(key = "auto") { ListRow(Lucide.WandSparkles, "Auto zoom on key words", trailing = RowTrailing.Toggle(project.autoZoom, vm::setAutoZoom)) }
+            if (project.zooms.isEmpty()) item(key = "none") { PanelEmpty("No zooms yet. Move the playhead to a strong word, then tap Add.") }
             items(project.zooms, key = { it.id }) { z ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp).bottomLine(RC.Border).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).pressScale { vm.seekEdited((timeMap.toEdited(z.atMs) - 300).coerceAtLeast(0)) }) {
-                        Text("${Format.clock(timeMap.toEdited(z.atMs))} · ${(z.scale * 100).toInt()}%", style = RCType.BodyRow)
-                        Text(if (z.auto) "Auto · key word" else "Manual", style = RCType.Meta)
-                    }
-                    listOf(1.1f, 1.15f, 1.25f).forEach { s ->
-                        val sel = kotlin.math.abs(z.scale - s) < 0.01f
-                        Box(
-                            Modifier.padding(horizontal = 3.dp)
-                                .pressScale { vm.setZoomScale(z.id, s) }.clip(RCShapes.Pill).background(if (sel) RC.TextPrimary else RC.SurfaceRaised).padding(horizontal = 9.dp, vertical = 6.dp),
-                        ) { Text("${(s * 100).toInt()}", style = RCType.NavLabel, color = if (sel) RC.Bg else RC.TextSecondary) }
-                    }
-                    HeaderIconButton(Lucide.Trash2, "Remove zoom", { vm.removeZoom(z.id) }, tint = RC.Danger)
-                }
+                CueRow(
+                    if (z.auto) "On a key word" else "Zoom", Format.clock(timeMap.toEdited(z.atMs)),
+                    listOf(1.1f to "Soft", 1.15f to "Mid", 1.25f to "Strong"), z.scale,
+                    onOpen = { vm.playFrom(timeMap.toEdited(z.atMs) - 500) }, onLevel = { vm.setZoomScale(z.id, it); vm.playFrom(timeMap.toEdited(z.atMs) - 500) },
+                    onRemove = { vm.removeZoom(z.id) },
+                )
             }
         }
+    }
+}
+
+/** One thing that happens at a moment (a zoom, a sound): when, how strong, and a way to take it out. */
+@Composable
+private fun CueRow(title: String, time: String, levels: List<Pair<Float, String>>, level: Float, onOpen: () -> Unit, onLevel: (Float) -> Unit, onRemove: () -> Unit) {
+    // Anything between two levels shows as the nearest one.
+    val now = levels.minByOrNull { kotlin.math.abs(it.first - level) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = PanelSide).bottomLine(RC.Border).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).pressScale(onClick = onOpen).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).clip(RCShapes.Pill).background(RC.SurfaceRaised), contentAlignment = Alignment.Center) { com.reelcap.app.ui.icons.LIcon(Lucide.Play, "Play", size = 14.dp, strokeWidth = 2.2f) }
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(title, style = RCType.BodyRow.copy(fontSize = 15.sp), maxLines = 1)
+                Text(time, style = RCType.Meta)
+            }
+        }
+        levels.forEach { l ->
+            val on = l == now
+            Box(
+                Modifier.padding(horizontal = 2.dp).pressScale(scaleTo = 0.92f) { onLevel(l.first) }.clip(RCShapes.Pill)
+                    .background(if (on) RC.TextPrimary else RC.SurfaceRaised).padding(horizontal = 10.dp, vertical = 8.dp),
+            ) { Text(l.second, style = RCType.NavLabel, color = if (on) RC.OnInk else RC.TextSecondary, maxLines = 1) }
+        }
+        HeaderIconButton(Lucide.Trash2, "Remove", onRemove, tint = RC.Danger)
     }
 }
 
@@ -228,53 +295,30 @@ fun ZoomPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismiss
  */
 @Composable
 fun SoundsPanel(project: Project, timeMap: TimeMap, vm: EditorViewModel, onDismiss: () -> Unit) {
-    var chosen by remember { mutableStateOf(com.reelcap.app.data.SoundEffects.offered.first().id) }
-    RCBottomSheet(onDismiss = onDismiss) {
-        SheetTitle("Sounds") {
-            Text("Add at playhead", style = RCType.Button, color = RC.AccentSoft, modifier = Modifier.pressScale { vm.addSoundAtPlayhead(chosen) }.padding(10.dp))
-        }
-        Text(
-            "Short sound effects for cuts, pop-ups and reveals. No music, ever.",
-            style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
-        )
-        VSpacer(12.dp)
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            com.reelcap.app.data.SoundEffects.offered.forEach { e ->
-                val sel = e.id == chosen
+    val offered = com.reelcap.app.data.SoundEffects.offered
+    var chosen by remember { mutableStateOf(offered.firstOrNull()?.id) }
+    ToolSheet(
+        "Sounds", onDismiss, scroll = false,
+        action = { chosen?.let { id -> TitleAction("Add ${com.reelcap.app.data.SoundEffects.label(id)}", Lucide.Plus) { vm.addSoundAtPlayhead(id) } } },
+    ) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), contentPadding = PaddingValues(bottom = 8.dp)) {
+            item(key = "pick") {
+                PanelHint("Tap a sound to hear it, then add it where the playhead is. No music, ever.")
+                VSpacer(12.dp)
                 Row(
-                    Modifier
-                        .pressScale { chosen = e.id; vm.playSound(e.id) }.clip(RCShapes.Pill)
-                        .background(if (sel) RC.TextPrimary else RC.SurfaceRaised)
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    com.reelcap.app.ui.icons.LIcon(Lucide.AudioLines, null, tint = if (sel) RC.Bg else RC.TextSecondary, size = 15.dp)
-                    Box(Modifier.width(6.dp))
-                    Text(e.label, style = RCType.BodyRow.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = if (sel) RC.Bg else RC.TextPrimary)
-                }
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PanelSide),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) { offered.forEach { e -> ChoicePill(e.label, e.id == chosen, Lucide.AudioLines) { chosen = e.id; vm.playSound(e.id) } } }
+                VSpacer(8.dp)
             }
-        }
-        VSpacer(10.dp)
-        if (project.sfx.isEmpty()) Text("No sounds yet. Pick one above, move the playhead, then tap Add at playhead.", style = RCType.Body, modifier = Modifier.padding(22.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 340.dp)) {
+            if (project.sfx.isEmpty()) item(key = "none") { PanelEmpty("No sounds in this video yet.") }
             items(project.sfx, key = { it.id }) { c ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 22.dp).bottomLine(RC.Border).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).pressScale { vm.seekEdited((timeMap.toEdited(c.atMs) - 300).coerceAtLeast(0)) }) {
-                        Text(com.reelcap.app.data.SoundEffects.label(c.kind), style = RCType.BodyRow)
-                        Text(Format.clock(timeMap.toEdited(c.atMs)), style = RCType.Meta)
-                    }
-                    listOf(0.4f to "Soft", 0.7f to "Mid", 1f to "Loud").forEach { (v, label) ->
-                        val sel = kotlin.math.abs(c.volume - v) < 0.01f
-                        Box(
-                            Modifier.padding(horizontal = 3.dp)
-                                .pressScale { vm.setSoundVolume(c.id, v); vm.playSound(c.kind, v) }.clip(RCShapes.Pill).background(if (sel) RC.TextPrimary else RC.SurfaceRaised).padding(horizontal = 9.dp, vertical = 6.dp),
-                        ) { Text(label, style = RCType.NavLabel, color = if (sel) RC.Bg else RC.TextSecondary) }
-                    }
-                    HeaderIconButton(Lucide.Trash2, "Remove sound", { vm.removeSound(c.id) }, tint = RC.Danger)
-                }
+                CueRow(
+                    com.reelcap.app.data.SoundEffects.label(c.kind), Format.clock(timeMap.toEdited(c.atMs)),
+                    listOf(0.4f to "Soft", 0.7f to "Mid", 1f to "Loud"), c.volume,
+                    onOpen = { vm.playFrom(timeMap.toEdited(c.atMs) - 500) }, onLevel = { v -> vm.setSoundVolume(c.id, v); vm.playSound(c.kind, v) },
+                    onRemove = { vm.removeSound(c.id) },
+                )
             }
         }
     }
@@ -289,73 +333,52 @@ fun BRollPanel(
     vm: EditorViewModel,
     onAdd: () -> Unit,
     onAuto: () -> Unit,
+    onReplace: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    RCBottomSheet(onDismiss = onDismiss) {
-        SheetTitle("B-roll") {
-            Text(
-                if (state.importingBRoll) "Adding…" else "Add at playhead",
-                style = RCType.Button, color = RC.AccentSoft,
-                modifier = Modifier.pressScale(enabled = !state.importingBRoll, onClick = onAdd).padding(10.dp),
-            )
-        }
-        Text(
-            "Cut away to your own clips or photos while you keep talking. B-roll is muted so your voice stays clear.",
-            style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
-        )
-        VSpacer(12.dp)
-        if (com.reelcap.app.update.Live.current.flags.brollIdeas) Row(
-            Modifier.padding(horizontal = 22.dp).fillMaxWidth()
-                .pressScale(scaleTo = 0.98f) { vm.openBRollIdeas() }.clip(RCShapes.Card).background(RC.AccentTint).padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            com.reelcap.app.ui.icons.LIcon(Lucide.Sparkles, null, tint = RC.Accent, size = 20.dp)
-            Box(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Suggested moments", style = RCType.BodyRow.copy(fontWeight = FontWeight.Bold))
-                Text("See where B-roll fits and what to show", style = RCType.Meta)
+    // Opened from a picked one, the list starts there.
+    val list = rememberLazyListState(remember { state.brolls.indexOfFirst { it.id == state.selectedBRollId }.let { if (it < 0) 0 else it + 1 } })
+    ToolSheet(
+        "B-roll", onDismiss, scroll = false,
+        action = { TitleAction(if (state.importingBRoll) "Adding…" else "Add", Lucide.Plus, enabled = !state.importingBRoll, onClick = onAdd) },
+    ) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list, contentPadding = PaddingValues(bottom = 8.dp)) {
+            item(key = "add") {
+                PanelHint("Show your own clips or photos while you keep talking. They have no sound, so your voice stays clear.")
+                VSpacer(12.dp)
+                Row(Modifier.fillMaxWidth().padding(horizontal = PanelSide), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BigChoice(Lucide.WandSparkles, if (state.importingBRoll) "Placing…" else "Auto place", "Pick up to 12, Edio spreads them out", Modifier.weight(1f), enabled = !state.importingBRoll, onClick = onAuto)
+                    if (com.reelcap.app.update.Live.current.flags.brollIdeas) BigChoice(Lucide.Sparkles, "Ideas", "Where it fits and what to show", Modifier.weight(1f)) { vm.openBRollIdeas() }
+                }
+                VSpacer(6.dp)
+                if (state.brolls.isEmpty()) PanelEmpty("Nothing added yet.")
             }
-            com.reelcap.app.ui.icons.LIcon(Lucide.ChevronRight, null, tint = RC.Accent, size = 18.dp)
-        }
-        VSpacer(10.dp)
-        PrimaryButton(
-            if (state.importingBRoll) "Placing B-roll…" else "Auto B-roll from gallery",
-            onAuto,
-            Modifier.fillMaxWidth().padding(horizontal = 22.dp),
-            enabled = !state.importingBRoll,
-            icon = Lucide.WandSparkles,
-            loading = state.importingBRoll,
-        )
-        Text(
-            "Pick up to 12 clips or photos. Edio spreads them over your key moments, after the opening hook.",
-            style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
-        )
-        if (state.brolls.isEmpty()) {
-            com.reelcap.app.ui.components.DashedActionCard(
-                "Or add one at the playhead", "Placed exactly where you are, for 3 seconds",
-                onAdd, Modifier.padding(horizontal = 22.dp),
-            )
-            VSpacer(8.dp)
-        }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-            items(state.brolls, key = { it.id }) { r ->
-                BRollRow(r, thumbs[r.id], r.id == state.selectedBRollId, vm)
-            }
+            items(state.brolls, key = { it.id }) { r -> BRollRow(r, thumbs[r.id], r.id == state.selectedBRollId, vm, onReplace) }
         }
     }
 }
 
+/** A tappable card with an icon, a name and a line on what it does. */
 @Composable
-private fun BRollRow(r: com.reelcap.app.data.RenderBRoll, thumb: androidx.compose.ui.graphics.ImageBitmap?, selected: Boolean, vm: EditorViewModel) {
+internal fun BigChoice(icon: com.reelcap.app.ui.icons.LucideIcon, title: String, text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Column(modifier.pressScale(enabled = enabled, onClick = onClick).clip(RCShapes.Card).background(RC.SurfaceRaised).padding(14.dp)) {
+        com.reelcap.app.ui.icons.LIcon(icon, null, tint = RC.AccentSoft, size = 20.dp)
+        VSpacer(8.dp)
+        Text(title, style = RCType.BodyRow.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        Text(text, style = RCType.Meta, maxLines = 2)
+    }
+}
+
+@Composable
+private fun BRollRow(r: com.reelcap.app.data.RenderBRoll, thumb: androidx.compose.ui.graphics.ImageBitmap?, selected: Boolean, vm: EditorViewModel, onReplace: (String) -> Unit) {
     val b = r.b
     val isVideo = b.kind == com.reelcap.app.data.BRollKind.VIDEO
-    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).bottomLine(RC.Border).padding(vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressScale(scaleTo = 0.99f) { vm.selectBRoll(b.id); vm.seekEdited(r.startMs) }) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = PanelSide).bottomLine(RC.Border).padding(vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressScale(scaleTo = 0.99f) { if (selected) vm.selectBRoll(null) else { vm.pause(); vm.selectBRoll(b.id); vm.seekEdited(r.startMs + 400) } }) {
             Box(Modifier.size(width = 40.dp, height = 56.dp).clip(RCShapes.Tile).background(RC.SurfaceRaised).border(if (selected) 2.dp else 1.dp, if (selected) RC.TextPrimary else RC.Border, RCShapes.Tile)) {
                 thumb?.let { androidx.compose.foundation.Image(it, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize()) }
             }
-            Box(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(if (isVideo) "Clip" else "Photo", style = RCType.BodyRow)
                 Text("${Format.clock(r.startMs)} – ${Format.clock(r.endMs)}", style = RCType.Meta)
             }
@@ -364,50 +387,35 @@ private fun BRollRow(r: com.reelcap.app.data.RenderBRoll, thumb: androidx.compos
         if (selected) {
             var dur by remember(b.durationMs) { mutableFloatStateOf(b.durationMs.toFloat()) }
             val maxDur = b.maxDurationMs.coerceAtMost(15_000).toFloat().coerceAtLeast(600f)
-            VSpacer(10.dp)
-            Row {
-                Text("Length", style = RCType.Body, color = RC.TextPrimary, modifier = Modifier.weight(1f))
-                Text("${"%.1f".format(dur / 1000f)} s", style = RCType.Body)
-            }
-            RCSlider(dur.coerceIn(300f, maxDur), { dur = it }, 300f..maxDur, onFinished = { vm.setBRollDuration(b.id, dur.toLong()) })
+            VSpacer(12.dp)
+            LabeledSlider("Length", "${"%.1f".format(dur / 1000f)} s", dur.coerceIn(300f, maxDur), 300f..maxDur, { dur = it }, { vm.setBRollDuration(b.id, dur.toLong()) })
             if (isVideo && b.mediaDurationMs > 900) {
                 var start by remember(b.clipStartMs) { mutableFloatStateOf(b.clipStartMs.toFloat()) }
                 val maxStart = (b.mediaDurationMs - 300).toFloat()
-                Row {
-                    Text("Start inside clip", style = RCType.Body, color = RC.TextPrimary, modifier = Modifier.weight(1f))
-                    Text(Format.clock(start.toLong()), style = RCType.Body)
-                }
-                RCSlider(start.coerceIn(0f, maxStart), { start = it }, 0f..maxStart, onFinished = { vm.setBRollClipStart(b.id, start.toLong()) })
+                LabeledSlider("Starts at", Format.clock(start.toLong()), start.coerceIn(0f, maxStart), 0f..maxStart, { start = it }, { vm.setBRollClipStart(b.id, start.toLong()) })
             }
-            VSpacer(8.dp)
-            Text("Motion", style = RCType.Meta, color = RC.TextTertiary)
-            VSpacer(6.dp)
-            ChoiceRow(com.reelcap.app.data.BRollMotion.entries, b.motion, { it.label }) { vm.setBRollMotion(b.id, it) }
-            VSpacer(10.dp)
-            Text("Transition", style = RCType.Meta, color = RC.TextTertiary)
-            VSpacer(6.dp)
-            ChoiceRow(com.reelcap.app.data.BRollTransition.entries, b.transition, { it.label }) { vm.setBRollTransition(b.id, it) }
+            VSpacer(4.dp)
+            PanelLabel("Motion")
+            ChoiceRow(com.reelcap.app.data.BRollMotion.entries, b.motion, { it.label }) { vm.setBRollMotion(b.id, it); vm.playFrom(r.startMs) }
             VSpacer(12.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton("Move to playhead", { vm.moveBRollToPlayhead(b.id) }, Modifier.weight(1f), kind = ButtonKind.Surface)
-                PrimaryButton("Preview", { vm.seekEdited(r.startMs); vm.togglePlay() }, Modifier.weight(1f), kind = ButtonKind.Cream)
-            }
+            PanelLabel("Comes in with")
+            ChoiceRow(com.reelcap.app.data.BRollTransition.entries, b.transition, { it.label }) { vm.setBRollTransition(b.id, it); vm.playFrom(r.startMs - 500) }
+            VSpacer(12.dp)
+            ActionPills(
+                Triple("Replace", Lucide.Image) { onReplace(b.id) },
+                Triple("Duplicate", Lucide.Copy) { vm.duplicateBRoll(b.id) },
+                Triple("Move here", Lucide.LocateFixed) { vm.moveBRollToPlayhead(b.id) },
+                Triple("Play", Lucide.Play) { vm.playFrom(r.startMs - 300) },
+            )
         }
     }
 }
 
-/** A scrolling row of pill choices; the selected one is filled with the accent. */
+/** A row of small buttons for the thing being edited. */
 @Composable
-private fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, onPick: (T) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        options.forEach { o ->
-            val on = o == selected
-            Box(
-                Modifier
-                    .pressScale { onPick(o) }.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised).padding(horizontal = 14.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(label(o), style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary) }
-        }
+internal fun ActionPills(vararg actions: Triple<String, com.reelcap.app.ui.icons.LucideIcon, () -> Unit>, side: androidx.compose.ui.unit.Dp = 0.dp) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = side), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        actions.forEach { (label, icon, run) -> ChoicePill(label, false, icon, run) }
     }
 }
 
@@ -449,8 +457,8 @@ internal fun IconPicker(selected: String, onPick: (String) -> Unit) {
     }
 }
 
-/** Pop-ups that show over the video and can turn into one another; full-screen scenes have their own sheet. */
-private val PopupTypes = GraphicType.entries - GraphicType.SCENE - GraphicType.TITLE
+/** Pop-ups that show over the video and can turn into one another. Titles, scenes and plain text have their own controls. */
+private val PopupTypes = GraphicType.entries - GraphicType.SCENE - GraphicType.TITLE - GraphicType.TEXT
 
 fun Graphic.summary(): String = when (type) {
     GraphicType.CHART -> (fromValue?.let { GraphicDetector.format(it, prefix, suffix) + " → " } ?: "") + GraphicDetector.format(value, prefix, suffix)
@@ -470,59 +478,45 @@ fun Graphic.summary(): String = when (type) {
     GraphicType.TITLE -> rows.joinToString(" ") { it.text }.trim().ifBlank { "Title" }.let { if (it.length > 40) it.take(39).trimEnd() + "…" else it }
 }
 
+/** Titles, pop-up cards and phone notifications. Text, stickers and scenes have tools of their own. */
 @Composable
-fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onDismiss: () -> Unit) {
-    RCBottomSheet(onDismiss = onDismiss) {
-        SheetTitle("Motion graphics")
-        Text(
-            "Titles land over your head word by word. Pop-ups show the things, places, quotes and numbers you talk about.",
-            style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
-        )
-        VSpacer(4.dp)
-        Text("Added for you", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 10.dp, bottom = 8.dp))
-        com.reelcap.app.ui.components.PillSegmented(
-            AutoAdds.entries.filter { it != AutoAdds.TITLES || com.reelcap.app.update.Live.current.flags.titles }, project.autoAdds, vm::setAutoAdds,
-            Modifier.padding(horizontal = 22.dp), label = { it.label }, height = 38.dp,
-        )
-        VSpacer(6.dp)
-        Text("Look of pop-ups", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 8.dp))
-        com.reelcap.app.ui.components.PillSegmented(
-            com.reelcap.app.data.GraphicLook.entries.toList(), project.effects.graphicLook, vm::setGraphicLook,
-            Modifier.padding(horizontal = 22.dp), label = { it.label }, height = 38.dp,
-        )
-        Text(
-            "Tip: tap a graphic on the video to select it, drag to move, pinch to resize and twist to rotate.",
-            style = RCType.Meta.copy(fontSize = 12.sp), color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, end = 22.dp, top = 8.dp),
-        )
-        Text("Add at playhead", style = RCType.Meta, color = RC.TextTertiary, modifier = Modifier.padding(start = 22.dp, top = 6.dp, bottom = 8.dp))
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 22.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            (listOf(GraphicType.TITLE) + PopupTypes).forEach { t ->
+fun GraphicsPanel(state: EditorState, vm: EditorViewModel, onDismiss: () -> Unit) {
+    val project = state.project ?: return
+    val popups = project.graphics.filterNot { it.isScene || it.isText || it.isSticker }
+    val list = rememberLazyListState()
+    // One picked (from here, the video or the timeline) or just added: its row comes to the top.
+    LaunchedEffect(state.selectedGraphicId) {
+        val i = popups.indexOfFirst { it.id == state.selectedGraphicId }
+        if (i >= 0) list.animateScrollToItem(i + 1)
+    }
+    ToolSheet("Motion graphics", onDismiss, scroll = false) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), state = list, contentPadding = PaddingValues(bottom = 8.dp)) {
+            item(key = "add") {
+                PanelLabel("Added for you", Modifier.padding(horizontal = PanelSide))
+                com.reelcap.app.ui.components.PillSegmented(
+                    AutoAdds.entries.filter { it != AutoAdds.TITLES || com.reelcap.app.update.Live.current.flags.titles }, project.autoAdds, vm::setAutoAdds,
+                    Modifier.padding(horizontal = PanelSide), label = { it.label }, height = 40.dp,
+                )
+                VSpacer(14.dp)
+                PanelLabel("Look of pop-ups", Modifier.padding(horizontal = PanelSide))
+                com.reelcap.app.ui.components.PillSegmented(
+                    com.reelcap.app.data.GraphicLook.entries.toList(), project.effects.graphicLook, vm::setGraphicLook,
+                    Modifier.padding(horizontal = PanelSide), label = { it.label }, height = 40.dp,
+                )
+                VSpacer(14.dp)
+                PanelLabel("Add at the playhead", Modifier.padding(horizontal = PanelSide))
                 Row(
-                    Modifier
-                        .pressScale { vm.addGraphicAtPlayhead(t) }.clip(RCShapes.Pill).background(RC.SurfaceRaised).padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PanelSide),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    com.reelcap.app.ui.icons.LIcon(t.icon(), null, tint = RC.TextPrimary, size = 15.dp)
-                    Box(Modifier.width(6.dp))
-                    Text(t.label, style = RCType.NavLabel, color = RC.TextPrimary)
+                    (listOf(GraphicType.TITLE) + PopupTypes).forEach { t -> ChoicePill(t.label, false, t.icon()) { vm.addGraphicAtPlayhead(t) } }
+                    ChoicePill("Notification", false, Lucide.Bell) { vm.addNoticeAtPlayhead() }
                 }
+                VSpacer(10.dp)
+                if (popups.isEmpty()) PanelEmpty(if (project.autoAdds != AutoAdds.NONE) "Nothing to animate was found in what you say. Add one above." else "No graphics yet.")
+                else PanelHint("Drag one on the video to move it. Pinch to resize, twist to turn.")
             }
-        }
-        VSpacer(8.dp)
-        val popups = project.graphics.filterNot { it.isScene }
-        if (popups.isEmpty()) {
-            Text(
-                if (project.autoAdds != AutoAdds.NONE) "Nothing to animate was found in the speech. Add one at the playhead." else "No graphics yet.",
-                style = RCType.Body, modifier = Modifier.padding(22.dp),
-            )
-        }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-            items(popups, key = { it.id }) { g ->
-                GraphicRow(g, state.timeMap, g.id == state.selectedGraphicId, vm)
-            }
+            items(popups, key = { it.id }) { g -> GraphicRow(g, state.timeMap, g.id == state.selectedGraphicId, vm) }
         }
     }
 }
@@ -530,65 +524,44 @@ fun GraphicsPanel(project: Project, state: EditorState, vm: EditorViewModel, onD
 @Composable
 private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: EditorViewModel) {
     val cut = !timeMap.isKept(g.atMs, g.atMs + 1)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).bottomLine(RC.Border).padding(vertical = 10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressScale(scaleTo = 0.99f) { vm.selectGraphic(if (selected) null else g.id); vm.previewGraphic(g) }) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = PanelSide).bottomLine(RC.Border).padding(vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.pressScale(scaleTo = 0.99f) { vm.selectGraphic(if (selected) null else g.id); if (!selected) vm.previewGraphic(g) }) {
             Box(
                 Modifier.size(40.dp).clip(RCShapes.Tile).background(if (selected) RC.AccentCircle else RC.SurfaceRaised),
                 contentAlignment = Alignment.Center,
-            ) { com.reelcap.app.ui.icons.LIcon(g.type.icon(), null, tint = if (selected) RC.AccentSoft else RC.TextPrimary, size = 18.dp) }
+            ) { com.reelcap.app.ui.icons.LIcon(if (g.isNotice) Lucide.Bell else g.type.icon(), null, tint = if (selected) RC.AccentSoft else RC.TextPrimary, size = 18.dp) }
             Box(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (g.type == GraphicType.STEP || g.type == GraphicType.CALLOUT || g.type.freeform) g.summary() else "${g.type.label} · ${g.summary()}", style = RCType.BodyRow, maxLines = 1)
+                Text(g.summary(), style = RCType.BodyRow, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(
-                    (if (cut) "In a cut part · " else Format.clock(timeMap.toEdited(g.atMs)) + " · ") +
-                        (if (g.auto) "Auto · from speech" else "Manual") + (if (g.label.isNotBlank() && g.type != GraphicType.CALLOUT) " · ${g.label}" else ""),
-                    style = RCType.Meta, maxLines = 1,
+                    (if (cut) "In a cut part" else Format.clock(timeMap.toEdited(g.atMs))) + " · " + (if (g.isNotice) "Notification" else g.type.label) + if (g.auto) " · Added for you" else "",
+                    style = RCType.Meta, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
             HeaderIconButton(Lucide.Trash2, "Remove graphic", { vm.removeGraphic(g.id) }, tint = RC.Danger)
         }
         if (selected) {
-            if (!g.isTitle) VSpacer(10.dp)
-            if (!g.isTitle) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PopupTypes.forEach { t ->
-                    val on = t == g.type
-                    Box(
-                        Modifier
-                            .pressScale { vm.updateGraphic(g.id) { it.copy(type = t, live = null, suffix = if (t == GraphicType.PERCENT) "%" else it.suffix.takeIf { s -> s != "%" } ?: "") } }.clip(RCShapes.Pill).background(if (on) RC.TextPrimary else RC.SurfaceRaised)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    ) { Text(t.label, style = RCType.NavLabel, color = if (on) RC.OnInk else RC.TextSecondary) }
+            if (g.isPopUp) {
+                VSpacer(12.dp)
+                PanelLabel("Kind")
+                ChoiceRow(PopupTypes, g.type, { it.label }) { t ->
+                    vm.updateGraphic(g.id) { it.copy(type = t, design = -1, live = null, suffix = if (t == GraphicType.PERCENT) "%" else it.suffix.takeIf { s -> s != "%" } ?: "") }
                 }
             }
-            VSpacer(10.dp)
-            Text("Design", style = RCType.Meta, color = RC.TextTertiary)
-            VSpacer(6.dp)
-            // Designs that came over the air follow the built-in ones; one this video uses stays even after it's taken away.
-            val extra = com.reelcap.app.data.PopupDesigns.forType(g.type).let { l -> g.live?.takeIf { d -> l.none { it.id == d.id } }?.let { l + it } ?: l }
-            val many = g.type.designs.size + extra.size > 3
-            Row(if (many) Modifier.horizontalScroll(rememberScrollState()) else Modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!g.isNotice) {
+                VSpacer(12.dp)
+                PanelLabel("Design")
+                // Designs that came over the air follow the built-in ones; one this video uses stays even after it's taken away.
+                val extra = com.reelcap.app.data.PopupDesigns.forType(g.type).let { l -> g.live?.takeIf { d -> l.none { it.id == d.id } }?.let { l + it } ?: l }
                 val current = when {
                     g.live != null -> -1
                     g.design in g.type.designs.indices -> g.design
                     g.type == GraphicType.TOPIC || g.isTitle -> 0
                     else -> kotlin.math.abs(g.id.hashCode() / 7) % 3
                 }
-                g.type.designs.forEachIndexed { i, name ->
-                    val on = i == current
-                    Box(
-                        (if (many) Modifier else Modifier.weight(1f)).clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
-                            .pressScale { vm.updateGraphic(g.id) { it.copy(design = i, live = null) }; vm.previewGraphic(g) }
-                            .padding(vertical = 8.dp, horizontal = if (many) 14.dp else 0.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(name, style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary, maxLines = 1, softWrap = false) }
-                }
-                extra.forEach { d ->
-                    val on = g.live?.id == d.id
-                    Box(
-                        Modifier.clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised)
-                            .pressScale { vm.updateGraphic(g.id) { it.copy(live = d) }; vm.previewGraphic(g) }
-                            .padding(vertical = 8.dp, horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(d.name, style = RCType.NavLabel.copy(fontWeight = FontWeight.Bold), color = if (on) Color.White else RC.TextPrimary, maxLines = 1, softWrap = false) }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    g.type.designs.forEachIndexed { i, name -> ChoicePill(name, i == current) { vm.updateGraphic(g.id) { it.copy(design = i, live = null) }; vm.playGraphic(g) } }
+                    extra.forEach { d -> ChoicePill(d.name, g.live?.id == d.id) { vm.updateGraphic(g.id) { it.copy(live = d) }; vm.playGraphic(g) } }
                 }
             }
             if (g.x >= 0f || g.y >= 0f || g.scale != 1f || g.rotation != 0f) {
@@ -656,18 +629,16 @@ private fun GraphicRow(g: Graphic, timeMap: TimeMap, selected: Boolean, vm: Edit
                 }
             }
             }
-            VSpacer(10.dp)
+            VSpacer(12.dp)
             var dur by remember(g.durationMs) { mutableFloatStateOf(g.durationMs.toFloat()) }
-            Row {
-                Text("Length", style = RCType.Body, color = RC.TextPrimary, modifier = Modifier.weight(1f))
-                Text("${"%.1f".format(dur / 1000f)} s", style = RCType.Body)
-            }
-            RCSlider(dur.coerceIn(1200f, 6000f), { dur = it }, 1200f..6000f, onFinished = { vm.updateGraphic(g.id) { it.copy(durationMs = dur.toLong()) } })
+            val most = maxOf(8000f, g.durationMs.toFloat())
+            LabeledSlider("Length", "${"%.1f".format(dur / 1000f)} s", dur, 1000f..most, { dur = it }, { vm.updateGraphic(g.id) { it.copy(durationMs = dur.toLong()) } })
             VSpacer(6.dp)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PrimaryButton("Move to playhead", { vm.moveGraphicToPlayhead(g.id) }, Modifier.weight(1f), kind = ButtonKind.Surface)
-                PrimaryButton("Preview", { vm.seekEdited((timeMap.toEdited(g.atMs) - 200).coerceAtLeast(0)); vm.togglePlay() }, Modifier.weight(1f), kind = ButtonKind.Cream)
-            }
+            ActionPills(
+                Triple("Duplicate", Lucide.Copy) { vm.duplicateGraphic(g.id) },
+                Triple("Move here", Lucide.LocateFixed) { vm.moveGraphicToPlayhead(g.id) },
+                Triple("Play", Lucide.Play) { vm.playGraphic(g) },
+            )
         }
     }
 }
@@ -698,11 +669,11 @@ private fun TitleRowsEditor(g: Graphic, vm: EditorViewModel) {
                 if (open == i) {
                     VSpacer(8.dp)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        RowLooks.forEach { k -> LookPill(k.label, k == r.kind) { change(i) { it.copy(kind = k) }; vm.previewGraphic(g) } }
+                        RowLooks.forEach { k -> ChoicePill(k.label, k == r.kind) { change(i) { it.copy(kind = k) }; vm.previewGraphic(g) } }
                     }
                     VSpacer(6.dp)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        com.reelcap.app.data.TitleMark.entries.forEach { m -> LookPill(m.label, m == r.mark) { change(i) { it.copy(mark = m, markMs = it.atMs + 420) } } }
+                        com.reelcap.app.data.TitleMark.entries.forEach { m -> ChoicePill(m.label, m == r.mark) { change(i) { it.copy(mark = m, markMs = it.atMs + 420) } } }
                     }
                 }
             }
@@ -717,13 +688,6 @@ private fun TitleRowsEditor(g: Graphic, vm: EditorViewModel) {
                 }.padding(vertical = 4.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun LookPill(label: String, on: Boolean, onClick: () -> Unit) {
-    Box(Modifier.pressScale(onClick = onClick).clip(RCShapes.Pill).background(if (on) RC.Accent else RC.SurfaceRaised).padding(horizontal = 12.dp, vertical = 7.dp)) {
-        Text(label, style = RCType.NavLabel, color = if (on) Color.White else RC.TextPrimary, maxLines = 1, softWrap = false)
     }
 }
 
@@ -765,9 +729,10 @@ internal fun GraphicField(label: String, value: String, modifier: Modifier, numb
 
 @Composable
 fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
-    var hook by remember { mutableStateOf(effects.hookText) }
-    RCBottomSheet(onDismiss = onDismiss) {
-        SheetTitle("Effects")
+    // Follows undo too.
+    var hook by remember(effects.hookText) { mutableStateOf(effects.hookText) }
+    val focus = LocalFocusManager.current
+    ToolSheet("Effects", onDismiss) {
         ListRow(Lucide.Zap, "Viral motion", subtitle = "Camera punch-ins, big-word hits and flash cuts", trailing = RowTrailing.Toggle(effects.viral) { vm.setEffects(effects.copy(viral = it)) })
         if (com.reelcap.app.update.Live.current.flags.cameraFollow) FollowRow(effects.follow, vm)
         ListRow(Lucide.Smile, "Emoji pop-ins", subtitle = "Pops an emoji over key words", trailing = RowTrailing.Toggle(effects.emojiPops) { vm.setEffects(effects.copy(emojiPops = it)) })
@@ -783,16 +748,19 @@ fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
         ListRow(Lucide.Moon, "Fade out", subtitle = "Ends on black", trailing = RowTrailing.Toggle(effects.fadeOut) { vm.setEffects(effects.copy(fadeOut = it)) })
         Column(Modifier.padding(horizontal = 22.dp, vertical = 14.dp)) {
             Text("Title hook", style = RCType.BodyRow)
-            Text("Shown for the first 3 seconds to stop the scroll.", style = RCType.Meta)
+            Text("Big words over the first seconds, to stop the scroll.", style = RCType.Meta)
             VSpacer(10.dp)
             Box(Modifier.fillMaxWidth().clip(RCShapes.SmallCard).background(RC.SurfaceRaised).border(1.dp, RC.Border, RCShapes.SmallCard).padding(14.dp)) {
                 if (hook.isEmpty()) Text("e.g. 3 mistakes killing your reels", style = RCType.BodyRow, color = RC.TextTertiary)
-                BasicTextField(hook, { hook = it.take(80) }, textStyle = RCType.BodyRow, cursorBrush = SolidColor(RC.Accent), modifier = Modifier.fillMaxWidth())
+                BasicTextField(
+                    hook, { hook = it.replace('\n', ' ').take(80) }, textStyle = RCType.BodyRow, cursorBrush = SolidColor(RC.Accent), modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                )
             }
             VSpacer(12.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (effects.hookText.isNotEmpty()) PrimaryButton("Remove", { hook = ""; vm.setEffects(effects.copy(hookText = "")) }, Modifier.weight(1f), kind = ButtonKind.Surface)
-                PrimaryButton("Apply hook", { vm.setEffects(effects.copy(hookText = hook.trim())) }, Modifier.weight(1f), enabled = hook.trim() != effects.hookText)
+                if (effects.hookText.isNotEmpty()) PrimaryButton("Remove", { focus.clearFocus(); hook = ""; vm.setEffects(effects.copy(hookText = "")) }, Modifier.weight(1f), kind = ButtonKind.Surface)
+                PrimaryButton(if (effects.hookText.isEmpty()) "Add hook" else "Save hook", { focus.clearFocus(); vm.setEffects(effects.copy(hookText = hook.trim())); vm.playFrom(0) }, Modifier.weight(1f), enabled = hook.isNotBlank() && hook.trim() != effects.hookText)
             }
         }
         VSpacer(8.dp)
@@ -807,8 +775,7 @@ fun EffectsPanel(effects: Effects, vm: EditorViewModel, onDismiss: () -> Unit) {
 fun LooksPanel(project: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
     var picked by remember { mutableStateOf<com.reelcap.app.data.EditStyle?>(null) }
     val now = picked ?: project.look
-    RCBottomSheet(onDismiss = onDismiss) {
-        SheetTitle("Looks")
+    ToolSheet("Looks", onDismiss, action = { if (picked != null) TitleAction("Undo", Lucide.Undo2) { vm.undo(); picked = null } }) {
         Text(
             "Pick a look for the whole video. Your own text and B-roll stay as they are.",
             style = RCType.Meta, modifier = Modifier.padding(horizontal = 22.dp),
@@ -835,10 +802,6 @@ fun LooksPanel(project: Project, vm: EditorViewModel, onDismiss: () -> Unit) {
                     com.reelcap.app.analytics.Analytics.event("look", s.name.lowercase())
                 }
             }
-        }
-        if (picked != null) {
-            VSpacer(12.dp)
-            PrimaryButton("Undo", { vm.undo(); picked = null }, Modifier.padding(horizontal = 22.dp), kind = ButtonKind.Surface, icon = Lucide.Undo2)
         }
         VSpacer(16.dp)
     }

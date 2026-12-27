@@ -60,14 +60,10 @@ class ExportPipeline @Inject constructor(
     /** Output frame size for a project at [resolution]. Always even. */
     fun outputSize(p: Project, resolution: Resolution): Pair<Int, Int> {
         val short = resolution.shortSide
-        val (w, h) = if (p.fillsVertical || EncoderSize.sameShape(p.displayWidth, p.displayHeight, 9, 16)) {
-            // A video of 1088 x 1920 (how some phones save 1080) is a normal upright one too.
-            short to (short * 16f / 9f).roundToInt()
-        } else {
-            val vw = p.displayWidth.coerceAtLeast(1).toFloat()
-            val vh = p.displayHeight.coerceAtLeast(1).toFloat()
-            if (vw <= vh) short to (short * vh / vw).roundToInt() else (short * vw / vh).roundToInt() to short
-        }
+        // A video of 1088 x 1920 (how some phones save 1080) is a normal upright one too.
+        val own = p.frameShape == com.reelcap.app.data.FrameMode.ORIGINAL
+        val a = if (own && EncoderSize.sameShape(p.displayWidth, p.displayHeight, 9, 16)) 9f / 16f else p.frameAspect
+        val (w, h) = if (a <= 1f) short to (short / a).roundToInt() else (short * a).roundToInt() to short
         return (w / 2 * 2) to (h / 2 * 2)
     }
 
@@ -132,13 +128,22 @@ class ExportPipeline @Inject constructor(
         val base = if (voiceOn) com.reelcap.app.audio.AudioDecoder.decode(src, rate) else FloatArray(0)
         val mix = FloatArray(maxOf(base.size, (p.durationMs * rate / 1000).toInt()))
         System.arraycopy(base, 0, mix, 0, base.size)
-        // The voice volume is applied to the whole mix later: keep the effects at the level picked.
-        val undo = if (voiceOn && p.audio.volume > 0.05f) (1f / p.audio.volume).coerceAtMost(3f) else 1f
+        // The voice gets its volume here, clip by clip, so the effects stay at the level picked for them.
+        if (voiceOn) {
+            val block = rate / 100
+            var i = 0
+            while (i < base.size) {
+                val gain = p.volumeAt(i * 1000L / rate)
+                val end = minOf(i + block, base.size)
+                if (gain != 1f) for (k in i until end) mix[k] *= gain
+                i = end
+            }
+        }
         val decoded = HashMap<String, FloatArray>()
         for (c in p.sfx) {
             val fx = decoded.getOrPut(c.kind) { decodeSound(c.kind, rate) }
             val at = (c.atMs * rate / 1000).toInt()
-            val gain = c.volume * 0.8f * undo
+            val gain = c.volume * 0.8f
             for (k in fx.indices) {
                 val i = at + k
                 if (i < 0) continue
@@ -174,12 +179,12 @@ class ExportPipeline @Inject constructor(
         val map = TimeMap(segments, p.leadMs, p.tailMs)
         val timeline = CaptionTimeline.of(p, map)
 
-        val audioProcessors = mutableListOf<AudioProcessor>()
-        val volume = p.audio.volume
-        if (p.audio.keepOriginal && kotlin.math.abs(volume - 1f) > 0.01f) {
-            audioProcessors += ChannelMixingAudioProcessor().apply {
+        // With sound effects the voice already has its volume (see mixSounds).
+        fun loudness(seg: com.reelcap.app.data.Segment): List<AudioProcessor> {
+            val volume = if (p.sfx.isNotEmpty() || !p.audio.keepOriginal) 1f else p.volumeAt((seg.startMs + seg.endMs) / 2)
+            return if (kotlin.math.abs(volume - 1f) <= 0.01f) emptyList() else listOf(ChannelMixingAudioProcessor().apply {
                 for (ch in 1..2) putChannelMixingMatrix(ChannelMixingMatrix.create(ch, ch).scaleBy(volume))
-            }
+            })
         }
 
         val withSound = (p.audio.keepOriginal || p.sfx.isNotEmpty()) && hasAudio(sourceFile)
@@ -191,13 +196,14 @@ class ExportPipeline @Inject constructor(
                 )
                 .build()
             // A sped-up or slowed clip: picture and sound change speed together (the voice keeps its pitch).
+            val audioProcessors = loudness(seg)
             val (audio, videoFx) = when {
-                seg.speed == 1f -> audioProcessors.toList() to emptyList<Effect>()
+                seg.speed == 1f -> audioProcessors to emptyList<Effect>()
                 withSound -> {
                     val linked = androidx.media3.transformer.Effects.createExperimentalSpeedChangingEffect(ConstantSpeed(seg.speed))
                     (listOf(linked.first) + audioProcessors) to listOf(linked.second)
                 }
-                else -> audioProcessors.toList() to listOf<Effect>(androidx.media3.effect.SpeedChangeEffect(seg.speed))
+                else -> audioProcessors to listOf<Effect>(androidx.media3.effect.SpeedChangeEffect(seg.speed))
             }
             EditedMediaItem.Builder(mi)
                 .setRemoveAudio(!withSound)
@@ -209,22 +215,43 @@ class ExportPipeline @Inject constructor(
         val (w, h) = EncoderSize.of(asked.first, asked.second)
         android.util.Log.i("ReelCapExport", "Drawing at ${w}x$h for ${asked.first}x${asked.second}")
         val video = mutableListOf<Effect>()
-        // Camera follow works on the whole picture, before it's cropped to the frame, so a wide video can pan.
-        val follow = com.reelcap.app.caption.followPathFor(p)
-        if (follow != null) {
-            val pan = com.reelcap.app.caption.Pan()
-            video += MatrixTransformation { us ->
-                follow.at(map.toSource(us / 1000), pan)
+        val plan = com.reelcap.app.caption.FramePlan(p)
+        val follow = plan.follow
+        if (plan.plain) {
+            // Camera follow works on the whole picture, before it's cropped to the frame, so a wide video can pan.
+            // NDC: x right, y up, the picture spans -1..1.
+            if (follow != null) {
+                val pan = com.reelcap.app.caption.Pan()
+                video += MatrixTransformation { us ->
+                    follow.at(map.toSource(us / 1000), pan)
+                    Matrix().apply {
+                        postTranslate(-(2f * pan.cx - 1f), 2f * pan.cy - 1f)
+                        if (pan.zoom != 1f) postScale(pan.zoom, pan.zoom)
+                    }
+                }
+            }
+            video += Presentation.createForWidthAndHeight(
+                w, h,
+                if (p.frameShape != com.reelcap.app.data.FrameMode.ORIGINAL || EncoderSize.sameShape(p.displayWidth, p.displayHeight, w, h)) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
+            )
+        } else {
+            // Moved, resized, turned or shown whole: straight from the video's pixels to the frame, so nothing is scaled twice.
+            val pose = com.reelcap.app.data.VideoPose()
+            val frameAspect = w.toFloat() / h
+            val (cw, ch) = com.reelcap.app.data.Framing.cover(plan.videoAspect, frameAspect)
+            video += FrameFit(w, h) { us ->
+                plan.pose(map.toSource(us / 1000), pose)
                 Matrix().apply {
-                    // NDC: x right, y up, the frame spans -1..1.
-                    postTranslate(-(2f * pan.cx - 1f), 2f * pan.cy - 1f)
-                    if (pan.zoom != 1f) postScale(pan.zoom, pan.zoom)
+                    postScale(cw * pose.scale * (if (pose.flip) -1f else 1f), ch * pose.scale)
+                    if (pose.rotation != 0f) {
+                        postScale(frameAspect, 1f)
+                        postRotate(-pose.rotation)
+                        postScale(1f / frameAspect, 1f)
+                    }
+                    postTranslate(pose.x * 2f, -pose.y * 2f)
                 }
             }
         }
-        video += Presentation.createForWidthAndHeight(
-            w, h, if (p.fillsVertical || EncoderSize.sameShape(p.displayWidth, p.displayHeight, w, h)) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
-        )
         // Only drop frames when the source is actually faster than the target. The adaptive
         // dropper fails on some GPUs (GL 0x506), so use the fixed-ratio one after Presentation.
         val sourceFps = sourceFrameRate(repo.sourceFile(p.id))
@@ -256,7 +283,11 @@ class ExportPipeline @Inject constructor(
             video += androidx.media3.effect.RgbMatrix { _, _ -> m }
         }
         val brolls = com.reelcap.app.data.buildBRolls(p.broll, map)
-        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, p.effects, brolls) { b -> repo.brollFile(p.id, b) }
+        val background = if (!plan.mayLeaveGaps) null else {
+            val poster = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(repo.thumbFile(p.id).absolutePath) }.getOrNull() }
+            FrameBackground(p, plan, map, timeline, com.reelcap.app.caption.CanvasPainter(poster))
+        }
+        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, com.reelcap.app.caption.FramePlan.effects(p), brolls, background) { b -> repo.brollFile(p.id, b) }
         video += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(overlay))
 
         // Title cards add time before and after the video: a still black frame for their length (silent),
@@ -329,6 +360,12 @@ class ExportPipeline @Inject constructor(
         f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         bmp.recycle()
         return f
+    }
+
+    /** Puts the video into a frame of [w] x [h] the way [at] says, for each moment. */
+    private class FrameFit(private val w: Int, private val h: Int, private val at: (Long) -> Matrix) : MatrixTransformation {
+        override fun configure(inputWidth: Int, inputHeight: Int) = androidx.media3.common.util.Size(w, h)
+        override fun getMatrix(presentationTimeUs: Long): Matrix = at(presentationTimeUs)
     }
 
     private class ConstantSpeed(private val speed: Float) : androidx.media3.common.audio.SpeedProvider {

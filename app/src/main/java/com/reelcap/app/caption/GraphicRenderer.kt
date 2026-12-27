@@ -275,6 +275,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 3 -> heading(canvas, cx, cy, u, lt, g, alpha)
                 5 -> promptWindow(canvas, cx, cy, u, lt, g, alpha)
                 com.reelcap.app.data.NOTICE_DESIGN -> Unit // drawn by NoticeRenderer
+                com.reelcap.app.data.STICKER_DESIGN -> sticker(canvas, cx, cy, u, lt, g, alpha)
                 else -> freeText(canvas, cx, cy, u, g, alpha, design)
             }
             GraphicType.COMPARE -> when (design) {
@@ -419,7 +420,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
     }
 
     private fun label(canvas: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, align: Paint.Align = Paint.Align.LEFT, bold: Boolean = false, shadow: Boolean = false) {
-        text.typeface = if (bold) fonts.hook else fonts.label
+        text.typeface = if (bold) ownFace ?: fonts.hook else fonts.label
         text.textSize = size
         text.letterSpacing = if (bold) -0.02f else 0.08f
         text.textAlign = align
@@ -429,8 +430,11 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         if (shadow) text.clearShadowLayer()
     }
 
+    /** The typeface picked for the text being drawn, instead of the usual one. */
+    private var ownFace: android.graphics.Typeface? = null
+
     private fun measure(s: String, size: Float, bold: Boolean): Float {
-        text.typeface = if (bold) fonts.hook else fonts.label
+        text.typeface = if (bold) ownFace ?: fonts.hook else fonts.label
         text.letterSpacing = if (bold) -0.02f else 0.08f
         text.textSize = size
         return text.measureText(s)
@@ -885,6 +889,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
     /** Free text: bold with a shadow, on a card, or outlined like a caption. Supports line breaks. */
     private fun freeText(c: Canvas, cx: Float, cy: Float, u: Float, g: Graphic, a: Float, design: Int) {
         val lines = g.label.ifBlank { "Text" }.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("Text") }
+        ownFace = g.font?.let { fonts.forText(it, g.label) }
         val longest = lines.maxBy { measure(it, 9 * u, true) }
         val size = fit(longest, 12.5f * u, 86 * u, true)
         val lh = size * 1.18f
@@ -894,26 +899,58 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
         val top = cy - totalH / 2
         val padX = 4 * u
         val padY = 2 * u
+        val box = g.tint?.or(0xFF000000.toInt())
+        val color = g.ink ?: if (design == 1) box?.let(::contrastOn) ?: fg else Color.WHITE
         when (design) {
-            1 -> panel(c, cx - maxW / 2 - padX, top - padY, cx + maxW / 2 + padX, top + totalH + padY, u, a, radius = 4f)
+            1 -> {
+                val usual = panelColor
+                if (box != null) panelColor = box
+                panel(c, cx - maxW / 2 - padX, top - padY, cx + maxW / 2 + padX, top + totalH + padY, u, a, radius = 4f)
+                panelColor = usual
+            }
             else -> record(cx - maxW / 2 - padX, top - padY, cx + maxW / 2 + padX, top + totalH + padY)
         }
         lines.forEachIndexed { i, s ->
             val base = top + lh * i + size * 0.92f
             when (design) {
-                1 -> label(c, s, cx, base, size, withAlpha(fg, a), Paint.Align.CENTER, bold = true)
+                1 -> label(c, s, cx, base, size, withAlpha(color, a), Paint.Align.CENTER, bold = true)
                 2 -> {
-                    text.typeface = fonts.hook; text.textSize = size; text.letterSpacing = -0.02f; text.textAlign = Paint.Align.CENTER
+                    text.typeface = ownFace ?: fonts.hook; text.textSize = size; text.letterSpacing = -0.02f; text.textAlign = Paint.Align.CENTER
                     text.style = Paint.Style.STROKE; text.strokeWidth = size * 0.16f; text.strokeJoin = Paint.Join.ROUND
-                    text.color = withAlpha(Color.BLACK, a)
+                    // The outline contrasts with the letters, so dark words get a white one.
+                    text.color = withAlpha(if (contrastOn(color) == Color.WHITE) Color.WHITE else Color.BLACK, a)
                     c.drawText(s, cx, base, text)
                     text.style = Paint.Style.FILL
-                    text.color = withAlpha(Color.WHITE, a)
+                    text.color = withAlpha(color, a)
                     c.drawText(s, cx, base, text)
                 }
-                else -> label(c, s, cx, base, size, withAlpha(Color.WHITE, a), Paint.Align.CENTER, bold = true, shadow = true)
+                else -> label(c, s, cx, base, size, withAlpha(color, a), Paint.Align.CENTER, bold = true, shadow = true)
             }
         }
+        ownFace = null
+    }
+
+    /** An emoji on its own: it springs in and tips from side to side once as it settles. */
+    private fun sticker(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
+        val s = g.label.ifBlank { "⭐" }
+        text.typeface = fonts.hook; text.letterSpacing = 0f; text.textAlign = Paint.Align.CENTER
+        text.textSize = 26 * u
+        val w = text.measureText(s)
+        if (w > 88 * u) text.textSize *= 88 * u / w
+        val size = text.textSize
+        val half = min(w, 88 * u) / 2
+        val m = text.fontMetrics
+        val k = clamp01(lt / 520f)
+        // Overshoots a little, then rests.
+        val spring = if (k >= 1f) 1f else 1f - (Math.exp(-6.0 * k) * Math.cos(9.0 * k)).toFloat()
+        val tip = if (k >= 1f) 0f else (Math.exp(-4.0 * k) * Math.sin(11.0 * k)).toFloat() * 14f
+        c.save()
+        c.scale(spring, spring, cx, cy)
+        c.rotate(tip, cx, cy)
+        text.color = withAlpha(Color.WHITE, a)
+        c.drawText(s, cx, cy - (m.ascent + m.descent) / 2, text)
+        c.restore()
+        record(cx - half - u, cy - size * 0.6f, cx + half + u, cy + size * 0.6f)
     }
 
     // ------------------------------------------------------------------ explainer cards
@@ -964,6 +1001,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
     /** A section heading straight on the video: tall capitals that rise in word by word. */
     private fun heading(c: Canvas, cx: Float, cy: Float, u: Float, lt: Long, g: Graphic, a: Float) {
         val raw = g.label.ifBlank { "Heading" }.uppercase()
+        val ink = g.ink ?: Color.WHITE
         var size = 17 * u
         var lines = displayWrap(raw, size, 84 * u, 3)
         while (lines.size > 2 && size > 11 * u) { size *= 0.9f; lines = displayWrap(raw, size, 84 * u, 3) }
@@ -986,7 +1024,7 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 if (k > 0f) {
                     c.save()
                     c.translate(0f, (1f - k) * 3 * u)
-                    display(c, wd, x, base, size, withAlpha(Color.WHITE, a * k), Paint.Align.LEFT, shadow = true)
+                    display(c, wd, x, base, size, withAlpha(ink, a * k), Paint.Align.LEFT, shadow = true)
                     c.restore()
                 }
                 x += widths[j] + space

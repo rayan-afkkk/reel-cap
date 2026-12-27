@@ -233,7 +233,7 @@ data class ExportSettings(
 )
 
 @Serializable
-enum class FrameMode { AUTO, VERTICAL, ORIGINAL }
+enum class FrameMode(val label: String) { AUTO("Auto"), VERTICAL("9:16"), ORIGINAL("Original"), PORTRAIT("4:5"), SQUARE("1:1"), WIDE("16:9") }
 
 enum class Language(val code: String, val label: String) {
     AUTO("auto", "Auto"), ENGLISH("en", "English"),
@@ -259,7 +259,7 @@ enum class GraphicType(val label: String, val designs: List<String>) {
     STEP("Step", listOf("Badge", "Numeral", "Checklist", "Step label")),
     CALLOUT("Callout", listOf("Tag", "Highlight", "Bubble")),
     /** Free text. Heading, Full card and Prompt show [Graphic.prefix] as a small line above, if set; a notification is described in NoticeRenderer. */
-    TEXT("Text", listOf("Bold", "Box", "Outline", "Heading", "Full card", "Prompt", "Notification")),
+    TEXT("Text", listOf("Bold", "Box", "Outline", "Heading", "Full card", "Prompt", "Notification", "Sticker")),
     /** Two things side by side: names in [Graphic.label] as "A | B", amounts in fromValue (A) and value (B). */
     COMPARE("Compare", listOf("Versus", "Before/After", "Bars")),
     /** A score: value out of fromValue (5 or 10 when unset). */
@@ -398,8 +398,11 @@ data class Graphic(
     val animSpeed: Float = 1f,
     /** A design that came over the air, kept with the video; it takes the place of [design]. */
     val live: PopupDesign? = null,
-    /** Background of a scene; null follows the project look. */
+    /** Background of a scene or a text's box, or a title's highlight; null follows the project look. */
     val tint: Int? = null,
+    /** Colour and typeface of a text; null is the design's own. */
+    val ink: Int? = null,
+    val font: CaptionFont? = null,
     /** A scene Spark drew itself, see [com.reelcap.app.caption.SceneArt]. */
     val art: String? = null,
     /** What a title is made of, top to bottom. */
@@ -409,12 +412,19 @@ data class Graphic(
     val isTitle: Boolean get() = type == GraphicType.TITLE
     /** A phone notification, on a layer of its own over everything else. */
     val isNotice: Boolean get() = type == GraphicType.TEXT && design == NOTICE_DESIGN && live == null
+    /** An emoji on its own, drawn big. */
+    val isSticker: Boolean get() = type == GraphicType.TEXT && design == STICKER_DESIGN && live == null
+    /** Words typed onto the video: a text that isn't a sticker or a notification. */
+    val isText: Boolean get() = type == GraphicType.TEXT && !isNotice && !isSticker
     /** A card over the video: not a title, a scene or a plain text. */
     val isPopUp: Boolean get() = !isTitle && !isScene && type != GraphicType.TEXT
 }
 
 /** The place of "Notification" in the designs of [GraphicType.TEXT]. */
 const val NOTICE_DESIGN = 6
+
+/** The place of "Sticker" there. */
+const val STICKER_DESIGN = 7
 
 @Serializable
 enum class BRollKind { VIDEO, IMAGE }
@@ -587,6 +597,12 @@ data class Project(
     val removed: List<Segment> = emptyList(),
     /** Clips the user sped up or slowed down (SOURCE ranges with their speed). */
     val speeds: List<Segment> = emptyList(),
+    /** Clips the user made louder or quieter, or moved, resized, turned or mirrored in the frame. */
+    val looks: List<ClipLook> = emptyList(),
+    /** How clips give way to one another. */
+    val transitions: List<ClipTransition> = emptyList(),
+    /** The whole video inside the frame, and what shows around it. */
+    val canvas: CanvasSettings = CanvasSettings(),
     /** The order the user dragged the clips into, by each clip's SOURCE start. Empty means as filmed. */
     val order: List<Long> = emptyList(),
     val language: Language = Language.AUTO,
@@ -645,9 +661,9 @@ data class Project(
         // person made themselves stays, however short.
         val mine = (removed.flatMap { listOf(it.startMs, it.endMs) } + splits + bounds.startMs + bounds.endMs).toSet()
         val kept = result.filter { it.durationMs >= if (it.startMs in mine || it.endMs in mine) 40 else BLINK_MS }.ifEmpty { listOf(bounds) }
-        // Break the kept parts where a speed starts or ends, and where the user split, so each part
-        // belongs to one clip (clips can be played faster or in another order).
-        val edges = (speeds.flatMap { listOf(it.startMs, it.endMs) } + if (order.isEmpty()) emptyList() else splits).distinct().sorted()
+        // Break the kept parts where a speed or a volume starts or ends, and where the user split, so each part
+        // belongs to one clip (clips can be played faster, louder or in another order).
+        val edges = (speeds.flatMap { listOf(it.startMs, it.endMs) } + looks.filter { it.volume != 1f }.flatMap { listOf(it.startMs, it.endMs) } + if (order.isEmpty()) emptyList() else splits).distinct().sorted()
         val parts = if (edges.isEmpty()) kept else kept.flatMap { seg ->
             val inner = edges.filter { it > seg.startMs && it < seg.endMs }
             (listOf(seg.startMs) + inner + seg.endMs).zipWithNext { a, b -> Segment(a, b, speedAt((a + b) / 2)) }
@@ -677,6 +693,12 @@ data class Project(
     /** The speed the user set for the clip around a source time. */
     fun speedAt(sourceMs: Long): Float = speeds.lastOrNull { sourceMs in it }?.speed ?: 1f
 
+    /** How the clip around a source time is framed and heard, if that was changed. */
+    fun lookAt(sourceMs: Long): ClipLook? = looks.lastOrNull { sourceMs >= it.startMs && sourceMs < it.endMs }
+
+    /** How loud the voice is at a source time: the whole video's volume times the clip's own. */
+    fun volumeAt(sourceMs: Long): Float = if (!audio.keepOriginal) 0f else audio.volume * (lookAt(sourceMs)?.volume ?: 1f)
+
     /** The user's clips: the trimmed video cut at each split, in SOURCE time with their speed. Deleted clips are left out. */
     fun clips(): List<Segment> {
         val b = trim ?: Segment(0, durationMs)
@@ -688,12 +710,21 @@ data class Project(
     val displayWidth: Int get() = if (rotation % 180 == 0) width else height
     val displayHeight: Int get() = if (rotation % 180 == 0) height else width
     val isLandscape: Boolean get() = displayWidth > displayHeight && displayHeight > 0
-    /** Whether the edit and export use a 9:16 frame (cropping a landscape video) or the video's own shape. */
-    val fillsVertical: Boolean get() = when (export.frame) {
-        FrameMode.VERTICAL -> true
-        FrameMode.ORIGINAL -> false
-        FrameMode.AUTO -> !isLandscape
+    /** Width over height of the video itself. */
+    val videoAspect: Float get() = displayWidth.coerceAtLeast(1).toFloat() / displayHeight.coerceAtLeast(1)
+    /** Whether the edit and export use a 9:16 frame (cropping a landscape video). */
+    val fillsVertical: Boolean get() = export.frame == FrameMode.VERTICAL || (export.frame == FrameMode.AUTO && !isLandscape)
+    /** Width over height of the frame the reel is made in. */
+    val frameAspect: Float get() = when (export.frame) {
+        FrameMode.PORTRAIT -> 4f / 5f
+        FrameMode.SQUARE -> 1f
+        FrameMode.WIDE -> 16f / 9f
+        else -> if (fillsVertical) 9f / 16f else videoAspect
     }
+    /** The shape picked, with AUTO as what it means for this video. */
+    val frameShape: FrameMode get() = if (export.frame != FrameMode.AUTO) export.frame else if (fillsVertical) FrameMode.VERTICAL else FrameMode.ORIGINAL
+    /** The size the whole video is drawn at before any clip's own zoom. */
+    val baseScale: Float get() = if (canvas.fit) Framing.fitScale(videoAspect, frameAspect) else 1f
     /** Length of the video part of the reel, after cuts and speed changes. */
     val videoEditedMs: Long get() = keepSegments.sumOf { it.editedMs }.takeIf { it > 0 } ?: durationMs
     /** The whole reel, title cards included. */

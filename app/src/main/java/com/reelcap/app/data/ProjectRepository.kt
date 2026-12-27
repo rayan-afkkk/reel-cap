@@ -56,7 +56,8 @@ class ProjectRepository @Inject constructor(
     fun voiceFile(id: String) = File(dir(id), "voice.bin")
     fun brollDir(id: String) = File(dir(id), "broll")
     fun brollFile(projectId: String, b: BRoll) = File(brollDir(projectId), b.file)
-    fun brollThumb(projectId: String, b: BRoll) = File(brollDir(projectId), "${b.id}_thumb.jpg")
+    /** Named after the file, so a duplicate shows its picture too. */
+    fun brollThumb(projectId: String, b: BRoll) = File(brollDir(projectId), "${b.file.substringBeforeLast('.')}_thumb.jpg")
 
     /** Copies a picked photo or video into the project and reads what the editor needs. */
     suspend fun importBRoll(projectId: String, uri: Uri): BRoll = withContext(Dispatchers.IO) {

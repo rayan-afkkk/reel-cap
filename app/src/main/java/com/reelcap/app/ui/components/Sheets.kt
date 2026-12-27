@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -27,14 +29,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.reelcap.app.ui.icons.LIcon
 import com.reelcap.app.ui.icons.Lucide
@@ -177,23 +183,128 @@ fun RCSnackbar(data: androidx.compose.material3.SnackbarData) {
  */
 val LocalDockedSheet = androidx.compose.runtime.compositionLocalOf { false }
 
+/** Closes the docked panel; its title row shows the round tick that does it. */
+val LocalSheetDone = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
+/** Whether the keyboard is up. */
+@Composable
+fun keyboardOpen(): Boolean = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+
 @Composable
 private fun DockedSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     androidx.activity.compose.BackHandler(onBack = onDismiss)
+    val typing = keyboardOpen()
     Column(
         Modifier
             .fillMaxWidth()
             .glass(RCShapes.Sheet, strong = true, elevation = 0.dp)
-            .navigationBarsPadding()
+            // Above the keyboard there is no navigation bar to clear.
+            .then(if (typing) Modifier else Modifier.navigationBarsPadding())
             .padding(bottom = 10.dp),
     ) {
-        Box(Modifier.fillMaxWidth().padding(top = 6.dp, end = 10.dp)) {
-            Box(Modifier.align(Alignment.TopCenter).size(width = 36.dp, height = 4.dp).clip(RCShapes.Pill).background(RC.TextPrimary.copy(alpha = 0.18f)))
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(top = 4.dp).size(36.dp).pressScale(scaleTo = 0.9f, onClick = onDismiss).clip(CircleShape).background(RC.TextPrimary),
-                contentAlignment = Alignment.Center,
-            ) { LIcon(Lucide.Check, "Done", tint = RC.OnInk, size = 18.dp, strokeWidth = 2.6f) }
+        Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 2.dp).size(width = 36.dp, height = 4.dp).clip(RCShapes.Pill).background(RC.TextPrimary.copy(alpha = 0.18f)))
+        androidx.compose.runtime.CompositionLocalProvider(LocalSheetDone provides onDismiss) { content() }
+    }
+}
+
+/** The name of a panel, what it can do in a word or two on the right, and the tick that closes it when docked. */
+@Composable
+fun SheetTitle(title: String, trailing: @Composable () -> Unit = {}) {
+    val done = LocalSheetDone.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(title, style = RCType.SubTitle.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        trailing()
+        if (done != null) Box(
+            // Typed words are saved when their field lets go of the keyboard, so that comes first.
+            Modifier.size(36.dp).pressScale(scaleTo = 0.9f) { focus.clearFocus(); done() }.clip(CircleShape).background(RC.TextPrimary),
+            contentAlignment = Alignment.Center,
+        ) { LIcon(Lucide.Check, "Done", tint = RC.OnInk, size = 18.dp, strokeWidth = 2.6f) }
+    }
+}
+
+/** A small pill button for the title row of a panel. */
+@Composable
+fun TitleAction(label: String, icon: LucideIcon? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    Row(
+        Modifier.pressScale(enabled = enabled, onClick = onClick).clip(RCShapes.Pill).background(RC.AccentTint).padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            LIcon(icon, null, tint = RC.AccentSoft, size = 14.dp, strokeWidth = 2.4f)
+            HSpacer(5.dp)
         }
-        content()
+        Text(label, style = RCType.NavLabel.copy(fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = RC.AccentSoft, maxLines = 1)
+    }
+}
+
+/**
+ * A tool's panel: the title stays put and everything under it scrolls, however little room there is.
+ * With [scroll] off the content brings its own list (give that `weight(1f, fill = false)`).
+ */
+@Composable
+fun ToolSheet(
+    title: String,
+    onDismiss: () -> Unit,
+    action: @Composable () -> Unit = {},
+    scroll: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    RCBottomSheet(onDismiss = onDismiss) {
+        SheetTitle(title, action)
+        if (!scroll) content()
+        else {
+            val state = androidx.compose.foundation.rememberScrollState()
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth().fadingEdges(state).verticalScroll(state).padding(bottom = 6.dp), content = content)
+        }
+    }
+}
+
+/** Fades the top and bottom of a scrolling area while there is more to see that way. */
+fun Modifier.fadingEdges(state: androidx.compose.foundation.ScrollState, edge: androidx.compose.ui.unit.Dp = 18.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val h = edge.toPx().coerceAtMost(size.height / 4)
+        if (h <= 0f) return@drawWithContent
+        // Eased in over the first part of the scroll, so nothing pops.
+        val top = (state.value / h).coerceIn(0f, 1f)
+        val bottom = ((state.maxValue - state.value) / h).coerceIn(0f, 1f)
+        val solid = androidx.compose.ui.graphics.Color.Black
+        if (top > 0f) drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(solid.copy(alpha = 1f - top), solid), 0f, h),
+            size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+        if (bottom > 0f) drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(solid, solid.copy(alpha = 1f - bottom)), size.height - h, size.height),
+            topLeft = androidx.compose.ui.geometry.Offset(0f, size.height - h),
+            size = androidx.compose.ui.geometry.Size(size.width, h), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+    }
+
+/** A short message that floats over the screen for a moment. */
+@Composable
+fun MessagePill(message: String?, modifier: Modifier = Modifier, onGone: () -> Unit) {
+    // Keeps its words while it fades out.
+    var shown by remember { mutableStateOf("") }
+    if (message != null) shown = message
+    LaunchedEffect(message) {
+        if (message == null) return@LaunchedEffect
+        kotlinx.coroutines.delay(1800L + message.length * 28L)
+        onGone()
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible = message != null, modifier = modifier,
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.slideInVertically { -it / 2 },
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.slideOutVertically { -it / 2 },
+    ) {
+        Text(
+            shown, style = RCType.Body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold), color = RC.OnInk, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 28.dp).pressScale(onClick = onGone).shadow(14.dp, RCShapes.Card).clip(RCShapes.Card).background(RC.TextPrimary).padding(horizontal = 18.dp, vertical = 12.dp),
+        )
     }
 }
