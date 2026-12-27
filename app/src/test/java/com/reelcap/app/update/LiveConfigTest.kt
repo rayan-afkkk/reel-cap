@@ -16,8 +16,15 @@ class LiveConfigTest {
     @Test fun repoFileParsesToDefaults() {
         val file = listOf(File("../ota/live.json"), File("ota/live.json")).first { it.exists() }
         val c = parse(file.readText())
-        // Everything but the analytics key and the free-access switch stays at the built-in defaults.
-        assertEquals(LiveConfig(), c.copy(analytics = LiveConfig.AnalyticsKey(), freeAccess = LiveConfig.FreeAccess(), reviewCode = ""))
+        // Everything but the analytics key, the free-access switch and the cards on Home stays at the built-in defaults.
+        assertEquals(LiveConfig(), c.copy(analytics = LiveConfig.AnalyticsKey(), freeAccess = LiveConfig.FreeAccess(), reviewCode = "", ui = c.ui.copy(banners = emptyList())))
+        // A card that would be cut off, or whose link or picture the app would refuse, never goes out.
+        assertEquals(c.ui.banners.size, c.ui.banners.map { it.id }.distinct().size)
+        c.ui.banners.forEach { b ->
+            assertTrue(b.id, b.id.isNotBlank() && b.title.length in 1..60 && b.message.length <= 200 && b.button.orEmpty().length <= 24)
+            assertEquals(b.id, b.link, b.safeLink)
+            assertEquals(b.id, b.imageUrl, b.safeImage)
+        }
         // Only ever a hash (this file is public), or nothing.
         assertTrue(c.reviewCode.isEmpty() || Regex("[0-9a-f]{64}").matches(c.reviewCode))
         assertTrue(c.analytics.key.orEmpty().startsWith("phc_"))

@@ -48,7 +48,16 @@
     "text": {},
     "toolOrder": [],
     "simpleTools": [],
-    "banners": [],
+    "banners": [
+      {
+        "id": "rate-1",
+        "title": "Rate Edio",
+        "message": "Tell us what you like and what to fix next.",
+        "imageUrl": "https://reel-cap-dashboard.vercel.app/live-art/rate.jpg",
+        "link": "https://play.google.com/store/apps/details?id=com.reelcap.app",
+        "button": "Rate on Google Play"
+      }
+    ],
     "paywall": {
       "highlight": null,
       "badge": null,

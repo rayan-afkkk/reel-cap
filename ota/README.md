@@ -165,11 +165,13 @@ Example look change:
 }
 ```
 
-Asking for ratings on Home (works on every build; use it once the app is public on Play, as testers' ratings stay private).
+Asking for ratings on Home (works on every build). Someone who closed the card doesn't see that `id` again: to ask everyone
+once more, for example when the app is public on Play (testers' ratings stay private), change it to `rate-2`.
 Keep it neutral: Google doesn't allow asking for 5 stars or giving something in return.
+Pictures for cards go in `dashboard/public/live-art/`.
 
 ```json
-"ui": { "banners": [{ "id": "rate-1", "title": "Rate Edio on Google Play", "message": "Tell us what works and what to fix next.", "link": "https://play.google.com/store/apps/details?id=com.reelcap.app", "button": "Rate Edio" }] }
+"ui": { "banners": [{ "id": "rate-1", "title": "Rate Edio", "message": "Tell us what you like and what to fix next.", "imageUrl": "https://reel-cap-dashboard.vercel.app/live-art/rate.jpg", "link": "https://play.google.com/store/apps/details?id=com.reelcap.app", "button": "Rate on Google Play" }] }
 ```
 
 What can't change over the air: new screens, new buttons, layout and bug fixes in code. Google Play doesn't allow apps to
