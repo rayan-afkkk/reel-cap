@@ -24,6 +24,7 @@ import com.reelcap.app.audio.AudioAnalysis
 import com.reelcap.app.audio.AudioDecoder
 import com.reelcap.app.caption.CaptionGrouper
 import com.reelcap.app.caption.EmphasisDetector
+import com.reelcap.app.data.Project
 import com.reelcap.app.data.ProjectRepository
 import com.reelcap.app.data.SettingsRepository
 import com.reelcap.app.data.Stage
