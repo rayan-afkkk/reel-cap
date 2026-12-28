@@ -1,5 +1,6 @@
 package com.reelcap.app.whisper
 
+import com.reelcap.app.data.Language
 import com.reelcap.app.data.Word
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
@@ -13,6 +14,9 @@ open class TranscriptionException(message: String) : Exception(message)
 
 /** The caption engine file at [file] would not load: it is damaged, or the phone is short on memory. */
 class ModelLoadException(val file: java.io.File) : TranscriptionException("Captions couldn't start. Tap Try again.")
+
+/** The language heard in a video. [maybe] is the runner-up, given only when [code] was no more than a guess. */
+data class Spoken(val code: String, val maybe: String? = null)
 
 /**
  * Runs whisper.cpp on its own single thread. One model stays loaded between runs.
@@ -67,11 +71,14 @@ class WhisperEngine @Inject constructor() {
         }
     }
 
-    /** The code of the language spoken in [pcm], found by [model]. */
-    suspend fun languageOf(pcm: FloatArray, model: File): String = onWhisperThread {
+    /** The language spoken in [pcm], found by [model]. */
+    suspend fun languageOf(pcm: FloatArray, model: File): Spoken = onWhisperThread {
         ensureLoaded(model)
-        val scores = WhisperLib.nativeLanguages(handle, pcm, LanguageEar.spots(pcm), threads)
-        scores?.let { s -> LanguageEar.choose(s) { WhisperLib.nativeLanguageCode(it) } } ?: "en"
+        val scores = WhisperLib.nativeLanguages(handle, pcm, LanguageEar.spots(pcm), threads) ?: return@onWhisperThread Spoken("en")
+        val codes = { i: Int -> WhisperLib.nativeLanguageCode(i) }
+        val code = LanguageEar.choose(scores, codes) ?: return@onWhisperThread Spoken("en")
+        val known = Language.entries.filter { it != Language.AUTO }.map { it.code }.toSet()
+        Spoken(code, if (LanguageEar.share(scores, codes, code) < SURE) LanguageEar.next(scores, codes, code, known) else null)
     }
 
     /**
@@ -99,6 +106,7 @@ class WhisperEngine @Inject constructor() {
         if (rc != 0) throw TranscriptionException("Transcription failed ($rc). Please try again.")
 
         val words = mutableListOf<Word>()
+        var open = ""
         val n = WhisperLib.nativeSegmentCount(handle)
         for (i in 0 until n) {
             val text = String(WhisperLib.nativeSegmentText(handle, i), Charsets.UTF_8).trim()
@@ -108,16 +116,18 @@ class WhisperEngine @Inject constructor() {
             val prob = WhisperLib.nativeSegmentProb(handle, i)
             // Punctuation-only segments belong to the previous word.
             if (text.none { it.isLetterOrDigit() }) {
-                if (words.isNotEmpty()) {
+                if (text.first() in OPENING) open = text
+                else if (words.isNotEmpty()) {
                     val last = words.removeAt(words.lastIndex)
                     words += last.copy(text = last.text + text, endMs = maxOf(last.endMs, t1))
                 }
                 continue
             }
-            words += Word(text = text, startMs = t0, endMs = t1, prob = prob)
+            words += Word(text = open + text, startMs = t0, endMs = t1, prob = prob)
+            open = ""
         }
         onProgress(1f)
-        fixOverlaps(words)
+        fixOverlaps(withoutSigns(words))
     }
 
     private fun isNonSpeech(text: String): Boolean {
@@ -129,5 +139,30 @@ class WhisperEngine @Inject constructor() {
     private fun fixOverlaps(words: List<Word>): List<Word> = words.mapIndexed { i, w ->
         val next = words.getOrNull(i + 1)
         if (next != null && w.endMs > next.startMs) w.copy(endMs = maxOf(w.startMs + 40, next.startMs)) else w
+    }
+
+    companion object {
+        /** Below this share of the vote the language is a guess. */
+        private const val SURE = 0.5f
+        private const val OPENING = "([{"
+        private const val CLOSING = ")]}"
+        private const val LONGEST_SIGN = 8
+
+        /**
+         * Without what the engine writes about the sound instead of what is said, like "(speaks in foreign language)" or
+         * "[music playing]", which comes one word at a time. A bracket that never closes is left alone.
+         */
+        internal fun withoutSigns(words: List<Word>): List<Word> {
+            val out = ArrayList<Word>(words.size)
+            var i = 0
+            while (i < words.size) {
+                val kind = OPENING.indexOf(words[i].text.first())
+                val end = if (kind < 0) -1 else (i until minOf(words.size, i + LONGEST_SIGN)).firstOrNull { j ->
+                    words[j].text.trimEnd('.', ',', '!', '?', '…', '۔').endsWith(CLOSING[kind])
+                } ?: -1
+                if (end < 0) out += words[i++] else i = end + 1
+            }
+            return out
+        }
     }
 }

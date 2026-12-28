@@ -45,4 +45,21 @@ class LanguageEarTest {
         assertEquals("tr", pick(0.1f, 0.05f, 0.05f, 0.8f))
         assertNull(LanguageEar.choose(FloatArray(0)) { null })
     }
+
+    @Test fun aGuessKnowsItsRunnerUp() {
+        val codes = listOf("en", "sa", "la", "hi", "ro", "ur", "es")
+        // Urdu in a voice the engine hardly understood, as measured.
+        val votes = floatArrayOf(0.33f, 0.16f, 0.08f, 0.07f, 0.05f, 0.02f, 0.04f)
+        val code = { i: Int -> codes.getOrNull(i) }
+        val known = setOf("en", "hi", "ur", "es")
+        assertEquals("en", LanguageEar.choose(votes, code))
+        assertTrue(LanguageEar.share(votes, code, "en") < 0.5f)
+        assertEquals("hi", LanguageEar.next(votes, code, "en", known))
+        // Hindi is no second try for Urdu.
+        assertEquals("en", LanguageEar.next(votes, code, "ur", known))
+        assertEquals("es", LanguageEar.next(floatArrayOf(0.4f, 0f, 0f, 0.05f, 0f, 0.05f, 0.3f), code, "en", known))
+        assertNull(LanguageEar.next(floatArrayOf(1f), code, "en", known))
+        assertEquals(0.9f, LanguageEar.share(floatArrayOf(0.1f, 0f, 0f, 0.5f, 0f, 0.4f, 0f), code, "ur"), 0.001f)
+        assertEquals(0f, LanguageEar.share(FloatArray(7), code, "en"), 0f)
+    }
 }

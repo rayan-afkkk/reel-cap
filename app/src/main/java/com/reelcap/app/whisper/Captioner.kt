@@ -42,7 +42,18 @@ class Captioner @Inject constructor(
             models.awaitReady(quality)
         }
         status(WRITING)
-        val spoken = if (language == Language.AUTO) whisper.languageOf(pcm, models.file(quality)) else language.code
+        val heard = if (language == Language.AUTO) whisper.languageOf(pcm, models.file(quality)) else Spoken(language.code)
+        val first = write(pcm, heard.code, script, quality, cleaned, status, onProgress)
+        if (first.words.isNotEmpty() || heard.maybe == null) return first
+        // The language was a guess and nothing came of it: once more with the next likeliest.
+        onProgress(0f)
+        return write(pcm, heard.maybe, script, quality, cleaned, status, onProgress).takeIf { it.words.isNotEmpty() } ?: first
+    }
+
+    private suspend fun write(
+        pcm: FloatArray, spoken: String, script: ScriptMode, quality: WhisperModel, cleaned: Boolean,
+        status: (String) -> Unit, onProgress: (Float) -> Unit,
+    ): Transcript {
         // Spoken Hindi and Urdu are one language, and the engine is far better at writing it in Urdu letters. In English
         // letters nobody sees which of the two it was.
         val written = if (twoScripts(spoken) && script == ScriptMode.ROMAN) "ur" else spoken

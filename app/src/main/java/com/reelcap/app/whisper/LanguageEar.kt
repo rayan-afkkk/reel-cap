@@ -50,4 +50,25 @@ object LanguageEar {
         val hi = named["hi"] ?: 0f
         return if (ur + hi > best.value) (if (ur > hi) "ur" else "hi") else best.key
     }
+
+    /** How much of the vote [code] got, 0..1; Urdu and Hindi together. */
+    fun share(scores: FloatArray, codes: (Int) -> String?, code: String): Float {
+        val all = scores.sum()
+        if (all <= 0f) return 0f
+        val same = if (code in SOUTH) SOUTH else setOf(code)
+        return scores.indices.sumOf { i -> if (codes(i) in same) scores[i].toDouble() else 0.0 }.toFloat() / all
+    }
+
+    /**
+     * What to try when nothing could be written down in [first]: the likeliest other language out of [known]. Votes for
+     * Sanskrit, which nobody speaks in a reel, are Hindi or Urdu heard badly.
+     */
+    fun next(scores: FloatArray, codes: (Int) -> String?, first: String, known: Set<String>): String? {
+        val named = scores.indices.mapNotNull { i -> codes(i)?.let { it to scores[i] } }.toMap()
+        fun votes(code: String) = if (code in SOUTH) SOUTH.sumOf { (named[it] ?: 0f).toDouble() } + (named["sa"] ?: 0f) else (named[code] ?: 0f).toDouble()
+        val best = known.filter { it != first && !(first in SOUTH && it in SOUTH) }.maxByOrNull(::votes)?.takeIf { votes(it) > 0 } ?: return null
+        return if (best !in SOUTH) best else if ((named["hi"] ?: 0f) > (named["ur"] ?: 0f)) "hi" else "ur"
+    }
+
+    private val SOUTH = setOf("ur", "hi")
 }
