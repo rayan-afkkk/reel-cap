@@ -302,6 +302,10 @@ Rules:
     /** The server refuses longer instructions. */
     const val MAX_SYSTEM = 13_900
 
+    /** The server refuses more messages, and more letters, in one request: the examples, the last turns and the request. */
+    const val MAX_MESSAGES = 60
+    const val MAX_LETTERS = 40_000
+
     private fun ask(edit: String, text: String) = "Current edit: $edit\nRequest: $text"
 
     /** Longest list of pictures the model is told about: the newest ones, and the ones in use. */

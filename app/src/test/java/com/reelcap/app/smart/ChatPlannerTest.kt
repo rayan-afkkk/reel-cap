@@ -3,6 +3,7 @@ package com.reelcap.app.smart
 import com.reelcap.app.caption.CaptionGrouper
 import com.reelcap.app.data.Backdrop
 import com.reelcap.app.data.BackdropKind
+import com.reelcap.app.data.CaptionGroup
 import com.reelcap.app.data.CaptionPosition
 import com.reelcap.app.data.CaptionSize
 import com.reelcap.app.data.CardColors
@@ -232,6 +233,19 @@ class ChatPlannerTest {
         // Rules sent over the air never push it past the limit.
         val extra = ChatPlanner.system(List(12) { "x".repeat(240) })
         assertTrue(extra.startsWith("You are Edio") && extra.length <= ChatPlanner.MAX_SYSTEM)
+    }
+
+    /** Everything at its longest: a 15 minute video, a long chat, long answers, many pictures. */
+    @Test
+    fun theLongestChatFitsTheServerLimit() {
+        val words = List(2600) { Word(if (it % 9 == 8) "something." else "something", it * 340L, it * 340L + 300) }
+        val pictures = List(12) { com.reelcap.app.data.Picture("p$it.img", 1600, 1200, false) }
+        val p = project().copy(groups = words.chunked(4).mapIndexed { i, w -> CaptionGroup("g$i", w) }, durationMs = 900_000, pictures = pictures)
+        val history = List(9) { ChatPlanner.Turn("ask ".repeat(100), "answer ".repeat(100)) }
+        val all = ChatPlanner.memory(SmartPlanner.lines(words)) + ChatPlanner.turn("more ".repeat(100), p, history, "brief ".repeat(100), setOf(1, 2, 3))
+        assertTrue("${all.size} messages", all.size <= ChatPlanner.MAX_MESSAGES)
+        val letters = ChatPlanner.MAX_SYSTEM + all.sumOf { it.text.length }
+        assertTrue("$letters letters", letters <= ChatPlanner.MAX_LETTERS)
     }
 
     @Test

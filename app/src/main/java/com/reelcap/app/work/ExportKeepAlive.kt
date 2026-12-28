@@ -44,13 +44,9 @@ class ExportKeepAlive(context: Context, params: WorkerParameters) : CoroutineWor
 
     override suspend fun doWork(): Result {
         val mine = ExportStatus.now.value ?: return Result.success()
-        var shown = -1
+        val notice = WorkNotice(this)
         while (ExportStatus.now.value === mine) {
-            val percent = (mine.progress * 100).toInt()
-            if (percent != shown) {
-                shown = percent
-                runCatching { setForeground(foreground(mine)) }
-            }
+            notice.show(foreground(mine))
             delay(700)
         }
         return Result.success()

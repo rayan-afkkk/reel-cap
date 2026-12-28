@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.net.ConnectivityManager
 import com.reelcap.app.audio.AudioDecoder
+import com.reelcap.app.audio.OriginalSound
 import com.reelcap.app.caption.UrduRoman
 import com.reelcap.app.data.Language
 import com.reelcap.app.data.ScriptMode
@@ -31,12 +32,14 @@ class Captioner @Inject constructor(
 
     /**
      * [quality] is the one picked in Settings. Urdu and Hindi use the accurate one whatever it says: the others get too
-     * many words wrong. [cleaned] sound had music taken out of it. [status] is told what is happening, in words.
+     * many words wrong. [cleaned] sound had music taken out of it; [before] is how it sounded with the music, if that is
+     * still known. [status] is told what is happening, in words.
      */
     suspend fun write(
-        pcm: FloatArray, language: Language, script: ScriptMode, quality: WhisperModel, cleaned: Boolean,
+        voice: FloatArray, before: FloatArray?, language: Language, script: ScriptMode, quality: WhisperModel, cleaned: Boolean,
         status: (String) -> Unit, onProgress: (Float) -> Unit,
     ): Transcript {
+        val pcm = if (before == null) voice else OriginalSound.under(voice, before)
         if (language == Language.AUTO || !twoScripts(language.code) || quality == WhisperModel.SMALL) {
             if (!models.isReady(quality)) status("Finishing setup")
             models.awaitReady(quality)
@@ -66,7 +69,7 @@ class Captioner @Inject constructor(
             status(WRITING)
             words = whisper.transcribe(pcm, file, written, careful(pcm) && quality == WhisperModel.SMALL && spoken != "en", cleaned, onProgress)
         }
-        if (cleaned) words = heard(words, pcm)
+        if (cleaned) words = heard(words, voice)
         if (script == ScriptMode.ROMAN && written == "ur") {
             val text = roman().write(words.map { it.text })
             words = words.mapIndexed { i, w -> w.copy(text = text[i]) }.filter { it.text.isNotBlank() }

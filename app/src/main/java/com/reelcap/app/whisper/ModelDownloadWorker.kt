@@ -37,6 +37,7 @@ class ModelDownloadWorker @AssistedInject constructor(
 
     private val model = WhisperModel.valueOf(inputData.getString(KEY_MODEL) ?: WhisperModel.BASE.name)
     private val notificationId = 2000 + model.ordinal
+    private val notice = com.reelcap.app.work.WorkNotice(this)
 
     override suspend fun getForegroundInfo(): ForegroundInfo = foreground(0, true)
 
@@ -56,7 +57,7 @@ class ModelDownloadWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        runCatching { setForeground(foreground(0, true)) }
+        notice.show(foreground(0, true))
         val target = models.target(model)
         val part = models.partFile(model)
         try {
@@ -100,7 +101,7 @@ class ModelDownloadWorker @AssistedInject constructor(
                             val t = if (total > 0) total else model.approxBytes
                             val p = (downloaded.toFloat() / t).coerceIn(0f, 1f)
                             models.setState(model, ModelState.Downloading(p, downloaded, t))
-                            runCatching { setForeground(foreground((p * 100).toInt(), false)) }
+                            notice.show(foreground((p * 100).toInt(), false))
                         }
                     }
                 }

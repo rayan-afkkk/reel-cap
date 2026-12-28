@@ -58,6 +58,8 @@ class ProjectRepository @Inject constructor(
     fun thumbFile(id: String) = File(dir(id), "thumb.jpg")
     fun waveformFile(id: String) = File(dir(id), "waveform.bin")
     fun pcmFile(id: String) = File(dir(id), "audio.pcm")
+    /** The sound from before the music came out, for the captions; see [com.reelcap.app.audio.OriginalSound]. */
+    fun originalSoundFile(id: String) = File(dir(id), "original.s16")
     /** Where the voice detector heard talking (see PauseFinder). */
     fun voiceFile(id: String) = File(dir(id), "voice.bin")
     fun brollDir(id: String) = File(dir(id), "broll")

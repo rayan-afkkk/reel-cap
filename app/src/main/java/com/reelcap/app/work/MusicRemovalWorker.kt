@@ -20,6 +20,7 @@ import com.reelcap.app.MainActivity
 import com.reelcap.app.ReelCapApp
 import com.reelcap.app.analytics.Analytics
 import com.reelcap.app.audio.AudioDecoder
+import com.reelcap.app.audio.OriginalSound
 import com.reelcap.app.audio.VoiceIsolator
 import com.reelcap.app.audio.VoiceModels
 import com.reelcap.app.data.ProjectRepository
@@ -50,6 +51,7 @@ class MusicRemovalWorker @AssistedInject constructor(
 
     private val projectId = inputData.getString(KEY_PROJECT)!!
     private val notificationId = 5000 + (projectId.hashCode() and 0xFFF)
+    private val notice = WorkNotice(this)
     private var lastPublished = 0L
     private var ticker: Job? = null
 
@@ -84,7 +86,7 @@ class MusicRemovalWorker @AssistedInject constructor(
         if (!force && now - lastPublished < 250) return
         lastPublished = now
         setProgress(workDataOf(KEY_PROGRESS to progress.coerceIn(0f, 1f), KEY_STATUS to status))
-        runCatching { setForeground(foreground(status, (progress * 100).toInt())) }
+        notice.show(foreground(status, (progress * 100).toInt()))
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.Default) {
@@ -98,7 +100,7 @@ class MusicRemovalWorker @AssistedInject constructor(
             return@withContext failure("Couldn't remove the music from this video.")
         }
         try {
-            runCatching { setForeground(foreground("Removing the music…", 0)) }
+            notice.show(foreground("Removing the music…", 0))
             if (!source.exists()) return@withContext failure("The video file is missing.")
 
             // 1. One-time setup on first use (~30 MB).
@@ -117,6 +119,8 @@ class MusicRemovalWorker @AssistedInject constructor(
             status = "Reading the sound"
             val pcm = AudioDecoder.decode(source, VoiceIsolator.SAMPLE_RATE) { f -> p = 0.2f + f * 0.1f }
             p = 0.3f
+            val before = projects.originalSoundFile(projectId)
+            runCatching { OriginalSound.keep(pcm, VoiceIsolator.SAMPLE_RATE, before) }.onFailure { before.delete() }
 
             // 3. Keep the voice (it takes the place of [pcm]).
             status = "Removing the music"

@@ -87,7 +87,7 @@ export async function POST(req: Request) {
   const size = system.length + messages.reduce((n, m) => n + String(m?.text ?? "").length, 0);
   // Only Edio's own chat: its instructions, a short conversation, short answers.
   if (!system.startsWith("You are Edio") || (!draw && system.length > 14000)) return fail(400, "Bad request.");
-  if (!install || messages.length === 0 || messages.length > 40 || size > 40000) return fail(400, "Bad request.");
+  if (!install || messages.length === 0 || messages.length > 60 || size > 40000) return fail(400, "Bad request.");
   const maxTokens = draw ? 5000 : Math.min(Math.max(Number(body.maxTokens) || 400, 16), 900);
   // How hard the model thinks before answering. Thinking tokens count toward the output limit, so
   // the limit grows with it; older apps send nothing and get the model's default.

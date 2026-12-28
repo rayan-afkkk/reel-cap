@@ -22,6 +22,7 @@ import com.reelcap.app.R
 import com.reelcap.app.ReelCapApp
 import com.reelcap.app.audio.AudioAnalysis
 import com.reelcap.app.audio.AudioDecoder
+import com.reelcap.app.audio.OriginalSound
 import com.reelcap.app.audio.PauseFinder
 import com.reelcap.app.caption.CaptionGrouper
 import com.reelcap.app.caption.EmphasisDetector
@@ -86,6 +87,7 @@ class ProcessingWorker @AssistedInject constructor(
         else ForegroundInfo(notificationId, n)
     }
 
+    private val notice = WorkNotice(this)
     private var lastPublished = 0L
 
     private suspend fun publish(step: Int, stepProgress: Float, status: String, force: Boolean = false) {
@@ -95,7 +97,7 @@ class ProcessingWorker @AssistedInject constructor(
         val weights = floatArrayOf(0.15f, 0.65f, 0.12f, 0.08f)
         val overall = weights.take(step).sum() + weights[step] * stepProgress.coerceIn(0f, 1f)
         setProgress(workDataOf(KEY_STEP to step, KEY_PROGRESS to overall, KEY_STATUS to status))
-        runCatching { setForeground(foreground(status, (overall * 100).toInt())) }
+        notice.show(foreground(status, (overall * 100).toInt()))
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.Default) {
@@ -106,7 +108,7 @@ class ProcessingWorker @AssistedInject constructor(
             return@withContext fail("Edio kept stopping on this video. Try a shorter clip, or pick Fast caption quality in Settings.")
         }
         try {
-            runCatching { setForeground(foreground("Preparing your reel…", 0)) }
+            notice.show(foreground("Preparing your reel…", 0))
             val s = settings.current()
 
             // 0. Import + extract audio
@@ -161,7 +163,8 @@ class ProcessingWorker @AssistedInject constructor(
             } else {
                 currentStep = 1
                 lastProgress = 0f
-                val transcript = captioner.write(pcm, project.language, project.script, s.model, project.musicRemoved, { currentStatus = it }) { p -> lastProgress = p }
+                val before = if (project.musicRemoved) OriginalSound.read(projects.originalSoundFile(projectId), pcm.size) else null
+                val transcript = captioner.write(pcm, before, project.language, project.script, s.model, project.musicRemoved, { currentStatus = it }) { p -> lastProgress = p }
                 project = project.copy(detectedLanguage = transcript.language)
                 transcript.words
             }
