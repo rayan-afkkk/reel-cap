@@ -101,6 +101,8 @@ p = json.load(sys.stdin); print("URDU '"$1"'", p.get("stage"), "heard", p.get("d
     adb push $V.mp4 /data/local/tmp/$V.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/$V.mp4
     adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/$V.mp4 files/inbox/'"
     clear_log; T0=$(date +%s)
+    # The video before this one is ready already: it must not count for the new one.
+    OLD=$(newest | grep -o '"id":"[^"]*"' | head -1); OLD=${OLD:-none}
     launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/$V.mp4"
     if [ $V = urdu_music ]; then
       for _ in $(seq 1 40); do newest | grep -q '"musicBlocked":true' && { echo "URDU music found"; break; }; sleep 3; done
@@ -108,7 +110,7 @@ p = json.load(sys.stdin); print("URDU '"$1"'", p.get("stage"), "heard", p.get("d
     fi
     for i in $(seq 1 180); do
       # Finished: ready, and with the music video only once the music is out.
-      J=$(newest); if echo "$J" | grep -q '"stage":"READY"'; then { [ $V = urdu ] || echo "$J" | grep -q '"musicRemoved":true'; } && break; fi
+      J=$(newest); if echo "$J" | grep -q '"stage":"READY"' && ! echo "$J" | grep -qF "$OLD"; then { [ $V = urdu ] || echo "$J" | grep -q '"musicRemoved":true'; } && break; fi
       [ $((i % 12)) = 0 ] && shot u03_${V}_wait$i 0
       sleep 5
     done

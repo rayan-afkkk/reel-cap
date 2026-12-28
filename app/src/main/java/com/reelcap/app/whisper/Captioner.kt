@@ -81,7 +81,7 @@ class Captioner @Inject constructor(
     private suspend fun accurate(code: String, status: (String) -> Unit, onProgress: (Float) -> Unit): File? {
         val model = WhisperModel.SMALL
         if (models.isReady(model)) return models.file(model)
-        if (memory() < LEAST_MEMORY || !online()) return null
+        if (!hasRoom(context) || !online()) return null
         status("One-time setup for ${if (code == "ur") "Urdu" else "Hindi"} captions, ${model.sizeLabel}")
         return coroutineScope {
             val ready = async { runCatching { models.awaitReady(model) } }
@@ -103,8 +103,6 @@ class Captioner @Inject constructor(
         }
     }
 
-    private fun memory(): Long = ActivityManager.MemoryInfo().also { (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }.totalMem
-
     private fun online(): Boolean = runCatching { (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetwork != null }.getOrDefault(true)
 
     private fun roman(): UrduRoman = urdu ?: context.assets.open("speech/urdu.txt").use { UrduRoman(it.reader()) }.also { urdu = it }
@@ -114,6 +112,10 @@ class Captioner @Inject constructor(
         private const val STUCK_SECONDS = 45
         /** What a phone sold with 3 GB says it has. */
         private const val LEAST_MEMORY = 2_500_000_000L
+
+        /** Whether this phone has the memory for the accurate engine. */
+        fun hasRoom(context: Context): Boolean =
+            ActivityManager.MemoryInfo().also { (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it) }.totalMem >= LEAST_MEMORY
 
         private fun twoScripts(code: String) = code == "ur" || code == "hi"
 

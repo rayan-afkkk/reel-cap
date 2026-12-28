@@ -172,7 +172,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                 }
                 VSpacer(8.dp)
                 AnimatedVisibility(state.loaded && !state.done && state.modelState !is ModelState.Ready, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    ModelDownloadCard(state.model, state.modelState, vm::selectModel, vm::downloadModel)
+                    ModelDownloadCard(state.model, state.modelState, state.modelPicked, vm::selectModel, vm::downloadModel)
                 }
                 if (project != null && !musicBlocked) Column(Modifier.padding(horizontal = 18.dp)) {
                     SectionTitle("How it's edited")
@@ -276,7 +276,7 @@ private fun Hero(picture: java.io.File?, aspect: Float, progress: Float?, mark: 
 }
 
 @Composable
-private fun ModelDownloadCard(model: WhisperModel, state: ModelState, onSelect: (WhisperModel) -> Unit, onDownload: () -> Unit) {
+private fun ModelDownloadCard(model: WhisperModel, state: ModelState, picked: Boolean, onSelect: (WhisperModel) -> Unit, onDownload: () -> Unit) {
     Column(
         Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp).fillMaxWidth().clip(SmoothCorners(22.dp)).background(RC.Surface).padding(18.dp),
     ) {
@@ -289,8 +289,10 @@ private fun ModelDownloadCard(model: WhisperModel, state: ModelState, onSelect: 
             }
         }
         VSpacer(14.dp)
-        PillSegmented(WhisperModel.entries, model, onSelect, label = { it.label }, height = 40.dp)
-        VSpacer(14.dp)
+        if (picked) {
+            PillSegmented(WhisperModel.entries, model, onSelect, label = { it.label }, height = 40.dp)
+            VSpacer(14.dp)
+        }
         when (state) {
             is ModelState.Downloading -> {
                 RCProgressBar(state.progress)

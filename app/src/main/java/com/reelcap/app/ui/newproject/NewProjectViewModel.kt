@@ -17,6 +17,8 @@ import com.reelcap.app.data.Stage
 import com.reelcap.app.data.Templates
 import com.reelcap.app.data.startStyle
 import com.reelcap.app.data.withCaptionStyle
+import com.reelcap.app.whisper.CaptionSetup
+import com.reelcap.app.whisper.Captioner
 import com.reelcap.app.whisper.ModelManager
 import com.reelcap.app.whisper.ModelState
 import com.reelcap.app.whisper.WhisperModel
@@ -43,6 +45,8 @@ data class NewProjectUiState(
     val running: Boolean = false,
     val model: WhisperModel = WhisperModel.BASE,
     val modelState: ModelState = ModelState.NotDownloaded,
+    /** Whether [model] is the quality picked in Settings, not the one this language needs. */
+    val modelPicked: Boolean = true,
     /** Music removal: running, with its progress, or the reason it stopped. */
     val removing: Boolean = false,
     val removeProgress: Float = 0f,
@@ -69,6 +73,7 @@ class NewProjectViewModel @Inject constructor(
     val id: String = checkNotNull(savedState["id"])
     private val workManager = WorkManager.getInstance(context)
     private var discarded = false
+    private val room = Captioner.hasRoom(context)
 
     val state: StateFlow<NewProjectUiState> = combine(
         repo.projects.map { list -> (list != null) to list?.firstOrNull { it.id == id } },
@@ -85,6 +90,7 @@ class NewProjectViewModel @Inject constructor(
         val step = info?.progress?.getInt(ProcessingWorker.KEY_STEP, 0) ?: 0
         val progress = info?.progress?.getFloat(ProcessingWorker.KEY_PROGRESS, 0f) ?: 0f
         val status = info?.progress?.getString(ProcessingWorker.KEY_STATUS)
+        val setup = CaptionSetup.of(project?.language ?: Language.AUTO, s.model, modelStates, room)
         NewProjectUiState(
             loaded = loaded,
             project = project,
@@ -97,8 +103,9 @@ class NewProjectViewModel @Inject constructor(
                 else -> "Preparing…"
             },
             running = running,
-            model = s.model,
-            modelState = modelStates[s.model] ?: ModelState.NotDownloaded,
+            model = setup.model,
+            modelState = setup.state,
+            modelPicked = setup.model == s.model,
             removing = removing,
             removeProgress = removal?.progress?.getFloat(MusicRemovalWorker.KEY_PROGRESS, 0f) ?: 0f,
             removeStatus = removal?.progress?.getString(MusicRemovalWorker.KEY_STATUS) ?: "Getting ready",
