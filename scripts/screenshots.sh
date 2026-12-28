@@ -92,7 +92,8 @@ print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["end
 ONLY=${ONLY:-}
 if [ "$ONLY" = urdu ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model base --es debug_consent allow --es debug_language urdu; sleep 4
-  newest() { adb shell "run-as $PKG sh -c 'cat \$(ls -t files/projects/*/project.json | head -1)'" 2>/dev/null; }
+  # Before there is a project, cat has no file and would wait for typing: it gets nothing to read.
+  newest() { timeout 20 adb shell "run-as $PKG sh -c 'cat \$(ls -t files/projects/*/project.json | head -1)'" </dev/null 2>/dev/null; }
   said() { newest | python3 -c '
 import sys, json
 p = json.load(sys.stdin); print("URDU '"$1"'", p.get("stage"), "heard", p.get("detectedLanguage"), "music removed", p.get("musicRemoved"), "|", " ".join(w["text"] for w in p["words"]))' || true; }
@@ -105,7 +106,7 @@ p = json.load(sys.stdin); print("URDU '"$1"'", p.get("stage"), "heard", p.get("d
       for _ in $(seq 1 40); do newest | grep -q '"musicBlocked":true' && { echo "URDU music found"; break; }; sleep 3; done
       shot u01_music_found 2; launch --ez debug_remove_music true; shot u02_removing 10
     fi
-    for i in $(seq 1 90); do
+    for i in $(seq 1 180); do
       # Finished: ready, and with the music video only once the music is out.
       J=$(newest); if echo "$J" | grep -q '"stage":"READY"'; then { [ $V = urdu ] || echo "$J" | grep -q '"musicRemoved":true'; } && break; fi
       [ $((i % 12)) = 0 ] && shot u03_${V}_wait$i 0
@@ -116,7 +117,7 @@ p = json.load(sys.stdin); print("URDU '"$1"'", p.get("stage"), "heard", p.get("d
     launch --es debug_open editor; sleep 7; launch --ez debug_close_ideas true; sleep 1; launch --ei debug_seek 1500; shot u05_${V}_editor 3
     if [ $V = urdu_music ]; then
       # The sound that is in the video now, to be measured below.
-      adb exec-out "run-as $PKG sh -c 'cat \$(ls -t files/projects/*/source.mp4 | head -1)'" > urdu_clean.mp4 2>/dev/null
+      timeout 60 adb exec-out "run-as $PKG sh -c 'cat \$(ls -t files/projects/*/source.mp4 | head -1)'" </dev/null > urdu_clean.mp4 2>/dev/null
       for S in urdu urdu_music urdu_clean; do echo "URDU sound $S: $(ffmpeg -hide_banner -i $S.mp4 -af volumedetect -f null - 2>&1 | grep -o 'm[a-z]*_volume: .*' | tr '\n' ' ')"; done
     fi
     launch --es debug_language auto --es debug_tab home; sleep 2
