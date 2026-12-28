@@ -3,6 +3,7 @@ package com.reelcap.app.audio
 import com.reelcap.app.data.Segment
 import com.reelcap.app.data.Word
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -134,5 +135,20 @@ class SpeechMapTest {
         assertTrue(SpeechMap.of(recording(3000, emptyList(), -30f), voice(3000, emptyList())).pauses(tight = true).isEmpty())
         val words = listOf(Word("hi", 0, 400))
         assertEquals(words, SpeechMap.of(FloatArray(rate), null).fit(words))
+    }
+
+    @Test
+    fun singingCountsAsAVoiceOnceTheMusicIsGone() {
+        val rate = AudioDecoder.SAMPLE_RATE
+        // Two seconds sung, two of nothing, two sung again. The detector took none of it for talking.
+        val pcm = FloatArray(rate * 6) { i -> if (i / rate in 2..3) 0f else 0.2f * kotlin.math.sin(i * 0.15f) }
+        val heard = FloatArray((pcm.size + SpeechMap.STEP - 1) / SpeechMap.STEP) { 0.05f }
+        assertFalse(SpeechMap.of(pcm, heard.copyOf()).hasSpeech)
+        SpeechMap.addSung(heard, pcm)
+        val map = SpeechMap.of(pcm, heard)
+        assertTrue(map.spoken(500, 1500))
+        assertFalse(map.spoken(2400, 3600))
+        assertTrue(map.spoken(4500, 5500))
+        assertEquals(1, map.pauses(tight = true).size)
     }
 }

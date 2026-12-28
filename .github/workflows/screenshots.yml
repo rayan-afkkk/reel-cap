@@ -10,7 +10,7 @@ on:
         default: ""
 
 concurrency:
-  group: screenshots-${{ github.sha }}-${{ github.event_name }}
+  group: screenshots-${{ github.sha }}-${{ github.event_name }}-${{ inputs.only }}
   cancel-in-progress: true
 
 jobs:
