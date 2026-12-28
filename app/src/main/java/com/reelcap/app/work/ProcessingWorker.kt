@@ -56,6 +56,7 @@ class ProcessingWorker @AssistedInject constructor(
     private val settings: SettingsRepository,
     private val models: ModelManager,
     private val whisper: WhisperEngine,
+    private val captioner: com.reelcap.app.whisper.Captioner,
     private val pauses: PauseFinder,
     private val previewCopy: com.reelcap.app.render.PreviewCopy,
 ) : CoroutineWorker(context, params) {
@@ -138,9 +139,10 @@ class ProcessingWorker @AssistedInject constructor(
             // Music check: Edio only edits voice videos, so a video with music stops here.
             currentStatus = "Checking the sound"
             val musicStart = android.os.SystemClock.elapsedRealtime()
-            val music = com.reelcap.app.audio.MusicDetector.analyze(applicationContext, pcm, cleaned = project.musicRemoved)
+            // Once Edio took the music out, a singing voice alone still sounds like music to the check: it isn't asked again.
+            val music = if (project.musicRemoved) null else com.reelcap.app.audio.MusicDetector.analyze(applicationContext, pcm)
             com.reelcap.app.analytics.Analytics.timing("Music check", android.os.SystemClock.elapsedRealtime() - musicStart)
-            android.util.Log.i("EdioMusic", "Music check cleaned=${project.musicRemoved}: $music")
+            android.util.Log.i("EdioMusic", "Music check skipped=${project.musicRemoved}: $music")
             if (music?.hasMusic == true) {
                 com.reelcap.app.analytics.Analytics.event("music_blocked")
                 projects.update(projectId) {
@@ -159,10 +161,7 @@ class ProcessingWorker @AssistedInject constructor(
             } else {
                 currentStep = 1
                 lastProgress = 0f
-                if (!models.isReady(s.model)) currentStatus = "Finishing setup"
-                val modelFile = models.awaitReady(s.model)
-                currentStatus = "Writing your captions"
-                val transcript = whisper.transcribe(pcm, modelFile, project.language, project.script) { p -> lastProgress = p }
+                val transcript = captioner.write(pcm, project.language, project.script, s.model, project.musicRemoved, { currentStatus = it }) { p -> lastProgress = p }
                 project = project.copy(detectedLanguage = transcript.language)
                 transcript.words
             }
@@ -172,7 +171,7 @@ class ProcessingWorker @AssistedInject constructor(
             // 2. Silences + key words
             publish(2, 0f, "Finding pauses and key words", force = true)
             // Where the talking is. The word times come from the caption engine, which stretches them over the pauses.
-            val speech = pauses.listen(projectId, pcm)
+            val speech = pauses.listen(projectId, pcm, cleaned = project.musicRemoved)
             val annotated = AudioAnalysis.annotateRms(pcm, speech.fit(words))
             // Deleted while it was being captioned: nothing left to finish.
             project = projects.load(projectId)?.copy(detectedLanguage = project.detectedLanguage) ?: return@withContext Result.failure()
@@ -187,7 +186,7 @@ class ProcessingWorker @AssistedInject constructor(
             }
             val made = edited(project)
             val strength = PauseFinder.strength(s.silenceThresholdDb)
-            val silences = pauses.listen(projectId, pcm, strength)
+            val silences = pauses.listen(projectId, pcm, strength, project.musicRemoved)
                 .pauses(project.tightPacing, strength, made.words, PauseFinder.pacing(), project.durationMs)
             android.util.Log.i("EdioPauses", "${silences.size} pauses, ${silences.sumOf { it.durationMs }} ms of ${project.durationMs}")
             // Most of it is done by now. A long video on a slow phone goes on without it: the editor changes over when it's ready.
@@ -233,7 +232,7 @@ class ProcessingWorker @AssistedInject constructor(
         } catch (e: com.reelcap.app.whisper.ModelLoadException) {
             com.reelcap.app.analytics.Analytics.error(e, "captioning")
             val model = com.reelcap.app.whisper.WhisperModel.entries.firstOrNull { models.file(it) == e.file }
-            if (model != null && e.file.length() != model.approxBytes) {
+            if (model != null && models.damaged(model)) {
                 // The engine file is damaged: remove it so Try again downloads a fresh copy.
                 runCatching { models.delete(model) }
                 fail("Captions couldn't start. Tap Try again to set them up again.")

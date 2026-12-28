@@ -101,7 +101,7 @@ class MusicRemovalWorker @AssistedInject constructor(
             runCatching { setForeground(foreground("Removing the music…", 0)) }
             if (!source.exists()) return@withContext failure("The video file is missing.")
 
-            // 1. One-time setup on first use (~35 MB).
+            // 1. One-time setup on first use (~30 MB).
             status = if (VoiceModels.isReady(applicationContext)) "Getting ready" else "One-time setup"
             publish(0f, status, force = true)
             ticker = launch {
@@ -120,7 +120,7 @@ class MusicRemovalWorker @AssistedInject constructor(
 
             // 3. Keep the voice (it takes the place of [pcm]).
             status = "Removing the music"
-            val voice = VoiceIsolator(VoiceModels.vocals(applicationContext), VoiceModels.accompaniment(applicationContext)).use { iso ->
+            val voice = VoiceIsolator(VoiceModels.file(applicationContext)).use { iso ->
                 iso.isolate(pcm) { f -> p = 0.3f + f * 0.55f }
             }
 

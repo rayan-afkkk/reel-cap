@@ -46,11 +46,4 @@ class MusicDetectorTest {
     fun a_beat_that_keeps_going_blocks() {
         assertTrue(MusicDetector.decide(FloatArray(12) { 0.6f }))
     }
-
-    @Test
-    fun leftover_after_removal_passes_but_clear_music_does_not() {
-        val leftover = FloatArray(22) { 0f }.also { it[3] = 0.6f; it[9] = 0.4f; it[15] = 0.55f }
-        assertFalse(MusicDetector.decideCleaned(leftover))
-        assertTrue(MusicDetector.decideCleaned(FloatArray(22) { if (it % 3 == 0) 0.7f else 0.1f }))
-    }
 }

@@ -27,8 +27,6 @@ import com.reelcap.app.data.ProjectRepository
 import com.reelcap.app.data.Segment
 import com.reelcap.app.data.SettingsRepository
 import com.reelcap.app.data.UserFacingException
-import com.reelcap.app.whisper.ModelManager
-import com.reelcap.app.whisper.WhisperEngine
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -69,8 +67,7 @@ class ClipAppender @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: ProjectRepository,
     private val settings: SettingsRepository,
-    private val models: ModelManager,
-    private val whisper: WhisperEngine,
+    private val captioner: com.reelcap.app.whisper.Captioner,
     private val pauses: PauseFinder,
     private val backdrops: Backdrops,
 ) {
@@ -111,7 +108,7 @@ class ClipAppender @Inject constructor(
                 onProgress(0.15f, "Removing the music")
                 com.reelcap.app.audio.VoiceModels.ensure(context) { f -> onProgress(0.15f + f * 0.04f, "One-time setup") }
                 val hi = AudioDecoder.decode(added, com.reelcap.app.audio.VoiceIsolator.SAMPLE_RATE) { f -> onProgress(0.19f + f * 0.02f, "Removing the music") }
-                val voice = com.reelcap.app.audio.VoiceIsolator(com.reelcap.app.audio.VoiceModels.vocals(context), com.reelcap.app.audio.VoiceModels.accompaniment(context)).use { iso ->
+                val voice = com.reelcap.app.audio.VoiceIsolator(com.reelcap.app.audio.VoiceModels.file(context)).use { iso ->
                     iso.isolate(hi) { f -> onProgress(0.21f + f * 0.1f, "Removing the music") }
                 }
                 AudioReplacer.replace(added, voice, com.reelcap.app.audio.VoiceIsolator.SAMPLE_RATE, cleaned) { f -> onProgress(0.31f + f * 0.04f, "Removing the music") }
@@ -152,8 +149,8 @@ class ClipAppender @Inject constructor(
             val words = if (newPcm.size < rate / 2) emptyList() else {
                 onProgress(0.62f, "Writing captions")
                 try {
-                    val model = models.awaitReady(s.model)
-                    whisper.transcribe(newPcm, model, p0.language, p0.script) { f -> onProgress(0.62f + f * 0.33f, "Writing captions") }
+                    var doing = "Writing captions"
+                    captioner.write(newPcm, p0.language, p0.script, s.model, musicRemoved, { doing = it }) { f -> onProgress(0.62f + f * 0.33f, doing) }
                         .words.map { it.copy(startMs = it.startMs + offset, endMs = it.endMs + offset) }
                 } catch (e: com.reelcap.app.whisper.TranscriptionException) {
                     // The clip itself is in: keep it, and say the captions are missing.
@@ -165,7 +162,7 @@ class ClipAppender @Inject constructor(
             onProgress(0.96f, "Finishing")
             val latest = repo.load(id) ?: throw UserFacingException("This project was deleted.")
             val strength = PauseFinder.strength(s.silenceThresholdDb)
-            val speech = pauses.listen(id, pcm)
+            val speech = pauses.listen(id, pcm, cleaned = musicRemoved || p0.musicRemoved)
             val keyed = AudioAnalysis.annotateRms(pcm, speech.fit(words))
             val groups = EmphasisDetector.markKeys(CaptionGrouper.group(keyed, latest.style.wordsPerLine))
             val newWords = groups.flatMap { it.words }
@@ -173,7 +170,7 @@ class ClipAppender @Inject constructor(
             val next = latest.copy(
                 words = latest.words + newWords,
                 groups = (latest.groups + groups).sortedBy { it.startMs },
-                silences = pauses.listen(id, pcm, strength)
+                silences = pauses.listen(id, pcm, strength, musicRemoved || p0.musicRemoved)
                     .pauses(latest.tightPacing, strength, allWords, PauseFinder.pacing(), latest.durationMs),
                 zooms = if (latest.autoZoom) (latest.zooms + EmphasisDetector.autoZooms(groups, latest.titlesOn)).sortedBy { it.atMs } else latest.zooms,
                 graphics = (latest.graphics + GraphicDetector.forProject(latest, newWords)).sortedBy { it.atMs },

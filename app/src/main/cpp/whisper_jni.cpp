@@ -123,36 +123,59 @@ Java_com_reelcap_app_whisper_WhisperLib_nativeAbort(JNIEnv *, jobject, jlong ptr
     if (h != nullptr) h->abort.store(true);
 }
 
-JNIEXPORT jstring JNICALL
-Java_com_reelcap_app_whisper_WhisperLib_nativeDetectLanguage(JNIEnv *env, jobject, jlong ptr,
-                                                             jfloatArray pcm, jint nThreads) {
+// How sure the model is of each language, one number per whisper language id, added up over the 30 s stretches
+// that begin at [starts] (in samples).
+JNIEXPORT jfloatArray JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeLanguages(JNIEnv *env, jobject, jlong ptr,
+                                                        jfloatArray pcm, jintArray starts, jint nThreads) {
     Handle *h = handle(ptr);
     if (h == nullptr) return nullptr;
-    jsize n = env->GetArrayLength(pcm);
-    // Language detection only needs the first 30 s.
-    const jsize maxSamples = 30 * WHISPER_SAMPLE_RATE;
-    if (n > maxSamples) n = maxSamples;
+    h->abort.store(false);
+    const jsize total = env->GetArrayLength(pcm);
+    std::vector<jint> from(env->GetArrayLength(starts));
+    env->GetIntArrayRegion(starts, 0, (jsize) from.size(), from.data());
+    const int count = whisper_lang_max_id() + 1;
+    std::vector<float> sum(count, 0.0f);
+    bool heard = false;
     jfloat *data = env->GetFloatArrayElements(pcm, nullptr);
-    int lang = -1;
-    if (whisper_pcm_to_mel(h->ctx, data, n, nThreads) == 0) {
-        std::vector<float> probs(whisper_lang_max_id() + 1, 0.0f);
-        lang = whisper_lang_auto_detect(h->ctx, 0, nThreads, probs.data());
+    for (jint at : from) {
+        if (h->abort.load()) break;
+        if (at < 0 || at >= total) continue;
+        const jsize n = total - at < 30 * WHISPER_SAMPLE_RATE ? total - at : 30 * WHISPER_SAMPLE_RATE;
+        if (whisper_pcm_to_mel(h->ctx, data + at, n, nThreads) != 0) continue;
+        std::vector<float> probs(count, 0.0f);
+        if (whisper_lang_auto_detect(h->ctx, 0, nThreads, probs.data()) < 0) continue;
+        for (int i = 0; i < count; ++i) sum[i] += probs[i];
+        heard = true;
     }
     env->ReleaseFloatArrayElements(pcm, data, JNI_ABORT);
-    if (lang < 0) return nullptr;
-    return env->NewStringUTF(whisper_lang_str(lang));
+    if (!heard) return nullptr;
+    jfloatArray out = env->NewFloatArray(count);
+    if (out != nullptr) env->SetFloatArrayRegion(out, 0, count, sum.data());
+    return out;
 }
 
+JNIEXPORT jstring JNICALL
+Java_com_reelcap_app_whisper_WhisperLib_nativeLanguageCode(JNIEnv *env, jobject, jint id) {
+    const char *code = whisper_lang_str(id);
+    return code == nullptr ? nullptr : env->NewStringUTF(code);
+}
+
+// [beam] above 1 keeps that many versions of each sentence open and takes the likeliest one; slower. A stretch whose
+// chance of not being speech is above [noSpeech] is left out when the model is also unsure of the words.
 JNIEXPORT jint JNICALL
 Java_com_reelcap_app_whisper_WhisperLib_nativeTranscribe(JNIEnv *env, jobject, jlong ptr,
                                                          jfloatArray pcm, jstring language,
                                                          jint nThreads, jstring prompt,
+                                                         jint beam, jfloat noSpeech,
                                                          jobject listener) {
     Handle *h = handle(ptr);
     if (h == nullptr) return -1;
     h->abort.store(false);
 
-    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    whisper_full_params params = whisper_full_default_params(beam > 1 ? WHISPER_SAMPLING_BEAM_SEARCH : WHISPER_SAMPLING_GREEDY);
+    if (beam > 1) params.beam_search.beam_size = beam;
+    params.no_speech_thold = noSpeech;
     params.n_threads = nThreads;
     params.print_progress = false;
     params.print_realtime = false;

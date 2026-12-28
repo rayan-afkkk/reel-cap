@@ -173,6 +173,18 @@ class SpeechMap private constructor(private val talking: BooleanArray, private v
             return SpeechMap(talk, pcm.size * 1000L / AudioDecoder.SAMPLE_RATE)
         }
 
+        /**
+         * [voice] is what the detector heard in [pcm], sound with the music taken out. It knows talking, and singing only
+         * now and then; but with the music gone, all that is still loud there is the voice.
+         */
+        fun addSung(voice: FloatArray, pcm: FloatArray) {
+            val db = loudness(pcm, (pcm.size + STEP - 1) / STEP)
+            val line = at(db.toList(), 0.9f) - SUNG_DB
+            for (i in voice.indices) if (db.getOrElse(i) { -120f } >= max(line, -60f)) voice[i] = max(voice[i], 0.9f)
+        }
+
+        private const val SUNG_DB = 27f
+
         /** Loudness of each step in dB, without the low rumble of wind, hands and traffic. */
         private fun loudness(pcm: FloatArray, n: Int): FloatArray {
             val a = exp(-2.0 * Math.PI * 130 / AudioDecoder.SAMPLE_RATE).toFloat()

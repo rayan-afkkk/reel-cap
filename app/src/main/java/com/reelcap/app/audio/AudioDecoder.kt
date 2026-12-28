@@ -130,6 +130,7 @@ object AudioDecoder {
             codec.release()
             extractor.release()
         }
+        resampler.finish(out)
         onProgress(1f)
         return out.toArray()
     }
@@ -146,52 +147,5 @@ object AudioDecoder {
         }
 
         fun toArray(): FloatArray = data.copyOf(size)
-    }
-
-    /**
-     * Streaming resampler: box-filter averaging when downsampling (cheap anti-aliasing),
-     * linear interpolation when upsampling.
-     */
-    class Resampler(srcRate: Int, dstRate: Int) {
-        private val step = srcRate.toDouble() / dstRate
-        private var pending = FloatArray(16384)
-        private var pendingSize = 0
-        private var base = 0L // absolute index of pending[0]
-        private var pos = 0.0 // absolute input position of next output sample
-
-        fun push(input: FloatArray, n: Int, out: FloatBuffer) {
-            if (pendingSize + n > pending.size) pending = pending.copyOf(maxOf(pending.size * 2, pendingSize + n))
-            System.arraycopy(input, 0, pending, pendingSize, n)
-            pendingSize += n
-            val half = if (step > 1) step / 2 else 0.0
-            while (true) {
-                val hiAbs = pos + half + 1
-                if (hiAbs >= base + pendingSize) break
-                if (step > 1) {
-                    val lo = (pos - half).toLong().coerceAtLeast(base)
-                    val hi = (pos + half).toLong()
-                    var sum = 0f
-                    var cnt = 0
-                    var k = lo
-                    while (k <= hi) { sum += pending[(k - base).toInt()]; cnt++; k++ }
-                    out.add(if (cnt > 0) sum / cnt else 0f)
-                } else {
-                    val i0 = pos.toLong()
-                    val frac = (pos - i0).toFloat()
-                    val a = pending[(i0 - base).toInt()]
-                    val b = pending[(i0 + 1 - base).toInt().coerceAtMost(pendingSize - 1)]
-                    out.add(a + (b - a) * frac)
-                }
-                pos += step
-            }
-            // Drop consumed input, keeping enough history for the next window.
-            val keepFrom = (pos - half - 2).toLong().coerceAtLeast(base)
-            val drop = (keepFrom - base).toInt()
-            if (drop > 0) {
-                System.arraycopy(pending, drop, pending, 0, pendingSize - drop)
-                pendingSize -= drop
-                base += drop
-            }
-        }
     }
 }

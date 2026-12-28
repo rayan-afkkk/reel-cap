@@ -61,7 +61,17 @@ class ModelManager @Inject constructor(
         }
     }
 
-    fun file(model: WhisperModel) = File(dir, model.fileName)
+    fun file(model: WhisperModel): File {
+        val now = File(dir, model.fileName)
+        val old = model.oldFileName?.let { File(dir, it) } ?: return now
+        return if (!looksValid(now, model) && looksValid(old, model)) old else now
+    }
+
+    /** Whether the file of [model] isn't the one that was meant to be downloaded. The older, larger one has another size and is fine. */
+    fun damaged(model: WhisperModel): Boolean = file(model).let { it.name == model.fileName && it.length() != model.approxBytes }
+
+    /** Where a download of it goes. */
+    fun target(model: WhisperModel) = File(dir, model.fileName)
     fun partFile(model: WhisperModel) = File(dir, model.fileName + ".part")
     fun isReady(model: WhisperModel) = _states.value[model] is ModelState.Ready
 
@@ -84,7 +94,8 @@ class ModelManager @Inject constructor(
 
     fun delete(model: WhisperModel) {
         cancel(model)
-        file(model).delete()
+        target(model).delete()
+        model.oldFileName?.let { File(dir, it).delete() }
         partFile(model).delete()
         setState(model, ModelState.NotDownloaded)
     }

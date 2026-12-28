@@ -7,55 +7,56 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 class VoiceIsolatorTest {
-    @Test fun fftRoundTripKeepsTheSignal() {
-        val n = 4096
-        val x = FloatArray(n) { (sin(it * 0.05) * 0.6 + sin(it * 0.31) * 0.2).toFloat() }
-        val re = x.copyOf()
-        val im = FloatArray(n)
-        VoiceIsolator.fft(re, im, false)
-        VoiceIsolator.fft(re, im, true)
-        for (i in 0 until n) assertEquals(x[i], re[i], 1e-3f)
+    private val shape = VoiceIsolator.Shape(6144, 2048, 256)
+
+    /** Nothing above the 14.7 kHz the network can hear, and no click at the start and the end. */
+    private fun speechLike(n: Int) = FloatArray(n) {
+        val soft = minOf(1.0, it / 4000.0, (n - 1 - it) / 4000.0)
+        ((sin(it * 0.05) * 0.4 + sin(it * 0.0171) * 0.3 + sin(it * 0.31) * 0.1) * soft * soft * (3 - 2 * soft)).toFloat()
     }
 
-    @Test fun fftFindsAPureTone() {
-        val n = 1024
-        val re = FloatArray(n) { kotlin.math.cos(2 * Math.PI * 37 * it / n).toFloat() }
-        val im = FloatArray(n)
-        VoiceIsolator.fft(re, im, false)
-        val mags = FloatArray(n / 2) { abs(re[it]) + abs(im[it]) }
-        assertEquals(37, mags.indices.maxBy { mags[it] })
-    }
+    private fun keep(pcm: FloatArray, shape: VoiceIsolator.Shape = this.shape, voiceOf: (FloatArray) -> Unit) =
+        kotlinx.coroutines.runBlocking { VoiceIsolator.keepVoice(pcm, shape, {}, voiceOf) }
 
-    @Test fun levelNeverClips() {
-        val x = FloatArray(1000) { if (it == 10) 0.5f else 0.001f }
-        val out = VoiceIsolator.level(x)
-        assertTrue(out.all { abs(it) <= 0.951f })
-    }
-
-    private fun speechLike(n: Int) = FloatArray(n) { (sin(it * 0.05) * 0.4 + sin(it * 0.0071) * 0.3 + sin(it * 0.31) * 0.1).toFloat() }
-
-    private fun keep(pcm: FloatArray, split: (FloatArray) -> Pair<FloatArray, FloatArray>) =
-        kotlinx.coroutines.runBlocking { VoiceIsolator.keepVoice(pcm, {}, split) }
-
-    /** Everything counts as voice: the sound must come back as it was, also where one segment meets the next. */
+    /** Everything counts as voice: the sound must come back as it was, also where one piece meets the next. */
     @Test fun allVoiceComesBackUnchanged() {
-        for (n in intArrayOf(0, 1, 5_000, 512 * 1024 - 1, 512 * 1024, 44_100 * 30)) {
+        for (n in intArrayOf(0, 1, 5_000, shape.samples - 1, shape.samples, shape.samples * 3 / 4 + 1, 44_100 * 21)) {
             val x = speechLike(n)
-            val y = keep(x.copyOf()) { it to FloatArray(it.size) }
+            val y = keep(x.copyOf()) {}
             assertEquals(n, y.size)
-            for (i in 0 until n) assertEquals("sample $i of $n", x[i], y[i], 2e-3f)
+            for (i in 0 until n) assertEquals("sample $i of $n", x[i], y[i], 6e-3f)
         }
     }
 
     /** Everything counts as music: silence. */
     @Test fun allMusicBecomesSilence() {
-        val y = keep(speechLike(44_100 * 30)) { FloatArray(it.size) to it }
-        assertTrue(y.all { abs(it) < 1e-3f })
+        val y = keep(speechLike(44_100 * 14)) { it.fill(0f) }
+        assertTrue(y.all { it == 0f })
+    }
+
+    /** What the network says about one moment lands on that moment. */
+    @Test fun aMutedMomentIsMutedInItsPlace() {
+        val y = keep(speechLike(44_100 * 14)) { s ->
+            // Frames 100 to 139 of each piece, in all four channels.
+            for (row in 0 until 4 * shape.bins) s.fill(0f, row * shape.frames + 100, row * shape.frames + 140)
+        }
+        // The first piece starts an eighth of its length early.
+        val from = 100 * 1024 - shape.samples / 8
+        assertTrue((from + 4000 until from + 35_000).all { abs(y[it]) < 1e-3f })
+        assertTrue((from - 20_000 until from - 5_000).maxOf { abs(y[it]) } > 0.3f)
     }
 
     /** What is worked on lands back in the array it came from, so a long video fits in memory. */
     @Test fun worksInPlace() {
         val x = speechLike(100_000)
-        assertTrue(x === keep(x) { it to FloatArray(it.size) })
+        assertTrue(x === keep(x) {})
+    }
+
+    @Test fun otherSizesOfNetworkWorkToo() {
+        for (s in listOf(VoiceIsolator.Shape(7680, 3072, 256), VoiceIsolator.Shape(5120, 2048, 256), VoiceIsolator.Shape(4096, 2048, 128))) {
+            val x = speechLike(300_000)
+            val y = keep(x.copyOf(), s) {}
+            for (i in x.indices) assertEquals("${s.fft} at $i", x[i], y[i], 6e-3f)
+        }
     }
 }

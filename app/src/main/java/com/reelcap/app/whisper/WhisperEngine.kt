@@ -1,8 +1,5 @@
 package com.reelcap.app.whisper
 
-import com.reelcap.app.caption.Transliterator
-import com.reelcap.app.data.Language
-import com.reelcap.app.data.ScriptMode
 import com.reelcap.app.data.Word
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
@@ -16,8 +13,6 @@ open class TranscriptionException(message: String) : Exception(message)
 
 /** The caption engine file at [file] would not load: it is damaged, or the phone is short on memory. */
 class ModelLoadException(val file: java.io.File) : TranscriptionException("Captions couldn't start. Tap Try again.")
-
-data class Transcript(val words: List<Word>, val language: String)
 
 /**
  * Runs whisper.cpp on its own single thread. One model stays loaded between runs.
@@ -72,38 +67,42 @@ class WhisperEngine @Inject constructor() {
         }
     }
 
+    /** The code of the language spoken in [pcm], found by [model]. */
+    suspend fun languageOf(pcm: FloatArray, model: File): String = onWhisperThread {
+        ensureLoaded(model)
+        val scores = WhisperLib.nativeLanguages(handle, pcm, LanguageEar.spots(pcm), threads)
+        scores?.let { s -> LanguageEar.choose(s) { WhisperLib.nativeLanguageCode(it) } } ?: "en"
+    }
+
+    /**
+     * The words of [pcm] with their times, in the letters [language] is written in. [careful] weighs several versions of
+     * each sentence, which takes about twice as long. In a [sung] voice the engine is less sure that it is a voice at all:
+     * it is told to write more of it down.
+     */
     suspend fun transcribe(
         pcm: FloatArray,
         model: File,
-        language: Language,
-        script: ScriptMode,
+        language: String,
+        careful: Boolean = false,
+        sung: Boolean = false,
         onProgress: (Float) -> Unit,
-    ): Transcript = onWhisperThread {
+    ): List<Word> = onWhisperThread {
         ensureLoaded(model)
-        val detected = if (language == Language.AUTO) {
-            WhisperLib.nativeDetectLanguage(handle, pcm, threads) ?: "en"
-        } else language.code
-
-        // Roman captions for Urdu/Hindi: decode as Hindi (explicit vowels) and transliterate.
-        val decodeLang = when {
-            detected == "ur" && script == ScriptMode.ROMAN -> "hi"
-            else -> detected
-        }
-        val prompt = when (decodeLang) {
+        val prompt = when (language) {
             "en" -> "Hey, so here's the thing. It's simple, right? Let's go!"
+            // Without an example of its letters the engine drifts into other alphabets half-way.
+            "hi" -> "नमस्ते दोस्तों, कैसे हैं आप? आज मैं आपको एक अच्छी बात बताता हूँ।"
             else -> null
         }
-        val rc = WhisperLib.nativeTranscribe(handle, pcm, decodeLang, threads, prompt) { p -> onProgress(p / 100f) }
+        val rc = WhisperLib.nativeTranscribe(handle, pcm, language, threads, prompt, if (careful) 3 else 1, if (sung) 0.9f else 0.6f) { p -> onProgress(p / 100f) }
         if (rc == -2) throw kotlinx.coroutines.CancellationException("Transcription cancelled")
         if (rc != 0) throw TranscriptionException("Transcription failed ($rc). Please try again.")
 
-        val romanize = script == ScriptMode.ROMAN && decodeLang == "hi"
         val words = mutableListOf<Word>()
         val n = WhisperLib.nativeSegmentCount(handle)
         for (i in 0 until n) {
-            var text = String(WhisperLib.nativeSegmentText(handle, i), Charsets.UTF_8).trim()
+            val text = String(WhisperLib.nativeSegmentText(handle, i), Charsets.UTF_8).trim()
             if (text.isEmpty() || isNonSpeech(text)) continue
-            if (romanize) text = Transliterator.romanize(text)
             val t0 = WhisperLib.nativeSegmentT0(handle, i)
             val t1 = WhisperLib.nativeSegmentT1(handle, i).coerceAtLeast(t0 + 40)
             val prob = WhisperLib.nativeSegmentProb(handle, i)
@@ -118,7 +117,7 @@ class WhisperEngine @Inject constructor() {
             words += Word(text = text, startMs = t0, endMs = t1, prob = prob)
         }
         onProgress(1f)
-        Transcript(fixOverlaps(words), detected)
+        fixOverlaps(words)
     }
 
     private fun isNonSpeech(text: String): Boolean {

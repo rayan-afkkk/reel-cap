@@ -1079,7 +1079,7 @@ class EditorViewModel @Inject constructor(
                 val pcm = AudioAnalysis.readFloats(repo.pcmFile(id)) ?: return@withContext null
                 val p = _state.value.project ?: return@withContext null
                 val strength = com.reelcap.app.audio.PauseFinder.strength(db)
-                pauses.listen(id, pcm, strength)
+                pauses.listen(id, pcm, strength, p.musicRemoved)
                     .pauses(p.tightPacing, strength, p.groups.flatMap { it.words }, com.reelcap.app.audio.PauseFinder.pacing(), p.durationMs)
             } ?: return@launch
             val now = _state.value.project ?: return@launch
@@ -2093,8 +2093,8 @@ class EditorViewModel @Inject constructor(
         val map = _state.value.timeMap
         val aspect = CaptionTimeline.aspect(p)
         val at = editedPosition().coerceIn(map.leadMs, (map.videoEndMs - 700).coerceAtLeast(map.leadMs))
-        val g = if (pic.seeThrough) com.reelcap.app.data.Pictures.layer(pic, aspect, always = true, place = "top-right", scale = com.reelcap.app.data.Pictures.SIZES.getValue("s"))
-        else com.reelcap.app.data.Pictures.layer(pic, aspect, map.toSource(at), place = "middle", scale = com.reelcap.app.data.Pictures.SIZES.getValue("l"))
+        val g = if (pic.seeThrough) com.reelcap.app.data.Pictures.layer(pic, aspect, always = true, place = com.reelcap.app.caption.PictureSpot.corner(p), scale = com.reelcap.app.data.Pictures.SIZES.getValue("s"))
+        else com.reelcap.app.caption.PictureSpot.clear(com.reelcap.app.data.Pictures.layer(pic, aspect, map.toSource(at), place = "middle", scale = com.reelcap.app.data.Pictures.SIZES.getValue("l")), p)
         edit { it.copy(graphics = (it.graphics + g).sortedBy { x -> x.atMs }) }
         selectGraphic(g.id)
         if (!g.always) { pause(); seekEdited(map.toEdited(g.atMs) + 700) }

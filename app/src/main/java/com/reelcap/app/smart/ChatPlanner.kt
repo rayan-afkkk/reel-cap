@@ -1,5 +1,6 @@
 package com.reelcap.app.smart
 
+import com.reelcap.app.caption.PictureSpot
 import com.reelcap.app.data.Backdrop
 import com.reelcap.app.data.BackdropKind
 import com.reelcap.app.data.CaptionPosition
@@ -136,7 +137,7 @@ badge|ICON|CORNER|COLOUR|Text   a small icon that stays in a corner for the WHOL
                            COLOUR and Text (a short handle or name) are optional; ICON is none for text only
 background|WHAT            what is behind the speaker, who is cut out by themselves: remove (a clean dark studio in place of the room), blur, a COLOUR, picture|N (the user's picture N)
                            or original (the real room again)
-image|N|WHEN|PLACE|SIZE|LOOK   shows the user's picture N, a photo or a logo. WHEN: all (the whole video), LINE, or LINE-LINE. PLACE: top-left, top, top-right, left, middle, right,
+image|N|WHEN|PLACE|SIZE|LOOK   shows the user's picture N, a photo or a logo. WHEN: all (the whole video), LINE, or LINE-LINE. PLACE, only if they named one (else empty, a free spot is found): top-left, top, top-right, left, middle, right,
                            bottom-left, bottom, bottom-right, or full (fills the frame). SIZE: S, M, L or XL. LOOK: plain, rounded or circle. Send it again to change it; image|N|off hides it
 need|COMMAND               asks the user for a picture they haven't sent. COMMAND is what to do with it once it's there, with new for N: need|background|picture|new or need|image|new|all|top-right|S
 remove|WHAT                take out: ${REMOVABLE.joinToString(", ")}
@@ -233,7 +234,7 @@ Rules:
                 Triple(
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; background picture 1; pictures: 1 (a tall photo, behind the speaker), 2 (a square photo, not used, came with this request).",
                     "show this when i talk about the cheap one",
-                    "say|Your photo shows over you while you talk about the cheap one.\nimage|2|2|top|L|rounded\nend",
+                    "say|Your photo shows over you while you talk about the cheap one.\nimage|2|2||L|rounded\nend",
                 ),
                 Triple(
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; no opening screen; ending screen \"Which one would you buy?\" (black).",
@@ -648,10 +649,11 @@ Rules:
                     val to = span?.groupValues?.get(2)?.toIntOrNull()?.let { n -> byIndex[n] ?: lines.lastOrNull()?.takeIf { n > it.index } }?.takeIf { it.index >= from!!.index } ?: from
                     val map = p.timeMap()
                     val length = if (from == null || to == null) Pictures.SHOW_MS else (map.toEdited(to.endMs) - map.toEdited(from.startMs) + 200).coerceAtLeast(1800)
-                    // Without a place: a logo in the corner, a photo over the speaker's head.
-                    val place = parts.getOrNull(3).orEmpty().ifBlank { if (always) "top-right" else "top" }
+                    // Without a place: a logo in a free corner, a photo close to the speaker's face.
+                    val place = parts.getOrNull(3).orEmpty().ifBlank { if (always) PictureSpot.corner(p) else "middle" }
                     val scale = Pictures.SIZES[parts.getOrNull(4).orEmpty().lowercase()] ?: if (always) Pictures.SIZES.getValue("s") else Pictures.SIZES.getValue("l")
                     val g = Pictures.layer(pic, com.reelcap.app.caption.CaptionTimeline.aspect(p), from?.startMs ?: 0, length, always, place, scale, parts.getOrNull(5).orEmpty(), id())
+                        .let { if (always) it else PictureSpot.clear(it, p) }
                     val stays = if (placedPictures.add(pic.file)) p.graphics - old.toSet() else p.graphics
                     p = p.copy(graphics = (stays + g).sortedBy { it.atMs })
                     note(if (g.fillsFrame) "Full-frame picture" else if (pic.seeThrough) "Logo" else "Picture")

@@ -35,7 +35,7 @@
     ],
     [
       "Music removal",
-      "If you choose Remove music, Edio separates your voice from the music on your phone and keeps just the voice. The first time, it downloads the separation files once (about 35 MB) from GitHub; no video or sound is sent anywhere."
+      "If you choose Remove music, Edio separates your voice from the music on your phone and keeps just the voice. The first time, it downloads the separation files once (about 30 MB) from Hugging Face, a public file host; no video or sound is sent anywhere."
     ],
     [
       "Backgrounds",

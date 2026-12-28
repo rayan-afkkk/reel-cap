@@ -31,16 +31,27 @@ set(CMAKE_CXX_FLAGS_RELEASE "-O3 -DNDEBUG")
 
 add_subdirectory(${WHISPER_DIR} whisper-build EXCLUDE_FROM_ALL)
 
-add_library(reelcap_whisper SHARED whisper_jni.cpp)
-target_include_directories(reelcap_whisper PRIVATE ${WHISPER_DIR}/include ${WHISPER_DIR}/ggml/include)
-target_compile_options(reelcap_whisper PRIVATE -fvisibility=hidden -ffunction-sections -fdata-sections)
-target_link_options(reelcap_whisper PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
 find_library(LOG_LIB log)
-target_link_libraries(reelcap_whisper PRIVATE whisper ${LOG_LIB} android)
 
+# One JNI library around a build of the engine.
+function(reelcap_library name engine)
+    add_library(${name} SHARED whisper_jni.cpp)
+    target_include_directories(${name} PRIVATE ${WHISPER_DIR}/include ${WHISPER_DIR}/ggml/include)
+    target_compile_options(${name} PRIVATE -fvisibility=hidden -ffunction-sections -fdata-sections)
+    target_link_options(${name} PRIVATE -Wl,--gc-sections -Wl,-z,max-page-size=16384)
+    target_link_libraries(${name} PRIVATE ${engine} ${LOG_LIB} android)
+    # Keep ggml's symbols private to the JNI library.
+    target_link_options(${name} PRIVATE -Wl,--exclude-libs,ALL)
+    # Only the JNI entry points stay visible: whisper and ggml functions are hidden from anyone listing the library.
+    target_link_options(${name} PRIVATE -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map)
+    set_target_properties(${name} PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/exports.map)
+endfunction()
 
-# Keep ggml's symbols private to the JNI library.
-target_link_options(reelcap_whisper PRIVATE -Wl,--exclude-libs,ALL)
-# Only the JNI entry points stay visible: whisper and ggml functions are hidden from anyone listing the library.
-target_link_options(reelcap_whisper PRIVATE -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map)
-set_target_properties(reelcap_whisper PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/exports.map)
+reelcap_library(reelcap_whisper whisper)
+
+# The same for newer phones, several times faster. WhisperLib picks one of the two when the app starts.
+if (ANDROID_ABI STREQUAL "arm64-v8a")
+    include(${CMAKE_CURRENT_SOURCE_DIR}/fast.cmake)
+    reelcap_fast_engine(whisper_fast armv8.2-a+dotprod+fp16)
+    reelcap_library(reelcap_whisper_fast whisper_fast)
+endif ()

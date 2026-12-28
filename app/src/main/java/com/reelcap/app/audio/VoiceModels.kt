@@ -1,79 +1,38 @@
 package com.reelcap.app.audio
 
 import android.content.Context
+import com.reelcap.app.data.SetupFile
+import com.reelcap.app.data.UserFacingException
+import com.reelcap.app.update.Live
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.File
-import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 
-/** The voice-separation files for music removal: fetched once, on first use, then kept on the phone. */
+/** The file that tells voice from music, for music removal: fetched once, on first use, then kept on the phone. */
 object VoiceModels {
-    private const val URL_ARCHIVE =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/sherpa-onnx-spleeter-2stems-fp16.tar.bz2"
-    private const val ARCHIVE_BYTES = 35_271_738L
-    const val VOCALS = "vocals.fp16.onnx"
-    const val ACCOMPANIMENT = "accompaniment.fp16.onnx"
+    // One fixed revision: what is downloaded is exactly what was tested.
+    private const val ADDRESS = "https://huggingface.co/seanghay/uvr_models/resolve/6f4fc0cfb0717c9033ffed12471a53008f145b20/UVR_MDXNET_9482.onnx"
+    private const val BYTES = 29_704_436L
+    private const val SHA256 = "f4f365207c56deb115bceedff3ad8fe98a751c745f9e370cecec6226b8b47184"
 
-    fun dir(context: Context) = File(context.filesDir, "models/voice")
-    fun vocals(context: Context) = File(dir(context), VOCALS)
-    fun accompaniment(context: Context) = File(dir(context), ACCOMPANIMENT)
-    fun isReady(context: Context) = vocals(context).length() > 1_000_000 && accompaniment(context).length() > 1_000_000
+    private fun dir(context: Context) = File(context.filesDir, "models/voice")
 
-    /** Downloads and unpacks the files if they aren't here yet. [onProgress] runs 0..1. */
+    fun file(context: Context) = File(dir(context), "voice2.onnx")
+    fun isReady(context: Context) = file(context).length() == BYTES
+
+    /** Downloads the file if it isn't here yet. [onProgress] runs 0..1. */
     suspend fun ensure(context: Context, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        if (isReady(context)) { onProgress(1f); return@withContext }
-        val dir = dir(context).apply { mkdirs() }
-        // The download and what it unpacks to.
-        if (dir.usableSpace in 1 until 150L * 1024 * 1024) {
-            throw com.reelcap.app.data.UserFacingException("Your phone needs about 150 MB free to remove music. Free up some space and try again.")
-        }
-        val archive = File(context.cacheDir, "voice-models.tar.bz2")
-        val url = com.reelcap.app.update.Live.current.links.safeVoiceSetup ?: URL_ARCHIVE
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 20_000
-            readTimeout = 30_000
-            instanceFollowRedirects = true
-        }
-        try {
-            val code = conn.responseCode
-            if (code != HttpURLConnection.HTTP_OK) throw IOException("HTTP $code")
-            val total = conn.contentLengthLong.takeIf { it > 0 } ?: ARCHIVE_BYTES
-            conn.inputStream.use { input ->
-                archive.outputStream().use { out ->
-                    val buf = ByteArray(1 shl 16)
-                    var done = 0L
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val r = input.read(buf)
-                        if (r < 0) break
-                        out.write(buf, 0, r)
-                        done += r
-                        onProgress((done.toFloat() / total * 0.9f).coerceAtMost(0.9f))
-                    }
-                    if (conn.contentLengthLong > 0 && done < conn.contentLengthLong) throw IOException("Setup download was cut off")
-                }
+        if (!isReady(context)) {
+            val dir = dir(context).apply { mkdirs() }
+            if (dir.usableSpace in 1 until BYTES + 60L * 1024 * 1024) {
+                throw UserFacingException("Your phone needs about ${(BYTES / 1_000_000 + 60) / 10 * 10} MB free to remove music. Free up some space and try again.")
             }
-            TarArchiveInputStream(BZip2CompressorInputStream(archive.inputStream().buffered())).use { tar ->
-                while (true) {
-                    val e = tar.nextEntry ?: break
-                    val name = e.name.substringAfterLast('/')
-                    if (e.isDirectory || (name != VOCALS && name != ACCOMPANIMENT)) continue
-                    val tmp = File(dir, "$name.part")
-                    tmp.outputStream().use { tar.copyTo(it) }
-                    if (!tmp.renameTo(File(dir, name))) throw IOException("Couldn't save $name")
-                }
-            }
-            if (!isReady(context)) throw IOException("Setup files were incomplete")
-            onProgress(1f)
-        } finally {
-            conn.disconnect()
-            archive.delete()
+            SetupFile.fetch(Live.current.links.safeVoiceSetup ?: ADDRESS, file(context), BYTES, SHA256, onProgress)
+            // What the older versions of Edio used.
+            for (old in OLD) File(dir, old).delete()
         }
+        onProgress(1f)
     }
+
+    private val OLD = listOf("vocals.fp16.onnx", "accompaniment.fp16.onnx")
 }

@@ -14,8 +14,12 @@ import javax.inject.Singleton
 @Singleton
 class PauseFinder @Inject constructor(@ApplicationContext private val context: Context, private val projects: ProjectRepository) {
 
-    /** Where people talk in [pcm], the sound of project [id]. The detector's answer is kept, so asking again is instant. */
-    fun listen(id: String, pcm: FloatArray, strength: Float = 0f): SpeechMap {
+    /**
+     * Where people talk in [pcm], the sound of project [id]. The detector's answer is kept, so asking again is instant.
+     * In [cleaned] sound the music is gone: whatever can still be heard is the voice, also when it sings, which the
+     * detector doesn't always take for a voice.
+     */
+    fun listen(id: String, pcm: FloatArray, strength: Float = 0f, cleaned: Boolean = false): SpeechMap {
         val kept = projects.voiceFile(id)
         val steps = (pcm.size + SpeechMap.STEP - 1) / SpeechMap.STEP
         val known = if (kept.exists() && kept.lastModified() >= projects.pcmFile(id).lastModified()) {
@@ -23,6 +27,7 @@ class PauseFinder @Inject constructor(@ApplicationContext private val context: C
         } else null
         val started = android.os.SystemClock.elapsedRealtime()
         val voice = known ?: hear(pcm)?.also { heard ->
+            if (cleaned) SpeechMap.addSung(heard, pcm)
             runCatching { AudioAnalysis.writeFloats(kept, heard) }
             val took = android.os.SystemClock.elapsedRealtime() - started
             com.reelcap.app.analytics.Analytics.timing("Voice check", took)

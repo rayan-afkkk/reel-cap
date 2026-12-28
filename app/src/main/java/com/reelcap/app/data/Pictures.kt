@@ -36,7 +36,7 @@ object Pictures {
         val tall = frameAspect < 0.7f
         val side = if (frameAspect > 1.05f) 0.03f else 0.05f
         val top = if (tall) 0.075f else 0.045f
-        val bottom = if (tall) 0.2f else 0.05f
+        val bottom = if (tall) 0.165f else 0.05f
         val words = p.split('-').filter { it.isNotEmpty() }
         if (words.isEmpty() || words.any { it !in PLACES }) return null
         // Very large ones run off the frame evenly instead of being pushed out on one side.

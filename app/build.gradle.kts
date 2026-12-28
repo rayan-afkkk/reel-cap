@@ -169,7 +169,6 @@ dependencies {
     implementation(libs.tflite)
     implementation(libs.mlkit.face)
     implementation(libs.onnxruntime)
-    implementation(libs.commons.compress)
     implementation(libs.play.app.update)
     implementation(libs.play.review)
     debugImplementation(libs.androidx.compose.ui.tooling)

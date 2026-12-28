@@ -57,7 +57,7 @@ class ModelDownloadWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         runCatching { setForeground(foreground(0, true)) }
-        val target = models.file(model)
+        val target = models.target(model)
         val part = models.partFile(model)
         try {
             var existing = if (part.exists()) part.length() else 0L
