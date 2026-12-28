@@ -103,7 +103,6 @@ class ClipAppender @Inject constructor(
             val music = MusicDetector.analyze(context, newPcm)
             var clip = added
             var musicRemoved = false
-            var before: FloatArray? = null
             if (music?.hasMusic == true) {
                 if (!com.reelcap.app.update.Live.current.flags.musicRemoval) throw UserFacingException("This clip has music. Edio only edits voice videos.")
                 onProgress(0.15f, "Removing the music")
@@ -115,7 +114,6 @@ class ClipAppender @Inject constructor(
                 AudioReplacer.replace(added, voice, com.reelcap.app.audio.VoiceIsolator.SAMPLE_RATE, cleaned) { f -> onProgress(0.31f + f * 0.04f, "Removing the music") }
                 clip = cleaned
                 musicRemoved = true
-                before = newPcm
                 newPcm = AudioDecoder.decode(cleaned)
                 com.reelcap.app.analytics.Analytics.event("clip_music_removed")
             }
@@ -152,7 +150,7 @@ class ClipAppender @Inject constructor(
                 onProgress(0.62f, "Writing captions")
                 try {
                     var doing = "Writing captions"
-                    captioner.write(newPcm, before, p0.language, p0.script, s.model, musicRemoved, { doing = it }) { f -> onProgress(0.62f + f * 0.33f, doing) }
+                    captioner.write(newPcm, p0.language, p0.script, s.model, musicRemoved, { doing = it }) { f -> onProgress(0.62f + f * 0.33f, doing) }
                         .words.map { it.copy(startMs = it.startMs + offset, endMs = it.endMs + offset) }
                 } catch (e: com.reelcap.app.whisper.TranscriptionException) {
                     // The clip itself is in: keep it, and say the captions are missing.

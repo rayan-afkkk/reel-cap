@@ -20,7 +20,6 @@ import com.reelcap.app.MainActivity
 import com.reelcap.app.ReelCapApp
 import com.reelcap.app.analytics.Analytics
 import com.reelcap.app.audio.AudioDecoder
-import com.reelcap.app.audio.OriginalSound
 import com.reelcap.app.audio.VoiceIsolator
 import com.reelcap.app.audio.VoiceModels
 import com.reelcap.app.data.ProjectRepository
@@ -119,8 +118,6 @@ class MusicRemovalWorker @AssistedInject constructor(
             status = "Reading the sound"
             val pcm = AudioDecoder.decode(source, VoiceIsolator.SAMPLE_RATE) { f -> p = 0.2f + f * 0.1f }
             p = 0.3f
-            val before = projects.originalSoundFile(projectId)
-            runCatching { OriginalSound.keep(pcm, VoiceIsolator.SAMPLE_RATE, before) }.onFailure { before.delete() }
 
             // 3. Keep the voice (it takes the place of [pcm]).
             status = "Removing the music"

@@ -22,7 +22,6 @@ import com.reelcap.app.R
 import com.reelcap.app.ReelCapApp
 import com.reelcap.app.audio.AudioAnalysis
 import com.reelcap.app.audio.AudioDecoder
-import com.reelcap.app.audio.OriginalSound
 import com.reelcap.app.audio.PauseFinder
 import com.reelcap.app.caption.CaptionGrouper
 import com.reelcap.app.caption.EmphasisDetector
@@ -163,8 +162,7 @@ class ProcessingWorker @AssistedInject constructor(
             } else {
                 currentStep = 1
                 lastProgress = 0f
-                val before = if (project.musicRemoved) OriginalSound.read(projects.originalSoundFile(projectId), pcm.size) else null
-                val transcript = captioner.write(pcm, before, project.language, project.script, s.model, project.musicRemoved, { currentStatus = it }) { p -> lastProgress = p }
+                val transcript = captioner.write(pcm, project.language, project.script, s.model, project.musicRemoved, { currentStatus = it }) { p -> lastProgress = p }
                 project = project.copy(detectedLanguage = transcript.language)
                 transcript.words
             }
