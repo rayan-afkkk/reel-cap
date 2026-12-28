@@ -48,8 +48,12 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
     var lastCaptionBox: CaptionBox? = null
         private set
 
-    /** The motion graphic drawn in the last [draw] call (for on-preview selection). */
-    val lastGraphicBox: GraphicBox? get() = noticeBox ?: sceneBox ?: graphicRenderer.lastBox
+    /** What can be picked on the video in the last [draw] call, the topmost first. */
+    val graphicBoxes: List<GraphicBox>
+        get() = listOfNotNull(noticeBox) +
+            // A logo that stays on lies over a scene, and under a pop-up.
+            (sceneBox?.let { pictures.boxes.asReversed() + it } ?: (listOfNotNull(graphicRenderer.lastBox) + pictures.boxes.asReversed()))
+    private val pictures = PictureRenderer()
     private var sceneBox: GraphicBox? = null
     private var noticeBox: GraphicBox? = null
     private val emojiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
@@ -72,8 +76,11 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         timeline: CaptionTimeline,
         style: CaptionStyle,
         effects: Effects = Effects(),
+        /** Loads the person's own photos and logos; null while one isn't there yet. */
+        pictureOf: (com.reelcap.app.data.Graphic) -> android.graphics.Bitmap? = { null },
     ) {
         if (width <= 0 || height <= 0) return
+        pictures.clear()
         lastCaptionBox = null
         sceneBox = null
         noticeBox = null
@@ -88,6 +95,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         val covered = scene != null && (Scenes.keepsSpeaker(scene.g) || Scenes.cover(scene, timeMs) >= 1f)
         if (scene != null) sceneBox = GraphicBox(scene.g.id, width / 2f, height / 2f, RectF(0f, 0f, width.toFloat(), height.toFloat()), 1f, 0f)
         if (!covered) timeline.transitionAt(timeMs)?.let { TransitionMotion.cover(canvas, width, height, coverPaint, it, timeMs, style.highlightColor) }
+        if (!covered) pictures.draw(canvas, width, height, timeMs, timeline.pictures, pictureOf)
         if (effects.vignette) drawVignette(canvas, width, height)
         if (effects.cinemaBars) {
             // Bars slide in over the first 400 ms.
@@ -96,6 +104,8 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
             canvas.drawRect(0f, height - bar, width.toFloat(), height.toFloat(), barPaint)
         }
         if (effects.progressBar && timeline.durationMs > 0) drawProgress(canvas, width, height, timeMs, timeline.durationMs, style)
+        // A logo stays on over a full-screen scene; otherwise it lies under the words.
+        if (scene == null) pictures.draw(canvas, width, height, timeMs, timeline.steadyPictures, pictureOf)
         effects.badge?.let { drawBadge(canvas, width, height, it, effects.cinemaBars) }
         val notice = timeline.noticeAt(timeMs)
         if (!covered && timeline.popups.isNotEmpty()) graphicRenderer.draw(
@@ -114,6 +124,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
             // Captions under a scene can't be dragged.
             lastCaptionBox = null
             sceneRenderer.draw(canvas, width, height, timeMs, scene, style, effects.graphicLook, timeline.groupAt(timeMs)?.first)
+            pictures.draw(canvas, width, height, timeMs, timeline.steadyPictures, pictureOf)
         }
         if (notice != null) noticeBox = noticeRenderer.draw(canvas, width, height, timeMs, notice, style, effects.graphicLook)
         // Fades to and from black, over everything.

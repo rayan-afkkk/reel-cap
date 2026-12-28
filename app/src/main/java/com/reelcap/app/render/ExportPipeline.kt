@@ -74,7 +74,7 @@ class ExportPipeline @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: ProjectRepository,
     private val fonts: CaptionFonts,
-    private val previewCopy: PreviewCopy,
+    private val backdrops: Backdrops,
 ) {
 
     /** Output frame size for a project at [resolution]. Always even. */
@@ -101,7 +101,16 @@ class ExportPipeline @Inject constructor(
      * Renders [p] to an MP4 and saves it to Movies/ReelCap. Returns the MediaStore uri.
      * Falls back to 1080p once if the device encoder refuses the requested size.
      */
-    suspend fun export(p: Project, onProgress: (Float) -> Unit): Uri = previewCopy.pausedFor { exportNow(p, onProgress) }
+    suspend fun export(p: Project, onProgress: (Float) -> Unit): Uri {
+        // A new background that is still being made comes first, as the longer half of the wait.
+        val before = if (backdrops.isMissing(p)) 0.6f else 0f
+        if (before > 0f) try {
+            backdrops.ensure(p) { onProgress(it * before) }
+        } catch (e: com.reelcap.app.data.UserFacingException) {
+            throw ExportFailure("${e.message} You can also set Background back to Original in the editor.", e)
+        }
+        return backdrops.pausedFor { exportNow(p) { onProgress(before + it * (1 - before)) } }
+    }
 
     private suspend fun exportNow(p: Project, onProgress: (Float) -> Unit): Uri {
         // The reel is written to the cache, then copied to the gallery: it needs room twice.
@@ -143,7 +152,7 @@ class ExportPipeline @Inject constructor(
      * speed changes carry them along with the voice.
      */
     private suspend fun mixSounds(p: Project): File = withContext(Dispatchers.Default) {
-        val src = repo.sourceFile(p.id)
+        val src = repo.videoFile(p)
         // Long videos use a lower rate, so the whole sound fits in memory.
         val rate = if (p.durationMs > 180_000) 24_000 else 44_100
         val voiceOn = p.audio.keepOriginal && hasAudio(src)
@@ -195,7 +204,7 @@ class ExportPipeline @Inject constructor(
 
     private suspend fun render(p: Project, resolution: Resolution, out: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.Main) {
         // Sound effects are mixed into a copy of the source first; without any, the source is used as is.
-        val sourceFile = if (p.sfx.isNotEmpty()) mixSounds(p) else repo.sourceFile(p.id)
+        val sourceFile = if (p.sfx.isNotEmpty()) mixSounds(p) else repo.videoFile(p)
         val source = Uri.fromFile(sourceFile)
         val segments = p.keepSegments.ifEmpty { listOf(com.reelcap.app.data.Segment(0, p.durationMs)) }
         val map = TimeMap(segments, p.leadMs, p.tailMs)
@@ -273,7 +282,7 @@ class ExportPipeline @Inject constructor(
         }
         // Only drop frames when the source is actually faster than the target. The adaptive
         // dropper fails on some GPUs (GL 0x506), so use the fixed-ratio one after Presentation.
-        val sourceFps = frameRateOf(repo.sourceFile(p.id))
+        val sourceFps = frameRateOf(repo.videoFile(p))
         if (sourceFps > 0f && p.export.fps < sourceFps - 1f) {
             video += FrameDropEffect.createSimpleFrameDropEffect(sourceFps, p.export.fps.toFloat())
         }
@@ -306,7 +315,7 @@ class ExportPipeline @Inject constructor(
             val poster = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(repo.thumbFile(p.id).absolutePath) }.getOrNull() }
             FrameBackground(p, plan, map, timeline, com.reelcap.app.caption.CanvasPainter(poster))
         }
-        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, com.reelcap.app.caption.FramePlan.effects(p), brolls, background) { b -> repo.brollFile(p.id, b) }
+        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, com.reelcap.app.caption.FramePlan.effects(p), brolls, background, { g -> repo.pictureFile(p.id, g.file) }) { b -> repo.brollFile(p.id, b) }
         video += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(overlay))
 
         // Title cards add time before and after the video: a still black frame for their length (silent),

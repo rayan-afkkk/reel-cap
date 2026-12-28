@@ -2,23 +2,10 @@ package com.reelcap.app.render
 
 import android.content.Context
 import android.media.MediaFormat
-import android.media.MediaMetadataRetriever
-import android.net.Uri
 import androidx.media3.common.Effect
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.exoplayer.MediaExtractorCompat
-import androidx.media3.transformer.Composition
-import androidx.media3.transformer.DefaultEncoderFactory
-import androidx.media3.transformer.EditedMediaItem
-import androidx.media3.transformer.EditedMediaItemSequence
-import androidx.media3.transformer.ExportException
-import androidx.media3.transformer.ExportResult
-import androidx.media3.transformer.ProgressHolder
-import androidx.media3.transformer.Transformer
-import androidx.media3.transformer.VideoEncoderSettings
 import com.reelcap.app.analytics.Analytics
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.ProjectRepository
@@ -27,21 +14,13 @@ import com.reelcap.app.di.AppScope
 import com.reelcap.app.update.Live
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -82,15 +61,14 @@ class PreviewCopy @Inject constructor(
 
     @Volatile private var progress = 0f
 
-    /** Named after the video as it is now, so a copy of an earlier one (before a clip was added) is never played. */
-    private fun fileFor(id: String): File {
-        val source = repo.sourceFile(id)
-        return File(dir, "${id}_${source.length()}_${source.lastModified()}.mp4")
-    }
+    /** Named after the video [p] shows now, so a copy of an earlier one (before a clip was added, or with another background) is never played. */
+    private fun fileFor(p: Project): File = fileFor(p.id, repo.videoFile(p))
+
+    private fun fileFor(id: String, video: File) = File(dir, "${id}_${video.length()}_${video.lastModified()}.mp4")
 
     /** What to play or look at: the copy when there is one, or else the video itself. */
-    fun best(id: String): File =
-        fileFor(id).takeIf { Live.current.flags.smoothPreview && it.length() > 0 && it.name !in refused } ?: repo.sourceFile(id)
+    fun best(p: Project): File =
+        fileFor(p).takeIf { Live.current.flags.smoothPreview && it.length() > 0 && it.name !in refused } ?: repo.videoFile(p)
 
     /** The parts [keep] of [file] (from [best]) for the player. In a copy they follow each other without a stop. */
     fun cuts(file: File, keep: List<Segment>): List<Cut> = CutPoints.of(keep, if (isCopy(file)) sound(file) else null)
@@ -145,7 +123,9 @@ class PreviewCopy @Inject constructor(
     fun start(p: Project) {
         if (!Live.current.flags.smoothPreview || p.durationMs <= 0 || p.displayWidth <= 0 || p.displayHeight <= 0) return
         if (!repo.sourceFile(p.id).exists()) return
-        val file = fileFor(p.id)
+        // Kept from here on: by the time the copy is made the project may show another video.
+        val video = repo.videoFile(p)
+        val file = fileFor(p.id, video)
         if (file.name in refused) return
         if (file.length() > 0) {
             // Opened again: not one of the old ones that get cleared away.
@@ -158,63 +138,36 @@ class PreviewCopy @Inject constructor(
                 if (now.name == file.name) return
                 now.job.cancel()
             }
-            making[p.id] = Making(file.name, scope.launch { oneAtATime.withLock { makeWhenFree(p, file) } })
+            making[p.id] = Making(file.name, scope.launch { oneAtATime.withLock { giveWay.run { make(p, video, file) } } })
         }
     }
 
-    private val busy = MutableStateFlow(0)
+    private val giveWay = GiveWay()
 
     /** Runs [work] (an export, joining clips) with the phone's video chip to itself: a copy being made starts over after it. */
-    suspend fun <T> pausedFor(work: suspend () -> T): T {
-        busy.update { it + 1 }
-        try {
-            return work()
-        } finally {
-            busy.update { it - 1 }
-        }
-    }
-
-    private suspend fun makeWhenFree(p: Project, file: File) {
-        while (true) {
-            busy.first { it == 0 }
-            val finished = coroutineScope {
-                val work = async { make(p, file); true }
-                val watch = launch { busy.first { it > 0 }; work.cancel() }
-                try {
-                    work.await()
-                } catch (e: CancellationException) {
-                    currentCoroutineContext().ensureActive() // cancelled from outside, not by [watch]
-                    false
-                } finally {
-                    watch.cancel()
-                }
-            }
-            if (finished) return
-        }
-    }
+    suspend fun <T> pausedFor(work: suspend () -> T): T = giveWay.first(work)
 
     /** Waits for the copy that is being made for [id], but no longer than [limitMs]: it goes on by itself after that. */
     suspend fun await(id: String, limitMs: Long, onProgress: suspend (Float) -> Unit) {
         withTimeoutOrNull(limitMs) {
-            while (making[id]?.job?.isActive == true && busy.value == 0) {
+            while (making[id]?.job?.isActive == true && giveWay.isFree) {
                 onProgress(progress)
                 delay(250)
             }
         }
     }
 
-    private suspend fun make(p: Project, file: File) {
+    private suspend fun make(p: Project, video: File, file: File) {
         progress = 0f
         val started = android.os.SystemClock.elapsedRealtime()
         val part = File(dir, file.name + PART)
         try {
-            withContext(Dispatchers.IO) { dir.mkdirs(); tidy(p.id) }
+            withContext(Dispatchers.IO) { dir.mkdirs(); tidy(p) }
             val bytes = p.durationMs * BITS / 8 / 1000
             if (dir.usableSpace in 1 until bytes * 2 + 300L * 1024 * 1024) return
-            encode(p, part)
+            encode(p, video, part)
             withContext(Dispatchers.IO) {
-                val ms = durationOf(part)
-                if (kotlin.math.abs(ms - p.durationMs) > 700 + p.durationMs / 100) throw IllegalStateException("copy is $ms ms, video ${p.durationMs} ms")
+                checkLength(part, p.durationMs)
                 if (!repo.dir(p.id).exists()) return@withContext
                 try {
                     listSound(part, soundFile(file))
@@ -240,9 +193,10 @@ class PreviewCopy @Inject constructor(
         }
     }
 
-    /** Drops half-made copies, copies of an older version of [id]'s video, those of deleted projects, and the oldest ones past [MAX_BYTES]. */
-    private fun tidy(id: String) {
-        val keep = fileFor(id).name.let { setOf(it, it + SOUND) }
+    /** Drops half-made copies, copies of an older version of [p]'s video (the one as filmed is kept: a background can be taken off again), those of deleted projects, and the oldest ones past [MAX_BYTES]. */
+    private fun tidy(p: Project) {
+        val id = p.id
+        val keep = listOf(fileFor(p), fileFor(id, repo.sourceFile(id))).flatMap { listOf(it.name, it.name + SOUND) }.toSet()
         var total = 0L
         dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.forEach { f ->
             val owner = f.name.substringBefore('_')
@@ -251,8 +205,7 @@ class PreviewCopy @Inject constructor(
         }
     }
 
-    private suspend fun encode(p: Project, out: File) = withContext(Dispatchers.Main) {
-        val source = repo.sourceFile(p.id)
+    private suspend fun encode(p: Project, source: File, out: File) {
         val fps = withContext(Dispatchers.IO) { frameRateOf(source) }
         val scale = minOf(1f, SHORT_SIDE.toFloat() / minOf(p.displayWidth, p.displayHeight))
         val (w, h) = EncoderSize.of(((p.displayWidth * scale).toInt() / 2 * 2).coerceAtLeast(2), ((p.displayHeight * scale).toInt() / 2 * 2).coerceAtLeast(2))
@@ -261,61 +214,7 @@ class PreviewCopy @Inject constructor(
             add(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_STRETCH_TO_FIT))
             if (fps > FPS + 10) add(FrameDropEffect.createSimpleFrameDropEffect(fps, FPS))
         }
-        val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
-            .setEffects(androidx.media3.transformer.Effects(emptyList(), video))
-            .build()
-        val composition = Composition.Builder(EditedMediaItemSequence(listOf(item)))
-            .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
-            .build()
-        val encoders = DefaultEncoderFactory.Builder(context)
-            .setRequestedVideoEncoderSettings(
-                VideoEncoderSettings.Builder()
-                    .setBitrate((BITS * w * h / (SHORT_SIDE * SHORT_SIDE * 16L / 9)).toInt().coerceIn(1_500_000, BITS.toInt()))
-                    .setiFrameIntervalSeconds(KEY_FRAME_EVERY_S)
-                    .build(),
-            )
-            .setEnableFallback(true)
-            .build()
-        val done = CompletableDeferred<Unit>()
-        val transformer = Transformer.Builder(context)
-            .withAnyDecoder(context)
-            .setVideoMimeType(MimeTypes.VIDEO_H264)
-            .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .setEncoderFactory(encoders)
-            .setMaxDelayBetweenMuxerSamplesMs(ExportPipeline.MAX_WAIT_MS)
-            .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) { done.complete(Unit) }
-                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) { done.completeExceptionally(exportException) }
-            })
-            .build()
-        transformer.start(composition, out.absolutePath)
-        coroutineScope {
-            val poller = launch {
-                val holder = ProgressHolder()
-                while (isActive) {
-                    if (transformer.getProgress(holder) == Transformer.PROGRESS_STATE_AVAILABLE) progress = holder.progress / 100f
-                    delay(300)
-                }
-            }
-            try {
-                done.await()
-            } catch (c: CancellationException) {
-                transformer.cancel()
-                throw c
-            } finally {
-                poller.cancel()
-            }
-        }
-    }
-
-    private fun durationOf(f: File): Long {
-        val r = MediaMetadataRetriever()
-        return try {
-            r.setDataSource(f.absolutePath)
-            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-        } finally {
-            runCatching { r.release() }
-        }
+        rewriteVideo(context, source, out, video, (BITS * w * h / (SHORT_SIDE * SHORT_SIDE * 16L / 9)).toInt().coerceIn(1_500_000, BITS.toInt()), KEY_FRAME_EVERY_S) { progress = it }
     }
 
     private companion object {

@@ -96,7 +96,27 @@ fun ChatScreen(vm: EditorViewModel, draft: String = "", onClose: () -> Unit) {
     LaunchedEffect(requests.size, requests.lastOrNull()?.state) {
         if (requests.isNotEmpty()) list.animateScrollToItem(requests.lastIndex)
     }
-    val send = { if (input.isNotBlank()) { haptic.tick(); vm.sendChat(input.trim()); input = "" } }
+    val attached by vm.attached.collectAsStateWithLifecycle()
+    val adding by vm.addingPicture.collectAsStateWithLifecycle()
+    val backdrop by vm.backdropNow.collectAsStateWithLifecycle()
+    val editor by vm.state.collectAsStateWithLifecycle()
+    val pictures = editor.project?.pictures.orEmpty()
+    // The picture an answer waits for: with one attached and nothing written, that is what it's for.
+    val asked = requests.lastOrNull()?.takeIf { it.needs.isNotEmpty() }
+    val send = {
+        if (input.isNotBlank() || attached.isNotEmpty()) {
+            haptic.tick()
+            // Out of requests, the words stay: nothing was sent.
+            val goes = check.allowed || (input.isBlank() && asked != null)
+            vm.sendChat(input.trim())
+            if (goes) input = ""
+        }
+    }
+    val pickAttached = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia(MAX_ATTACHED)) { uris -> if (uris.isNotEmpty()) vm.attachPictures(uris) }
+    val pickAsked = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.chat.value.lastOrNull { it.needs.isNotEmpty() }?.let { vm.giveChatPicture(it.id, uri) } }
+    val onlyPictures = androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)
+    // A phone without any gallery app would throw here.
+    fun pick(open: () -> Unit) { haptic.tick(); runCatching(open).onFailure { vm.say("No gallery app was found on this phone.") } }
     // The screen's bars as the editor sees them: the chat's own window sometimes gets no insets
     // on its first frames, so these are the floor for its padding.
     val outerTop = androidx.compose.foundation.layout.WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -171,8 +191,11 @@ fun ChatScreen(vm: EditorViewModel, draft: String = "", onClose: () -> Unit) {
             ) {
                 items(requests, key = { it.id }) { r ->
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        UserMessage(r.text, r.at)
-                        Answer(ai.safeName, r, progress[r.id], undoable == r.id, onUndo = { haptic.tick(); vm.undoChat(r.id) })
+                        UserMessage(r.text, r.at, r.pictures.mapNotNull { pictures.getOrNull(it - 1) }, vm)
+                        Answer(
+                            ai.safeName, r, progress[r.id], undoable == r.id, onUndo = { haptic.tick(); vm.undoChat(r.id) },
+                            onPicture = if (r.id == asked?.id) ({ pick { pickAsked.launch(onlyPictures) } }) else null, adding = adding,
+                        )
                     }
                 }
             }
@@ -184,12 +207,15 @@ fun ChatScreen(vm: EditorViewModel, draft: String = "", onClose: () -> Unit) {
         }
 
         // -------------------------------------------------------------------- composer, or the plan
+        backdrop?.let { BackdropLine(it, vm::retryBackdrop, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)) }
         if (!hasAi) Upsell(ai.safeName, ai.videos, ai.prompts, offer, (purchase as? com.reelcap.app.data.PurchaseEvent.Error)?.message) {
             activity?.let(vm::buyAi)
         } else {
             Composer(
                 text = input, onText = { input = it.take(400) }, model = ai.safeName, busy = busy, enabled = check.allowed,
                 onSend = send, onStop = { haptic.tick(); vm.stopChat() },
+                attached = attached.mapNotNull { n -> pictures.getOrNull(n - 1)?.let { n to it } }, adding = adding, answersAsk = asked != null, vm = vm,
+                onAttach = { if (attached.size >= MAX_ATTACHED) vm.say("One message can carry $MAX_ATTACHED pictures.") else pick { pickAttached.launch(onlyPictures) } },
             )
             Text(
                 com.reelcap.app.ui.update.liveText("chat.disclaimer", "${ai.safeName} can make mistakes. Check your video before you post it."),
@@ -337,6 +363,8 @@ private fun Intro(name: String, reading: Float?, brief: String, prompts: Int, ha
             Lucide.Fullscreen to "Full-screen scenes, drawn new for your video",
             Lucide.Scissors to "Pauses, cuts and zooms",
             Lucide.Palette to "Colour, and opening and ending screens",
+            Lucide.Image to "Your logo or photo, placed where you say",
+            Lucide.UserRound to "The background behind you: remove or change it",
         ).forEach { (icon, label) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                 LIcon(icon, null, tint = RC.TextSecondary, size = 17.dp)
@@ -348,14 +376,39 @@ private fun Intro(name: String, reading: Float?, brief: String, prompts: Int, ha
 }
 
 @Composable
-private fun Composer(text: String, onText: (String) -> Unit, model: String, busy: Boolean, enabled: Boolean, onSend: () -> Unit, onStop: () -> Unit) {
+private fun Composer(
+    text: String, onText: (String) -> Unit, model: String, busy: Boolean, enabled: Boolean, onSend: () -> Unit, onStop: () -> Unit,
+    attached: List<Pair<Int, com.reelcap.app.data.Picture>>, adding: Boolean, answersAsk: Boolean, vm: EditorViewModel, onAttach: () -> Unit,
+) {
     val shape = SmoothCorners(22.dp)
-    Row(
+    Column(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 6.dp)
-            .clip(shape).background(RC.Surface).border(1.dp, RC.Border, shape)
-            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.Bottom,
+            .clip(shape).background(RC.Surface).border(1.dp, RC.Border, shape),
     ) {
+    androidx.compose.animation.AnimatedVisibility(attached.isNotEmpty() || adding) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            attached.forEach { (n, pic) ->
+                Box {
+                    PictureThumb(vm, pic, 60.dp)
+                    // Big enough for a finger, small enough to see the picture.
+                    Box(
+                        Modifier.align(Alignment.TopEnd).pressScale(scaleTo = 0.85f) { vm.dropAttached(n) }.padding(start = 10.dp, bottom = 10.dp, top = 3.dp, end = 3.dp)
+                            .size(20.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.65f)),
+                        contentAlignment = Alignment.Center,
+                    ) { LIcon(Lucide.X, "Remove picture", tint = Color.White, size = 12.dp, strokeWidth = 2.6f) }
+                }
+            }
+            if (adding) Box(Modifier.size(60.dp).clip(RCShapes.SmallCard).background(RC.SurfaceRaised), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), color = RC.TextSecondary, strokeWidth = 2.dp)
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.Bottom) {
+        Box(
+            Modifier.size(36.dp).pressScale(scaleTo = 0.9f, enabled = enabled || answersAsk, onClick = onAttach).clip(CircleShape).background(RC.SurfaceRaised),
+            contentAlignment = Alignment.Center,
+        ) { LIcon(Lucide.Plus, "Attach a picture or logo", tint = if (enabled || answersAsk) RC.TextPrimary else RC.TextTertiary, size = 19.dp, strokeWidth = 2.3f) }
+        Box(Modifier.width(10.dp))
         Box(Modifier.weight(1f).heightIn(min = 36.dp).padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
             if (text.isEmpty()) Text(
                 if (enabled) com.reelcap.app.ui.update.liveText("chat.placeholder", "Ask $model to edit…") else "No requests left on this video",
@@ -372,7 +425,8 @@ private fun Composer(text: String, onText: (String) -> Unit, model: String, busy
             )
         }
         Box(Modifier.width(8.dp))
-        val canSend = enabled && text.isNotBlank()
+        // The picture an answer asked for costs nothing, so it also goes with no requests left.
+        val canSend = !adding && ((enabled && (text.isNotBlank() || attached.isNotEmpty())) || (answersAsk && text.isBlank() && attached.isNotEmpty()))
         val stop = !canSend && busy
         val bg by androidx.compose.animation.animateColorAsState(if (canSend || stop) RC.TextPrimary else RC.SurfaceRaised, tween(160), label = "send")
         Box(
@@ -386,6 +440,7 @@ private fun Composer(text: String, onText: (String) -> Unit, model: String, busy
                 size = if (stop) 12.dp else 18.dp, strokeWidth = 2.6f,
             )
         }
+    }
     }
 }
 
@@ -429,9 +484,12 @@ private fun clock(at: Long): String =
     java.time.format.DateTimeFormatter.ofPattern("h:mm a").format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()))
 
 @Composable
-private fun UserMessage(text: String, at: Long) {
+private fun UserMessage(text: String, at: Long, pictures: List<com.reelcap.app.data.Picture>, vm: EditorViewModel) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-        Text(
+        if (pictures.isNotEmpty()) Row(Modifier.padding(bottom = if (text.isBlank()) 0.dp else 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            pictures.forEach { PictureThumb(vm, it, if (pictures.size == 1) 132.dp else 84.dp) }
+        }
+        if (text.isNotBlank()) Text(
             text, style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 21.sp), color = RC.TextPrimary,
             modifier = Modifier.widthIn(max = 290.dp)
                 .clip(SmoothCorners(18.dp))
@@ -444,7 +502,7 @@ private fun UserMessage(text: String, at: Long) {
 
 /** The model's side of the thread: plain text, then what it changed. */
 @Composable
-private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Boolean, onUndo: () -> Unit) {
+private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Boolean, onUndo: () -> Unit, onPicture: (() -> Unit)? = null, adding: Boolean = false) {
     Column(Modifier.fillMaxWidth().padding(end = 12.dp)) {
         Text(name, style = RCType.Meta.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold), color = RC.TextTertiary)
         VSpacer(6.dp)
@@ -463,6 +521,17 @@ private fun Answer(name: String, r: ChatRequest, progress: Float?, canUndo: Bool
                     VSpacer(8.dp)
                 }
                 Text(r.reply, style = RCType.Body.copy(fontSize = 15.sp, lineHeight = 22.sp), color = RC.TextPrimary)
+                if (onPicture != null) {
+                    VSpacer(12.dp)
+                    Row(
+                        Modifier.pressScale(enabled = !adding, onClick = onPicture).clip(RCShapes.Pill).background(RC.TextPrimary).padding(horizontal = 16.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LIcon(Lucide.Image, null, tint = RC.Bg, size = 16.dp)
+                        Box(Modifier.width(8.dp))
+                        Text(if (adding) "Adding…" else "Choose picture", style = RCType.Meta.copy(fontSize = 14.sp, fontWeight = FontWeight.SemiBold), color = RC.Bg)
+                    }
+                }
                 if (r.changes.isNotEmpty()) {
                     VSpacer(12.dp)
                     val shape = SmoothCorners(14.dp)

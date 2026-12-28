@@ -94,7 +94,8 @@
   "links": {
     "supportEmail": null,
     "voiceSetup": null,
-    "captionSetup": null
+    "captionSetup": null,
+    "personSetup": null
   },
   "onboarding": {
     "skip": [],

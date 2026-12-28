@@ -49,6 +49,12 @@ class ProjectRepository @Inject constructor(
 
     fun dir(id: String) = File(root, id)
     fun sourceFile(id: String) = File(dir(id), "source.mp4")
+    /** The video with another background behind the person (render/Backdrops makes it), whether or not it is there yet. */
+    fun backdropFile(p: Project): File? = p.backdrop?.let { File(dir(p.id), "$BACKDROP${it.key(sourceFile(p.id).length(), p.durationMs)}.mp4") }
+    /** The video as it looks now: with its new background once that is made, otherwise as filmed. */
+    fun videoFile(p: Project): File = backdropFile(p)?.takeIf { it.length() > 0 } ?: sourceFile(p.id)
+    fun picturesDir(id: String) = File(dir(id), "pictures")
+    fun pictureFile(id: String, name: String) = File(picturesDir(id), name)
     fun thumbFile(id: String) = File(dir(id), "thumb.jpg")
     fun waveformFile(id: String) = File(dir(id), "waveform.bin")
     fun pcmFile(id: String) = File(dir(id), "audio.pcm")
@@ -96,6 +102,22 @@ class ProjectRepository @Inject constructor(
             saveThumb(bmp, thumbFile)
             val (w, h) = BRollImages.size(out)
             BRoll(bid, BRollKind.IMAGE, out.name, width = w, height = h)
+        }
+    }
+
+    /** Copies a photo or logo the person picked into the project. It isn't on the video yet: see [Project.pictures]. */
+    suspend fun importPicture(projectId: String, uri: Uri): Picture = withContext(Dispatchers.IO) {
+        val dir = picturesDir(projectId).apply { mkdirs() }
+        val out = File(dir, "${UUID.randomUUID().toString().take(12)}.img")
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { input.copyTo(it, 1 shl 16) } }
+                ?: throw UserFacingException("Couldn't read that picture.")
+            val (w, h) = BRollImages.size(out)
+            val small = (if (w > 0 && h > 0) BRollImages.decode(out, 160) else null) ?: throw UserFacingException("That picture couldn't be read. Try another one.")
+            Picture(out.name, w, h, seeThrough = BRollImages.seeThrough(small))
+        } catch (e: Exception) {
+            out.delete()
+            throw e
         }
     }
 
@@ -355,6 +377,8 @@ class ProjectRepository @Inject constructor(
     }
 
     companion object {
+        /** How the files of [backdropFile] start. */
+        const val BACKDROP = "backdrop_"
         /** Longest video Edio takes. Reels are short; captioning an hour of audio would run out of memory. */
         /** The longest video Edio takes (15 minutes unless changed over the air). */
         val maxVideoMs: Long get() = com.reelcap.app.update.Live.current.limits.maxVideoMs

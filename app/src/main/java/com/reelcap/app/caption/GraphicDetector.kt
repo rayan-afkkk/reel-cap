@@ -286,7 +286,7 @@ object GraphicDetector {
     /** [p] with the app's own graphics found again for what's switched on; ones the person made or changed stay. */
     fun refreshed(p: com.reelcap.app.data.Project): com.reelcap.app.data.Project {
         val manual = p.graphics.filterNot { it.auto }
-        val auto = com.reelcap.app.data.PopupDesigns.dress(forProject(p, p.groups.flatMap { it.words }, manual), p.id)
+        val auto = com.reelcap.app.data.PopupDesigns.dress(forProject(p, p.groups.flatMap { it.words }, manual.filterNot { it.isPicture }), p.id)
         return p.copy(graphics = (manual + auto).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
     }
 

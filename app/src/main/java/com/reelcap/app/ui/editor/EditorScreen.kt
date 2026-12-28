@@ -183,10 +183,14 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
         replacing = null
         if (uri != null && id != null) vm.replaceBRoll(id, uri)
     }
+    val pickPicture = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) vm.addPicture(uri) }
+    val pickBackdrop = rememberLauncherForActivityResult(PickVisualMedia()) { uri -> if (uri != null) vm.setBackdropPicture(uri) }
     // A phone without any gallery app would throw here.
     fun pick(open: () -> Unit) { vm.pause(); runCatching(open).onFailure { vm.say("No gallery app was found on this phone.") } }
     val addBRoll = { pick { pickBRoll.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) } }
     val autoBRoll = { pick { pickMany.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) } }
+    val addPicture = { pick { pickPicture.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) } }
+    val backdropPicture = { pick { pickBackdrop.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) } }
     val addClip = { pick { pickClip.launch(PickVisualMediaRequest(PickVisualMedia.VideoOnly)) } }
     val replaceBRoll = { id: String -> replacing = id; pick { pickReplace.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) } }
     // Android 8 and 9 need a yes before a picture can go in the gallery; newer ones don't.
@@ -344,6 +348,8 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                             Panel.Text -> TextPanel(state, vm, close)
                             Panel.Stickers -> StickersPanel(state, vm, close)
                             Panel.BRoll -> BRollPanel(state, brollThumbs, vm, onAdd = addBRoll, onAuto = autoBRoll, onReplace = replaceBRoll, onDismiss = close)
+                            Panel.Pictures -> PicturesPanel(state, vm, onPick = addPicture, onDismiss = close)
+                            Panel.Background -> BackgroundPanel(state, vm, onPick = backdropPicture, onDismiss = close)
                             Panel.Trim -> TrimPanel(project, vm.silenceThreshold, vm, close)
                             Panel.Transitions -> TransitionsPanel(state, vm, close)
                             Panel.Volume -> VolumePanel(state, vm, close)
@@ -417,6 +423,12 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
                 }
             }
         }
+        val backdrop by vm.backdropNow.collectAsStateWithLifecycle()
+        BackdropPill(
+            // The tool says it itself, and a message goes first.
+            backdrop?.takeIf { panel != Panel.Background && message == null && !savingFrame }, vm::retryBackdrop,
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = if (typing || fullScreen) 8.dp else 62.dp),
+        )
         MessagePill(
             message ?: if (savingFrame) "Saving this frame…" else null,
             Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = if (typing || fullScreen) 8.dp else 62.dp), onGone = vm::clearMessage,
@@ -574,14 +586,14 @@ private fun Toolbar(
             SpeedChips(PopSpeeds, graphic.animSpeed) { sp -> haptic.tick(); vm.setGraphicSpeed(graphic.id, sp) }
         }
         graphic != null -> ContextBar(
-            when { graphic.isScene -> "Scene"; graphic.isSticker -> "Sticker"; graphic.isText -> "Text"; graphic.isTitle -> "Title"; else -> "Graphic" }, done,
+            when { graphic.isScene -> "Scene"; graphic.isSticker -> "Sticker"; graphic.isText -> "Text"; graphic.isTitle -> "Title"; graphic.isPicture -> "Picture"; else -> "Graphic" }, done,
         ) {
             ToolItem(Lucide.Pencil, "Edit") { onPanel(toolFor(graphic)) }
-            ToolItem(Lucide.Gauge, if (graphic.animSpeed == 1f) "Speed" else formatSpeed(graphic.animSpeed), active = graphic.animSpeed != 1f) { haptic.tick(); onPopSpeed(true) }
+            if (!graphic.isPicture) ToolItem(Lucide.Gauge, if (graphic.animSpeed == 1f) "Speed" else formatSpeed(graphic.animSpeed), active = graphic.animSpeed != 1f) { haptic.tick(); onPopSpeed(true) }
             ToolItem(Lucide.Copy, "Duplicate", width = 68.dp) { haptic.tick(); vm.duplicateGraphic(graphic.id) }
             ToolItem(Lucide.Trash2, "Delete", danger = true) { haptic.tick(); vm.removeGraphic(graphic.id) }
             ToolItem(Lucide.LocateFixed, "Move here", width = 70.dp) { haptic.tick(); vm.moveGraphicToPlayhead(graphic.id) }
-            ToolItem(Lucide.Play, "Play") { vm.playGraphic(graphic) }
+            if (!graphic.always) ToolItem(Lucide.Play, "Play") { vm.playGraphic(graphic) }
         }
         group != null -> ContextBar("Caption", done) {
             ToolItem(Lucide.Pencil, "Edit text") { onEditCaption(group.id) }
@@ -611,6 +623,7 @@ private fun Toolbar(
 private fun DebugHooks(vm: EditorViewModel, ready: Boolean, onPanel: (Panel?, all: Boolean) -> Unit, onCloseBrief: () -> Unit, onChat: () -> Unit) {
     LaunchedEffect(vm) {
         launch { DebugNav.broll.collect { uri -> if (uri != null) { DebugNav.broll.value = null; vm.addBRoll(uri) } } }
+        launch { DebugNav.picture.collect { spec -> if (spec != null) { DebugNav.picture.value = null; vm.debugPicture(spec) } } }
         launch { DebugNav.addClip.collect { uri -> if (uri != null) { DebugNav.addClip.value = null; vm.addClip(uri) } } }
         launch { DebugNav.autoBroll.collect { uris -> if (uris != null) { DebugNav.autoBroll.value = null; vm.autoBRoll(uris) } } }
         launch { DebugNav.clearSelection.collect { c -> if (c) { DebugNav.clearSelection.value = false; vm.clearSelection() } } }

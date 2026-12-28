@@ -38,6 +38,7 @@ class ChatRunner @Inject constructor(
     private val store: ChatStore,
     private val engine: GeminiEngine,
     private val quota: AiQuota,
+    private val backdrops: com.reelcap.app.render.Backdrops,
 ) {
     private val jobs = ConcurrentHashMap<String, Job>()
 
@@ -138,21 +139,23 @@ class ChatRunner @Inject constructor(
             val history = store.requests(projectId).value
                 .takeWhile { it.id != req.id }
                 .filter { it.state == ChatState.DONE && it.reply.isNotEmpty() }
-                .map { ChatPlanner.Turn(it.text, it.reply) }
-            val reply = engine.reply(ChatPlanner.memory(lines) + ChatPlanner.turn(req.text, project, history, brief), video = projectId)
-            val answer = draw(projectId, req, reply.text, project, lines)
+                .map { ChatPlanner.Turn(it.text.ifEmpty { "Here is the picture." }, it.reply) }
+            val reply = engine.reply(ChatPlanner.memory(lines) + ChatPlanner.turn(req.text, project, history, brief, req.pictures.toSet()), video = projectId)
+            val answer = draw(projectId, req, ChatPlanner.withSent(reply.text, req.pictures), project, lines)
             val took = SystemClock.elapsedRealtime() - started
             val outcome = ChatPlanner.apply(answer, project, lines)
             // Nothing it tried could be done: the request is given back.
             val refund = outcome.failed && req.counted
             if (refund) quota.giveBack(projectId)
-            store.updateOne(projectId, req.id) { it.copy(state = ChatState.DONE, counted = it.counted && !refund, answer = answer, reply = outcome.say, changes = outcome.changes, tookMs = took, thought = reply.thought.take(2000)) }
+            store.updateOne(projectId, req.id) { it.copy(state = ChatState.DONE, counted = it.counted && !refund, answer = answer, reply = outcome.say, changes = outcome.changes, needs = outcome.needs, tookMs = took, thought = reply.thought.take(2000)) }
             // With the editor closed, the edit goes straight into the saved project.
             store.whileClosed(projectId) {
                 if (store.requests(projectId).value.firstOrNull { it.id == req.id }?.applied == false) {
                     var changes = outcome.changes
                     projects.update(projectId) { p -> ChatPlanner.apply(answer, p, SmartPlanner.lines(p.groups.flatMap { it.words })).also { changes = it.changes }.project }
                     store.updateOne(projectId, req.id) { it.copy(applied = true, changes = changes) }
+                    // A new background is made right away, also with the editor closed.
+                    projects.load(projectId)?.let(backdrops::follow)
                 }
             }
             Analytics.event("chat_edit", if (outcome.failed) "failed" else if (outcome.changes.isEmpty()) "talk" else "edit")

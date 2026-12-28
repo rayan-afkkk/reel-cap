@@ -210,7 +210,7 @@ fun EditorTimeline(
                     }
                     var selG = s.selectedGraphicId
                     if (mode == 0 && selG != null && down.position.y in gTop..gBottom) {
-                        s.timeline.graphics.firstOrNull { it.g.id == selG }?.let { g ->
+                        s.timeline.timed.firstOrNull { it.g.id == selG }?.let { g ->
                             dStart = g.startMs; dEnd = g.endMs
                             mode = when {
                                 abs(down.position.x - xOf(g.startMs)) < edgePx -> 8
@@ -243,7 +243,7 @@ fun EditorTimeline(
                         val t0 = tOf(down.position.x)
                         val y0 = down.position.y
                         val m = s.timeMap
-                        val pickG = if (y0 in gTop..gBottom) s.timeline.graphics.lastOrNull { t0 in it.startMs..it.endMs } else null
+                        val pickG = if (y0 in gTop..gBottom) s.timeline.timed.lastOrNull { t0 in it.startMs..it.endMs } else null
                         val pickB = if (y0 in brTop..brBottom) s.brolls.lastOrNull { t0 in it.startMs..it.endMs } else null
                         val pickC = if (y0 in vTop..vBottom && t0 >= m.leadMs && t0 < m.videoEndMs && (s.project?.clips()?.size ?: 0) > 1) {
                             val src = m.toSource(t0)
@@ -351,8 +351,8 @@ fun EditorTimeline(
                             if (s.timeline.groups.isEmpty()) onEmptyLane(Lane.CAPTIONS)
                             else onSelect(s.timeline.groups.firstOrNull { t in it.startMs..it.endMs }?.id)
                         } else if (y in gTop..gBottom) {
-                            if (s.timeline.graphics.isEmpty()) onEmptyLane(Lane.GRAPHICS)
-                            else onSelectGraphic(s.timeline.graphics.lastOrNull { t in it.startMs..it.endMs }?.g?.id)
+                            if (s.timeline.timed.isEmpty()) onEmptyLane(Lane.GRAPHICS)
+                            else onSelectGraphic(s.timeline.timed.lastOrNull { t in it.startMs..it.endMs }?.g?.id)
                         } else if (y in brTop..brBottom) {
                             if (s.brolls.isEmpty()) onEmptyLane(Lane.BROLL)
                             else onSelectBRoll(s.brolls.lastOrNull { t in it.startMs..it.endMs }?.id)
@@ -503,8 +503,15 @@ fun EditorTimeline(
         // --- Graphics lane.
         val gTop = GFX_TOP.toPx() * k
         val gH = GFX_H.toPx() * k
-        if (state.timeline.graphics.isEmpty()) emptyHint("+  Add graphic", gTop, gH)
-        state.timeline.graphics.forEach { rg ->
+        if (state.timeline.timed.isEmpty()) emptyHint("+  Add graphic", gTop, gH)
+        // A logo that stays for the whole video is a thin line along the lane, so there is room for the rest.
+        state.timeline.steadyPictures.firstOrNull()?.let { s ->
+            val on = state.timeline.steadyPictures.any { it.g.id == state.selectedGraphicId }
+            val l = maxOf(xOf(s.startMs), -20f)
+            val e = minOf(xOf(s.endMs), w + 20f)
+            if (e > l) drawRoundRect(if (on) RC.TextPrimary else RC.Accent, Offset(l, gTop + gH + 1.dp.toPx()), Size(e - l, 2.5.dp.toPx()), CornerRadius(2.dp.toPx()))
+        }
+        state.timeline.timed.forEach { rg ->
             val gd = gdrag?.takeIf { it.first == rg.g.id }
             val gs = gd?.second ?: rg.startMs
             val ge = gd?.third ?: rg.endMs
@@ -519,6 +526,7 @@ fun EditorTimeline(
             if (textW > 12) {
                 val txt = when (rg.g.type) {
                     com.reelcap.app.data.GraphicType.CALLOUT, com.reelcap.app.data.GraphicType.STEP, com.reelcap.app.data.GraphicType.TEXT, com.reelcap.app.data.GraphicType.TITLE -> rg.g.summary()
+                    com.reelcap.app.data.GraphicType.IMAGE -> rg.g.summary()
                     else -> rg.g.type.label + " · " + rg.g.summary()
                 }
                 val layout = textMeasurer.measure(txt, labelStyle.copy(color = GfxText, fontSize = 10.sp), overflow = TextOverflow.Ellipsis, maxLines = 1, constraints = Constraints(maxWidth = textW))

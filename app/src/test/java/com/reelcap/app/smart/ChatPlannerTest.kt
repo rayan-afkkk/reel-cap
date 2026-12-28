@@ -1,6 +1,8 @@
 package com.reelcap.app.smart
 
 import com.reelcap.app.caption.CaptionGrouper
+import com.reelcap.app.data.Backdrop
+import com.reelcap.app.data.BackdropKind
 import com.reelcap.app.data.CaptionPosition
 import com.reelcap.app.data.CaptionSize
 import com.reelcap.app.data.CardColors
@@ -11,6 +13,7 @@ import com.reelcap.app.data.EditStyle
 import com.reelcap.app.data.EditStyles
 import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicType
+import com.reelcap.app.data.Picture
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.TitleKind
 import com.reelcap.app.data.TitleMark
@@ -302,10 +305,85 @@ class ChatPlannerTest {
         val lines = SmartPlanner.lines(p.groups.flatMap { it.words })
         val all = ChatPlanner.memory(lines) + ChatPlanner.turn("make it hype", p, listOf(ChatPlanner.Turn("warmer colours", "Done, warmer now.")))
         val text = all.joinToString("\n") { it.text }
-        assertTrue(ChatPlanner.weight(ChatPlanner.system + text) < 23_000)
+        // The server takes 40,000 characters; the rest is left for the chat so far.
+        assertTrue(ChatPlanner.weight(ChatPlanner.system + text) < 26_000)
         assertTrue("1: This is sentence" in text)
         assertTrue(all.last().fromUser && "Request: make it hype" in all.last().text)
         assertTrue(all.any { "Request: warmer colours" in it.text })
+    }
+
+    private val logo = Picture("logo.png", 600, 200, seeThrough = true)
+    private val photo = Picture("photo.jpg", 1080, 1920)
+
+    @Test
+    fun theBackgroundBehindTheSpeakerCanBeChanged() {
+        val p = project().copy(pictures = listOf(logo, photo))
+        fun after(line: String, from: Project = p) = ChatPlanner.apply("say|Done\n$line\nend", from)
+        assertEquals(Backdrop(BackdropKind.STUDIO), after("background|remove").project.backdrop)
+        assertEquals(Backdrop(BackdropKind.BLUR), after("background|blur").project.backdrop)
+        assertEquals(Backdrop(BackdropKind.COLOR, CardColors.parse("red")!!), after("background|red").project.backdrop)
+        assertEquals(Backdrop(BackdropKind.PICTURE, file = "photo.jpg"), after("background|picture|2").project.backdrop)
+        val red = after("background|red").project
+        assertEquals(null, after("background|original", red).project.backdrop)
+        assertEquals(Backdrop(BackdropKind.STUDIO), after("remove|background").project.backdrop)
+        // Something that isn't a colour changes nothing, and says so.
+        assertTrue(after("background|glittery").let { it.failed && it.project.backdrop == null })
+        assertTrue("background original" in ChatPlanner.describe(p) && "background red" in ChatPlanner.describe(red))
+    }
+
+    @Test
+    fun aPictureThatIsMissingIsAskedFor() {
+        val p = project()
+        // Asked for by the model, or used although it isn't there.
+        listOf("need|background|picture|new", "background|picture|1").forEach { line ->
+            val out = ChatPlanner.apply("say|Send me the red picture.\n$line\nend", p)
+            assertEquals(listOf("background|picture|new"), out.needs)
+            assertFalse(out.failed)
+            assertEquals(null, out.project.backdrop)
+            assertEquals("Send me the red picture.", out.say)
+        }
+        // Then it comes.
+        val there = p.copy(pictures = listOf(logo, photo))
+        val done = ChatPlanner.apply(ChatPlanner.answered(listOf("background|picture|new"), 2), there)
+        assertEquals(Backdrop(BackdropKind.PICTURE, file = "photo.jpg"), done.project.backdrop)
+        val ask = ChatPlanner.apply("say|Send me your logo.\nneed|image|new|all|top-left|S|plain\nend", p)
+        assertEquals(listOf("image|new|all|top-left|S|plain"), ask.needs)
+        val g = ChatPlanner.apply(ChatPlanner.answered(ask.needs, 1), there).project.graphics.single { it.isPicture }
+        assertTrue(g.always && g.file == "logo.png" && g.x < 0.4f && g.y < 0.3f)
+    }
+
+    @Test
+    fun aPictureSentWithTheRequestIsUsedEvenIfTheModelAsksForIt() {
+        val asks = "say|Send me the picture.\nneed|background|picture|new\nend"
+        assertTrue("background|picture|2" in ChatPlanner.withSent(asks, listOf(2)).lines())
+        assertEquals(asks, ChatPlanner.withSent(asks, emptyList()))
+        // Used already: what it still asks for is another one.
+        val both = "say|Done.\nimage|2|all|top-right|S|plain\nneed|background|picture|new\nend"
+        assertEquals(both, ChatPlanner.withSent(both, listOf(2)))
+        assertTrue("background|picture|3" in ChatPlanner.withSent(both, listOf(2, 3)).lines())
+    }
+
+    @Test
+    fun picturesGoWhereTheyAreTold() {
+        val p = project().copy(pictures = listOf(logo, photo))
+        val lines = SmartPlanner.lines(p.words)
+        val corner = ChatPlanner.apply("say|Done\nimage|1|all|top-right|S|plain\nend", p).project
+        val g = corner.graphics.single { it.isPicture }
+        assertTrue(g.always && !g.auto && g.x > 0.6f && g.y < 0.3f)
+        assertTrue("1 (a wide cut-out logo, on for the whole video, top-right)" in ChatPlanner.describe(corner))
+        assertTrue("2 (a tall photo, not used, came with this request)" in ChatPlanner.describe(corner, setOf(2)))
+        // Sent again it moves, it isn't doubled; on two lines in one answer it shows twice.
+        val moved = ChatPlanner.apply("say|Done\nimage|1|all|bottom-left|M|plain\nend", corner).project
+        assertEquals(1, moved.graphics.count { it.isPicture })
+        assertTrue(moved.graphics.single { it.isPicture }.let { it.x < 0.4f && it.y > 0.5f })
+        val twice = ChatPlanner.apply("say|Done\nimage|2|1|top|L|rounded\nimage|2|${lines[2].index}|top|L|rounded\nend", p).project
+        assertEquals(listOf(lines[0].startMs, lines[2].startMs), twice.graphics.filter { it.isPicture }.map { it.atMs })
+        val full = ChatPlanner.apply("say|Done\nimage|2|1-2|full\nend", p).project.graphics.single { it.isPicture }
+        assertTrue(full.fillsFrame && full.durationMs > 1800)
+        // Out again, one or all of them; nothing else goes with them.
+        assertEquals(0, ChatPlanner.apply("say|Done\nimage|1|off\nend", corner).project.graphics.count { it.isPicture })
+        assertEquals(0, ChatPlanner.apply("say|Done\nremove|images\nend", twice).project.graphics.count { it.isPicture })
+        assertEquals(1, ChatPlanner.apply("say|Done\nremove|popups\nend", corner).project.graphics.count { it.isPicture })
     }
 
     @Test

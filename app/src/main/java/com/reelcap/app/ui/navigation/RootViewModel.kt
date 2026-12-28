@@ -38,6 +38,11 @@ object DebugNav {
     val tab = kotlinx.coroutines.flow.MutableStateFlow<com.reelcap.app.ui.components.Tab?>(null)
     /** Media to add as B-roll in the open editor. */
     val broll = kotlinx.coroutines.flow.MutableStateFlow<Uri?>(null)
+    /**
+     * "add URI", "back URI", "attach URI" (next to the chat message) or "give URI" (what the chat asked for);
+     * "studio", "blur", "original" or a colour for the background (screenshot runs).
+     */
+    val picture = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     /** Video to add as the next clip in the open editor (screenshot runs). */
     val addClip = kotlinx.coroutines.flow.MutableStateFlow<Uri?>(null)
     /** Media to auto-place as B-roll in the open editor. */

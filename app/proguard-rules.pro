@@ -7,6 +7,10 @@
 # app closed the moment music was being removed. scripts/check_mapping.sh stops a build where these get renamed.
 -keep class ai.onnxruntime.** { *; }
 
+# The same goes for the engine that finds the person when the background is changed.
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn org.tensorflow.lite.**
+
 # kotlinx.serialization brings its own rules; these only quiet it. Saved names (projects, live config)
 # are fixed when the app is compiled, so classes can be renamed safely.
 -keepattributes *Annotation*, InnerClasses

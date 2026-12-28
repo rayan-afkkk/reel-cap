@@ -1,5 +1,7 @@
 package com.reelcap.app.smart
 
+import com.reelcap.app.data.Backdrop
+import com.reelcap.app.data.BackdropKind
 import com.reelcap.app.data.CaptionPosition
 import com.reelcap.app.data.CaptionSize
 import com.reelcap.app.data.CardColors
@@ -13,6 +15,8 @@ import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicLook
 import com.reelcap.app.data.GraphicType
 import com.reelcap.app.data.NOTICE_DESIGN
+import com.reelcap.app.data.PICTURE_FULL
+import com.reelcap.app.data.Pictures
 import com.reelcap.app.data.PopupDesign
 import com.reelcap.app.data.PopupDesigns
 import com.reelcap.app.data.Project
@@ -46,8 +50,12 @@ object ChatPlanner {
     /**
      * What one answer did: the new project, the reply to show and a short list of what changed.
      * [failed]: it named edits but none could be made, so it shouldn't cost the person a request.
+     * [needs]: edits that wait for a picture from the person, with [NEW] in the place of its number.
      */
-    data class Outcome(val project: Project, val say: String, val changes: List<String>, val failed: Boolean = false)
+    data class Outcome(val project: Project, val say: String, val changes: List<String>, val failed: Boolean = false, val needs: List<String> = emptyList())
+
+    /** Stands for a picture the person still has to send. */
+    const val NEW = "new"
 
     /** Caption looks the model may pick, by id, with words it can match a request to. */
     private val CAPTIONS = listOf(
@@ -74,7 +82,7 @@ object ChatPlanner {
 
     private val FILTERS = ColorFilterKind.entries.map { it.name.lowercase() }
     private val EFFECTS = listOf("viral", "punch", "emoji", "bars", "vignette", "progress", "fade")
-    private val REMOVABLE = listOf("titles", "popups", "scenes", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro", "badge", "notifications")
+    private val REMOVABLE = listOf("titles", "popups", "scenes", "text", "zooms", "broll", "hook", "color", "emoji", "intro", "outro", "badge", "notifications", "images")
 
     private val SYSTEM = """
 You are Edio, a friendly video editor inside a phone app. First the user sends the numbered transcript of their short vertical video. Read all of it carefully and answer with:
@@ -126,6 +134,11 @@ step|LINE|N|TOTAL|Label    a "STEP 2 / 6" label where the speaker starts step N 
 zoom|LINE                  punch in on that line
 badge|ICON|CORNER|COLOUR|Text   a small icon that stays in a corner for the WHOLE video; CORNER is top-left, top-right, bottom-left or bottom-right;
                            COLOUR and Text (a short handle or name) are optional; ICON is none for text only
+background|WHAT            what is behind the speaker, who is cut out by themselves: remove (a clean dark studio in place of the room), blur, a COLOUR, picture|N (the user's picture N)
+                           or original (the real room again)
+image|N|WHEN|PLACE|SIZE|LOOK   shows the user's picture N, a photo or a logo. WHEN: all (the whole video), LINE, or LINE-LINE. PLACE: top-left, top, top-right, left, middle, right,
+                           bottom-left, bottom, bottom-right, or full (fills the frame). SIZE: S, M, L or XL. LOOK: plain, rounded or circle. Send it again to change it; image|N|off hides it
+need|COMMAND               asks the user for a picture they haven't sent. COMMAND is what to do with it once it's there, with new for N: need|background|picture|new or need|image|new|all|top-right|S
 remove|WHAT                take out: ${REMOVABLE.joinToString(", ")}
 Finish with: end
 Write only these lines: no markdown, no bullets, no other text.
@@ -143,7 +156,9 @@ Rules:
 - Scenes work because they are rare: one or two for a general wish, at the strongest lines and well apart, and not on the first line. "Full screen", "motion graphics" or "make me small with text beside me" in a request means scene. Its points are things the speaker says; leave them out rather than making some up.
 - When they ask for a new screen, an animation of a thing or place, or something the other scenes can't show, use scene with draw. For a general wish with a scene, choose draw for the strongest picture in the words. Draw one or two in an answer, or as many as they ask for, up to $MAX_DRAWN. To change a drawn scene send draw again on its line with the same name, saying only what to change. The speaker's own video can play inside the thing (them in a TV, a phone, a picture frame): say so in What to show. No other people, faces or animals.
 - For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line. Only add a badge when the user asks for one, never for a general wish, and leave its Text out unless they gave the words.
-- Edio has icons, not brand logos. When the user names a brand (Claude, YouTube, Instagram), use the icon that fits best and tell them in say that Edio doesn't have that logo, so this is a similar icon.
+- The user can send pictures: the current edit lists them by number. One that came with the request is what the request is about: use it. For "my logo", a brand's logo, "this photo" or a picture behind them that isn't in the list, send need and ask for it in say: Edio has icons, not logos or photos. Then don't say it is done.
+- "Remove my background" is background|remove. A plain colour behind them is background|COLOUR; an image, photo or place behind them ("a red image", "a beach") needs their picture.
+- A logo for the whole video is small and in a corner. A photo shows on the line it belongs to, large, and off the speaker's face (top) unless they say where.
 - One title for the whole video, over its first seconds, is a hook. Big words over the head for something said on a line are a title; to change one, send title again on its line. For titles all through the video use titles|on, not many title lines.
 - "Notification", "alert", "message pops up" or "like they got a text" in a request means notify, never pop. Name what the video talks about, not a real company, and make no numbers up.
 - LINE is a transcript line number. Put pop-ups, lists, quotes and zooms on the line where it is said.
@@ -208,7 +223,17 @@ Rules:
                 Triple(
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; no corner badge.",
                     "keep the canon logo and my name sam films at the top the whole time",
-                    "say|Your name is in the top right corner for the whole video, with a camera icon. I don't have Canon's own logo.\nbadge|camera|top-right||Sam Films\nend",
+                    "say|Your name stays in the top right corner. Send me the Canon logo and I'll keep it in the top left.\nbadge|none|top-right||Sam Films\nneed|image|new|all|top-left|S|plain\nend",
+                ),
+                Triple(
+                    "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; background original; no pictures.",
+                    "remove my background and put a red image there",
+                    "say|Sure. Send me the red picture and I'll put it behind you.\nneed|background|picture|new\nend",
+                ),
+                Triple(
+                    "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; background picture 1; pictures: 1 (a tall photo, behind the speaker), 2 (a square photo, not used, came with this request).",
+                    "show this when i talk about the cheap one",
+                    "say|Your photo shows over you while you talk about the cheap one.\nimage|2|2|top|L|rounded\nend",
                 ),
                 Triple(
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; no opening screen; ending screen \"Which one would you buy?\" (black).",
@@ -274,12 +299,49 @@ Rules:
     )
 
     /** The server refuses longer instructions. */
-    const val MAX_SYSTEM = 12_000
+    const val MAX_SYSTEM = 13_900
 
     private fun ask(edit: String, text: String) = "Current edit: $edit\nRequest: $text"
 
-    /** One line describing the edit as it is now, so the model knows what "more" or "less" means. */
-    fun describe(p: Project): String {
+    /** Longest list of pictures the model is told about: the newest ones, and the ones in use. */
+    private const val MAX_PICTURES = 8
+
+    /** The person's pictures by number, and what each is used for. Only their shape is told, never what is on them. */
+    private fun pictures(p: Project, sent: Set<Int>): String {
+        if (p.pictures.isEmpty()) return "no pictures"
+        val lines by lazy { SmartPlanner.lines(p.groups.flatMap { it.words }) }
+        val told = p.pictures.mapIndexedNotNull { i, pic ->
+            val on = p.graphics.filter { it.isPicture && it.file == pic.file }
+            val behind = p.backdrop?.kind == BackdropKind.PICTURE && p.backdrop.file == pic.file
+            if (i + 1 !in sent && i < p.pictures.size - MAX_PICTURES && on.isEmpty() && !behind) return@mapIndexedNotNull null
+            val shape = if (pic.aspect > 1.15f) "wide" else if (pic.aspect < 0.87f) "tall" else "square"
+            val uses = on.map { g ->
+                if (g.always) "on for the whole video, ${place(g)}"
+                else "on line ${lines.lastOrNull { it.startMs <= g.atMs + 50 }?.index ?: 1}, ${place(g)}"
+            } + listOfNotNull("behind the speaker".takeIf { behind })
+            "${i + 1} (a $shape ${if (pic.seeThrough) "cut-out logo" else "photo"}, ${uses.joinToString(", ").ifEmpty { "not used" }}${if (i + 1 in sent) ", came with this request" else ""})"
+        }
+        return "pictures: " + told.joinToString(", ")
+    }
+
+    /** "top-right", as the image command says it. */
+    private fun place(g: Graphic): String {
+        if (g.fillsFrame) return "full"
+        val x = if (g.x < 0f || g.x in 0.36f..0.64f) "" else if (g.x < 0.5f) "left" else "right"
+        val y = if (g.y < 0f || g.y in 0.34f..0.62f) "" else if (g.y < 0.5f) "top" else "bottom"
+        return listOf(y, x).filter { it.isNotEmpty() }.joinToString("-").ifEmpty { "middle" }
+    }
+
+    private fun background(p: Project): String = "background " + when (p.backdrop?.kind) {
+        null -> "original"
+        BackdropKind.STUDIO -> "removed (dark studio)"
+        BackdropKind.BLUR -> "blurred"
+        BackdropKind.COLOR -> colourName(p.backdrop.color)
+        BackdropKind.PICTURE -> "picture ${p.pictures.indexOfFirst { it.file == p.backdrop.file } + 1}"
+    }
+
+    /** One line describing the edit as it is now, so the model knows what "more" or "less" means. [sent] are the pictures that come with the request. */
+    fun describe(p: Project, sent: Set<Int> = emptySet()): String {
         val caption = Templates.byId(p.style.templateId)?.name ?: p.style.type.label
         val e = p.effects
         val on = buildList {
@@ -298,7 +360,7 @@ Rules:
         val badge = e.badge?.let { b -> "corner badge ${listOf(b.icon.ifEmpty { "no icon" }, b.text).filter { it.isNotEmpty() }.joinToString(" ")} (${b.corner.label})" } ?: "no corner badge"
         return "captions $caption, size ${p.style.size.label}; colour ${p.grade.filter.label}; effects ${on.joinToString(", ").ifEmpty { "none" }}; " +
             "cuts ${if (p.cutSilences) "on" else "off"}; ${n(titles, "title")}; ${n(pops, "pop-up")}; ${n(scenes, "scene")}${drawn(p)}; ${n(texts, "text")}$notices; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
-            "${card(p.intro, "opening screen")}; ${card(p.outro, "ending screen")}."
+            "${card(p.intro, "opening screen")}; ${card(p.outro, "ending screen")}; ${background(p)}; ${pictures(p, sent)}."
     }
 
     /** Which scenes Spark drew, so "make the rocket blue" finds the line it is on. */
@@ -425,13 +487,13 @@ Rules:
      * One request, after [memory]: the brief, the last few turns of the chat, and the request with
      * the edit as it is now.
      */
-    fun turn(request: String, project: Project, history: List<Turn> = emptyList(), brief: String = ""): List<Message> = buildList {
+    fun turn(request: String, project: Project, history: List<Turn> = emptyList(), brief: String = "", sent: Set<Int> = emptySet()): List<Message> = buildList {
         add(Message(false, "brief|" + brief.ifBlank { "A short video." } + "\nend"))
         history.takeLast(4).forEach { t ->
             add(Message(true, "Request: " + t.user.take(200).replace('\n', ' ')))
             add(Message(false, "say|" + t.reply.take(200).replace('\n', ' ') + "\nend"))
         }
-        add(Message(true, ask(describe(project), request.trim().replace('\n', ' ').take(400))))
+        add(Message(true, ask(describe(project, sent), request.trim().replace('\n', ' ').take(400))))
     }
 
     /** A palette name for [argb] when it is one, otherwise its hex code. */
@@ -457,6 +519,8 @@ Rules:
         val changes = mutableListOf<String>()
         val placed = StringBuilder() // pop, list, quote and zoom lines, placed together by SmartPlanner
         val byIndex = lines.associateBy { it.index }
+        val needs = mutableListOf<String>()
+        val placedPictures = mutableSetOf<String>() // put on the video by this answer
         fun id() = UUID.randomUUID().toString().take(10)
         fun note(s: String) { if (s !in changes) changes += s }
 
@@ -521,6 +585,8 @@ Rules:
                         "intro" -> p.copy(intro = null)
                         "outro" -> p.copy(outro = null)
                         "badge" -> p.copy(effects = p.effects.copy(badge = null))
+                        "images", "image", "pictures", "logo" -> p.copy(graphics = p.graphics.filterNot { it.isPicture })
+                        "background" -> p.copy(backdrop = Backdrop(BackdropKind.STUDIO))
                         else -> p
                     }
                     REMOVE_NAMES[arg]?.let { note("Removed $it") }
@@ -539,6 +605,64 @@ Rules:
                     val corner = Corner.parse(parts.getOrNull(2).orEmpty()) ?: old?.corner ?: Corner.TOP_RIGHT
                     p = p.copy(effects = p.effects.copy(badge = CornerBadge(icon, text, corner, CardColors.parse(parts.getOrNull(3)) ?: old?.bg)))
                     note("${if (icon.isEmpty()) "Name" else "Icon"} in the ${corner.label} corner")
+                }
+                "background" -> {
+                    val next = when (arg.lowercase()) {
+                        "remove", "removed", "studio", "none", "transparent" -> Backdrop(BackdropKind.STUDIO)
+                        "blur", "blurred" -> Backdrop(BackdropKind.BLUR)
+                        "original", "off", "real", "room" -> null
+                        "picture", "image", "photo" -> {
+                            val pic = picture(p, parts.getOrNull(2))
+                            if (pic == null) { needs += "background|picture|$NEW"; continue }
+                            Backdrop(BackdropKind.PICTURE, file = pic.file)
+                        }
+                        "color", "colour" -> CardColors.parse(parts.getOrNull(2))?.let { Backdrop(BackdropKind.COLOR, it) } ?: continue
+                        else -> CardColors.parse(arg)?.let { Backdrop(BackdropKind.COLOR, it) } ?: continue
+                    }
+                    p = p.copy(backdrop = next)
+                    note(
+                        when (next?.kind) {
+                            null -> "Original background"
+                            BackdropKind.STUDIO -> "Background removed"
+                            BackdropKind.BLUR -> "Blurred background"
+                            BackdropKind.COLOR -> "Background colour"
+                            BackdropKind.PICTURE -> "New background"
+                        },
+                    )
+                }
+                "image", "picture", "photo", "logo" -> {
+                    val pic = picture(p, arg)
+                    if (pic == null) { if (parts.size > 2 && !parts[2].equals("off", true)) needs += (listOf("image", NEW) + parts.drop(2)).joinToString("|"); continue }
+                    val whenOn = parts.getOrNull(2).orEmpty().lowercase()
+                    // It takes the place of where it was; one answer can show it on several lines.
+                    val old = p.graphics.filter { it.isPicture && it.file == pic.file }
+                    if (whenOn in setOf("off", "hide", "remove", "none")) {
+                        if (old.isEmpty()) continue
+                        p = p.copy(graphics = p.graphics - old.toSet()); note("Took the picture out")
+                        continue
+                    }
+                    val always = whenOn in setOf("", "all", "always", "whole", "whole video")
+                    val span = Regex("""(\d+)(?:\s*(?:-|–|to)\s*(\d+))?""").find(whenOn)
+                    val from = span?.groupValues?.get(1)?.toIntOrNull()?.let { byIndex[it] }
+                    if (!always && from == null) continue
+                    val to = span?.groupValues?.get(2)?.toIntOrNull()?.let { n -> byIndex[n] ?: lines.lastOrNull()?.takeIf { n > it.index } }?.takeIf { it.index >= from!!.index } ?: from
+                    val map = p.timeMap()
+                    val length = if (from == null || to == null) Pictures.SHOW_MS else (map.toEdited(to.endMs) - map.toEdited(from.startMs) + 200).coerceAtLeast(1800)
+                    // Without a place: a logo in the corner, a photo over the speaker's head.
+                    val place = parts.getOrNull(3).orEmpty().ifBlank { if (always) "top-right" else "top" }
+                    val scale = Pictures.SIZES[parts.getOrNull(4).orEmpty().lowercase()] ?: if (always) Pictures.SIZES.getValue("s") else Pictures.SIZES.getValue("l")
+                    val g = Pictures.layer(pic, com.reelcap.app.caption.CaptionTimeline.aspect(p), from?.startMs ?: 0, length, always, place, scale, parts.getOrNull(5).orEmpty(), id())
+                    val stays = if (placedPictures.add(pic.file)) p.graphics - old.toSet() else p.graphics
+                    p = p.copy(graphics = (stays + g).sortedBy { it.atMs })
+                    note(if (g.fillsFrame) "Full-frame picture" else if (pic.seeThrough) "Logo" else "Picture")
+                }
+                "need" -> {
+                    val cmd = parts.drop(1)
+                    // A picture that is there after all is used right away by the commands above; here only what waits for one.
+                    when (cmd.getOrNull(0)) {
+                        "background" -> needs += "background|picture|$NEW"
+                        "image", "picture", "photo", "logo" -> needs += (listOf("image", NEW) + cmd.drop(2)).joinToString("|")
+                    }
                 }
                 "popdesign" -> {
                     val d = PopupDesigns.byName(arg)
@@ -685,7 +809,7 @@ Rules:
 
         if (placed.isNotEmpty()) {
             // Placed clear of what is already on screen, the same way Smart edit places them.
-            val plan = SmartPlanner.parse(placed.toString(), lines, p.graphics.filterNot { it.isTitle || it.isNotice }, asked = true)
+            val plan = SmartPlanner.parse(placed.toString(), lines, p.graphics.filterNot { it.isTitle || it.isNotice || it.isPicture }, asked = true)
             if (plan.graphics.isNotEmpty()) {
                 val gone = p.graphics.any { it.id in plan.replaced && !it.auto && it.type != GraphicType.TOPIC }
                 p = p.copy(graphics = (p.graphics.filter { it.id !in plan.replaced }.map { g -> plan.shortened[g.id]?.let { g.copy(durationMs = it) } ?: g } + plan.graphics.map { it.copy(auto = false) }).sortedBy { it.atMs }, graphicsDetected = true, topicsDetected = true)
@@ -709,12 +833,38 @@ Rules:
         // The model named edits but none could be made: say so rather than "Done".
         val tried = answer.lineSequence().map { it.trim() }.filter { '|' in it }
             .count { it.substringBefore('|').trim('-', '*', '`', ' ') !in setOf("say", "brief") }
-        if (changes.isEmpty() && tried > 0) {
+        if (changes.isEmpty() && tried > 0 && needs.isEmpty()) {
             return Outcome(p, "That didn't work, so nothing changed and it didn't use up a request. Try saying it another way, or name the words it should go on.", changes, failed = true)
         }
-        val say = said(answer) ?: if (changes.isEmpty()) "I couldn't find anything to change for that. Try saying it another way." else "Done."
-        return Outcome(p, say, changes)
+        val say = said(answer) ?: if (needs.isNotEmpty()) "Send me the picture and I'll put it in." else if (changes.isEmpty()) "I couldn't find anything to change for that. Try saying it another way." else "Done."
+        return Outcome(p, say, changes, needs = needs.distinct().take(3))
     }
+
+    /** The person's picture called [n], counted from 1. */
+    private fun picture(p: Project, n: String?): com.reelcap.app.data.Picture? {
+        return p.pictures.getOrNull((Regex("""\d+""").find(n.orEmpty())?.value?.toIntOrNull() ?: return null) - 1)
+    }
+
+    /** [answer] with the pictures that came with the request in the place of ones it asks for although they are there. */
+    fun withSent(answer: String, sent: List<Int>): String {
+        if (sent.isEmpty()) return answer
+        fun command(l: String) = l.trim().trimStart('-', '*', '`', ' ')
+        val used = answer.lines().map { command(it).split('|').map(String::trim) }.flatMap { a ->
+            listOfNotNull(if (a[0] == "image") a.getOrNull(1)?.toIntOrNull() else if (a[0] == "background" && a.getOrNull(1) == "picture") a.getOrNull(2)?.toIntOrNull() else null)
+        }
+        val free = ArrayDeque(sent - used.toSet())
+        if (free.isEmpty() || answer.lines().none { command(it).startsWith("need|") }) return answer
+        return answer.lines().joinToString("\n") { l ->
+            when {
+                command(l).startsWith("need|") && free.isNotEmpty() -> answered(listOf(command(l).removePrefix("need|")), free.removeFirst())
+                command(l).startsWith("say|") -> "say|Your picture is in the video."
+                else -> l
+            }
+        }
+    }
+
+    /** The edits that waited for a picture, now that it is there as number [n]. */
+    fun answered(needs: List<String>, n: Int): String = needs.joinToString("\n") { need -> need.split('|').joinToString("|") { if (it == NEW) n.toString() else it } }
 
     private val ROW_KINDS = mapOf(
         "white" to TitleKind.LINE, "colour" to TitleKind.BIG, "color" to TitleKind.BIG, "big" to TitleKind.BIG, "yellow" to TitleKind.BIG, "small" to TitleKind.SMALL,
@@ -828,7 +978,7 @@ Rules:
     )
     private val REMOVE_NAMES = mapOf(
         "titles" to "titles", "popups" to "pop-ups", "scenes" to "scenes", "text" to "text", "zooms" to "zooms", "broll" to "B-roll", "hook" to "hook title",
-        "color" to "colour", "emoji" to "emoji", "intro" to "opening screen", "outro" to "ending screen", "badge" to "corner icon", "notifications" to "notifications", "notification" to "notifications",
+        "color" to "colour", "emoji" to "emoji", "intro" to "opening screen", "outro" to "ending screen", "badge" to "corner icon", "images" to "pictures", "image" to "pictures", "pictures" to "pictures", "logo" to "logo", "background" to "background", "notifications" to "notifications", "notification" to "notifications",
     )
 
     /** New screens drawn for one request. */

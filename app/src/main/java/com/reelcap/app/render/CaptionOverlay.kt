@@ -15,6 +15,7 @@ import com.reelcap.app.data.BRoll
 import com.reelcap.app.data.BRollImages
 import com.reelcap.app.data.BRollKind
 import com.reelcap.app.data.Effects
+import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.RenderBRoll
 import com.reelcap.app.data.activeAt
 import java.io.File
@@ -31,10 +32,13 @@ class CaptionOverlay(
     private val effects: Effects,
     private val brolls: List<RenderBRoll> = emptyList(),
     private val background: FrameBackground? = null,
+    /** The person's own photos and logos. */
+    private val pictureFile: (Graphic) -> File = { File(it.file) },
     private val fileOf: (BRoll) -> File = { File(it.file) },
 ) : BitmapOverlay() {
 
     private val images = HashMap<String, Bitmap?>()
+    private val pictures = HashMap<String, Bitmap?>()
     private val videos = HashMap<String, BRollFrames?>()
     private val brollPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val matrix = Matrix()
@@ -65,7 +69,9 @@ class CaptionOverlay(
         val t = presentationTimeUs / 1000
         background?.draw(canvas, width, height, t)
         brolls.activeAt(t)?.let { drawBRoll(canvas, it, t) }
-        renderer.draw(canvas, width, height, presentationTimeUs / 1000, timeline, style, effects)
+        renderer.draw(canvas, width, height, presentationTimeUs / 1000, timeline, style, effects) { g ->
+            pictures.getOrPut(g.file) { BRollImages.decode(pictureFile(g), (maxOf(width, height) * 1.1f).toInt()) }
+        }
         return bmp
     }
 
@@ -90,6 +96,8 @@ class CaptionOverlay(
         videos.clear()
         images.values.forEach { it?.recycle() }
         images.clear()
+        pictures.values.forEach { it?.recycle() }
+        pictures.clear()
         super.release()
         buffers?.forEach { it.recycle() }
         buffers = null

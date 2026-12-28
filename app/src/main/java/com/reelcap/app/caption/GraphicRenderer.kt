@@ -319,8 +319,8 @@ class GraphicRenderer(private val fonts: CaptionFonts) {
                 6 -> topicStack(canvas, cx, cy, u, lt, g, alpha)
                 else -> topicGlass(canvas, cx, cy, u, lt, g)
             }
-            // Scenes take the whole frame and are drawn by SceneRenderer; titles by TitleRenderer.
-            GraphicType.SCENE, GraphicType.TITLE -> Unit
+            // Scenes take the whole frame and are drawn by SceneRenderer; titles by TitleRenderer, photos by PictureRenderer.
+            GraphicType.SCENE, GraphicType.TITLE, GraphicType.IMAGE -> Unit
         }
     }
 

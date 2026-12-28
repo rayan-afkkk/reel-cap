@@ -69,10 +69,13 @@ data class LiveConfig(
         val voiceSetup: String? = null,
         /** Folder the caption engine files are downloaded from; the file name is added to it. */
         val captionSetup: String? = null,
+        /** The file that finds the person when the background is changed, downloaded once. */
+        val personSetup: String? = null,
     ) {
         val email: String get() = supportEmail?.trim()?.takeIf { EMAIL.matches(it) } ?: com.reelcap.app.data.BillingConfig.SUPPORT_EMAIL
         val safeVoiceSetup: String? get() = https(voiceSetup)
         val safeCaptionSetup: String? get() = https(captionSetup)?.trimEnd('/')
+        val safePersonSetup: String? get() = https(personSetup)
     }
 
     /** The first-run screens: ones to leave out by name, and whether the plans come up at the end. */

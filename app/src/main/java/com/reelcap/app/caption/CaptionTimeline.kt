@@ -49,7 +49,12 @@ class CaptionTimeline(
     /** Full-screen scenes, phone notifications, and the pop-ups that show over the video. */
     val scenes: List<RenderGraphic> = graphics.filter { it.g.isScene }
     val notices: List<RenderGraphic> = graphics.filter { it.g.isNotice }
-    val popups: List<RenderGraphic> = if (scenes.isEmpty() && notices.isEmpty()) graphics else graphics.filterNot { it.g.isScene || it.g.isNotice }
+    val popups: List<RenderGraphic> = graphics.filterNot { it.g.isScene || it.g.isNotice || it.g.isPicture }
+    /** The person's own photos and logos: ones for a moment, and ones that stay for the whole video. */
+    val pictures: List<RenderGraphic> = graphics.filter { it.g.isPicture && !it.g.always }
+    val steadyPictures: List<RenderGraphic> = graphics.filter { it.g.isPicture && it.g.always }
+    /** What has a place in time. */
+    val timed: List<RenderGraphic> = if (steadyPictures.isEmpty()) graphics else graphics - steadyPictures.toSet()
     private val speakerScenes = scenes.filter { Scenes.keepsSpeaker(it.g) }
 
     /** The full-screen scene on at [t]. */
@@ -180,7 +185,8 @@ class CaptionTimeline(
                 RenderZoom(s, s + it.holdMs, it.scale)
             }
             val spokenWords = if (graphics.any { it.isScene }) render.flatMap { it.words } else emptyList()
-            val rg = graphics.filter { map.shows(it.atMs) }.map {
+            val rg = graphics.filter { it.always || map.shows(it.atMs) }.map {
+                if (it.always) return@map RenderGraphic(it, map.leadMs, map.videoEndMs)
                 val s = map.toEdited(it.atMs)
                 if (it.isTitle) return@map title(it, map, s)
                 val e = (s + it.durationMs).coerceAtMost(map.videoEndMs)

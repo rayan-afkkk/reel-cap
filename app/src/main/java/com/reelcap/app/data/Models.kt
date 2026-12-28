@@ -280,12 +280,14 @@ enum class GraphicType(val label: String, val designs: List<String>) {
     SCENE("Scene", listOf("Big words", "Number", "Chart", "List", "Versus", "Quote", "With you", "Topic")),
     /** Words above the speaker that land as they're said, made of [Graphic.rows]. */
     TITLE("Title", listOf("Bold", "Clean")),
+    /** The person's own photo or logo, [Graphic.file]; [Graphic.value] is its width over its height. */
+    IMAGE("Picture", listOf("Plain", "Rounded", "Circle", "Full frame")),
     ;
 
     /** Shows its text as typed (not forced to capitals) and allows longer text. */
     val freeform: Boolean get() = this == TEXT || this == LIST || this == QUOTE || this == CTA || this == COMPARE || this == SOCIAL || this == TOPIC || this == SCENE || this == TITLE
     /** Has a number the user can edit. */
-    val numeric: Boolean get() = this != CALLOUT && this != TEXT && this != LIST && this != CTA && this != QUOTE && this != TOPIC && this != SCENE && this != TITLE
+    val numeric: Boolean get() = this != IMAGE && this != CALLOUT && this != TEXT && this != LIST && this != CTA && this != QUOTE && this != TOPIC && this != SCENE && this != TITLE
 }
 
 /** What one row of a title looks like. */
@@ -407,8 +409,17 @@ data class Graphic(
     val art: String? = null,
     /** What a title is made of, top to bottom. */
     val rows: List<TitleRow> = emptyList(),
+    /** A picture: its file in the project's pictures folder. */
+    val file: String = "",
+    /** A picture that stays for the whole video, however that is cut; [atMs] and [durationMs] then say nothing. */
+    val always: Boolean = false,
 ) {
+    /** The person's own photo or logo, on a layer of its own under the captions. */
+    val isPicture: Boolean get() = type == GraphicType.IMAGE
+    val fillsFrame: Boolean get() = isPicture && design == PICTURE_FULL
     val isScene: Boolean get() = type == GraphicType.SCENE
+    /** Takes the whole frame, so there is nothing to drag or resize. */
+    val wholeFrame: Boolean get() = isScene || fillsFrame
     val isTitle: Boolean get() = type == GraphicType.TITLE
     /** A phone notification, on a layer of its own over everything else. */
     val isNotice: Boolean get() = type == GraphicType.TEXT && design == NOTICE_DESIGN && live == null
@@ -417,7 +428,46 @@ data class Graphic(
     /** Words typed onto the video: a text that isn't a sticker or a notification. */
     val isText: Boolean get() = type == GraphicType.TEXT && !isNotice && !isSticker
     /** A card over the video: not a title, a scene or a plain text. */
-    val isPopUp: Boolean get() = !isTitle && !isScene && type != GraphicType.TEXT
+    val isPopUp: Boolean get() = !isTitle && !isScene && !isPicture && type != GraphicType.TEXT
+}
+
+/** Places in the designs of [GraphicType.IMAGE]. */
+const val PICTURE_PLAIN = 0
+const val PICTURE_ROUNDED = 1
+const val PICTURE_CIRCLE = 2
+const val PICTURE_FULL = 3
+
+/**
+ * A photo or logo the person gave this project, in the chat or with the Picture tool. Its place in [Project.pictures]
+ * is the number the chat calls it by. It shows only where a [Graphic] or the [Backdrop] uses it.
+ */
+@Serializable
+data class Picture(val file: String, val width: Int, val height: Int, val seeThrough: Boolean = false) {
+    val aspect: Float get() = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1)
+}
+
+@Serializable
+enum class BackdropKind { STUDIO, COLOR, PICTURE, BLUR }
+
+/** What is behind the person instead of the room they were filmed in. */
+@Serializable
+data class Backdrop(
+    val kind: BackdropKind = BackdropKind.STUDIO,
+    /** For [BackdropKind.COLOR]. */
+    val color: Int = 0,
+    /** For [BackdropKind.PICTURE]: a file in the project's pictures folder. */
+    val file: String = "",
+) {
+    /** Names the video made with it. The same for a duplicate of the project, and another one once the video itself changes. */
+    fun key(videoBytes: Long, durationMs: Long): String {
+        val what = when (kind) {
+            BackdropKind.COLOR -> "c" + Integer.toHexString(color)
+            BackdropKind.PICTURE -> "p" + file.substringBeforeLast('.')
+            BackdropKind.BLUR -> "blur"
+            BackdropKind.STUDIO -> "studio"
+        }
+        return "${what}_${videoBytes.toString(36)}_${durationMs.toString(36)}"
+    }
 }
 
 /** The place of "Notification" in the designs of [GraphicType.TEXT]. */
@@ -628,6 +678,10 @@ data class Project(
     /** Title card before the video, and end card after it (each adds time). */
     val intro: TitleCard? = null,
     val outro: TitleCard? = null,
+    /** Another background behind the person; null is the room as filmed. */
+    val backdrop: Backdrop? = null,
+    /** The photos and logos the person gave this project. */
+    val pictures: List<Picture> = emptyList(),
 ) {
     val leadMs: Long get() = intro?.durationMs ?: 0
     val tailMs: Long get() = outro?.durationMs ?: 0

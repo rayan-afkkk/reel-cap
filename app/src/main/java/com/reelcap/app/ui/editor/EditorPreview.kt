@@ -191,17 +191,17 @@ internal fun EditorPreview(
         val outline = remember { VideoPose() }
         Canvas(Modifier.fillMaxSize()) {
             drawIntoCanvas { c ->
-                vm.renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), positionMs(), state.timeline, project.style, effects)
+                vm.renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), positionMs(), state.timeline, project.style, effects, vm::pictureFor)
             }
             if (touch == PreviewTouch.CLIP) {
                 plan.pose(map.toSource(positionMs()), outline)
                 drawClipEdge(Framing.corners(outline, videoAspect, size.width, size.height))
             }
             // CapCut-style selection frame around the selected graphic, with a resize/rotate handle.
-            val box = vm.renderer.lastGraphicBox
-            if (box != null && box.id == state.selectedGraphicId) {
+            val box = state.selectedGraphicId?.let { id -> vm.renderer.graphicBoxes.firstOrNull { it.id == id } }
+            if (box != null) {
                 // A scene fills the frame: an edge around it is enough, there's nothing to resize.
-                if (project.graphics.any { it.id == box.id && it.isScene }) drawRoundRect(
+                if (project.graphics.any { it.id == box.id && it.wholeFrame }) drawRoundRect(
                     RC.Accent, Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(13.dp.toPx()), style = Stroke(2.dp.toPx()),
                 ) else drawSelection(box)
             }
@@ -372,14 +372,24 @@ private suspend fun PointerInputScope.previewGestures(
         // The Crop tool is open: the fingers move the clip itself.
         val clip = if (touch() == PreviewTouch.CLIP) vm.workingClip() else null
         if (clip != null) { frameClip(vm, clip, onTap); return@awaitEachGesture }
-        val box = vm.renderer.lastGraphicBox
+        val boxes = vm.renderer.graphicBoxes
         val selId = st.selectedGraphicId
         val slop = 12.dp.toPx()
-        // A full-screen scene can be tapped, but not dragged or resized.
-        val scene = box != null && st.project?.graphics?.any { it.id == box.id && it.isScene } == true
-        val handleAt = box?.takeIf { it.id == selId && !scene }?.let { b -> b.toScreen(b.rect.right, b.rect.bottom) }
+        // A full-screen scene or picture can be tapped, but not dragged or resized.
+        fun whole(b: com.reelcap.app.caption.GraphicBox?) = b != null && st.project?.graphics?.any { it.id == b.id && it.wholeFrame } == true
+        val held = boxes.firstOrNull { it.id == selId }
+        val handleAt = held?.takeIf { !whole(it) }?.let { b -> b.toScreen(b.rect.right, b.rect.bottom) }
         val onHandle = handleAt != null && kotlin.math.hypot(down.position.x - handleAt.first, down.position.y - handleAt.second) < 26.dp.toPx()
-        val onGraphic = box != null && (onHandle || box.contains(down.position.x, down.position.y, slop))
+        val under = boxes.filter { it.contains(down.position.x, down.position.y, slop) }
+        // The picked one keeps the finger, then whatever lies on top. Captions lie over pictures.
+        val onCaption = vm.renderer.lastCaptionBox?.contains(down.position.x, down.position.y, slop) == true
+        val hit = when {
+            onHandle || (held in under && !whole(held)) -> held
+            else -> under.firstOrNull { b -> !onCaption || st.project?.graphics?.any { it.id == b.id && it.isPicture } != true }
+        }
+        val box = hit ?: held
+        val scene = whole(box)
+        val onGraphic = hit != null
         // Pinching anywhere works once a graphic is selected and on screen.
         val target = when {
             scene -> null

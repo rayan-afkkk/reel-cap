@@ -42,6 +42,10 @@ data class ChatRequest(
     val thought: String = "",
     /** Counted against the AI plan's limit; given back if no answer comes. */
     val counted: Boolean = false,
+    /** Pictures the person sent with it, by their number in the project. */
+    val pictures: List<Int> = emptyList(),
+    /** Edits that wait for a picture from the person (see [ChatPlanner.Outcome.needs]); empty again once it came. */
+    val needs: List<String> = emptyList(),
 )
 
 /** What the chat knows about a project's video: the brief from reading it, or how far the reading is. */
@@ -148,10 +152,22 @@ class ChatStore @Inject constructor(
         update(projectId) { list -> list.map { if (it.id == requestId) transform(it) else it } }
 
     /** Queues [text]; [ChatRunner.kick] then answers it. */
-    suspend fun send(projectId: String, text: String, counted: Boolean) {
+    suspend fun send(projectId: String, text: String, counted: Boolean, pictures: List<Int> = emptyList()) {
         val clean = text.trim().take(400)
         if (clean.isEmpty()) return
-        update(projectId) { it + ChatRequest(UUID.randomUUID().toString().take(12), clean, System.currentTimeMillis(), counted = counted) }
+        update(projectId) { it + ChatRequest(UUID.randomUUID().toString().take(12), clean, System.currentTimeMillis(), counted = counted, pictures = pictures) }
+    }
+
+    /**
+     * The picture [requestId] asked for is here, as number [picture]. What waited for it is put in the chat as an answer
+     * that is ready to be applied: the model isn't asked again.
+     */
+    suspend fun givePicture(projectId: String, requestId: String, picture: Int, reply: (List<String>) -> String) = update(projectId) { list ->
+        val r = list.firstOrNull { it.id == requestId && it.needs.isNotEmpty() } ?: return@update list
+        list.map { if (it.id == requestId) it.copy(needs = emptyList()) else it } + ChatRequest(
+            UUID.randomUUID().toString().take(12), "", System.currentTimeMillis(), ChatState.DONE,
+            answer = ChatPlanner.answered(r.needs, picture), reply = reply(r.needs), pictures = listOf(picture),
+        )
     }
 
     /** Clears the chat (edits already made stay; the video stays read). Stop the runner first. */

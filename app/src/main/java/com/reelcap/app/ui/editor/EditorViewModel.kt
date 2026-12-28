@@ -47,6 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -125,6 +126,7 @@ class EditorViewModel @Inject constructor(
     private val pauses: com.reelcap.app.audio.PauseFinder,
     private val frameSaver: com.reelcap.app.render.FrameSaver,
     private val previewCopy: com.reelcap.app.render.PreviewCopy,
+    private val backdrops: com.reelcap.app.render.Backdrops,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
 
@@ -344,6 +346,7 @@ class EditorViewModel @Inject constructor(
             }
             apply(p.withDerived(), pushHistory = false, save = needsGraphics)
             launch { previewCopy.made.collect { useCopy() } }
+            launch { backdrops.made.drop(1).collect { useBackdrop() } }
             previewCopy.start(p)
             // Chat answers that finished while the editor was closed (or arrive while it's open) land here.
             launch { chatStore.requests(id).collect { list -> list.filter { it.state == com.reelcap.app.smart.ChatState.DONE && !it.applied }.forEach { applyChat(it) } } }
@@ -496,7 +499,7 @@ class EditorViewModel @Inject constructor(
     }
 
     private fun updatePlaylist(p: Project, keepPositionEdited: Long?) {
-        val key = previewCopy.best(p.id) to p.keepSegments
+        val key = previewCopy.best(p) to p.keepSegments
         if (playlistKey == key) return
         playlistKey = key
         val uri = Uri.fromFile(key.first)
@@ -554,6 +557,7 @@ class EditorViewModel @Inject constructor(
         }
         updatePlaylist(p, position?.let { map.toEdited(it) })
         syncClip()
+        if (old != null && old.backdrop != p.backdrop) followBackdrop(p) else backdrops.follow(p)
         // Something the summary took out may be back (undo, a tool): its line then shows as on again.
         if (_briefRemoved.value.any { p.has(it) }) _briefRemoved.value = _briefRemoved.value.filterNot { p.has(it) }.toSet()
         if (save) scheduleSave(p)
@@ -581,6 +585,15 @@ class EditorViewModel @Inject constructor(
     }
 
     private var flushJob: Job? = null
+
+    /** The same, for work that goes on with the saved project. */
+    private suspend fun saveNow() {
+        commitLive()
+        if (saveJob?.isActive != true) return
+        saveJob?.cancel()
+        _state.value.project?.let { repo.save(it) }
+        _state.value = _state.value.copy(saving = false)
+    }
 
     /** Saves, waits for it, then goes on (the export screen reads the project from storage). */
     fun flushThen(next: () -> Unit) {
@@ -616,6 +629,8 @@ class EditorViewModel @Inject constructor(
     private fun Project.keeping(now: Project?): Project = if (now == null) this else copy(
         track = now.track ?: track,
         briefSeen = now.briefSeen,
+        // The chat calls them by number, so none ever goes missing or changes places.
+        pictures = now.pictures,
         brollPrompted = now.brollPrompted,
         export = now.export.copy(frame = export.frame),
         status = now.status,
@@ -1275,7 +1290,7 @@ class EditorViewModel @Inject constructor(
             if (track == null) {
                 _faceProgress.value = 0f
                 track = try {
-                    com.reelcap.app.render.SubjectTracker.track(previewCopy.best(id), p0.durationMs, p0.displayWidth, p0.displayHeight) { f -> _faceProgress.value = f }
+                    com.reelcap.app.render.SubjectTracker.track(previewCopy.best(p0), p0.durationMs, p0.displayWidth, p0.displayHeight) { f -> _faceProgress.value = f }
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -1371,13 +1386,53 @@ class EditorViewModel @Inject constructor(
     val chatUndoable: StateFlow<String?> = _chatUndo.map { it?.first }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
 
     fun sendChat(text: String) {
-        if (text.isBlank() || !hasAi.value) return
+        val sent = _attached.value
+        if ((text.isBlank() && sent.isEmpty()) || !hasAi.value) return
+        // Only the picture Edio asked for: what was waiting for it happens, and that isn't another request.
+        val asked = chat.value.lastOrNull()?.takeIf { it.needs.isNotEmpty() }
+        if (text.isBlank() && asked != null) { _attached.value = emptyList(); giveChatPicture(asked.id, sent.first()); return }
         if (!aiQuota.take(id)) { _message.value = aiQuota.check(id).why; return }
+        _attached.value = emptyList()
         viewModelScope.launch {
-            chatStore.send(id, text, counted = true)
+            // The answer is worked out from the saved project: what was just added has to be in it.
+            saveNow()
+            chatStore.send(id, text.ifBlank { if (sent.size == 1) "Add this picture to my video" else "Add these pictures to my video" }, counted = true, pictures = sent)
             chatRunner.kick(id)
         }
-        com.reelcap.app.analytics.Analytics.event("chat_send")
+        com.reelcap.app.analytics.Analytics.event("chat_send", if (sent.isEmpty()) null else "picture")
+    }
+
+    /** Pictures waiting next to the message being written, by their number in the project. */
+    private val _attached = MutableStateFlow<List<Int>>(emptyList())
+    val attached: StateFlow<List<Int>> = _attached.asStateFlow()
+
+    fun attachPictures(uris: List<android.net.Uri>) {
+        viewModelScope.launch {
+            for (uri in uris.take(MAX_ATTACHED - _attached.value.size)) takePicture(uri)?.let { _attached.value += it }
+        }
+    }
+
+    /** Takes a picture away from the message again. The newest one also leaves the project when nothing uses it. */
+    fun dropAttached(n: Int) {
+        _attached.value -= n
+        val p = _state.value.project ?: return
+        val pic = p.pictures.getOrNull(n - 1) ?: return
+        if (n != p.pictures.size || p.graphics.any { it.file == pic.file } || p.backdrop?.file == pic.file) return
+        keepPictures(p.pictures.dropLast(1))
+        appScope.launch(Dispatchers.IO) { repo.pictureFile(id, pic.file).delete() }
+    }
+
+    /** The picture a chat answer asked for was picked. */
+    fun giveChatPicture(requestId: String, uri: android.net.Uri) {
+        viewModelScope.launch { takePicture(uri)?.let { giveChatPicture(requestId, it) } }
+    }
+
+    private fun giveChatPicture(requestId: String, n: Int) {
+        viewModelScope.launch {
+            // From here it is an answer like any other, and is applied like one.
+            chatStore.givePicture(id, requestId, n) { needs -> if (needs.any { it.startsWith("background") }) "Got it. It's going behind you now." else "Got it. It's in your video." }
+            com.reelcap.app.analytics.Analytics.event("chat_picture_given")
+        }
     }
 
     fun stopChat() { viewModelScope.launch { chatRunner.stop(id) } }
@@ -1411,7 +1466,8 @@ class EditorViewModel @Inject constructor(
     fun undoChat(requestId: String) {
         val (rid, after) = _chatUndo.value ?: return
         if (rid != requestId) return
-        if (_state.value.project != after) {
+        // Pictures that were only sent didn't change the video.
+        if (_state.value.project?.copy(pictures = after.pictures) != after) {
             _message.value = "You changed the video after that. Use Undo in the editor to go back."
             return
         }
@@ -1460,7 +1516,7 @@ class EditorViewModel @Inject constructor(
     }
 
     /** Plays [g] from just before it starts. */
-    fun playGraphic(g: Graphic) = playFrom(_state.value.timeMap.toEdited(g.atMs) - 200)
+    fun playGraphic(g: Graphic) = playFrom(if (g.always) editedPosition() else _state.value.timeMap.toEdited(g.atMs) - 200)
 
     /** Adds a graphic at the playhead and jumps a little past its pop-in so it is visible. */
     fun addGraphicAtPlayhead(type: GraphicType) {
@@ -1481,6 +1537,7 @@ class EditorViewModel @Inject constructor(
             GraphicType.QUOTE -> Graphic(UUID.randomUUID().toString().take(10), type, src, 3600, label = "Your quote here", auto = false)
             GraphicType.TOPIC -> Graphic(UUID.randomUUID().toString().take(10), type, src, 2800, label = "Business idea", suffix = "lightbulb", design = 1, auto = false)
             GraphicType.SCENE -> newScene(0, UUID.randomUUID().toString().take(10), src)
+            GraphicType.IMAGE -> return // needs a file: see placePicture
             GraphicType.TITLE -> Graphic(
                 UUID.randomUUID().toString().take(10), type, src, 2600, auto = false, design = 0,
                 rows = listOf(com.reelcap.app.data.TitleRow("Your title"), com.reelcap.app.data.TitleRow("goes here", com.reelcap.app.data.TitleKind.BIG, atMs = 400)),
@@ -1583,6 +1640,13 @@ class EditorViewModel @Inject constructor(
     fun duplicateGraphic(id: String) {
         val s = _state.value
         val g = s.project?.graphics?.firstOrNull { it.id == id } ?: return
+        // One that is on the whole time has no "after": its copy lies a little lower.
+        if (g.always) {
+            val copy = g.copy(id = UUID.randomUUID().toString().take(10), y = ((if (g.y >= 0f) g.y else 0.44f) + 0.12f).coerceAtMost(0.88f))
+            edit { p -> p.copy(graphics = (p.graphics + copy).sortedBy { it.atMs }) }
+            selectGraphic(copy.id)
+            return
+        }
         val shown = s.timeline.graphics.firstOrNull { it.g.id == id }
         val end = shown?.endMs ?: (s.timeMap.toEdited(g.atMs) + g.durationMs)
         // Two scenes in the same place look like one: a scene needs room of its own.
@@ -1603,13 +1667,15 @@ class EditorViewModel @Inject constructor(
     /** Timeline drag: new EDITED start/end of a pop-up or text, so it can show longer or shorter. */
     fun retimeGraphic(id: String, editedStart: Long, editedEnd: Long) = edit { p ->
         val map = _state.value.timeMap
-        val dur = (editedEnd - editedStart).coerceIn(600, 30_000)
-        p.copy(graphics = p.graphics.map { if (it.id == id) it.copy(atMs = map.toSource(editedStart.coerceAtLeast(0)), durationMs = dur, auto = false) else it }.sortedBy { it.atMs })
+        p.copy(graphics = p.graphics.map {
+            val dur = (editedEnd - editedStart).coerceIn(600, if (it.isPicture) map.editedDurationMs.coerceAtLeast(600) else 30_000)
+            if (it.id == id) it.copy(atMs = map.toSource(editedStart.coerceAtLeast(0)), durationMs = dur, auto = false, always = false) else it
+        }.sortedBy { it.atMs })
     }
 
     fun moveGraphicToPlayhead(id: String) {
         val src = _state.value.timeMap.toSource(editedPosition())
-        edit { p -> p.copy(graphics = p.graphics.map { if (it.id == id) it.copy(atMs = src, auto = false) else it }.sortedBy { it.atMs }) }
+        edit { p -> p.copy(graphics = p.graphics.map { if (it.id == id) it.copy(atMs = src, auto = false, always = false) else it }.sortedBy { it.atMs }) }
     }
 
     // ------------------------------------------------------------ opening and ending screens
@@ -1936,7 +2002,7 @@ class EditorViewModel @Inject constructor(
             val t0 = android.os.SystemClock.elapsedRealtime()
             try {
                 val track = com.reelcap.app.render.SubjectTracker.track(
-                    previewCopy.best(id), p.durationMs, p.displayWidth, p.displayHeight,
+                    previewCopy.best(p), p.durationMs, p.displayWidth, p.displayHeight,
                 ) { f -> _followProgress.value = f }
                 apply(_state.value.project?.copy(track = track) ?: return@launch, pushHistory = false)
                 com.reelcap.app.analytics.Analytics.timing("Camera follow", android.os.SystemClock.elapsedRealtime() - t0)
@@ -1964,10 +2030,161 @@ class EditorViewModel @Inject constructor(
     val liveGrade: StateFlow<com.reelcap.app.data.ColorGrade?> = _liveGrade
     fun previewGrade(grade: com.reelcap.app.data.ColorGrade?) { _liveGrade.value = grade }
 
+    // ------------------------------------------------------------ pictures and logos
+
+    private val _addingPicture = MutableStateFlow(false)
+    /** One is being copied into the project. */
+    val addingPicture: StateFlow<Boolean> = _addingPicture.asStateFlow()
+
+    /** Pictures as they are drawn on the preview, by file. A null is one that couldn't be read. */
+    private val pictures = HashMap<String, Bitmap?>()
+    private val loadingPictures = HashSet<String>()
+    /** Goes up as each one comes in; read while drawing, so the preview is drawn again. */
+    private val picturesIn = androidx.compose.runtime.mutableIntStateOf(0)
+
+    fun pictureFile(name: String): java.io.File = repo.pictureFile(id, name)
+
+    fun pictureFor(g: Graphic): Bitmap? {
+        if (picturesIn.intValue < 0) return null
+        if (g.file in pictures) return pictures[g.file]
+        if (loadingPictures.add(g.file)) viewModelScope.launch {
+            pictures[g.file] = withContext(Dispatchers.IO) { com.reelcap.app.data.BRollImages.decode(repo.pictureFile(id, g.file), 1280) }
+            picturesIn.intValue++
+        }
+        return null
+    }
+
+    /** What the person gave the project changed, not the video: nothing to undo. */
+    private fun keepPictures(list: List<com.reelcap.app.data.Picture>) {
+        val next = (_state.value.project ?: return).copy(pictures = list)
+        _state.value = _state.value.copy(project = next)
+        scheduleSave(next)
+    }
+
+    /** Copies a picked picture into the project; its number, or null when that didn't work. */
+    private suspend fun takePicture(uri: android.net.Uri): Int? {
+        // While a clip is being added the project is about to be replaced.
+        addJob?.join()
+        _addingPicture.value = true
+        return try {
+            val pic = repo.importPicture(id, uri)
+            keepPictures((_state.value.project ?: return null).pictures + pic)
+            _state.value.project?.pictures?.size
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _message.value = com.reelcap.app.data.UserErrors.message(e, "Couldn't add that picture.")
+            null
+        } finally {
+            _addingPicture.value = false
+        }
+    }
+
+    /** A picked picture on the video: a logo in the corner for good, a photo at the playhead. */
+    fun addPicture(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val n = takePicture(uri) ?: return@launch
+            _state.value.project?.pictures?.getOrNull(n - 1)?.let { placePicture(it) }
+        }
+    }
+
+    fun placePicture(pic: com.reelcap.app.data.Picture) {
+        val p = _state.value.project ?: return
+        val map = _state.value.timeMap
+        val aspect = CaptionTimeline.aspect(p)
+        val at = editedPosition().coerceIn(map.leadMs, (map.videoEndMs - 700).coerceAtLeast(map.leadMs))
+        val g = if (pic.seeThrough) com.reelcap.app.data.Pictures.layer(pic, aspect, always = true, place = "top-right", scale = com.reelcap.app.data.Pictures.SIZES.getValue("s"))
+        else com.reelcap.app.data.Pictures.layer(pic, aspect, map.toSource(at), place = "middle", scale = com.reelcap.app.data.Pictures.SIZES.getValue("l"))
+        edit { it.copy(graphics = (it.graphics + g).sortedBy { x -> x.atMs }) }
+        selectGraphic(g.id)
+        if (!g.always) { pause(); seekEdited(map.toEdited(g.atMs) + 700) }
+        com.reelcap.app.analytics.Analytics.event("picture_added", if (g.always) "logo" else "photo")
+    }
+
+    /** On the whole time, or for a moment from the playhead on. */
+    fun setPictureAlways(id: String, on: Boolean) {
+        val map = _state.value.timeMap
+        val at = map.toSource(editedPosition().coerceIn(map.leadMs, (map.videoEndMs - 700).coerceAtLeast(map.leadMs)))
+        edit { p -> p.copy(graphics = p.graphics.map { if (it.id != id) it else if (on) it.copy(always = true) else it.copy(always = false, atMs = at, durationMs = com.reelcap.app.data.Pictures.SHOW_MS) }.sortedBy { it.atMs }) }
+    }
+
+    fun setPictureLook(id: String, design: Int) = updateGraphic(id) { g ->
+        if (design == com.reelcap.app.data.PICTURE_FULL) g.copy(design = design, x = -1f, y = -1f, scale = 1f, rotation = 0f)
+        else if (g.fillsFrame) g.copy(design = design, x = 0.5f, y = 0.44f, scale = com.reelcap.app.data.Pictures.SIZES.getValue("l")) else g.copy(design = design)
+    }
+
+    /** A picked picture behind the person. */
+    fun setBackdropPicture(uri: android.net.Uri) {
+        viewModelScope.launch {
+            val n = takePicture(uri) ?: return@launch
+            _state.value.project?.pictures?.getOrNull(n - 1)?.let { setBackdrop(com.reelcap.app.data.Backdrop(com.reelcap.app.data.BackdropKind.PICTURE, file = it.file)) }
+        }
+    }
+
+    // ------------------------------------------------------------ background
+
+    /** How far the new background is, or why it couldn't be made. Null when there is nothing to say. */
+    val backdropNow: StateFlow<com.reelcap.app.render.Backdrops.Now?> =
+        backdrops.now.map { it[id] }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
+
+    fun setBackdrop(b: com.reelcap.app.data.Backdrop?) {
+        val p = _state.value.project ?: return
+        if (p.backdrop == b) return
+        apply(p.copy(backdrop = b))
+        com.reelcap.app.analytics.Analytics.event("background", b?.kind?.name?.lowercase() ?: "original")
+    }
+
+    fun retryBackdrop() { _state.value.project?.let(backdrops::retry) }
+
+    private var filmstripJob: Job? = null
+
+    /** The background asked for changed: one that was made before is there at once, another one is made now. */
+    private fun followBackdrop(p: Project) {
+        backdrops.follow(p)
+        if (!backdrops.isMissing(p)) showVideoOf(p)
+    }
+
+    /** A new background is in the video: it takes over right away, also while playing. */
+    private fun useBackdrop() {
+        val p = _state.value.project ?: return
+        val file = repo.backdropFile(p) ?: return
+        if (file.length() == 0L || playlistKey?.first == previewCopy.best(p)) return
+        updatePlaylist(p, editedPosition())
+        syncClip()
+        showVideoOf(p)
+    }
+
+    private fun showVideoOf(p: Project) {
+        previewCopy.start(p)
+        filmstripJob?.cancel()
+        filmstripJob = viewModelScope.launch(Dispatchers.IO) { loadFilmstrip(p) }
+    }
+
+    /** Phone tests: what the picture tools and the chat's picture button do, without the gallery (see DebugNav.picture). */
+    fun debugPicture(spec: String) {
+        val what = spec.substringBefore(' ')
+        val uri = spec.substringAfter(' ', "").takeIf { it.isNotEmpty() }?.let(android.net.Uri::parse)
+        if (uri == null) {
+            setBackdrop(
+                when (what) {
+                    "original" -> null
+                    "studio" -> com.reelcap.app.data.Backdrop()
+                    "blur" -> com.reelcap.app.data.Backdrop(com.reelcap.app.data.BackdropKind.BLUR)
+                    else -> com.reelcap.app.data.Backdrop(com.reelcap.app.data.BackdropKind.COLOR, com.reelcap.app.data.CardColors.parse(what) ?: return)
+                },
+            )
+        } else when (what) {
+            "add" -> addPicture(uri)
+            "back" -> setBackdropPicture(uri)
+            "attach" -> attachPictures(listOf(uri))
+            "give" -> chat.value.lastOrNull { it.needs.isNotEmpty() }?.let { giveChatPicture(it.id, uri) }
+        }
+    }
+
     // ------------------------------------------------------------ filmstrip
 
     private fun loadFilmstrip(p: Project) {
-        val file = previewCopy.best(p.id)
+        val file = previewCopy.best(p)
         if (!file.exists() || p.durationMs <= 0) return
         val count = (p.durationMs / 1500).toInt().coerceIn(6, 48)
         val r = MediaMetadataRetriever()
@@ -1994,11 +2211,14 @@ class EditorViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        val pending = _state.value.project?.takeIf { saveJob?.isActive == true }
+        val last = _state.value.project
+        val pending = last?.takeIf { saveJob?.isActive == true }
         // The last save first, then chat answers may go straight into the saved project again.
         appScope.launch {
             if (pending != null) repo.save(pending)
             chatStore.detach(id)
+            // With the editor closed there is no undo to go back to the other backgrounds.
+            last?.let { withContext(Dispatchers.IO) { backdrops.tidy(it) } }
         }
         runCatching { booster?.release() }
         player.release()
@@ -2007,6 +2227,9 @@ class EditorViewModel @Inject constructor(
         super.onCleared()
     }
 }
+
+/** Pictures one chat message can carry. */
+const val MAX_ATTACHED = 3
 
 const val INTRO = "intro"
 const val OUTRO = "outro"

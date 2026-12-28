@@ -42,9 +42,11 @@ class FrameSaver @Inject constructor(
     private val repo: ProjectRepository,
     private val fonts: CaptionFonts,
     private val pipeline: ExportPipeline,
+    private val backdrops: Backdrops,
 ) {
     /** Draws the reel at edited time [t] and puts it in the gallery. */
     suspend fun save(p: Project, t: Long): Uri = withContext(Dispatchers.Default) {
+        backdrops.ensure(p) {}
         val frame = draw(p, t, Resolution.P1080)
         try {
             withContext(Dispatchers.IO) { publish(frame, p.name) }
@@ -76,7 +78,7 @@ class FrameSaver @Inject constructor(
             p, plan, map, timeline,
             CanvasPainter(runCatching { android.graphics.BitmapFactory.decodeFile(repo.thumbFile(p.id).absolutePath) }.getOrNull()),
         )
-        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, FramePlan.effects(p), buildBRolls(p.broll, map), background) { b -> repo.brollFile(p.id, b) }
+        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, FramePlan.effects(p), buildBRolls(p.broll, map), background, { g -> repo.pictureFile(p.id, g.file) }) { b -> repo.brollFile(p.id, b) }
         try {
             overlay.configure(Size(w, h))
             canvas.drawBitmap(overlay.getBitmap(t * 1000), 0f, 0f, null)
@@ -89,7 +91,7 @@ class FrameSaver @Inject constructor(
     private fun video(canvas: Canvas, p: Project, plan: FramePlan, timeline: CaptionTimeline, sourceMs: Long, t: Long, w: Int, h: Int) {
         val r = MediaMetadataRetriever()
         val still = try {
-            r.setDataSource(repo.sourceFile(p.id).absolutePath)
+            r.setDataSource(repo.videoFile(p).absolutePath)
             r.getFrameAtTime(sourceMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST) ?: r.getFrameAtTime(sourceMs * 1000)
         } finally {
             r.release()

@@ -194,7 +194,7 @@ class ProcessingWorker @AssistedInject constructor(
             previewCopy.await(projectId, (project.durationMs / 2).coerceIn(8_000, 45_000)) { f -> publish(2, f, "Getting the preview ready") }
             // Where the speaker's face is, so pop-ups stay off it. Nice to have: never fails the video.
             val head = try {
-                com.reelcap.app.render.SubjectTracker.head(previewCopy.best(projectId), project.durationMs, project.displayWidth, project.displayHeight)
+                com.reelcap.app.render.SubjectTracker.head(previewCopy.best(project), project.durationMs, project.displayWidth, project.displayHeight)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

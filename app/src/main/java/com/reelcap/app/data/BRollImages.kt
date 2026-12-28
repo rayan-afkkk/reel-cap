@@ -33,6 +33,16 @@ object BRollImages {
         null
     }
 
+    /** Cut out, like most logos: a good part of the edge can be seen through. */
+    fun seeThrough(b: Bitmap): Boolean {
+        if (!b.hasAlpha()) return false
+        var open = 0
+        var all = 0
+        for (x in 0 until b.width) for (y in intArrayOf(0, b.height - 1)) { all++; if (b.getPixel(x, y) ushr 24 < 128) open++ }
+        for (y in 0 until b.height) for (x in intArrayOf(0, b.width - 1)) { all++; if (b.getPixel(x, y) ushr 24 < 128) open++ }
+        return open * 4 > all
+    }
+
     fun size(file: File): Pair<Int, Int> = try {
         if (Build.VERSION.SDK_INT >= 28) {
             var w = 0

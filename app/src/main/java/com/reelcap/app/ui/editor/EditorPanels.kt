@@ -438,6 +438,7 @@ fun GraphicType.icon() = when (this) {
     GraphicType.TOPIC -> Lucide.Lightbulb
     GraphicType.SCENE -> Lucide.Fullscreen
     GraphicType.TITLE -> Lucide.CaseUpper
+    GraphicType.IMAGE -> Lucide.Image
 }
 
 /** Every icon a topic can have, in a row to swipe through. */
@@ -459,7 +460,7 @@ internal fun IconPicker(selected: String, onPick: (String) -> Unit) {
 }
 
 /** Pop-ups that show over the video and can turn into one another. Titles, scenes and plain text have their own controls. */
-private val PopupTypes = GraphicType.entries - GraphicType.SCENE - GraphicType.TITLE - GraphicType.TEXT
+private val PopupTypes = GraphicType.entries - GraphicType.SCENE - GraphicType.TITLE - GraphicType.TEXT - GraphicType.IMAGE
 
 fun Graphic.summary(): String = when (type) {
     GraphicType.CHART -> (fromValue?.let { GraphicDetector.format(it, prefix, suffix) + " → " } ?: "") + GraphicDetector.format(value, prefix, suffix)
@@ -476,6 +477,7 @@ fun Graphic.summary(): String = when (type) {
     GraphicType.QUOTE -> "“" + label.ifBlank { "Quote" }.take(30) + "”"
     GraphicType.TOPIC -> label.ifBlank { "Topic" }.take(30)
     GraphicType.SCENE -> sceneSummary()
+    GraphicType.IMAGE -> if (fillsFrame) "Full-frame picture" else "Picture"
     GraphicType.TITLE -> rows.joinToString(" ") { it.text }.trim().ifBlank { "Title" }.let { if (it.length > 40) it.take(39).trimEnd() + "…" else it }
 }
 
@@ -483,7 +485,7 @@ fun Graphic.summary(): String = when (type) {
 @Composable
 fun GraphicsPanel(state: EditorState, vm: EditorViewModel, onDismiss: () -> Unit) {
     val project = state.project ?: return
-    val popups = project.graphics.filterNot { it.isScene || it.isText || it.isSticker }
+    val popups = project.graphics.filterNot { it.isScene || it.isText || it.isSticker || it.isPicture }
     val list = rememberLazyListState()
     // One picked (from here, the video or the timeline) or just added: its row comes to the top.
     LaunchedEffect(state.selectedGraphicId) {

@@ -82,6 +82,7 @@ internal enum class Panel(val label: String, val icon: LucideIcon, val group: To
     Graphics("Graphics", Lucide.ChartColumn, ToolGroup.ADD),
     Scenes("Scenes", Lucide.Fullscreen, ToolGroup.ADD),
     BRoll("B-roll", Lucide.Film, ToolGroup.ADD),
+    Pictures("Pictures", Lucide.Image, ToolGroup.ADD),
     /** Not panels: Add clip picks another video, Split cuts at the playhead, Speed picks the clip there and shows its speeds. */
     AddClip("Add clip", Lucide.Plus, ToolGroup.CUT),
     Split("Split", Lucide.Split, ToolGroup.CUT),
@@ -91,12 +92,13 @@ internal enum class Panel(val label: String, val icon: LucideIcon, val group: To
     Volume("Volume", Lucide.Volume2, ToolGroup.CUT),
     Crop("Crop", Lucide.Crop, ToolGroup.CUT),
     Ratio("Ratio", Lucide.Ratio, ToolGroup.CUT),
+    Background("Background", Lucide.UserRound, ToolGroup.PICTURE),
     Color("Color", Lucide.Contrast, ToolGroup.PICTURE),
     Zoom("Zoom", Lucide.ZoomIn, ToolGroup.PICTURE),
     Effects("Effects", Lucide.Sparkles, ToolGroup.EASY),
     Sounds("Sounds", Lucide.AudioLines, ToolGroup.PICTURE),
     /** Saves what is on screen as a picture. */
-    SaveFrame("Save frame", Lucide.Image, ToolGroup.PICTURE);
+    SaveFrame("Save frame", Lucide.Camera, ToolGroup.PICTURE);
 
     /** Has something to show under the preview; the others act at once. */
     val opens: Boolean get() = this != Chat && this != AddClip && this != Split && this != Speed && this != SaveFrame
@@ -104,8 +106,8 @@ internal enum class Panel(val label: String, val icon: LucideIcon, val group: To
 
 /** The tools the simple editor shows: what most people need. */
 private val SimplePanels = setOf(
-    Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.Stickers, Panel.Scenes, Panel.BRoll,
-    Panel.AddClip, Panel.Split, Panel.Speed, Panel.Volume, Panel.Ratio, Panel.Sounds,
+    Panel.Brief, Panel.Chat, Panel.Looks, Panel.Captions, Panel.Style, Panel.Position, Panel.Text, Panel.Stickers, Panel.Scenes, Panel.BRoll, Panel.Pictures,
+    Panel.AddClip, Panel.Split, Panel.Speed, Panel.Volume, Panel.Ratio, Panel.Background, Panel.Sounds,
 )
 
 /** The tool that changes a thing on the video. */
@@ -113,10 +115,11 @@ internal fun toolFor(g: Graphic): Panel = when {
     g.isScene -> Panel.Scenes
     g.isSticker -> Panel.Stickers
     g.isText -> Panel.Text
+    g.isPicture -> Panel.Pictures
     else -> Panel.Graphics
 }
 
-internal val GraphicTools = setOf(Panel.Scenes, Panel.Stickers, Panel.Text, Panel.Graphics)
+internal val GraphicTools = setOf(Panel.Scenes, Panel.Stickers, Panel.Text, Panel.Pictures, Panel.Graphics)
 
 /** The name on a tool; the AI's comes with the live settings. */
 internal val Panel.title: String get() = if (this == Panel.Chat) com.reelcap.app.update.Live.current.ai.safeName.substringAfterLast(' ') else label
