@@ -46,7 +46,7 @@ object WhisperLib {
         nThreads: Int,
         prompt: String?,
         beam: Int,
-        noSpeech: Float,
+        sung: Boolean,
         listener: ProgressListener?,
     ): Int
     external fun nativeDetectedLanguage(handle: Long): String?

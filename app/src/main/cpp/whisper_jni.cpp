@@ -161,13 +161,14 @@ Java_com_reelcap_app_whisper_WhisperLib_nativeLanguageCode(JNIEnv *env, jobject,
     return code == nullptr ? nullptr : env->NewStringUTF(code);
 }
 
-// [beam] above 1 keeps that many versions of each sentence open and takes the likeliest one; slower. A stretch whose
-// chance of not being speech is above [noSpeech] is left out when the model is also unsure of the words.
+// [beam] above 1 keeps that many versions of each sentence open and takes the likeliest one; slower. In [sung]
+// sound the model is often unsure whether it is a voice, and likes to write "[MUSIC]" or "(singing)" in place of the
+// words: a stretch is only left out when it is almost certain that nobody speaks, and those signs can't be written.
 JNIEXPORT jint JNICALL
 Java_com_reelcap_app_whisper_WhisperLib_nativeTranscribe(JNIEnv *env, jobject, jlong ptr,
                                                          jfloatArray pcm, jstring language,
                                                          jint nThreads, jstring prompt,
-                                                         jint beam, jfloat noSpeech,
+                                                         jint beam, jboolean sung,
                                                          jobject listener) {
     Handle *h = handle(ptr);
     if (h == nullptr) return -1;
@@ -175,7 +176,8 @@ Java_com_reelcap_app_whisper_WhisperLib_nativeTranscribe(JNIEnv *env, jobject, j
 
     whisper_full_params params = whisper_full_default_params(beam > 1 ? WHISPER_SAMPLING_BEAM_SEARCH : WHISPER_SAMPLING_GREEDY);
     if (beam > 1) params.beam_search.beam_size = beam;
-    params.no_speech_thold = noSpeech;
+    params.no_speech_thold = sung ? 0.9f : 0.6f;
+    params.suppress_nst = sung;
     params.n_threads = nThreads;
     params.print_progress = false;
     params.print_realtime = false;

@@ -94,7 +94,7 @@ class WhisperEngine @Inject constructor() {
             "hi" -> "नमस्ते दोस्तों, कैसे हैं आप? आज मैं आपको एक अच्छी बात बताता हूँ।"
             else -> null
         }
-        val rc = WhisperLib.nativeTranscribe(handle, pcm, language, threads, prompt, if (careful) 3 else 1, if (sung) 0.9f else 0.6f) { p -> onProgress(p / 100f) }
+        val rc = WhisperLib.nativeTranscribe(handle, pcm, language, threads, prompt, if (careful) 3 else 1, sung) { p -> onProgress(p / 100f) }
         if (rc == -2) throw kotlinx.coroutines.CancellationException("Transcription cancelled")
         if (rc != 0) throw TranscriptionException("Transcription failed ($rc). Please try again.")
 
