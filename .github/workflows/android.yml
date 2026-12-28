@@ -40,13 +40,17 @@ jobs:
         uses: actions/cache@v4
         with:
           path: app/.cxx
-          key: cxx-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/CMakeLists.txt', 'app/src/main/cpp/*.cpp', '.gitmodules') }}-${{ github.sha }}
-          restore-keys: cxx-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/CMakeLists.txt', 'app/src/main/cpp/*.cpp', '.gitmodules') }}-
+          key: cxx-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/CMakeLists.txt', 'app/src/main/cpp/*.cmake', 'app/src/main/cpp/*.cpp', '.gitmodules') }}-${{ github.sha }}
+          restore-keys: cxx-${{ runner.os }}-${{ hashFiles('app/src/main/cpp/CMakeLists.txt', 'app/src/main/cpp/*.cmake', 'app/src/main/cpp/*.cpp', '.gitmodules') }}-
 
       - name: Build debug and preview APKs
         run: ./gradlew --no-daemon assembleDebug assemblePreview testDebugUnitTest
         env:
           VERSION_CODE: ${{ github.run_number }}
+
+      - name: Check both caption engines are in it
+        if: github.event_name == 'push'
+        run: bash scripts/check_engines.sh app/build/outputs/apk/debug/app-debug.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -116,6 +120,7 @@ jobs:
           grep -q 'BUNDLE-METADATA/com.android.tools.build.debugsymbols/' <<< "$entries" || { echo "::error::The AAB has no native debug symbols."; exit 1; }
           if grep -qE 'lib/x86' <<< "$entries"; then echo "::warning::The AAB includes x86 libraries."; fi
           bash scripts/check_mapping.sh app/build/outputs/mapping/release/mapping.txt
+          bash scripts/check_engines.sh "$aab"
           echo "AAB $(du -h "$aab" | cut -f1), signer SHA-256 $aab_sha"
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2"
           badging="$("$aapt2" dump badging "$apk" 2>/dev/null | head -1 || true)"

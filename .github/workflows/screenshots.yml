@@ -33,8 +33,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: app/.cxx
-          key: cxx-x86_64-${{ hashFiles('app/src/main/cpp/CMakeLists.txt', 'app/src/main/cpp/*.cpp', '.gitmodules') }}-${{ github.sha }}
-          restore-keys: cxx-x86_64-${{ hashFiles('app/src/main/cpp/CMakeLists.txt', 'app/src/main/cpp/*.cpp', '.gitmodules') }}-
+          key: cxx-x86_64-${{ hashFiles('app/src/main/cpp/CMakeLists.txt', 'app/src/main/cpp/*.cmake', 'app/src/main/cpp/*.cpp', '.gitmodules') }}-${{ github.sha }}
+          restore-keys: cxx-x86_64-${{ hashFiles('app/src/main/cpp/CMakeLists.txt', 'app/src/main/cpp/*.cmake', 'app/src/main/cpp/*.cpp', '.gitmodules') }}-
 
       - name: Build x86_64 debug and preview APKs
         run: ./gradlew --no-daemon assembleDebug assemblePreview -Pabis=x86_64
