@@ -60,3 +60,14 @@ if [ -n "${LONG:-}" ]; then
     -c:v copy -c:a aac -b:a 128k "$DIR/long_music.mp4"
   ls -la "$DIR/long.mp4" "$DIR/long_music.mp4"
 fi
+
+# URDU=1: the speaker in Urdu, once as it is and once over music, for captions in English letters after the music is out.
+if [ -n "${URDU:-}" ]; then
+  espeak-ng -v ur -s 135 -w "$TMP/u.wav" "السلام علیکم دوستو۔ آج میں آپ کو ایک اچھی بات بتاتا ہوں۔ محنت کرنے والے لوگ ہمیشہ کامیاب ہوتے ہیں۔ میرا چینل سبسکرائب کریں، شکریہ۔"
+  ffmpeg -y -loglevel error -loop 1 -framerate 30 -i "$(dirname "$0")/speaker.jpg" -i "$TMP/u.wav" \
+    -vf "scale=720:1280,format=yuv420p" -c:v libx264 -preset veryfast -c:a aac -b:a 128k -shortest "$DIR/urdu.mp4"
+  ffmpeg -y -loglevel error -i "$DIR/urdu.mp4" -stream_loop -1 -i "$(dirname "$0")/test_music.m4a" \
+    -filter_complex "[1:a]volume=0.35[m];[0:a]aresample=44100[s];[s][m]amix=2:duration=first:normalize=0[a]" -map 0:v -map "[a]" \
+    -c:v copy -c:a aac -b:a 128k -shortest "$DIR/urdu_music.mp4"
+  ls -la "$DIR/urdu.mp4" "$DIR/urdu_music.mp4"
+fi

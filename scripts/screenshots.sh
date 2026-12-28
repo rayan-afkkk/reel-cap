@@ -88,7 +88,40 @@ print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["end
 # ONLY=pictures: logos and photos on the video, new backgrounds behind the speaker, both also through the chat, then an export.
 # ONLY=open: opens the editor again and again and says how often its preview came up black.
 # ONLY=long: a 2 minute video in the editor and exported, then with music through the shrunk build's music remover.
+# ONLY=urdu: Urdu speech over music, the music taken out, captions in English letters; then without music on Auto.
 ONLY=${ONLY:-}
+if [ "$ONLY" = urdu ]; then
+  launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model base --es debug_consent allow --es debug_language urdu; sleep 4
+  newest() { adb shell "run-as $PKG sh -c 'cat \$(ls -t files/projects/*/project.json | head -1)'" 2>/dev/null; }
+  said() { newest | python3 -c '
+import sys, json
+p = json.load(sys.stdin); print("URDU '"$1"'", p.get("stage"), "heard", p.get("detectedLanguage"), "music removed", p.get("musicRemoved"), "|", " ".join(w["text"] for w in p["words"]))' || true; }
+  for V in urdu_music urdu; do
+    adb push $V.mp4 /data/local/tmp/$V.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/$V.mp4
+    adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/$V.mp4 files/inbox/'"
+    clear_log; T0=$(date +%s)
+    launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/$V.mp4"
+    if [ $V = urdu_music ]; then
+      for _ in $(seq 1 40); do newest | grep -q '"musicBlocked":true' && { echo "URDU music found"; break; }; sleep 3; done
+      shot u01_music_found 2; launch --ez debug_remove_music true; shot u02_removing 10
+    fi
+    for i in $(seq 1 90); do
+      # Finished: ready, and with the music video only once the music is out.
+      J=$(newest); if echo "$J" | grep -q '"stage":"READY"'; then { [ $V = urdu ] || echo "$J" | grep -q '"musicRemoved":true'; } && break; fi
+      [ $((i % 12)) = 0 ] && shot u03_${V}_wait$i 0
+      sleep 5
+    done
+    echo "URDU $V took $(($(date +%s) - T0)) s"; said $V; shot u04_${V}_ready 2
+    timeout 20 adb logcat -d -s EdioMusic:* | grep EdioMusic | tail -5 | cut -c1-200 | sed 's/^/URDU /'
+    launch --es debug_open editor; sleep 7; launch --ez debug_close_ideas true; sleep 1; launch --ei debug_seek 1500; shot u05_${V}_editor 3
+    if [ $V = urdu_music ]; then
+      # The sound that is in the video now, to be measured below.
+      adb exec-out "run-as $PKG sh -c 'cat \$(ls -t files/projects/*/source.mp4 | head -1)'" > urdu_clean.mp4 2>/dev/null
+      for S in urdu urdu_music urdu_clean; do echo "URDU sound $S: $(ffmpeg -hide_banner -i $S.mp4 -af volumedetect -f null - 2>&1 | grep -o 'm[a-z]*_volume: .*' | tr '\n' ' ')"; done
+    fi
+    launch --es debug_language auto --es debug_tab home; sleep 2
+  done
+fi
 if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = pictures ] || [ "$ONLY" = open ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
   if [ "$ONLY" = titles ]; then
@@ -831,7 +864,7 @@ if [ -f "$PREVIEW_APK" ]; then
     timeout 20 adb logcat -d -s EdioBackdrop:* | grep EdioBackdrop | tail -12 | cut -c1-240 | sed 's/^/PREVIEW /'; shot 96b_preview_background 3
   fi
   # The music remover: its engine is the part of the app that broke in the shrunk build only.
-  MUSIC=music.mp4; [ "$ONLY" = long ] && MUSIC=long_music.mp4
+  MUSIC=music.mp4; [ "$ONLY" = long ] && MUSIC=long_music.mp4; [ "$ONLY" = urdu ] && MUSIC=urdu_music.mp4
   if [ -f $MUSIC ]; then
     adb push $MUSIC /sdcard/Movies/withmusic.mp4 >/dev/null
     adb shell content call --uri content://media --method scan_file --arg /sdcard/Movies/withmusic.mp4 >/dev/null 2>&1 || true; sleep 2

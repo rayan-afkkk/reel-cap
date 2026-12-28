@@ -176,6 +176,9 @@ class MainActivity : ComponentActivity() {
             if (onboardingDone) settings.setOnboardingDone(true)
             if (model != null) settings.setModel(model)
         }
+        intent.getStringExtra("debug_language")?.let { l ->
+            com.reelcap.app.data.Language.entries.firstOrNull { it.name.equals(l, true) }?.let { lifecycleScope.launch { settings.setLanguage(it) } }
+        }
         if (intent.getBooleanExtra("debug_unlock", false)) entitlements.debugUnlock()
         // "open" shows the plans, "limit" as when the week's free videos are used up.
         intent.getStringExtra("debug_paywall")?.let { DebugNav.paywall.value = it }
