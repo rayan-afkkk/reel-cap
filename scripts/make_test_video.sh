@@ -35,6 +35,9 @@ DIR=$(dirname "$OUT")
 ffmpeg -y -loglevel error -f lavfi -i "gradients=s=1080x1920:c0=0x0f4c5c:c1=0xc6ff3d:c2=0x1a1411:n=3:speed=0.03:r=30" -t 4 \
   -c:v libx264 -pix_fmt yuv420p -preset veryfast "$DIR/broll.mp4"
 ffmpeg -y -loglevel error -f lavfi -i "gradients=s=1600x1200:c0=0xffd23d:c1=0xff6a3d:c2=0x3dd6ff:n=3:type=radial" -frames:v 1 "$DIR/photo.jpg"
+# A white logo cut out of nothing, and a red picture for behind the speaker.
+ffmpeg -y -loglevel error -f lavfi -i "nullsrc=s=600x240,format=rgba,geq=r=255:g=255:b=255:a='if(lt(hypot(X-120,Y-120),100)+between(X,260,580)*between(Y,75,165),255,0)'" -frames:v 1 "$DIR/logo.png"
+ffmpeg -y -loglevel error -f lavfi -i "gradients=s=1080x1920:c0=0xff5a4d:c1=0xb3121d:c2=0x5e0610:n=3:type=radial:x0=540:y0=700:x1=1080:y1=1900" -frames:v 1 "$DIR/red.jpg"
 echo "made b-roll samples"
 
 # The same speaker talking over background music: Edio must refuse it.

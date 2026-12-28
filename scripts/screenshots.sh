@@ -85,10 +85,11 @@ print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["end
 # ONLY=scenes: just the full-screen scenes, in the editor and in an exported file, then the shrunk build.
 # ONLY=titles: just the words above the speaker, in the editor, the chat and an exported file, then the shrunk build.
 # ONLY=editor: every tool in the editor, used and checked in the saved project, then the screens around it and an export.
+# ONLY=pictures: logos and photos on the video, new backgrounds behind the speaker, both also through the chat, then an export.
 # ONLY=open: opens the editor again and again and says how often its preview came up black.
 # ONLY=long: a 2 minute video in the editor and exported, then with music through the shrunk build's music remover.
 ONLY=${ONLY:-}
-if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = open ]; then
+if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = pictures ] || [ "$ONLY" = open ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
   if [ "$ONLY" = titles ]; then
     # How videos are edited: the choice in Settings.
@@ -335,6 +336,61 @@ print("EDITS", sys.argv[1], "| clips", len(k), "length", sum(int((s["endMs"] - s
     ffmpeg -loglevel error -y -i "$MP4" -vf "fps=1,scale=270:-2,tile=10x5" -frames:v 1 "$OUT/e25_export_frames.png" && echo "shot e25_export_frames"
   else echo "EXPORT no file found"; fi
   timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -40 | sed 's/^/ERRLOG /' || true
+fi
+if [ "$ONLY" = pictures ]; then
+  for f in logo.png photo.jpg red.jpg; do adb push $f /data/local/tmp/$f >/dev/null; adb shell chmod 644 /data/local/tmp/$f; adb shell "run-as $PKG cp /data/local/tmp/$f files/inbox/$f"; done
+  IN="file:///data/user/0/$PKG/files/inbox"
+  tool() { launch --es debug_panel "$1"; }
+  closetool() { launch --es debug_panel none; sleep 1; launch --es debug_clear 1; sleep 0.6; }
+  pic() { launch --es debug_picture "'$1'"; }
+  # Until the new background is in the video, or it failed.
+  backdrop() {
+    local t0; t0=$(date +%s)
+    for _ in $(seq 1 120); do timeout 20 adb logcat -d -s EdioBackdrop:* | grep -q "EdioBackdrop" && break; sleep 2; done
+    echo "BACKDROP $1 after $(($(date +%s) - t0))s: $(timeout 20 adb logcat -d -s EdioBackdrop:* | grep EdioBackdrop | tail -3 | cut -c1-260)"
+  }
+  layers() { sleep 1.2; project_json | python3 -c '
+import sys, json
+p = json.load(sys.stdin)
+print("PICTURES", sys.argv[1], "| background", p.get("backdrop"), "| given", [(x["width"], x["height"], x.get("seeThrough", False)) for x in p.get("pictures", [])],
+  "| on it", [(g.get("design", 0), g["atMs"], g["durationMs"], g.get("always", False), round(g.get("x", -1), 2), round(g.get("y", -1), 2), g.get("scale", 1)) for g in p["graphics"] if g["type"] == "IMAGE"])' "$1" || true; }
+  launch --es debug_clear 1; launch --ei debug_seek 1200; sleep 2; shot i00_before 1
+  # The background, by hand: removed (with the one-time setup), a colour, blurred, a picture, and back.
+  tool Background; shot i01_background 3; clear_log; tap_text "Removed"; shot i01b_setting_up 2.5; backdrop removed; shot i01c_removed_panel 2; closetool; shot i02_removed 2; layers removed
+  clear_log; pic red; sleep 1.5; shot i03_pill 0; backdrop red; shot i03b_red 3
+  clear_log; pic blur; backdrop blur; shot i04_blurred 3
+  clear_log; pic "back $IN/photo.jpg"; backdrop picture; shot i05_picture 3; layers "picture behind"
+  launch --ei debug_seek 6200; shot i05b_picture_later 2.5
+  frames_start; tap_text "Play"; sleep 5; frames "playing with a new background"; shot i05c_playing 0; tap_text "Pause"; sleep 1
+  tool Background; shot i05d_panel 2.5; tap_text "Original"; shot i05e_original 2; layers original; tap_text "Undo"; shot i05f_undone 2; layers "undone"; closetool
+  clear_log; pic original; sleep 2
+  # A logo and a photo, by hand.
+  tool Pictures; shot i06_pictures 2.5; closetool
+  pic "add $IN/logo.png"; shot i07_logo 3; tool Pictures; shot i07b_logo_panel 2.5; tap_text "Top left"; shot i07c_top_left 1.5; layers logo; closetool
+  launch --ei debug_seek 4000; sleep 1.5; pic "add $IN/photo.jpg"; shot i08_photo 3; tool Pictures; shot i08b_photo_panel 2.5
+  tap_text "Circle"; shot i08c_circle 1.5; tap_text "Full frame"; shot i08d_full 1.5; tap_text "Rounded"; sleep 1; tap_text "Whole video"; shot i08e_whole 1.5; tap_text "Whole video"; layers photo; closetool
+  # Drag the photo itself with a finger.
+  launch --ei debug_seek 5000; sleep 1.5; adb shell input swipe $((W / 2)) $((H * 28 / 100)) $((W * 60 / 100)) $((H * 22 / 100)) 500; shot i09_dragged 1.5; layers dragged; launch --es debug_clear 1; shot i09b_timeline 1
+  tool Pictures; shot i09c_all 2.5; launch --ez debug_dark true; shot i09d_dark 2; tool Background; shot i09e_dark_background 2.5; launch --ez debug_dark false; closetool
+  # Through the chat: it asks for the picture, gets it, and does the rest by itself.
+  ask() { launch --es debug_chat "'$1'"; for _ in $(seq 1 14); do sleep 4; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "Thinking\|Reading\|Working" || break; done; }
+  ask "Remove my background"; shot i10_chat_remove 1; layers "chat remove"; clear_log
+  ask "Now make the background a red image"; shot i11_chat_asks 1; layers "chat asks"
+  clear_log; pic "give $IN/red.jpg"; shot i12_chat_given 2.5; backdrop "chat picture"; shot i12b_chat_done 2; back; launch --ei debug_seek 1200; shot i12c_editor 3; layers "chat gave"
+  launch --es debug_panel Chat; sleep 2; pic "attach $IN/logo.png"; shot i13_attached 3; ask "Keep my logo in the bottom left for the whole video, small"; shot i13b_chat_logo 1; back; shot i13c_editor 2; layers "chat logo"
+  launch --es debug_panel Chat; sleep 2; pic "attach $IN/photo.jpg"; sleep 2; ask "Show this when I say add bold captions"; shot i14_chat_photo 1; back; sleep 1; layers "chat photo"
+  AT=$(project_json | python3 -c 'import sys, json; g = [x for x in json.load(sys.stdin)["graphics"] if x["type"] == "IMAGE" and not x.get("always")]; print(g[-1]["atMs"] if g else 0)' || echo 0)
+  launch --ei debug_seek $((AT + 900)); shot i14b_editor 3
+  launch --ez debug_dark true; launch --es debug_panel Chat; shot i15_dark_chat 3; back; launch --ez debug_dark false; sleep 1
+  launch --es debug_open export; sleep 5; tap_text "Export video" || tap $((W / 2)) $((H - NAV - $(dp 40)))
+  for _ in $(seq 1 80); do project_json | grep -q '"status":"EXPORTED"' && { echo "export done"; break; }; sleep 4; done
+  shot i16_export 2; mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
+  MP4=$(find export -name '*.mp4' | head -1)
+  if [ -n "$MP4" ]; then
+    ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate,duration:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
+    ffmpeg -loglevel error -y -i "$MP4" -vf "fps=1/2,scale=360:-2,tile=6x2" -frames:v 1 "$OUT/i17_export_frames.png" && echo "shot i17_export_frames"
+  else echo "EXPORT no file found"; fi
+  timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -30 | sed 's/^/ERRLOG /' || true
 fi
 # ONLY=long: a 2 minute 1080p video in the editor, first playing the video itself, then its light copy, then an export.
 if [ "$ONLY" = long ]; then
@@ -769,6 +825,10 @@ if [ -f "$PREVIEW_APK" ]; then
     shot 94_preview_processing 0
     pstart --es debug_open editor; shot 95_preview_editor 8
     pstart --ez debug_close_ideas true; sleep 1; pstart --es debug_panel Style; shot 96_preview_style 3
+    # The person finder is native code called from Kotlin, like the music remover.
+    pstart --es debug_panel none; sleep 1; pstart --es debug_picture studio
+    for _ in $(seq 1 100); do timeout 20 adb logcat -d -s EdioBackdrop:* | grep -q "EdioBackdrop" && break; sleep 3; done
+    timeout 20 adb logcat -d -s EdioBackdrop:* | grep EdioBackdrop | tail -12 | cut -c1-240 | sed 's/^/PREVIEW /'; shot 96b_preview_background 3
   fi
   # The music remover: its engine is the part of the app that broke in the shrunk build only.
   MUSIC=music.mp4; [ "$ONLY" = long ] && MUSIC=long_music.mp4
