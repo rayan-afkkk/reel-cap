@@ -160,7 +160,7 @@ object ViralMotion {
         "dinero", "dinheiro", "segredo", "jamais", "gratuit", "argent", "rahasia", "uang",
     )
     private val NUMBER_TAIL = setOf(
-        "hundred", "thousand", "million", "billion", "k", "dollars", "dollar", "bucks", "percent", "%", "rupees", "lakh",
+        "hundred", "thousand", "million", "billion", "k", "dollars", "dollar", "bucks", "percent", "%", "rupees", "rupay", "lakh",
         "crore", "hazar", "hazaar", "mil", "millones", "reais", "euros", "pounds", "times", "x",
     )
     private val NUMBER_WORDS = setOf(

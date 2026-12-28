@@ -38,6 +38,14 @@ class UrduRomanTest {
         assertEquals("A I tools", write("اے آئی ٹولز"))
     }
 
+    /** The pop-ups and big titles find numbers and money by these spellings. */
+    @Test
+    fun numbersAreSpelledTheWayThePopUpsLookForThem() {
+        assertEquals("Ek do teen char paanch das bees pachas sau", write("ایک دو تین چار پانچ دس بیس پچاس سو"))
+        assertEquals("Pachas hazaar rupay, do lakh, teen crore", write("پچاس ہزار روپے، دو لاکھ، تین کروڑ"))
+        assertEquals("Pehla doosra teesra kabhi galti sach", write("پہلا دوسرا تیسرا کبھی غلطی سچ"))
+    }
+
     @Test
     fun numbersAndEnglishStayAsTheyAre() {
         assertEquals("Sirf 25 din, 3.5% aur AI", write("صرف ۲۵ دن، ۳٫۵٪ اور AI"))

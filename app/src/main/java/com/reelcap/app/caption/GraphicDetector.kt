@@ -41,7 +41,7 @@ object GraphicDetector {
         "people", "dollars", "rupees", "days", "months", "years", "hours", "videos", "posts", "kg", "pounds",
     )
     private val callouts = setOf("secret", "mistake", "mistakes", "warning", "truth", "hack", "important", "never", "stop", "biggest", "warning")
-    private val currencyWords = mapOf("dollars" to "$", "dollar" to "$", "bucks" to "$", "usd" to "$", "rupees" to "Rs ", "rs" to "Rs ", "pkr" to "Rs ", "inr" to "₹", "euros" to "€", "pounds" to "£")
+    private val currencyWords = mapOf("dollars" to "$", "dollar" to "$", "bucks" to "$", "usd" to "$", "rupees" to "Rs ", "rupee" to "Rs ", "rupay" to "Rs ", "rupaye" to "Rs ", "rupaya" to "Rs ", "rs" to "Rs ", "pkr" to "Rs ", "inr" to "₹", "euros" to "€", "pounds" to "£")
 
     internal data class Num(val start: Int, val end: Int, val value: Double, val percent: Boolean, val prefix: String, val suffix: String)
 
@@ -102,7 +102,7 @@ object GraphicDetector {
             val sc = scales[w]
             when {
                 sc != null && sc >= 1000 && digit != null && w.length > 1 -> { value *= sc; j = k; if (w == "grand" && prefix.isEmpty()) prefix = "$" }
-                w == "percent" || w == "per" && k + 1 < words.size && clean(words[k + 1].text) == "cent" -> { percent = true; j = if (w == "per") k + 1 else k }
+                w == "percent" || w == "feesad" || w == "per" && k + 1 < words.size && clean(words[k + 1].text) == "cent" -> { percent = true; j = if (w == "per") k + 1 else k }
                 currencyWords.containsKey(w) && prefix.isEmpty() -> { prefix = currencyWords.getValue(w); j = k }
                 else -> break
             }

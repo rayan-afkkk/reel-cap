@@ -82,7 +82,7 @@ class Captioner @Inject constructor(
         val model = WhisperModel.SMALL
         if (models.isReady(model)) return models.file(model)
         if (memory() < LEAST_MEMORY || !online()) return null
-        status("One-time setup for ${if (code == "ur") "Urdu" else "Hindi"} captions")
+        status("One-time setup for ${if (code == "ur") "Urdu" else "Hindi"} captions, ${model.sizeLabel}")
         return coroutineScope {
             val ready = async { runCatching { models.awaitReady(model) } }
             var seen = -1L

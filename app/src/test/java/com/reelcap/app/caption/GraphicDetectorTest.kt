@@ -293,4 +293,12 @@ class GraphicDetectorTest {
         assertEquals("Renting | Buying", g.first { it.type == GraphicType.COMPARE }.label)
         assertTrue(g.any { it.type == GraphicType.CTA && it.label == "Follow for more" })
     }
+
+    @Test
+    fun moneyInRomanUrduIsMoney() {
+        fun num(text: String) = GraphicDetector.numberAt(text.split(' ').mapIndexed { i, t -> w(t, i * 300L, i * 300L + 280) }, 0)!!
+        num("pachas hazaar rupay kamaye").let { assertEquals("Rs ", it.prefix); assertEquals(50_000.0, it.value, 0.0) }
+        num("50 hazaar rupay").let { assertEquals("Rs ", it.prefix); assertEquals(50_000.0, it.value, 0.0) }
+        assertTrue(num("80 feesad log").percent)
+    }
 }

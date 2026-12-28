@@ -575,6 +575,7 @@
 ارادہ	irada
 ارادی	iraadi
 ارادے	irade
+ارب	arab
 اربعہ	arbaa
 اربن	arban
 اربیل	arbil
@@ -5395,6 +5396,7 @@
 دکھڑے	dakhrhe
 دکھی	dukhi
 دگرگوں	dagargoo
+دگنا	dugna
 دھائی	duhaai
 دھاتوں	dhaton
 دھاتیں	dhatein
@@ -8970,7 +8972,8 @@
 لاک	lock
 لاکر	lakar
 لاکو	lako
-لاکھ	laakh
+لاکھ	lakh
+لاکھوں	lakhon
 لاکھڑا	lakhrha
 لاکے	laake
 لاگ	log
@@ -12676,7 +12679,7 @@
 پٹیل	patel
 پٹے	pite
 پچائی	pachai
-پچاس	pachaas
+پچاس	pachas
 پچاسی	pichyasi
 پچک	pichak
 پچکے	pechke
@@ -13123,7 +13126,7 @@
 چادر	chadar
 چادروں	chadoron
 چادری	chaadri
-چار	chaar
+چار	char
 چارج	charge
 چارجنگ	charging
 چاردیواری	chaardewaari
@@ -15380,7 +15383,7 @@
 گمنامی	ghumnami
 گن	gun
 گنئے	giniye
-گنا	gina
+گنا	guna
 گناہوں	gunaaho
 گنت	ginat
 گنتا	ginta
