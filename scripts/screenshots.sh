@@ -506,6 +506,27 @@ if [[ "$ONLY" == odd* ]]; then
     fi
   done
 fi
+# ONLY=odd1 goes on: a project from before videos were checked, with one inside that doesn't play. Opening it has to fix it,
+# and so has exporting it straight away.
+if [ "$ONLY" = odd1 ] && project_json </dev/null | grep -q '"stage":"READY"'; then
+  adb push odd/hdr.mp4 /data/local/tmp/odd.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/odd.mp4
+  spoil() {
+    adb shell am force-stop $PKG; sleep 1; adb shell "rm -rf /sdcard/Movies/Edio"
+    adb shell "run-as $PKG sh -c 'rm -rf cache/preview; for d in files/projects/*/; do cp /data/local/tmp/odd.mp4 \$d/source.mp4; done; sed -i s/EXPORTED/DRAFT/ files/projects/*/project.json'"
+    clear_log; launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 5
+  }
+  heal_log() { timeout 20 adb logcat -d -s EdioPlayer:* EdioVideo:* ReelCapExport:* | grep -E "EdioVideo: [A-Zcw]|Preview stopped|EdioPlayer: plays|copy of|Export failed" | grep -vE "\sat " | cut -c1-260 | tail -24 | sed "s/^/ODDLOG heal $1: /"; }
+  spoil; launch --es debug_open editor; T0=$(date +%s); shot odd_heal_a_opening 6
+  for _ in $(seq 1 40); do timeout 20 adb logcat -d -s EdioVideo:* | grep -q "it plays now" && { echo "ODD heal: fixed in the editor after $(($(date +%s) - T0))s"; break; }; sleep 3; done
+  shot odd_heal_b_fixed 1; sleep 4; tap_text "Play"; shot odd_heal_c_plays 5; heal_log editor
+  spoil; launch --es debug_open export; sleep 5; tap_text "Export video"; T0=$(date +%s); shot odd_heal_d_exporting 6
+  for _ in $(seq 1 60); do
+    project_json </dev/null | grep -q '"status":"EXPORTED"' && { echo "ODD heal: exported after $(($(date +%s) - T0))s"; break; }
+    timeout 20 adb logcat -d -s ReelCapExport:* | grep -q "Export failed" && { echo "ODD heal: EXPORT FAILED"; break; }
+    sleep 4
+  done
+  shot odd_heal_e_exported 2; heal_log export
+fi
 # ONLY=home: the tabs, on the free plan and with everything on, then the usage page.
 if [ "$ONLY" = home ]; then
   month=$(adb shell date +%Y-%m | tr -d '\r')
