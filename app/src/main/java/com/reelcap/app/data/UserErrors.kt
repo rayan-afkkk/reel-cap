@@ -8,6 +8,12 @@ class UserFacingException(message: String, cause: Throwable? = null) : Exception
 
 /** Turns exceptions into short messages a person can act on, instead of raw system text. */
 object UserErrors {
+    const val NOT_A_VIDEO = "This file isn't a video Edio can read. Try a different video."
+    const val CANT_PLAY = "Your phone can't play this kind of video, so Edio can't edit it. Save it as a normal MP4 (1080p) in your camera or gallery app, then pick that one."
+
+    /** Trying the same video again can't help with these: only another video can. */
+    val needsAnotherVideo = setOf(NOT_A_VIDEO, CANT_PLAY)
+
     fun message(e: Throwable, fallback: String): String = when {
         e is UserFacingException -> e.message ?: fallback
         isNoSpace(e) -> "Your phone is out of storage. Free up some space and try again."

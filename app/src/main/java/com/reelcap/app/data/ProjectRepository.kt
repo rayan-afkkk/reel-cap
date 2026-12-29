@@ -342,7 +342,7 @@ class ProjectRepository @Inject constructor(
             try {
                 retriever.setDataSource(target.absolutePath)
             } catch (e: RuntimeException) {
-                throw UserFacingException("This file isn't a video Edio can read. Try a different video.", e)
+                throw UserFacingException(UserErrors.NOT_A_VIDEO, e)
             }
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
@@ -354,7 +354,7 @@ class ProjectRepository @Inject constructor(
                     thumbFile(id).outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
                 }
             }
-            if (duration <= 0 || w <= 0 || h <= 0) throw UserFacingException("This file isn't a video Edio can read. Try a different video.")
+            if (duration <= 0 || w <= 0 || h <= 0) throw UserFacingException(UserErrors.NOT_A_VIDEO)
             // Onto the latest version: the language or template may have been changed while the video was copying.
             update(id) { it.copy(durationMs = duration, width = w, height = h, rotation = rot, sizeBytes = target.length()).withDerived() }
                 ?: throw UserFacingException("This project was deleted.")

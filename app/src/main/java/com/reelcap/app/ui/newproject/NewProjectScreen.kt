@@ -107,6 +107,8 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
     val hasThumb = project != null && project.durationMs > 0
     val musicBlocked = state.failed && project?.musicBlocked == true && !state.removing
     val stillMusic = project?.musicRemoved == true
+    // Nothing on this screen helps a video that the phone can't read: only another one does.
+    val unreadable = state.failed && !state.removing && project?.errorMessage in com.reelcap.app.data.UserErrors.needsAnotherVideo
     val canRemove = com.reelcap.app.update.Live.config.collectAsStateWithLifecycle().value.flags.musicRemoval
     // Taking the music out can work now, or could the last time and stopped half-way.
     val offerRemoval = (canRemove && !stillMusic) || state.removeError != null
@@ -146,6 +148,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                         state.done -> "Ready to edit"
                         state.removing -> "Removing the music"
                         musicBlocked -> if (stillMusic) "Music can still be heard" else "Music found in this video"
+                        unreadable -> "This video won't open"
                         state.failed -> "That didn't work"
                         else -> "Making your reel"
                     },
@@ -171,10 +174,10 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                     RCProgressBar(if (state.removing) state.removeProgress else state.progress, Modifier.width(210.dp))
                 }
                 VSpacer(8.dp)
-                AnimatedVisibility(state.loaded && !state.done && state.modelState !is ModelState.Ready, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                AnimatedVisibility(state.loaded && !state.done && !unreadable && state.modelState !is ModelState.Ready, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     ModelDownloadCard(state.model, state.modelState, state.modelPicked, vm::selectModel, vm::downloadModel)
                 }
-                if (project != null && !musicBlocked) Column(Modifier.padding(horizontal = 18.dp)) {
+                if (project != null && !musicBlocked && !unreadable) Column(Modifier.padding(horizontal = 18.dp)) {
                     SectionTitle("How it's edited")
                     Group {
                         if (EditStyle.starts.size > 1) {
@@ -205,6 +208,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                         }
                         PrimaryButton("Pick another video", pickAnother, kind = if (offerRemoval) ButtonKind.Surface else ButtonKind.Accent, icon = Lucide.FolderOpen)
                     }
+                    unreadable -> PrimaryButton("Pick another video", pickAnother, icon = Lucide.FolderOpen)
                     state.failed && !state.removing -> PrimaryButton("Try again", vm::retry, icon = Lucide.RefreshCw)
                     else -> Text(
                         if (state.removing) "This runs on your phone. Your captions start right after." else "You can use other apps. We'll tell you when it's ready.",

@@ -93,7 +93,7 @@ class VideoRepair @Inject constructor(
             plain.delete()
         }
         Analytics.event("video_unplayable", why)
-        throw UserFacingException("Your phone can't play this kind of video, so Edio can't edit it. Save it as a normal MP4 (1080p) in your camera or gallery app, then pick that one.")
+        throw UserFacingException(UserErrors.CANT_PLAY)
     }
 
     /** Why [video] can't be played from the middle, or null when it can (or when there was no answer in time). */
