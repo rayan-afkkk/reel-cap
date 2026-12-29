@@ -85,8 +85,8 @@ class ProjectsViewModel @Inject constructor(
     }
 
     private suspend fun remove(id: String) {
-        // A video stopped for its music never got captions, so it doesn't cost a free one.
-        repo.load(id)?.let { if (it.stage == Stage.FAILED && it.musicBlocked) freeQuota.giveBack(it.createdAt) }
+        // A video stopped for its music, or one this phone can't read, never got captions, so it doesn't cost a free one.
+        repo.load(id)?.let { if (it.neverMade) freeQuota.giveBack(it.createdAt) }
         stopWork(id)
         repo.delete(id)
     }

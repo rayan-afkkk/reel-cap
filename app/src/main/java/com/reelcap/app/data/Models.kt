@@ -767,6 +767,9 @@ data class Project(
             .filterNot { c -> removed.any { (c.startMs + c.endMs) / 2 in it } }
     }
 
+    /** It never became anything to edit (music in it, or a video this phone can't read): it shouldn't cost a free video. */
+    val neverMade: Boolean get() = stage == Stage.FAILED && (musicBlocked || (words.isEmpty() && groups.isEmpty()))
+
     val displayWidth: Int get() = if (rotation % 180 == 0) width else height
     val displayHeight: Int get() = if (rotation % 180 == 0) height else width
     val isLandscape: Boolean get() = displayWidth > displayHeight && displayHeight > 0

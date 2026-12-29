@@ -69,12 +69,16 @@ internal fun frameRateOf(file: File): Float {
 
 class ExportFailure(message: String, cause: Throwable? = null) : Exception(message, cause)
 
+/** The finished reel in the gallery. [resolution] is lower than asked when the phone couldn't make that. */
+data class Exported(val uri: Uri, val resolution: Resolution)
+
 @Singleton
 class ExportPipeline @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repo: ProjectRepository,
     private val fonts: CaptionFonts,
     private val backdrops: Backdrops,
+    private val repair: VideoRepair,
 ) {
 
     /** Output frame size for a project at [resolution]. Always even. */
@@ -98,10 +102,10 @@ class ExportPipeline @Inject constructor(
     }
 
     /**
-     * Renders [p] to an MP4 and saves it to Movies/ReelCap. Returns the MediaStore uri.
-     * Falls back to 1080p once if the device encoder refuses the requested size.
+     * Renders [p] to an MP4 and saves it to Movies/Edio. What a phone can't do gets another try in a way it can: a video
+     * that won't open is read another way or repaired, and a size its encoder refuses becomes the next smaller one.
      */
-    suspend fun export(p: Project, onProgress: (Float) -> Unit): Uri {
+    suspend fun export(p: Project, onProgress: (Float) -> Unit): Exported {
         // A new background that is still being made comes first, as the longer half of the wait.
         val before = if (backdrops.isMissing(p)) 0.6f else 0f
         if (before > 0f) try {
@@ -112,7 +116,7 @@ class ExportPipeline @Inject constructor(
         return backdrops.pausedFor { exportNow(p) { onProgress(before + it * (1 - before)) } }
     }
 
-    private suspend fun exportNow(p: Project, onProgress: (Float) -> Unit): Uri {
+    private suspend fun exportNow(p: Project, onProgress: (Float) -> Unit): Exported {
         // The reel is written to the cache, then copied to the gallery: it needs room twice.
         val need = estimateBytes(p, p.export.resolution, p.export.fps, p.audio.keepOriginal) * 2 + 64L * 1024 * 1024
         val free = runCatching { context.cacheDir.usableSpace }.getOrDefault(Long.MAX_VALUE)
@@ -121,22 +125,40 @@ class ExportPipeline @Inject constructor(
         }
         val out = File(context.cacheDir, "export/${p.id}.mp4").apply { parentFile?.mkdirs(); delete() }
         try {
-            try {
-                render(p, p.export.resolution, out, onProgress)
-            } catch (e: ExportException) {
-                if (p.export.resolution == Resolution.P2160 && e.errorCode in ENCODER_ERRORS) {
-                    out.delete()
-                    render(p, Resolution.P1080, out, onProgress)
-                } else throw e
+            var now = p
+            var size = p.export.resolution
+            var repaired = false
+            while (true) {
+                try {
+                    openAnyWay(context, repo.videoFile(now)) { way ->
+                        out.delete()
+                        render(now, size, way, out, onProgress)
+                    }
+                    break
+                } catch (e: ExportException) {
+                    android.util.Log.w("ReelCapExport", "${size.label}: ${e.errorCodeName}", e)
+                    val smaller = if (e.errorCode in ENCODER_ERRORS) Resolution.entries.lastOrNull { it.shortSide < size.shortSide } else null
+                    when {
+                        smaller != null -> size = smaller
+                        !repaired && !e.isAboutWriting && repair.fix(p.id) -> {
+                            repaired = true
+                            repo.load(p.id)?.let { now = p.copy(width = it.width, height = it.height, rotation = it.rotation, sizeBytes = it.sizeBytes) }
+                        }
+                        else -> throw e
+                    }
+                }
             }
             onProgress(1f)
-            return withContext(Dispatchers.IO) { publish(out, p.name) }
+            return Exported(withContext(Dispatchers.IO) { publish(out, p.name) }, size)
+        } catch (e: com.reelcap.app.data.UserFacingException) {
+            throw ExportFailure(e.message ?: "Export failed.", e)
         } catch (e: ExportException) {
             android.util.Log.e("ReelCapExport", "Export failed: ${e.errorCodeName}", e)
             var root: Throwable = e
             while (root.cause != null && root.cause !== root) root = root.cause!!
             val detail = if (com.reelcap.app.BuildConfig.TEST_TOOLS) "\n\n[debug] ${root.javaClass.simpleName}: ${root.message}" else ""
-            throw ExportFailure(friendly(e) + detail, e)
+            // The number says which step stopped, for when someone sends a picture of this.
+            throw ExportFailure("${friendly(e)} (Code ${e.errorCode})$detail", e)
         } finally {
             out.delete()
             sfxFile(p).delete()
@@ -202,7 +224,7 @@ class ExportPipeline @Inject constructor(
         return runCatching { com.reelcap.app.audio.AudioDecoder.decode(file, rate) }.getOrDefault(FloatArray(0))
     }
 
-    private suspend fun render(p: Project, resolution: Resolution, out: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.Main) {
+    private suspend fun render(p: Project, resolution: Resolution, way: Opening, out: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.Main) {
         // Sound effects are mixed into a copy of the source first; without any, the source is used as is.
         val sourceFile = if (p.sfx.isNotEmpty()) mixSounds(p) else repo.videoFile(p)
         val source = Uri.fromFile(sourceFile)
@@ -335,6 +357,8 @@ class ExportPipeline @Inject constructor(
         }
         val composition = Composition.Builder(EditedMediaItemSequence(sequence))
             .setEffects(androidx.media3.transformer.Effects(emptyList(), video))
+            // An HDR video becomes a normal one: captions and colours can't be drawn onto HDR, and the export stopped there.
+            .setHdrMode(way.hdr)
             .apply { if (cards && withSound) experimentalSetForceAudioTrack(true) }
             .build()
 
@@ -345,7 +369,7 @@ class ExportPipeline @Inject constructor(
 
         val done = CompletableDeferred<Unit>()
         val transformer = Transformer.Builder(context)
-            .withAnyDecoder(context)
+            .withAnyDecoder(context, way.software)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(encoderFactory)

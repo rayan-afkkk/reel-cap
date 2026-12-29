@@ -31,12 +31,19 @@ import java.io.File
  */
 internal suspend fun rewriteVideo(
     context: Context, source: File, out: File, effects: List<Effect>, bitrate: Int, keyFrameEveryS: Float, onProgress: (Float) -> Unit,
+) = openAnyWay(context, source) { way ->
+    out.delete()
+    rewriteVideo(context, source, out, effects, bitrate, keyFrameEveryS, way, onProgress)
+}
+
+private suspend fun rewriteVideo(
+    context: Context, source: File, out: File, effects: List<Effect>, bitrate: Int, keyFrameEveryS: Float, way: Opening, onProgress: (Float) -> Unit,
 ) = withContext(Dispatchers.Main) {
     val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
         .setEffects(androidx.media3.transformer.Effects(emptyList(), effects))
         .build()
     val composition = Composition.Builder(EditedMediaItemSequence(listOf(item)))
-        .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+        .setHdrMode(way.hdr)
         .build()
     val encoders = DefaultEncoderFactory.Builder(context)
         .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(bitrate).setiFrameIntervalSeconds(keyFrameEveryS).build())
@@ -44,7 +51,7 @@ internal suspend fun rewriteVideo(
         .build()
     val done = CompletableDeferred<Unit>()
     val transformer = Transformer.Builder(context)
-        .withAnyDecoder(context)
+        .withAnyDecoder(context, way.software)
         .setVideoMimeType(MimeTypes.VIDEO_H264)
         .setAudioMimeType(MimeTypes.AUDIO_AAC)
         .setEncoderFactory(encoders)

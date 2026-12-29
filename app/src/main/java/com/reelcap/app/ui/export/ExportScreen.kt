@@ -129,7 +129,7 @@ fun ExportScreen(onBack: () -> Unit, onHome: () -> Unit, vm: ExportViewModel = h
         ) { screen ->
             when (screen) {
                 1 -> Rendering((phase as? ExportPhase.Rendering)?.progress ?: 1f, state, picture) { confirmCancel = true }
-                2 -> Done((phase as? ExportPhase.Done)?.uri, state, picture, onHome)
+                2 -> Done((phase as? ExportPhase.Done)?.uri, (phase as? ExportPhase.Done)?.smaller, state, picture, onHome)
                 else -> Setup(state, picture, vm, onBack)
             }
         }
@@ -267,7 +267,7 @@ private fun stageLabel(p: Float) = when {
 }
 
 @Composable
-private fun Done(uri: Uri?, state: ExportUiState, picture: Any?, onHome: () -> Unit) {
+private fun Done(uri: Uri?, smaller: Resolution?, state: ExportUiState, picture: Any?, onHome: () -> Unit) {
     val context = LocalContext.current
     val haptic = rememberHaptic()
     val pop = remember { Animatable(0f) }
@@ -295,7 +295,8 @@ private fun Done(uri: Uri?, state: ExportUiState, picture: Any?, onHome: () -> U
         VSpacer(24.dp)
         Text("Your reel is ready", style = RCType.OnboardTitle.copy(fontSize = 28.sp, lineHeight = 32.sp), textAlign = TextAlign.Center)
         VSpacer(6.dp)
-        Text("Saved to Movies/Edio in your gallery.", style = RCType.OnboardBody.copy(fontSize = 15.5.sp, lineHeight = 21.sp), textAlign = TextAlign.Center)
+        val note = if (smaller == null) "" else "\nYour phone couldn't make ${state.project?.export?.resolution?.label ?: "that quality"}, so it's ${smaller.label}."
+        Text("Saved to Movies/Edio in your gallery.$note", style = RCType.OnboardBody.copy(fontSize = 15.5.sp, lineHeight = 21.sp), textAlign = TextAlign.Center)
         Box(Modifier.weight(1f))
         if (uri != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

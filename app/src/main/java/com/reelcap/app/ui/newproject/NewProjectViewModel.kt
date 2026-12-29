@@ -193,7 +193,7 @@ class NewProjectViewModel @Inject constructor(
     fun discard() {
         if (discarded) return
         discarded = true
-        state.value.project?.let { if (it.musicBlocked) freeQuota.giveBack(it.createdAt) }
+        state.value.project?.let { if (it.musicBlocked || it.neverMade) freeQuota.giveBack(it.createdAt) }
         workManager.cancelUniqueWork(ProcessingWorker.workName(id))
         workManager.cancelUniqueWork(MusicRemovalWorker.workName(id))
         appScope.launch { repo.delete(id) }

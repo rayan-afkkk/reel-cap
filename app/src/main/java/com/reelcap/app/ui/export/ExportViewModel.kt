@@ -30,7 +30,8 @@ import javax.inject.Inject
 sealed interface ExportPhase {
     data object Setup : ExportPhase
     data class Rendering(val progress: Float) : ExportPhase
-    data class Done(val uri: Uri) : ExportPhase
+    /** [smaller]: what came out instead, when the phone couldn't make the quality asked for. */
+    data class Done(val uri: Uri, val smaller: Resolution? = null) : ExportPhase
     data class Failed(val message: String) : ExportPhase
 }
 
@@ -113,12 +114,12 @@ class ExportViewModel @Inject constructor(
         job = viewModelScope.launch {
             val t0 = android.os.SystemClock.elapsedRealtime()
             try {
-                val uri = pipeline.export(p) { prog ->
+                val (uri, made) = pipeline.export(p) { prog ->
                     status.progress = prog
                     _state.update { s -> if (s.phase is ExportPhase.Rendering) s.copy(phase = ExportPhase.Rendering(prog)) else s }
                 }
                 repo.update(id) { it.copy(status = Status.EXPORTED, lastExportUri = uri.toString()) }?.let { publish(it) }
-                _state.update { it.copy(phase = ExportPhase.Done(uri)) }
+                _state.update { it.copy(phase = ExportPhase.Done(uri, made.takeIf { m -> m != p.export.resolution })) }
                 com.reelcap.app.work.ExportKeepAlive.announce(context, p.name, repo.thumbFile(id), done = true)
                 com.reelcap.app.analytics.Analytics.timing("Exporting a reel", android.os.SystemClock.elapsedRealtime() - t0)
                 com.reelcap.app.analytics.Analytics.event("export_done", p.export.resolution.label)
@@ -127,7 +128,7 @@ class ExportViewModel @Inject constructor(
                 if (job == null || job === coroutineContext[Job]) _state.update { it.copy(phase = ExportPhase.Setup) }
                 throw c
             } catch (e: ExportFailure) {
-                com.reelcap.app.analytics.Analytics.event("export_failed")
+                com.reelcap.app.analytics.Analytics.event("export_failed", (e.cause as? androidx.media3.transformer.ExportException)?.errorCodeName)
                 _state.update { it.copy(phase = ExportPhase.Failed(e.message ?: "Export failed.")) }
                 com.reelcap.app.work.ExportKeepAlive.announce(context, p.name, repo.thumbFile(id), done = false)
             } catch (t: Throwable) {

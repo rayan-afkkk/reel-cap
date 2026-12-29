@@ -59,6 +59,7 @@ class ProcessingWorker @AssistedInject constructor(
     private val captioner: com.reelcap.app.whisper.Captioner,
     private val pauses: PauseFinder,
     private val previewCopy: com.reelcap.app.render.PreviewCopy,
+    private val repair: com.reelcap.app.render.VideoRepair,
 ) : CoroutineWorker(context, params) {
 
     private val projectId = inputData.getString(KEY_PROJECT)!!
@@ -121,6 +122,9 @@ class ProcessingWorker @AssistedInject constructor(
                 }
             }
             var project = projects.importMedia(projectId) { p -> lastProgress = p * 0.4f }
+            // Before any of the work: a video that can't be played would be captioned for nothing.
+            repair.fix(projectId, onStart = { currentStatus = "Getting your video ready"; lastProgress = 0f }) { p -> lastProgress = p * 0.4f }
+            currentStatus = "Listening to your video"
             project = projects.update(projectId) { it.copy(stage = Stage.PROCESSING, errorMessage = null) } ?: return@withContext Result.failure()
             if (project.removeMusic && !project.musicRemoved) {
                 // "Remove music" from the + menu: the music comes out first, then this worker runs again.

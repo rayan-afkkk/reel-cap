@@ -121,7 +121,7 @@ class ClipAppender @Inject constructor(
             // 3. Join the two videos into one.
             val joinFrom = if (musicRemoved) 0.35f else 0.15f
             onProgress(joinFrom, "Joining the videos")
-            backdrops.pausedFor { join(repo.sourceFile(id), clip, joined, p0) { f -> onProgress(joinFrom + f * (0.6f - joinFrom), "Joining the videos") } }
+            backdrops.pausedFor { joinAnyWay(repo.sourceFile(id), clip, joined, p0) { f -> onProgress(joinFrom + f * (0.6f - joinFrom), "Joining the videos") } }
             val source = repo.sourceFile(id)
             val (newMs, w, h) = metadataOf(joined)
             val offset = p0.durationMs
@@ -204,7 +204,17 @@ class ClipAppender @Inject constructor(
         effects = p.effects.copy(follow = false),
     ).withDerived()
 
-    private suspend fun join(first: File, second: File, out: File, p: Project, onProgress: (Float) -> Unit) = withContext(Dispatchers.Main) {
+    private suspend fun joinAnyWay(first: File, second: File, out: File, p: Project, onProgress: (Float) -> Unit) = try {
+        // The clip that comes in is the one Edio doesn't know yet.
+        openAnyWay(context, if (withContext(Dispatchers.IO) { isHdr(context, first) }) first else second) { way ->
+            out.delete()
+            join(first, second, out, p, way, onProgress)
+        }
+    } catch (e: ExportException) {
+        throw UserFacingException("Couldn't join these videos. Try a different clip.", e)
+    }
+
+    private suspend fun join(first: File, second: File, out: File, p: Project, way: Opening, onProgress: (Float) -> Unit) = withContext(Dispatchers.Main) {
         // The first video's frame, upright, at most 1080 on its short side.
         var w = p.displayWidth.coerceAtLeast(2)
         var h = p.displayHeight.coerceAtLeast(2)
@@ -224,7 +234,7 @@ class ClipAppender @Inject constructor(
         )
         val composition = Composition.Builder(EditedMediaItemSequence(both))
             .experimentalSetForceAudioTrack(true)
-            .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+            .setHdrMode(way.hdr)
             .build()
         val encoders = DefaultEncoderFactory.Builder(context)
             .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate((w.toLong() * h * 30 * 0.2).toInt().coerceIn(4_000_000, 20_000_000)).build())
@@ -232,7 +242,7 @@ class ClipAppender @Inject constructor(
             .build()
         val done = CompletableDeferred<Unit>()
         val transformer = Transformer.Builder(context)
-            .withAnyDecoder(context)
+            .withAnyDecoder(context, way.software)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(encoders)
@@ -258,8 +268,6 @@ class ClipAppender @Inject constructor(
             } catch (c: CancellationException) {
                 transformer.cancel()
                 throw c
-            } catch (e: ExportException) {
-                throw UserFacingException("Couldn't join these videos. Try a different clip.", e)
             } finally {
                 poller.cancel()
             }

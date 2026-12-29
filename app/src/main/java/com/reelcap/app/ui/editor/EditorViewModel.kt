@@ -127,6 +127,7 @@ class EditorViewModel @Inject constructor(
     private val frameSaver: com.reelcap.app.render.FrameSaver,
     private val previewCopy: com.reelcap.app.render.PreviewCopy,
     private val backdrops: com.reelcap.app.render.Backdrops,
+    private val repair: com.reelcap.app.render.VideoRepair,
 ) : ViewModel() {
     val id: String = checkNotNull(savedState["id"])
 
@@ -160,6 +161,11 @@ class EditorViewModel @Inject constructor(
     private var waitingSince = 0L
 
     private var playerRetries = 0
+    /** The phone's video chip took the video and then stopped in it: the decoders in software take over. */
+    private var softDecoder = false
+    private var decoderErrors = 0
+    private var repairJob: Job? = null
+    private var repairTried = false
     /** The preview has a new surface. While paused it gets one single frame, and a phone can lose that one: it stayed
      *  black until something moved. So the first frame on a new surface is asked for a second time. */
     private var newSurface = true
@@ -170,7 +176,7 @@ class EditorViewModel @Inject constructor(
         player.seekTo(player.currentPosition + 1)
     }
 
-    val player: ExoPlayer = com.reelcap.app.render.localPlayer(context, 32)
+    val player: ExoPlayer = com.reelcap.app.render.localPlayer(context, 32) { softDecoder }
         // Other apps' sound stops while the preview plays, and the preview stops for a call or when headphones come out.
         .setAudioAttributes(
             androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA).setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -197,9 +203,17 @@ class EditorViewModel @Inject constructor(
                     _state.value.project?.let { updatePlaylist(it, editedPosition()); syncClip() }
                     return
                 }
+                // Not when another app took the video chip (4006): that passes by itself.
+                if (error.errorCode in 4000..4005 && ++decoderErrors >= 2 && !softDecoder) {
+                    softDecoder = true
+                    playerRetries = 0
+                    viewModelScope.launch { delay(100); wakePlayer() }
+                    return
+                }
                 if (playerRetries >= 3) {
                     this@EditorViewModel.pause()
-                    _message.value = "The preview stopped. Press play to try again."
+                    com.reelcap.app.analytics.Analytics.event("preview_stopped", error.errorCodeName)
+                    repairVideo(error.errorCode)
                     return
                 }
                 playerRetries++
@@ -218,6 +232,11 @@ class EditorViewModel @Inject constructor(
                 else { this@EditorViewModel.pause(); seekEdited(0) }
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = syncClip()
+            // Sound but no picture: nothing on this phone reads it, and the player doesn't call that an error.
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                val video = androidx.media3.common.C.TRACK_TYPE_VIDEO
+                if (tracks.containsType(video) && !tracks.isTypeSelected(video)) repairVideo(0)
+            }
         })
     }
 
@@ -428,6 +447,34 @@ class EditorViewModel @Inject constructor(
     fun scrub(ms: Long) {
         if (_playing.value) pause()
         seekEdited(ms)
+    }
+
+    /** The video itself won't play: it is written again in a form that does (render/VideoRepair), once. Pressing play tries as before. */
+    private fun repairVideo(code: Int) {
+        if (repairJob?.isActive == true) return
+        val stopped = "The preview stopped. Press play to try again." + if (code > 0) " (Code $code)" else ""
+        if (repairTried) { _message.value = stopped; return }
+        repairTried = true
+        repairJob = viewModelScope.launch {
+            try {
+                if (!repair.fix(id, onStart = { _message.value = "This video needs a quick fix to play. One moment." })) { _message.value = stopped; return@launch }
+                val fixed = repo.load(id) ?: return@launch
+                val p = _state.value.project ?: return@launch
+                val at = editedPosition()
+                playlistKey = null
+                softDecoder = false
+                playerRetries = 0
+                apply(p.copy(width = fixed.width, height = fixed.height, rotation = fixed.rotation, sizeBytes = fixed.sizeBytes), pushHistory = false)
+                seekEdited(at)
+                showVideoOf(p)
+                _message.value = "Fixed. Press play."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                com.reelcap.app.analytics.Analytics.error(e, "repair video")
+                _message.value = com.reelcap.app.data.UserErrors.message(e, stopped)
+            }
+        }
     }
 
     /** Gets the preview going again if it stopped on an error. */
