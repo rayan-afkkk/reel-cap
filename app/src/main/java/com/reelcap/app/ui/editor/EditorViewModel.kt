@@ -479,7 +479,6 @@ class EditorViewModel @Inject constructor(
         }
     }
 
-    /** Gets the preview going again if it stopped on an error. */
     /** The editor isn't on screen. A phone can run only a few video decoders at once, and an export (or another app) needs
      *  them more than a paused preview does. */
     private var asleep = false
@@ -499,6 +498,7 @@ class EditorViewModel @Inject constructor(
         wakePlayer()
     }
 
+    /** Gets the preview going again if it stopped on an error. */
     private fun wakePlayer() {
         if (asleep) return
         if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
