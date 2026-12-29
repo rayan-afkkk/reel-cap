@@ -96,7 +96,7 @@ internal suspend fun <T> openAnyWay(context: Context, video: File, work: suspend
         } catch (e: ExportException) {
             val isHdr = hdr ?: withContext(Dispatchers.IO) { isHdr(context, video) }.also { hdr = it }
             val next = nextOpening(way, e, isHdr) ?: throw e
-            android.util.Log.w("EdioVideo", "${video.name}: ${e.errorCodeName} with $way (hdr $isHdr), now $next: ${e.cause}")
+            android.util.Log.w("EdioVideo", "${video.name}: ${e.errorCodeName} with $way (hdr $isHdr), now $next: ${e.cause.toString().lineSequence().first().take(200)}")
             way = next
         }
     }

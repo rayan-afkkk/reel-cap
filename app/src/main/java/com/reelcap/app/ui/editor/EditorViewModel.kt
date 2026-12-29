@@ -166,6 +166,8 @@ class EditorViewModel @Inject constructor(
     private var decoderErrors = 0
     private var repairJob: Job? = null
     private var repairTried = false
+    /** Why the repair didn't help: "try again" would be the wrong thing to say after that. */
+    private var cantPlay: String? = null
     /** The preview has a new surface. While paused it gets one single frame, and a phone can lose that one: it stayed
      *  black until something moved. So the first frame on a new surface is asked for a second time. */
     private var newSurface = true
@@ -453,7 +455,7 @@ class EditorViewModel @Inject constructor(
     private fun repairVideo(code: Int) {
         if (repairJob?.isActive == true) return
         val stopped = "The preview stopped. Press play to try again." + if (code > 0) " (Code $code)" else ""
-        if (repairTried) { _message.value = stopped; return }
+        if (repairTried) { _message.value = cantPlay ?: stopped; return }
         repairTried = true
         repairJob = viewModelScope.launch {
             try {
@@ -472,6 +474,7 @@ class EditorViewModel @Inject constructor(
                 throw e
             } catch (e: Exception) {
                 com.reelcap.app.analytics.Analytics.error(e, "repair video")
+                if (e is com.reelcap.app.data.UserFacingException) cantPlay = e.message
                 _message.value = com.reelcap.app.data.UserErrors.message(e, stopped)
             }
         }
