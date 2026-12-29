@@ -160,8 +160,8 @@ if "'"${2:-}"'": print("GAME words:", " ".join(w["text"] for w in p["words"])); 
   launch --es debug_open editor; sleep 7; launch --ez debug_close_ideas true; sleep 1; launch --es debug_panel Trim; shot g03_trim_off 3
   tap_text "Cut silences"; sleep 5; state "after turning the cuts on"; shot g04_trim_on 1
   tap_text "Cut silences"; sleep 3; state "and off again"; launch --es debug_panel none; sleep 1
-  launch --es debug_tab settings; sleep 3; reach "Language"; shot g05_languages 2; back; sleep 1; launch --es debug_tab home; sleep 1
-  bring italian; state "Italian on Auto" 1; shot g06_italian_ready 2
+  back; sleep 2; launch --es debug_tab settings; sleep 3; reach "Language"; shot g05_languages 2; back; sleep 1; launch --es debug_tab home; sleep 1
+  bring italian; state "Italian on Auto" 1; shot g06_italian_ready 2; tap_text "Language"; shot g06b_language_list 2; back; sleep 1
   launch --es debug_language italian --es debug_tab home; sleep 2
   bring italian; state "Italian by hand" 1
   launch --es debug_open editor; sleep 7; launch --ez debug_close_ideas true; sleep 1; launch --ei debug_seek 2500; shot g07_italian_editor 3; launch --ei debug_seek 7000; shot g08_italian_later 3

@@ -215,7 +215,7 @@ fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss
             TrimStrip(frames, project.durationMs, range, onChange = { range = it }) { vm.setTrim(range.first, range.last) }
         }
         VSpacer(12.dp)
-        val pauses = remember(project.silences, project.trim) { project.pausesInTrim() }
+        val pauses = remember(project.silences, project.trim, project.action) { project.pausesInTrim() }
         val pausesName = if (pauses.size == 1) "pause" else "pauses"
         ListRow(
             Lucide.Scissors, "Cut silences",
