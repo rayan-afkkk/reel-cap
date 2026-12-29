@@ -466,8 +466,30 @@ if [ "$ONLY" = long ]; then
   if [ -n "$MP4" ]; then ffprobe -v error -show_entries stream=codec_type,width,height,duration:format=duration,bit_rate -of compact "$MP4" | sed 's/^/EXPORT /'; else echo "EXPORT no file found"; fi
   timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -30 | sed 's/^/ERRLOG /' || true
 fi
+# What the app waits for when an import doesn't move: every thread that is in our code or in the phone's media code.
+stuck_report() {
+  local PID; PID=$(adb shell pidof $PKG | tr -d '\r' | cut -d' ' -f1); echo "STUCK $1: app is process ${PID:-gone}"
+  [ -n "$PID" ] && timeout 40 adb shell "su 0 debuggerd -j $PID" 2>/dev/null | awk 'BEGIN{RS="";ORS="\n\n"} /com\.reelcap|MediaMetadataRetriever|MediaExtractor|MediaCodec|MediaMuxer/ && !/nativePollOnce/' | head -90 | cut -c1-170 | sed "s/^/STUCK $1 | /"
+  timeout 20 adb logcat -d -t 1500 | grep -E " ${PID:-none} |WM-|C2|Codec|Extractor|Retriever|lowmemory|ANR" | grep -vE "EdioVideo: (const|//)|Choreographer|gralloc|EGL_emu" | tail -40 | cut -c1-230 | sed "s/^/STUCK $1 log /"
+}
+# ONLY=odd5: the same videos picked again and again, looking for an import that gets stuck.
+if [ "$ONLY" = odd5 ]; then
+  cp test.mp4 odd/normal.mp4
+  for F in odd/*.mp4; do adb push "$F" /data/local/tmp/ >/dev/null; done; adb shell "chmod 644 /data/local/tmp/*.mp4"
+  for I in $(seq 1 24); do
+    case $((I % 3)) in 1) N=hdrok;; 2) N=sized;; *) N=normal;; esac
+    adb shell am force-stop $PKG; adb shell "run-as $PKG sh -c 'rm -rf files/projects/* files/inbox cache/preview; mkdir -p files/inbox; cp /data/local/tmp/$N.mp4 files/inbox/$N.mp4'"
+    clear_log; launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4; T0=$(date +%s)
+    launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/$N.mp4"
+    for _ in $(seq 1 40); do project_json </dev/null | grep -qE '"stage":"(READY|FAILED)"' && break; sleep 3; done
+    S=$(project_json </dev/null | grep -oE '"stage":"[^"]*"'); echo "AGAIN $I $N $S after $(($(date +%s) - T0))s"
+    case "$S" in *READY*|*FAILED*) ;; *) shot odd_stuck_$I 1; stuck_report "$I $N"; sleep 45; echo "AGAIN $I $N 45 s later: $(project_json </dev/null | grep -oE '"stage":"[^"]*"')";; esac
+    # Every other time the app is closed while the light copy is being made.
+    [ $((I % 2)) = 0 ] && { launch --es debug_open editor; sleep 7; }
+  done
+fi
 # ONLY=odd1, odd2, odd3, odd4: videos saved in awkward ways (see make_test_video.sh), each one captioned, played and exported.
-if [[ "$ONLY" == odd* ]]; then
+if [[ "$ONLY" == odd[1-4] ]]; then
   for F in odd/*; do
     N=$(basename "$F"); N=${N%.*}; E=${F##*.}
     adb shell am force-stop $PKG; adb shell "run-as $PKG sh -c 'rm -rf files/projects/* files/inbox cache/preview cache/export; mkdir -p files/inbox'"
@@ -480,6 +502,7 @@ if [[ "$ONLY" == odd* ]]; then
     echo "ODD $N: $(project_json </dev/null | grep -oE '"(stage|errorMessage)":"[^"]*"' | tr '\n' ' ') after $(($(date +%s) - T0))s"
     timeout 20 adb logcat -d -s EdioVideo:* | grep -E "EdioVideo: .*(Opening|play|Not |but: |together)" | cut -c1-300 | head -16 | sed "s/^/ODDLOG $N import: /"
     shot odd_${N}_a_made 2
+    project_json </dev/null | grep -qE '"stage":"(READY|FAILED)"' || stuck_report "$N"
     if project_json </dev/null | grep -q '"stage":"READY"'; then
       launch --es debug_open editor; sleep 9; launch --ez debug_close_ideas true; sleep 1; back; sleep 1; launch --es debug_open editor; sleep 6
       tap_text "Play"; shot odd_${N}_b_plays 5; sleep 3
