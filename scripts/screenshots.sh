@@ -44,6 +44,15 @@ clear_log() { keep_crashes; adb logcat -c || true; }
 shot() { sleep "${2:-0}"; clear_anr; adb exec-out screencap -p > "$OUT/$1.png"; echo "shot $1"; }
 launch() { adb shell am start -n "$ACT" "$@" >/dev/null; }
 tap() { adb shell input tap "$1" "$2"; }
+# The first launch, past the welcome screens. Right after the phone has started, Android sometimes builds the screen twice and
+# drops what the first one was told, so this looks whether it was kept and says it again if not.
+first_launch() {
+  for _ in 1 2 3 4 5; do
+    launch --ez debug_onboarding_done true --ez debug_unlock true "$@"; sleep 5
+    adb shell "run-as $PKG sh -c 'cat files/datastore/*.preferences_pb'" </dev/null 2>/dev/null | grep -aq onboarding && return 0
+    echo "FIRST LAUNCH not kept, saying it again"; sleep 3
+  done
+}
 back() { adb shell input keyevent 4; }
 # Taps the first thing on screen whose text or description is exactly $1.
 tap_text() {
@@ -92,7 +101,7 @@ print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["end
 # ONLY=game: a game with little talking stays whole until the cuts are turned on; Italian on Auto and by hand; a game clip added to a talking video.
 ONLY=${ONLY:-}
 if [ "$ONLY" = urdu ]; then
-  launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model base --es debug_consent allow --es debug_language urdu; sleep 4
+  first_launch --es debug_model base --es debug_consent allow --es debug_language urdu
   # Before there is a project, cat has no file and would wait for typing: it gets nothing to read.
   newest() { timeout 20 adb shell "run-as $PKG sh -c 'cat \$(ls -t files/projects/*/project.json | head -1)'" </dev/null 2>/dev/null; }
   said() { newest | python3 -c '
@@ -127,7 +136,7 @@ p = json.load(sys.stdin); print("URDU '"$1"'", p.get("stage"), "heard", p.get("d
   done
 fi
 if [ "$ONLY" = game ]; then
-  launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model base --es debug_consent allow --es debug_language auto; sleep 4
+  first_launch --es debug_model base --es debug_consent allow --es debug_language auto
   newest() { timeout 20 adb shell "run-as $PKG sh -c 'cat \$(ls -t files/projects/*/project.json | head -1)'" </dev/null 2>/dev/null; }
   state() { sleep 2; newest | python3 -c '
 import sys, json
@@ -162,7 +171,7 @@ if "'"${2:-}"'": print("GAME words:", " ".join(w["text"] for w in p["words"])); 
   state "with the game added behind it"; launch --es debug_panel Trim; shot g09_two_clips 3
 fi
 if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = pictures ] || [ "$ONLY" = open ]; then
-  launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
+  first_launch --es debug_model tiny --es debug_consent allow
   if [ "$ONLY" = titles ]; then
     # How videos are edited: the choice in Settings.
     launch --es debug_tab settings; sleep 8; shot 57a_settings_closed 1; tap_text "Editing style"; shot 57_settings_style 3; tap_text "Pop-ups"; shot 57b_settings_popups 3
