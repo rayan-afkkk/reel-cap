@@ -71,3 +71,30 @@ if [ -n "${URDU:-}" ]; then
     -c:v copy -c:a aac -b:a 128k -shortest "$DIR/urdu_music.mp4"
   ls -la "$DIR/urdu.mp4" "$DIR/urdu_music.mp4"
 fi
+
+# ODD=odd1|odd2|odd3: the same talk, saved the ways that players trip over. Edio has to caption, play and export each one.
+if [ -n "${ODD:-}" ]; then
+  mkdir -p "$DIR/odd"
+  HLG=(-c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -tag:v hvc1 -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc
+    -x265-params "log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc")
+  case "$ODD" in
+    odd1)
+      # In pieces with no list of where they are: recorders and downloads save like this, and nothing can jump in it.
+      ffmpeg -y -loglevel error -i "$OUT" -c copy -movflags frag_keyframe+empty_moov+default_base_moof "$DIR/odd/pieces.mp4"
+      # HDR, as iPhones and many Samsung phones record.
+      ffmpeg -y -loglevel error -i "$OUT" "${HLG[@]}" -c:a copy "$DIR/odd/hdr.mp4" ;;
+    odd2)
+      # 10 bit H.264, which no phone plays: that has to be said when it is picked, not after the captions.
+      ffmpeg -y -loglevel error -i "$OUT" -c:v libx264 -preset ultrafast -pix_fmt yuv422p10le -c:a copy "$DIR/odd/tenbit.mp4"
+      # 4K at a phone's bitrate.
+      ffmpeg -y -loglevel error -i "$OUT" -t 14 -vf "scale=2160:3840,noise=alls=5:allf=t" -c:v libx265 -preset ultrafast -x265-params log-level=error -b:v 40M -tag:v hvc1 -c:a copy "$DIR/odd/uhd.mp4" ;;
+    odd3)
+      # The sound goes on for four seconds after the picture, and the picture starts late.
+      ffmpeg -y -loglevel error -i "$OUT" -t 15 -an -c:v copy "$TMP/short.mp4"
+      ffmpeg -y -loglevel error -itsoffset 0.4 -i "$TMP/short.mp4" -i "$OUT" -map 0:v -map 1:a -c copy "$DIR/odd/uneven.mp4"
+      # Filmed lying down with a note to turn it, 60 frames a second, uncompressed sound, in a .mov.
+      ffmpeg -y -loglevel error -i "$OUT" -vf "transpose=2,fps=60" -c:v libx265 -preset ultrafast -x265-params log-level=error -tag:v hvc1 -c:a pcm_s16le "$TMP/lying.mov"
+      ffmpeg -y -loglevel error -display_rotation -90 -i "$TMP/lying.mov" -c copy "$DIR/odd/turned.mov" ;;
+  esac
+  for f in "$DIR"/odd/*; do echo "ODD $(basename "$f") $(stat -c %s "$f") $(ffprobe -v error -show_entries stream=codec_name,pix_fmt,width,height,color_transfer,duration -of csv=p=0 "$f" | tr '\n' ' ')"; done
+fi

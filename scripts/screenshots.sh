@@ -466,6 +466,45 @@ if [ "$ONLY" = long ]; then
   if [ -n "$MP4" ]; then ffprobe -v error -show_entries stream=codec_type,width,height,duration:format=duration,bit_rate -of compact "$MP4" | sed 's/^/EXPORT /'; else echo "EXPORT no file found"; fi
   timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -30 | sed 's/^/ERRLOG /' || true
 fi
+# ONLY=odd1, odd2, odd3: videos saved in awkward ways (see make_test_video.sh), each one captioned, played and exported.
+if [[ "$ONLY" == odd* ]]; then
+  for F in odd/*; do
+    N=$(basename "$F"); N=${N%.*}; E=${F##*.}
+    adb shell am force-stop $PKG; adb shell "run-as $PKG sh -c 'rm -rf files/projects/* files/inbox cache/preview cache/export; mkdir -p files/inbox'"
+    adb shell "rm -rf /sdcard/Movies/Edio"; clear_log
+    launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 5
+    adb push "$F" /data/local/tmp/odd.$E >/dev/null; adb shell chmod 644 /data/local/tmp/odd.$E
+    adb shell "run-as $PKG sh -c 'cp /data/local/tmp/odd.$E files/inbox/$N.$E'"; T0=$(date +%s)
+    launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/$N.$E"
+    for _ in $(seq 1 60); do project_json </dev/null | grep -qE '"stage":"(READY|FAILED)"' && break; sleep 3; done
+    echo "ODD $N: $(project_json </dev/null | grep -oE '"(stage|errorMessage)":"[^"]*"' | tr '\n' ' ') after $(($(date +%s) - T0))s"
+    shot odd_${N}_a_made 2
+    if project_json </dev/null | grep -q '"stage":"READY"'; then
+      launch --es debug_open editor; sleep 9; launch --ez debug_close_ideas true; sleep 1; back; sleep 1; launch --es debug_open editor; sleep 6
+      tap_text "Play"; shot odd_${N}_b_plays 5; sleep 3
+      echo "ODD $N preview: $(timeout 20 adb logcat -d -s EdioPlayer:* | grep -c 'Preview stopped') errors, played $(timeout 20 adb logcat -d -s EdioPlayer:* | grep -c 'EdioPlayer: plays') times"
+      # Without the light copy too: that is what there is while the copy is being made, or when it can't be.
+      launch --es debug_tab projects; sleep 1; launch --ez debug_smooth false; sleep 1; timeout 20 adb logcat -d -s EdioPlayer:* | grep EdioPlayer | cut -c1-260 | head -30 | sed "s/^/ODDLOG $N copy: /"; clear_log
+      launch --es debug_open editor; sleep 7; tap_text "Play"; shot odd_${N}_c_video_itself 5; sleep 3
+      echo "ODD $N the video itself: $(timeout 20 adb logcat -d -s EdioPlayer:* | grep -c 'Preview stopped') errors, played $(timeout 20 adb logcat -d -s EdioPlayer:* | grep -c 'EdioPlayer: plays') times"
+      timeout 20 adb logcat -d -s EdioPlayer:* | grep -E "EdioPlayer.*(Preview stopped|Caused by|Exception)" | cut -c1-260 | head -14 | sed "s/^/ODDLOG $N itself: /"
+      launch --ez debug_smooth true; launch --es debug_tab projects; sleep 1; clear_log; launch --es debug_open export; sleep 5; tap_text "Export video"; T0=$(date +%s)
+      for _ in $(seq 1 60); do
+        project_json </dev/null | grep -q '"status":"EXPORTED"' && { echo "ODD $N exported after $(($(date +%s) - T0))s"; break; }
+        timeout 20 adb logcat -d -s ReelCapExport:* | grep -q "Export failed" && { echo "ODD $N EXPORT FAILED after $(($(date +%s) - T0))s"; break; }
+        sleep 4
+      done
+      shot odd_${N}_d_export 2
+      timeout 20 adb logcat -d -s ReelCapExport:* | grep -E "ReelCapExport" | grep -vE "\sat " | cut -c1-260 | head -24 | sed "s/^/ODDLOG $N export: /"
+      rm -rf export; mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
+      MP4=$(find export -name '*.mp4' | head -1)
+      if [ -n "$MP4" ]; then
+        echo "ODD $N file: $(ffprobe -v error -show_entries stream=codec_name,pix_fmt,width,height,color_transfer,duration -of csv=p=0 "$MP4" | tr '\n' ' ')"
+        ffmpeg -loglevel error -y -ss 4 -i "$MP4" -frames:v 1 "$OUT/odd_${N}_e_frame.png" || true
+      else echo "ODD $N no file"; fi
+    fi
+  done
+fi
 # ONLY=home: the tabs, on the free plan and with everything on, then the usage page.
 if [ "$ONLY" = home ]; then
   month=$(adb shell date +%Y-%m | tr -d '\r')
@@ -836,7 +875,7 @@ fi # ONLY
 # ---------------------------------------------------------------- optimised preview build smoke test
 # R8-shrunk build: make sure it starts and gets through onboarding to the plans without crashing.
 PREVIEW_APK=app/build/outputs/apk/preview/app-preview.apk
-if [ -f "$PREVIEW_APK" ]; then
+if [ -f "$PREVIEW_APK" ] && [[ "$ONLY" != odd* ]]; then
   PPKG=com.reelcap.app.preview
   adb install -r -g "$PREVIEW_APK" >/dev/null
   clear_log

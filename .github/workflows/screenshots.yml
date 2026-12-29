@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "home = only the tabs, usage page and an export, chat = only the AI chat edits, scenes = only the full-screen scenes, titles = only the words above the speaker, editor = every tool in the editor and the other screens around it, pictures = logos and photos on the video and new backgrounds behind the speaker, by hand and in the chat, open = opens the editor 24 times looking for a black preview, long = a 2 minute video through the editor, an export and the music remover, each with the shrunk build (about 20 minutes), urdu = Urdu speech over music: music out, then captions; empty = everything"
+        description: "home = only the tabs, usage page and an export, chat = only the AI chat edits, scenes = only the full-screen scenes, titles = only the words above the speaker, editor = every tool in the editor and the other screens around it, pictures = logos and photos on the video and new backgrounds behind the speaker, by hand and in the chat, open = opens the editor 24 times looking for a black preview, long = a 2 minute video through the editor, an export and the music remover, each with the shrunk build (about 20 minutes), urdu = Urdu speech over music: music out, then captions, odd1 odd2 odd3 = videos saved in awkward ways, each captioned, played and exported; empty = everything"
         default: ""
 
 concurrency:
@@ -51,6 +51,7 @@ jobs:
         env:
           LONG: ${{ inputs.only == 'long' && '1' || '' }}
           URDU: ${{ inputs.only == 'urdu' && '1' || '' }}
+          ODD: ${{ startsWith(inputs.only, 'odd') && inputs.only || '' }}
         run: |
           # A third-party apt source on the runner sometimes refuses (403); Ubuntu's own mirrors are enough.
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft*.sources || true
