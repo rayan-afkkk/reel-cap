@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
@@ -250,22 +252,10 @@ fun EditorTimeline(
                             s.project?.clips()?.firstOrNull { src >= it.startMs && src < it.endMs }
                         } else null
                         if (pickG != null || pickB != null || pickC != null) {
-                            val res = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                                var r = 0
-                                while (r == 0) {
-                                    val e = awaitPointerEvent()
-                                    val c = e.changes.firstOrNull { it.id == down.id } ?: e.changes.first()
-                                    when {
-                                        e.changes.none { it.pressed } -> r = 1
-                                        e.changes.count { it.pressed } > 1 -> r = 2
-                                        (c.position - down.position).getDistance() > touchSlop -> { totalDx = c.position.x - down.position.x; r = 2 }
-                                    }
-                                }
-                                r
-                            }
+                            val res = insteadOfLongPress(down, touchSlop)
                             when {
-                                res == 1 -> lifted = true
-                                res != null -> Unit
+                                res?.up == true -> lifted = true
+                                res != null -> totalDx = res.dx
                                 pickG != null -> {
                                     lift(); onSelectGraphic(pickG.g.id)
                                     selG = pickG.g.id; dStart = pickG.startMs; dEnd = pickG.endMs; mode = 10
@@ -826,3 +816,33 @@ fun formatSpeed(speed: Float): String {
 
 /** Like coerceIn, but keeps [keep] when the range is empty (an item too short or too close to the end to move). */
 private fun Long.clampOr(min: Long, max: Long, keep: Long): Long = if (min > max) keep else coerceIn(min, max)
+
+/** What a finger did in place of resting: let go ([up]), or moved by [dx] (also 0, when a second finger came). [at]: when. */
+private class FingerMove(val up: Boolean, val dx: Float, val at: Long)
+
+/**
+ * Waits as long as a long press takes. Null: the finger rested, so it is one. A busy phone reports what the finger did only after the
+ * time is up, and a quick swipe then looked like a long press and picked a clip up. So what comes in just after counts by its own time.
+ */
+private suspend fun AwaitPointerEventScope.insteadOfLongPress(down: PointerInputChange, slop: Float): FingerMove? {
+    val limit = viewConfiguration.longPressTimeoutMillis
+    withTimeoutOrNull(limit) { nextFingerMove(down, slop) }?.let { return it }
+    repeat(2) {
+        withTimeoutOrNull(24) { nextFingerMove(down, slop) }?.let { late ->
+            return late.takeIf { it.up || it.dx == 0f || it.at - down.uptimeMillis < limit }
+        }
+    }
+    return null
+}
+
+private suspend fun AwaitPointerEventScope.nextFingerMove(down: PointerInputChange, slop: Float): FingerMove {
+    while (true) {
+        val e = awaitPointerEvent()
+        val c = e.changes.firstOrNull { it.id == down.id } ?: e.changes.first()
+        when {
+            e.changes.none { it.pressed } -> return FingerMove(true, 0f, c.uptimeMillis)
+            e.changes.count { it.pressed } > 1 -> return FingerMove(false, 0f, c.uptimeMillis)
+            (c.position - down.position).getDistance() > slop -> return FingerMove(false, c.position.x - down.position.x, c.uptimeMillis)
+        }
+    }
+}
