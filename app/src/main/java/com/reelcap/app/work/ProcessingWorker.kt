@@ -28,6 +28,7 @@ import com.reelcap.app.caption.EmphasisDetector
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.ProjectRepository
 import com.reelcap.app.data.SettingsRepository
+import com.reelcap.app.data.Segment
 import com.reelcap.app.data.Stage
 import com.reelcap.app.whisper.ModelManager
 import com.reelcap.app.whisper.TranscriptionException
