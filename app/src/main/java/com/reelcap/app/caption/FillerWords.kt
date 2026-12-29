@@ -6,8 +6,11 @@ import com.reelcap.app.data.Word
 /** Finds filler words ("um", "uh") and stutters ("I I think") so they can be cut from the timeline. */
 object FillerWords {
     private val fillers = setOf(
-        "um", "umm", "ummm", "uh", "uhh", "uhhh", "uhm", "erm", "er", "err", "ah", "ahh", "hmm", "hmmm", "mm", "mmm", "eh",
+        "um", "umm", "ummm", "uh", "uhh", "uhhh", "uhm", "erm", "er", "err", "ah", "ahh", "hmm", "hmmm", "mm", "mmm", "eh", "ehm", "ehmm",
     )
+
+    /** Said twice on purpose in Italian: "piano piano" is slowly, "ciao ciao" is bye. */
+    private val twice = setOf("piano", "ciao", "poco", "molto", "proprio")
 
     private fun norm(t: String) = t.lowercase().filter { it.isLetterOrDigit() }
 
@@ -22,7 +25,7 @@ object FillerWords {
             val n = norm(w.text)
             if (n.isEmpty()) continue
             val next = ws.getOrNull(i + 1)
-            val stutter = next != null && norm(next.text) == n && n.length <= 12 && next.startMs - w.endMs < 600
+            val stutter = next != null && norm(next.text) == n && n !in twice && n.length <= 12 && next.startMs - w.endMs < 600
             if (n !in fillers && !stutter) continue
             val prevEnd = ws.getOrNull(i - 1)?.endMs ?: Long.MIN_VALUE
             val nextStart = next?.startMs ?: Long.MAX_VALUE

@@ -155,13 +155,14 @@ object ViralMotion {
         "never", "stop", "free", "secret", "million", "millions", "billion", "insane", "crazy", "money", "zero",
         "biggest", "worst", "mistake", "mistakes", "truth", "nobody", "everyone", "everything", "best", "huge", "viral",
         "rich", "broke", "fired", "quit", "banned", "illegal", "impossible", "guaranteed", "instantly", "double", "triple",
-        // Roman Urdu / Hindi, Spanish, Portuguese, French, Indonesian
+        // Roman Urdu / Hindi, Spanish, Portuguese, French, Indonesian, Italian
         "kabhi", "paisa", "paise", "sabse", "galti", "sach", "kamaal", "zabardast", "nunca", "gratis", "secreto",
         "dinero", "dinheiro", "segredo", "jamais", "gratuit", "argent", "rahasia", "uang",
+        "soldi", "denaro", "segreto", "errore", "errori", "verità", "incredibile", "impossibile", "nessuno", "migliore", "peggiore",
     )
     private val NUMBER_TAIL = setOf(
         "hundred", "thousand", "million", "billion", "k", "dollars", "dollar", "bucks", "percent", "%", "rupees", "rupay", "lakh",
-        "crore", "hazar", "hazaar", "mil", "millones", "reais", "euros", "pounds", "times", "x",
+        "crore", "hazar", "hazaar", "mil", "millones", "mila", "milioni", "miliardi", "reais", "euros", "pounds", "times", "x",
     )
     private val NUMBER_WORDS = setOf(
         "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "twenty", "thirty", "forty", "fifty",

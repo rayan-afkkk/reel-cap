@@ -283,6 +283,8 @@ data class LiveConfig(
         val updatePrompts: Boolean = true,
         /** Off stops sending anonymous usage to the dashboard (events wait on the phone). */
         val cloudAnalytics: Boolean = true,
+        /** Off cuts the parts without talking out of every video, also out of a game or a match (see [com.reelcap.app.audio.ActionCheck]). */
+        val keepAction: Boolean = true,
         /** Off lets copies of the app that were changed and re-signed run (see [com.reelcap.app.guard.AppGuard]). */
         val guard: Boolean = true,
     )
@@ -299,7 +301,15 @@ data class LiveConfig(
         val cutPausesFrom: Int = 300,
         val keepAfterWord: Int = 110,
         val keepBeforeWord: Int = 70,
+        /**
+         * When the parts without talking stay in by themselves: the cuts would leave less than this share of the video
+         * (0..1), and there is something to hear in this share of it (0.01..1).
+         */
+        val keepActionUnder: Float = 0.75f,
+        val keepActionSound: Float = 0.08f,
     ) {
+        val safeKeepActionUnder get() = keepActionUnder.coerceIn(0f, 1f)
+        val safeKeepActionSound get() = keepActionSound.coerceIn(0.01f, 1f)
         val safeCutPausesFrom get() = cutPausesFrom.coerceIn(200, 2000)
         val safeKeepAfterWord get() = keepAfterWord.coerceIn(40, 400)
         val safeKeepBeforeWord get() = keepBeforeWord.coerceIn(30, 400)

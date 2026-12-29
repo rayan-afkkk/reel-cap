@@ -166,7 +166,7 @@ class NewProjectViewModel @Inject constructor(
         repo.update(id) { it.withCaptionStyle(t.style) }
     }
 
-    fun setCutSilences(on: Boolean) = viewModelScope.launch { repo.update(id) { it.copy(cutSilences = on).withDerived() } }
+    fun setCutSilences(on: Boolean) = viewModelScope.launch { repo.update(id) { it.cuttingPauses(on) } }
 
     fun setAutoZoom(on: Boolean) = viewModelScope.launch {
         repo.update(id) { p ->

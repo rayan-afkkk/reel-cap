@@ -37,7 +37,7 @@ class PauseFinder @Inject constructor(@ApplicationContext private val context: C
     }
 
     /** Null when the detector can't run: loudness alone decides then. */
-    private fun hear(pcm: FloatArray): FloatArray? = try {
+    fun hear(pcm: FloatArray): FloatArray? = try {
         if (pcm.size < SpeechMap.STEP) null
         else WhisperLib.nativeVoice(context.assets.open(MODEL).use { it.readBytes() }, pcm)
     } catch (e: CancellationException) {
@@ -57,6 +57,12 @@ class PauseFinder @Inject constructor(@ApplicationContext private val context: C
 
         /** That slider in a word. */
         fun strengthWord(db: Float): String = strength(db).let { if (it < -0.4f) "Less" else if (it > 0.4f) "More" else "Normal" }
+
+        /** Should the parts without talking stay in this video? See [ActionCheck]. */
+        fun keepsAction(map: SpeechMap, pauses: List<com.reelcap.app.data.Segment>, videoMs: Long, cleaned: Boolean, face: Boolean): Boolean {
+            val live = Live.current
+            return live.flags.keepAction && ActionCheck.keeps(map, pauses, videoMs, cleaned, face, ActionCheck.Limits(live.tuning.safeKeepActionUnder, live.tuning.safeKeepActionSound))
+        }
 
         fun pacing(): SpeechMap.Pacing = Live.current.tuning.let { SpeechMap.Pacing(it.safeCutPausesFrom, it.safeKeepAfterWord, it.safeKeepBeforeWord) }
     }

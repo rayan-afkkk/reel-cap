@@ -162,7 +162,13 @@ object TitlePlanner {
         val talk: Talk = run {
             val hi = t.count { it.low in HINDI }
             val en = t.count { it.low in ENGLISH }
-            when { hi > en && hi * 8 >= t.size -> Talk.HINDI; en * 6 >= t.size -> Talk.ENGLISH; else -> Talk.OTHER }
+            // "Se hai un" is Italian and "se me" is Spanish, though each of those words is Hindi too: the rest tells.
+            val other = t.count { it.low in FOREIGN }
+            when {
+                hi > en && hi * 8 >= t.size && hi >= other -> Talk.HINDI
+                en * 6 >= t.size && en >= other -> Talk.ENGLISH
+                else -> Talk.OTHER
+            }
         }
         val out = mutableListOf<Draft>()
         var course: Course? = null
@@ -903,11 +909,11 @@ object TitlePlanner {
             "is us in un iska iski uska uski kar karo karna karte karta karti kiya raha rahi rahe gaya gayi gaye wala wali wale agar tak liye sath phir ab sab koi kuch",
     )
     private val HINDI_NUMBERS = set("ek teen char chaar panch paanch das bees pachas sau hazar hazaar lakh lac lakhs crore crores arab")
-    private val OTHER_LEADS = set("so aur lekin magar to toh dekho dekhiye suno yaar bhai pues entonces bueno y pero mira oye então e mas olha alors et mais bon dan tapi jadi nah")
+    private val OTHER_LEADS = set("so aur lekin magar to toh dekho dekhiye suno yaar bhai pues entonces bueno y pero mira oye então e mas olha alors et mais bon dan tapi jadi nah allora quindi ma dunque ecco poi beh ciao ragazzi guarda guardate senti")
 
     private val TURNS = set("but because so when if while until unless then which instead without")
     /** A new thought after an amount: "for six years | and I was miserable". */
-    private val THOUGHTS = set("and but so because when while which then if since y e et pero mas mais dan tapi aur lekin")
+    private val THOUGHTS = set("and but so because when while which then if since y e et pero mas mais dan tapi aur lekin ma perché quindi")
     /** Where a long sentence turns from what it's about to what it says. */
     private val BRIDGES = set("is are was were")
     /** Loose ends of the phrase before. */
@@ -916,14 +922,16 @@ object TitlePlanner {
     private val ASKING = set("how why what where")
     private val WHEN = set("last next today tonight tomorrow yesterday now")
     private val HINDI_JOINS = set("aur ya lekin ke agar jo jab toh to")
-    /** Small words of Spanish, Portuguese, French and Indonesian. */
+    /** Small words of Spanish, Portuguese, French, Indonesian and Italian. */
     private val FOREIGN = set(
         "el la los las un una unos unas de del al en con por para que y o e mi tu su sus es son como muy lo se te me si já não uma um os as do da dos das em na no com ou meu seu minha sua são mais le les une des du à au aux dans sur avec pour par et mon ton " +
-            "son ma ta sa est sont très ce cette ces je il elle nous vous yang dan di ke dari untuk dengan ini itu ada a",
+            "son ma ta sa est sont très ce cette ces je il elle nous vous yang dan di ke dari untuk dengan ini itu ada a " +
+            "il lo i gli uno del dello della dell dei degli delle al allo alla agli alle dal dalla in nel nello nella nei nelle sul sulla per tra fra ed ma che chi non è c'è sei siamo siete sono ho hai ha abbiamo hanno " +
+            "mi ti ci vi ne come più questo questa questi queste quello quella mio mia tuo tua suo sua noi voi lui lei io anche già così se quando perché cosa era ogni solo",
     )
     /** Small words that stay with the amount after them. */
     private val LEAN = set("about around almost nearly over under than in for at with from by only every within after")
-    private val LAST_ITEM = set("and or ya aur y e o ou et dan atau")
+    private val LAST_ITEM = set("and or ya aur y e o ou et dan atau ed oppure")
     /** Icons that say too little to stand over a title. */
     private val PLAIN_ICONS = set("baby users smile lightbulb hand-heart")
     private val OPENERS = set("and so just please then or now but go to also don't")

@@ -18,6 +18,7 @@ import androidx.media3.transformer.VideoEncoderSettings
 import com.reelcap.app.audio.AudioAnalysis
 import com.reelcap.app.audio.AudioDecoder
 import com.reelcap.app.audio.PauseFinder
+import com.reelcap.app.audio.SpeechMap
 import com.reelcap.app.audio.MusicDetector
 import com.reelcap.app.caption.CaptionGrouper
 import com.reelcap.app.caption.EmphasisDetector
@@ -51,6 +52,12 @@ internal fun swapFile(from: File, to: File): Boolean {
     if (from.renameTo(to)) { backup.delete(); return true }
     backup.renameTo(to)
     return false
+}
+
+/** [action] with [clip] behind it: one part when it goes straight on from the last. */
+internal fun withAction(action: List<Segment>, clip: Segment): List<Segment> {
+    val last = action.maxByOrNull { it.endMs } ?: return listOf(clip)
+    return if (last.endMs >= clip.startMs - 500) action - last + Segment(last.startMs, clip.endMs) else action + clip
 }
 
 /** A clip that was added, and whether its music had to be taken out first. */
@@ -167,8 +174,14 @@ class ClipAppender @Inject constructor(
             val groups = EmphasisDetector.markKeys(CaptionGrouper.group(keyed, latest.style.wordsPerLine))
             val newWords = groups.flatMap { it.words }
             val allWords = latest.groups.flatMap { it.words } + newWords
+            // A clip of a game, a view or a hand at work has little talking or none: its own quiet is not a pause to cut.
+            val action = newWords.isEmpty() || SpeechMap.of(newPcm, pauses.hear(newPcm), strength).let { alone ->
+                val own = alone.pauses(latest.tightPacing, strength, tuning = PauseFinder.pacing(), videoMs = addedMs)
+                PauseFinder.keepsAction(alone, own, addedMs, musicRemoved, face = true)
+            }
             val next = latest.copy(
                 words = latest.words + newWords,
+                action = if (action) withAction(latest.action, Segment(offset, end)) else latest.action,
                 groups = (latest.groups + groups).sortedBy { it.startMs },
                 silences = pauses.listen(id, pcm, strength, musicRemoved || p0.musicRemoved)
                     .pauses(latest.tightPacing, strength, allWords, PauseFinder.pacing(), latest.durationMs),

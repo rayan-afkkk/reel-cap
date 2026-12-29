@@ -170,4 +170,16 @@ class TitlePlannerTest {
         assertEquals(3, TitlePlanner.rowsOf("The one habit that changed how I edit").size)
         assertTrue(TitlePlanner.rowsOf("  ").isEmpty())
     }
+
+    /** "Se hai un" is full of words that are Hindi in English letters too. */
+    @Test fun italianTitlesAreItalian() {
+        val text = "Se hai un negozio online, smetti di fare questo errore. Il segreto è semplice: rispondi subito ai tuoi clienti. " +
+            "Ho perso tremila euro in un mese perché non lo sapevo. Ma adesso le vendite crescono ogni settimana."
+        val titles = plan(text)
+        println(titles.map { it.said() })
+        assertTrue(titles.map { it.said() }.toString(), titles.size >= 2)
+        // No title ends on a small word that belongs to the next one.
+        val loose = setOf("IL", "LA", "DI", "UN", "UNA", "CHE", "È", "PER", "IN", "AI", "TUOI", "LE", "NON", "LO")
+        titles.forEach { t -> assertTrue(t.said(), t.said().split(" ").last() !in loose) }
+    }
 }

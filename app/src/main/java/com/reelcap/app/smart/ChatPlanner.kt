@@ -566,7 +566,7 @@ Rules:
                 }
                 "cuts" -> {
                     val v = arg == "on"
-                    p = p.copy(cutSilences = v, cutFillers = v).withDerived()
+                    p = p.copy(cutFillers = v).cuttingPauses(v)
                     note(if (v) "Pauses cut" else "Pauses kept")
                 }
                 "look" -> GraphicLook.entries.firstOrNull { it.name.equals(arg, true) }?.let { l ->

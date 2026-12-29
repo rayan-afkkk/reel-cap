@@ -14,10 +14,14 @@ object EmphasisDetector {
         "love", "hate", "important", "exactly", "literally", "huge", "new", "today", "wow", "must", "zero",
         // Roman Urdu / Hinglish
         "paisa", "paise", "kabhi", "sabse", "zaroor", "asli", "galti", "kamaal", "bilkul", "sach", "jaldi", "mat",
+        // Italian
+        "soldi", "segreto", "gratis", "errore", "errori", "verità", "sempre", "nessuno", "tutti", "subito", "facile", "veloce",
+        "migliore", "peggiore", "incredibile", "impossibile", "importante", "milioni",
     )
     private val NUMBER_WORDS = setOf(
         "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "hundred", "thousand",
         "lakh", "crore", "ek", "do", "teen", "char", "paanch", "das", "sau", "hazaar", "hazar",
+        "tre", "quattro", "cinque", "sette", "otto", "nove", "dieci", "cento", "mille",
     )
 
     private fun clean(text: String) = text.trim().trim { !it.isLetterOrDigit() }
@@ -66,6 +70,8 @@ object EmphasisDetector {
         "results" to "📈", "why" to "🤔", "how" to "🤔", "truth" to "💯", "sach" to "💯", "real" to "💯",
         "mistake" to "❌", "galti" to "❌", "important" to "❗", "wow" to "😮", "time" to "⏰", "idea" to "💡",
         "hack" to "💡", "trick" to "💡", "phone" to "📱", "video" to "🎬", "eat" to "🍔", "food" to "🍔",
+        "soldi" to "💰", "gratis" to "🎁", "segreto" to "🤫", "errore" to "❌", "verità" to "💯", "amore" to "❤️", "veloce" to "⚡",
+        "telefono" to "📱", "cibo" to "🍔",
     )
 
     fun emojiFor(text: String): String? {

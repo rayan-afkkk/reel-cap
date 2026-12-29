@@ -151,4 +151,60 @@ class SpeechMapTest {
         assertTrue(map.spoken(4500, 5500))
         assertEquals(1, map.pauses(tight = true).size)
     }
+
+    /** A game: something happens every second, now loud, now quieter, over a hum. */
+    private fun game(ms: Int, db: Float = -24f): FloatArray {
+        val rnd = Random(9)
+        val out = FloatArray(ms * rate / 1000)
+        var at = 0
+        while (at < out.size) {
+            val long = rate / 5 + rnd.nextInt(rate)
+            val loud = 10f.pow((db + rnd.nextFloat() * 12 - 8) / 20) * 3f
+            for (i in at until minOf(at + long, out.size)) out[i] = loud * (1 - (i - at).toFloat() / long) * (rnd.nextFloat() * 2 - 1)
+            at += long / 2 + rnd.nextInt(rate)
+        }
+        return out
+    }
+
+    private fun mixed(a: FloatArray, b: FloatArray) = FloatArray(a.size) { a[it] + b[it] }
+
+    private fun keeps(pcm: FloatArray, voice: FloatArray, ms: Int, cleaned: Boolean = false, face: Boolean = false): Boolean {
+        val map = SpeechMap.of(pcm, voice)
+        return ActionCheck.keeps(map, map.pauses(tight = true, videoMs = ms.toLong()), ms.toLong(), cleaned, face)
+    }
+
+    private val now = listOf(2000..5000, 14000..17500, 26000..29000)
+
+    @Test fun aGameKeepsWhatHappensBetweenTheTalking() {
+        assertTrue(keeps(mixed(recording(36000, now), game(36000)), voice(36000, now), 36000))
+        assertTrue("also with the player's face in the corner", keeps(mixed(recording(36000, now), game(36000)), voice(36000, now), 36000, face = true))
+    }
+
+    @Test fun aSilentRecordingOfAScreenIsNotCutDownToItsFewWords() {
+        assertTrue(keeps(recording(36000, now), voice(36000, now), 36000))
+    }
+
+    /** Someone thinking between two sentences: that is what the cuts are for, however long it takes. */
+    @Test fun longPausesOfSomeoneTalkingStillGo() {
+        for (noise in listOf(-60f, -45f, -36f)) assertFalse("$noise", keeps(recording(36000, now, noise), voice(36000, now), 36000, face = true))
+    }
+
+    @Test fun aTalkingVideoIsCutHoweverLoudItsPauses() {
+        val much = (0 until 9).map { it * 4000 + 300..it * 4000 + 3700 }
+        assertFalse(keeps(mixed(recording(36000, much), game(36000)), voice(36000, much), 36000))
+    }
+
+    /** Footsteps to the chair and a hand on the phone at the end are not the video. */
+    @Test fun gettingReadyIsNotAction() {
+        val said = listOf(4000..9000, 9600..14000)
+        val pcm = recording(18000, said)
+        val steps = game(18000)
+        for (i in pcm.indices) if (i < 3800 * rate / 1000 || i > 14500 * rate / 1000) pcm[i] += steps[i]
+        assertFalse(keeps(pcm, voice(18000, said), 18000, face = true))
+    }
+
+    /** With the music out the game is silent too: only how little talking there is can tell. */
+    @Test fun aVideoThatHadMusicIsNotTakenApart() {
+        assertTrue(keeps(recording(36000, now), voice(36000, now), 36000, cleaned = true, face = true))
+    }
 }

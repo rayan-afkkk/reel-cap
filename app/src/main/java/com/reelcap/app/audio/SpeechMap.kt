@@ -13,7 +13,14 @@ import kotlin.math.sqrt
  * the voice detector (hears a voice through room noise, traffic or a fan, but runs over short gaps) and how
  * loud each moment is compared with this recording's own voice and background (finds the short gaps).
  */
-class SpeechMap private constructor(private val talking: BooleanArray, private val endMs: Long) {
+class SpeechMap private constructor(
+    private val talking: BooleanArray,
+    private val endMs: Long,
+    /** Loudness of each step, how loud the voice is, and the quietest the recording gets, all in dB. */
+    private val db: FloatArray = FloatArray(0),
+    private val voiceDb: Float = -120f,
+    private val floorDb: Float = -120f,
+) {
 
     /** One stretch of talking or of quiet, in steps. */
     private class Run(val from: Int, val until: Int, val talk: Boolean)
@@ -61,6 +68,15 @@ class SpeechMap private constructor(private val talking: BooleanArray, private v
             if (cut.endMs - from >= SHORTEST_MS) out += Segment(from, cut.endMs)
         }
         return out
+    }
+
+    /**
+     * How long something goes on in [parts] that is worth hearing: nearly as loud as the voice, and well over the hum the
+     * recording always has. A game, a crowd or a machine does that; a room, a fan or the rain between two sentences doesn't.
+     */
+    fun lively(parts: List<Segment>): Long {
+        val line = max(voiceDb - LIVELY_UNDER_VOICE_DB, floorDb + LIVELY_OVER_FLOOR_DB)
+        return parts.sumOf { p -> steps(p.startMs, p.endMs).count { !talking[it] && db.getOrElse(it) { -120f } > line } } * STEP_MS
     }
 
     /**
@@ -149,6 +165,8 @@ class SpeechMap private constructor(private val talking: BooleanArray, private v
         private const val NEAR_MS = 700L
         private const val SHORTEST_MS = 100L
         private const val END_MS = 300L
+        private const val LIVELY_UNDER_VOICE_DB = 22f
+        private const val LIVELY_OVER_FLOOR_DB = 10f
 
         /** [voice]: how sure the voice detector is, 0..1, for each step. Null works from loudness alone. */
         fun of(pcm: FloatArray, voice: FloatArray?, strength: Float = 0f): SpeechMap {
@@ -170,7 +188,9 @@ class SpeechMap private constructor(private val talking: BooleanArray, private v
             // The dips inside a word (the closed lips of a "p") are not gaps, and one lone click is not talking.
             fill(talk, value = false, shorterThan = 4)
             fill(talk, value = true, shorterThan = 3) { i -> v == null || v.getOrElse(i) { 0f } < 0.6f }
-            return SpeechMap(talk, pcm.size * 1000L / AudioDecoder.SAMPLE_RATE)
+            // Moments with no sound at all (a muted start, a cut made in another app) say nothing about the hum.
+            val floor = at(db.filter { it > speech - 45f }, 0.07f)
+            return SpeechMap(talk, pcm.size * 1000L / AudioDecoder.SAMPLE_RATE, db, speech, floor)
         }
 
         /**

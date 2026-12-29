@@ -191,19 +191,25 @@ class ProcessingWorker @AssistedInject constructor(
             }
             val made = edited(project)
             val strength = PauseFinder.strength(s.silenceThresholdDb)
-            val silences = pauses.listen(projectId, pcm, strength, project.musicRemoved)
-                .pauses(project.tightPacing, strength, made.words, PauseFinder.pacing(), project.durationMs)
+            val map = pauses.listen(projectId, pcm, strength, project.musicRemoved)
+            val silences = map.pauses(project.tightPacing, strength, made.words, PauseFinder.pacing(), project.durationMs)
             android.util.Log.i("EdioPauses", "${silences.size} pauses, ${silences.sumOf { it.durationMs }} ms of ${project.durationMs}")
             // Most of it is done by now. A long video on a slow phone goes on without it: the editor changes over when it's ready.
             previewCopy.await(projectId, (project.durationMs / 2).coerceIn(8_000, 45_000)) { f -> publish(2, f, "Getting the preview ready") }
             // Where the speaker's face is, so pop-ups stay off it. Nice to have: never fails the video.
+            var looked = true
             val head = try {
                 com.reelcap.app.render.SubjectTracker.head(previewCopy.best(project), project.durationMs, project.displayWidth, project.displayHeight)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                looked = false
                 null
             }
+            // A game or a match isn't cut down to its talking, unless the person said so.
+            val action = silences.isNotEmpty() &&
+                (words.isEmpty() || PauseFinder.keepsAction(map, silences, project.durationMs, project.musicRemoved, face = head != null || !looked))
+            android.util.Log.i("EdioPauses", "action=$action, ${map.lively(silences)} ms of the pauses can be heard, face=${head != null}")
             publish(2, 1f, "Finding pauses and key words", force = true)
 
             // 3. Template
@@ -213,11 +219,14 @@ class ProcessingWorker @AssistedInject constructor(
                 // The editing style can be changed while this runs: what was made for the old one is made again.
                 val same = latest.titlesOn == made.titlesOn && latest.autoZoom == made.autoZoom && latest.style.wordsPerLine == made.style.wordsPerLine
                 val fresh = if (same) made else edited(latest)
+                val keep = action && !latest.cutsChosen
                 latest.copy(
                     detectedLanguage = spoken,
                     words = fresh.words,
                     groups = fresh.groups,
                     silences = silences,
+                    cutSilences = latest.cutSilences && !keep,
+                    action = if (keep) listOf(Segment(0, latest.durationMs)) else emptyList(),
                     zooms = fresh.zooms,
                     graphics = fresh.graphics,
                     effects = latest.effects.copy(headTop = head?.first ?: -1f, headBottom = head?.second ?: -1f),
@@ -229,6 +238,7 @@ class ProcessingWorker @AssistedInject constructor(
             }
             publish(3, 1f, "Your reel is ready", force = true)
             com.reelcap.app.analytics.Analytics.timing("Captioning a video", android.os.SystemClock.elapsedRealtime() - started)
+            if (action) com.reelcap.app.analytics.Analytics.event("action_kept")
             com.reelcap.app.analytics.Analytics.event("captions_made", "${project.detectedLanguage ?: project.language.name} · ${project.script.name}")
             notifyDone(project.name)
             Result.success()

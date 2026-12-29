@@ -199,6 +199,9 @@ private fun briefRows(p: Project, state: EditorState, removed: Set<BriefItem>, f
         val secs = pauses.sumOf { it.durationMs } / 1000f
         rows += BriefRow(BriefItem.PAUSES, Lucide.Scissors, RC.Success, "Pauses cut", "Took out ${pauses.size} silent ${if (pauses.size == 1) "gap" else "gaps"} (${"%.1f".format(secs)} s) so it moves fast")
     }
+    if (p.allAction && !p.cutSilences) {
+        rows += BriefRow(null, Lucide.Clapperboard, RC.Success, "Action kept", "The parts without talking stay in. You can still cut them in Trim")
+    }
     val fillers = FillerWords.spans(p.groups.flatMap { it.words }.ifEmpty { p.words }).size
     if (shown(BriefItem.FILLERS, p.cutFillers && fillers > 0)) {
         rows += BriefRow(BriefItem.FILLERS, Lucide.MicOff, RC.Success, "Filler words cut", "Removed $fillers \"um\", \"uh\" and repeats")

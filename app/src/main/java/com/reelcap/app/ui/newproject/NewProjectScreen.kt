@@ -192,7 +192,7 @@ fun NewProjectScreen(onBack: () -> Unit, onOpenEditor: (String) -> Unit) {
                             SRow(Lucide.Languages, "Caption letters", value = project.script.label, onClick = { sheet = "script" })
                             Divider()
                         }
-                        SRow(Lucide.Scissors, "Cut silences", subtitle = "Pauses are taken out", toggle = project.cutSilences, onToggle = vm::setCutSilences)
+                        SRow(Lucide.Scissors, "Cut silences", subtitle = if (project.allAction && !project.cutSilences) "Off, so the action stays in" else "Pauses are taken out", toggle = project.cutSilences, onToggle = vm::setCutSilences)
                         Divider()
                         SRow(Lucide.ZoomIn, "Auto zoom", subtitle = "Moves in on key words", toggle = project.autoZoom, onToggle = vm::setAutoZoom)
                     }

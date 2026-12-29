@@ -72,6 +72,27 @@ if [ -n "${URDU:-}" ]; then
   ls -la "$DIR/urdu.mp4" "$DIR/urdu_music.mp4"
 fi
 
+# GAME=1: a game with a word now and then (nobody to be seen, bangs and shots all through), and the speaker in Italian with
+# two real pauses. The game has to stay whole, the pauses have to go.
+if [ -n "${GAME:-}" ]; then
+  espeak-ng -s 150 -w "$TMP/g1.wav" "Okay, here we go, watch this jump."
+  espeak-ng -s 150 -w "$TMP/g2.wav" "There are two of them behind the wall, I will go around."
+  espeak-ng -s 150 -w "$TMP/g3.wav" "Yes, that was the last one. We won."
+  ffmpeg -y -loglevel error -i "$TMP/g1.wav" -i "$TMP/g2.wav" -i "$TMP/g3.wav" -f lavfi -t 38 \
+    -i "aevalsrc='0.5*(random(0)-0.5)*exp(-7*mod(t,2.31))+0.4*(random(1)-0.5)*exp(-3*mod(t+1.1,5.3))+0.3*(random(2)-0.5)*exp(-11*mod(t,1.47))+0.01*(random(3)-0.5)':s=22050" \
+    -filter_complex "[0:a]adelay=2500[a];[1:a]adelay=14000[b];[2:a]adelay=31000[c];[a][b][c][3:a]amix=4:duration=longest:normalize=0[o]" -map "[o]" "$TMP/game.wav"
+  ffmpeg -y -loglevel error -f lavfi -i "testsrc2=s=720x1280:r=30" -i "$TMP/game.wav" -t 38 -pix_fmt yuv420p \
+    -c:v libx264 -preset veryfast -c:a aac -b:a 128k "$DIR/game.mp4"
+  espeak-ng -v it -s 145 -w "$TMP/i1.wav" "Ciao ragazzi, se hai un negozio online, smetti di fare questo errore."
+  espeak-ng -v it -s 145 -w "$TMP/i2.wav" "Il segreto è semplice: rispondi subito ai tuoi clienti. Ho perso tremila euro in un mese."
+  espeak-ng -v it -s 145 -w "$TMP/i3.wav" "Adesso le vendite crescono ogni settimana. Seguimi per altri consigli."
+  ffmpeg -y -loglevel error -i "$TMP/i1.wav" -f lavfi -t 1.8 -i anullsrc=r=22050:cl=mono -i "$TMP/i2.wav" -f lavfi -t 2.2 -i anullsrc=r=22050:cl=mono -i "$TMP/i3.wav" \
+    -filter_complex "[0:a][1:a][2:a][3:a][4:a]concat=n=5:v=0:a=1[a]" -map "[a]" "$TMP/italian.wav"
+  ffmpeg -y -loglevel error -loop 1 -framerate 30 -i "$(dirname "$0")/speaker.jpg" -i "$TMP/italian.wav" \
+    -vf "scale=768:1365,crop=720:1280:'24+24*sin(2*PI*t/9)':40,format=yuv420p" -c:v libx264 -preset veryfast -c:a aac -b:a 128k -shortest "$DIR/italian.mp4"
+  ls -la "$DIR/game.mp4" "$DIR/italian.mp4"
+fi
+
 # ODD=odd1|odd2|odd3|odd4|odd5: the same talk, saved the ways that players trip over. Edio has to caption, play and export each one.
 if [ -n "${ODD:-}" ]; then
   mkdir -p "$DIR/odd"

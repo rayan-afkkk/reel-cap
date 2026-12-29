@@ -89,6 +89,7 @@ print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["end
 # ONLY=open: opens the editor again and again and says how often its preview came up black.
 # ONLY=long: a 2 minute video in the editor and exported, then with music through the shrunk build's music remover.
 # ONLY=urdu: Urdu speech over music, the music taken out, captions in English letters; then without music on Auto.
+# ONLY=game: a game with little talking stays whole until the cuts are turned on; Italian on Auto and by hand; a game clip added to a talking video.
 ONLY=${ONLY:-}
 if [ "$ONLY" = urdu ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model base --es debug_consent allow --es debug_language urdu; sleep 4
@@ -124,6 +125,41 @@ p = json.load(sys.stdin); print("URDU '"$1"'", p.get("stage"), "heard", p.get("d
     fi
     launch --es debug_language auto --es debug_tab home; sleep 2
   done
+fi
+if [ "$ONLY" = game ]; then
+  launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model base --es debug_consent allow --es debug_language auto; sleep 4
+  newest() { timeout 20 adb shell "run-as $PKG sh -c 'cat \$(ls -t files/projects/*/project.json | head -1)'" </dev/null 2>/dev/null; }
+  state() { sleep 2; newest | python3 -c '
+import sys, json
+p = json.load(sys.stdin); kept = sum(s["endMs"] - s["startMs"] for s in p["keepSegments"]); a = p.get("action", [])
+print("GAME '"$1"':", p.get("stage"), "cuts on" if p.get("cutSilences", True) else "cuts off", "|", len(p.get("silences", [])), "pauses found | keeps %.1f of %.1f s" % (kept / 1000, p["durationMs"] / 1000), "| action", [(s["startMs"], s["endMs"]) for s in a], "| heard", p.get("detectedLanguage"))
+if "'"${2:-}"'": print("GAME words:", " ".join(w["text"] for w in p["words"])); print("GAME titles:", [" / ".join(r["text"] for r in g.get("rows", [])) for g in p["graphics"] if g.get("rows")], "pop-ups:", [g.get("label") for g in p["graphics"] if not g.get("rows")])' || echo "GAME $1: no project"; }
+  bring() { # <file>: opens it in the app and waits until its captions are done
+    adb push $1.mp4 /data/local/tmp/$1.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/$1.mp4
+    adb shell "run-as $PKG sh -c 'mkdir -p files/inbox && cp /data/local/tmp/$1.mp4 files/inbox/'"
+    clear_log; OLD=$(newest | grep -o '"id":"[^"]*"' | head -1); OLD=${OLD:-none}
+    launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/$1.mp4"
+    for _ in $(seq 1 90); do
+      J=$(newest); if ! echo "$J" | grep -qF "$OLD"; then
+        echo "$J" | grep -q '"stage":"READY"' && break
+        echo "$J" | grep -q '"stage":"FAILED"' && { echo "GAME $1 failed, trying again"; shot g_failed 0; tap_text "Try again" || true; }
+      fi; sleep 4
+    done
+    timeout 20 adb logcat -d -s EdioPauses:* -v raw | grep -v "^---" | tail -3 | sed 's/^/GAME log: /' || true
+  }
+  bring game; state "game, as it comes" 1; shot g01_ready 2; scroll_down 40; shot g02_ready_switch 1.5
+  launch --es debug_open editor; sleep 7; launch --ez debug_close_ideas true; sleep 1; launch --es debug_panel Trim; shot g03_trim_off 3
+  tap_text "Cut silences"; sleep 5; state "after turning the cuts on"; shot g04_trim_on 1
+  tap_text "Cut silences"; sleep 3; state "and off again"; launch --es debug_panel none; sleep 1
+  launch --es debug_tab settings; sleep 3; reach "Language"; shot g05_languages 2; back; sleep 1; launch --es debug_tab home; sleep 1
+  bring italian; state "Italian on Auto" 1; shot g06_italian_ready 2
+  launch --es debug_language italian --es debug_tab home; sleep 2
+  bring italian; state "Italian by hand" 1
+  launch --es debug_open editor; sleep 7; launch --ez debug_close_ideas true; sleep 1; launch --ei debug_seek 2500; shot g07_italian_editor 3; launch --ei debug_seek 7000; shot g08_italian_later 3
+  launch --es debug_add_clip "file:///data/user/0/$PKG/files/inbox/game.mp4"; LEN=$(newest | grep -o '"durationMs":[0-9]*' | head -1)
+  for _ in $(seq 1 50); do sleep 4; [ "$(newest | grep -o '"durationMs":[0-9]*' | head -1)" != "$LEN" ] && break; done
+  for _ in $(seq 1 60); do sleep 4; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "Adding clip" || break; done
+  state "with the game added behind it"; launch --es debug_panel Trim; shot g09_two_clips 3
 fi
 if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = pictures ] || [ "$ONLY" = open ]; then
   launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 4
@@ -930,7 +966,7 @@ fi # ONLY
 # ---------------------------------------------------------------- optimised preview build smoke test
 # R8-shrunk build: make sure it starts and gets through onboarding to the plans without crashing.
 PREVIEW_APK=app/build/outputs/apk/preview/app-preview.apk
-if [ -f "$PREVIEW_APK" ] && [[ "$ONLY" != odd* ]]; then
+if [ -f "$PREVIEW_APK" ] && [[ "$ONLY" != odd* ]] && [ "$ONLY" != game ]; then
   PPKG=com.reelcap.app.preview
   adb install -r -g "$PREVIEW_APK" >/dev/null
   clear_log

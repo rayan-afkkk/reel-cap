@@ -28,7 +28,7 @@ Edio is a caption and reel editor for people who talk to the camera: creators, c
 
 CAPTIONS THAT POP
 • Word-by-word captions made on your phone, with key words highlighted
-• Made for English, and works in more languages, including Spanish, French, German, Portuguese, Turkish, Indonesian, Hindi and Urdu
+• Made for English, and works in more languages, including Spanish, French, German, Italian, Portuguese, Turkish, Indonesian, Hindi and Urdu
 • Caption looks for every niche: bold, boxed, glowing, karaoke, minimal, top-of-screen and more
 • Edit any word, change colours, size and position with a tap
 

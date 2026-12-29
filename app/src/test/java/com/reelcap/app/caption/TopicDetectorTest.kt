@@ -66,4 +66,15 @@ class TopicDetectorTest {
         // Every topic has notifications for the Burst design.
         TopicDetector.labels.forEach { assertTrue(it, TopicDetector.related(it).size >= 3) }
     }
+
+    @Test
+    fun italian_topics() {
+        fun first(text: String) = TopicDetector.detect(words(text)).firstOrNull()?.label?.let { TopicDetector.subject(it) }
+        assertEquals("Gaming", first("oggi proviamo il nuovo videogioco insieme"))
+        assertEquals("Business", first("ho aperto la mia azienda da solo"))
+        assertEquals("Cooking", first("questa ricetta è della nonna"))
+        assertEquals("Travel", first("il mio primo viaggio in Giappone"))
+        // Italian words that mean something else in English stay out.
+        assertEquals(null, first("in case you want the estate then come and compare the fare"))
+    }
 }

@@ -237,7 +237,7 @@ enum class FrameMode(val label: String) { AUTO("Auto"), VERTICAL("9:16"), ORIGIN
 
 enum class Language(val code: String, val label: String) {
     AUTO("auto", "Auto"), ENGLISH("en", "English"),
-    FRENCH("fr", "French"), GERMAN("de", "German"), HINDI("hi", "Hindi"), INDONESIAN("id", "Indonesian"),
+    FRENCH("fr", "French"), GERMAN("de", "German"), HINDI("hi", "Hindi"), INDONESIAN("id", "Indonesian"), ITALIAN("it", "Italian"),
     PORTUGUESE("pt", "Portuguese"), SPANISH("es", "Spanish"), TURKISH("tr", "Turkish"), URDU("ur", "Urdu");
 
     companion object {
@@ -635,6 +635,10 @@ data class Project(
     val audio: AudioSettings = AudioSettings(),
     val silences: List<Segment> = emptyList(),
     val cutSilences: Boolean = true,
+    /** The person set [cutSilences] themselves for this video, so the app leaves it as it is. */
+    val cutsChosen: Boolean = false,
+    /** Parts where what happens matters as much as the talking (a game, a match): pauses in there are not cut. In SOURCE ms. */
+    val action: List<Segment> = emptyList(),
     /** Also cut "um", "uh" and repeated words. */
     val cutFillers: Boolean = true,
     /** Cut pauses from 300 ms (not just long ones) for jump-cut pacing. */
@@ -695,10 +699,22 @@ data class Project(
     /** The edited timeline: cards, cuts and speeds. */
     fun timeMap(): TimeMap = TimeMap(keepSegments, leadMs, tailMs)
 
+    /** The pauses there are to cut: all but the ones in [action]. */
+    private val pauses: List<Segment> get() = if (action.isEmpty()) silences else silences.filter { s ->
+        val mid = (s.startMs + s.endMs) / 2
+        action.none { mid in it.startMs until it.endMs }
+    }
+
+    /** The whole video is one the app didn't take for talking, so [cutSilences] was left off. */
+    val allAction: Boolean get() = action.any { it.startMs <= 0 && it.endMs >= durationMs - 500 }
+
+    /** Turns the pause cuts on or off. On also cuts a video the app had left alone: the person knows best. */
+    fun cuttingPauses(on: Boolean): Project = copy(cutSilences = on, cutsChosen = true, action = if (on && allAction) emptyList() else action).withDerived()
+
     /** The pauses inside the trimmed part, each only as far as it lies in there. */
     fun pausesInTrim(): List<Segment> {
-        val t = trim ?: return silences
-        return silences.mapNotNull { s -> Segment(maxOf(s.startMs, t.startMs), minOf(s.endMs, t.endMs)).takeIf { it.endMs > it.startMs } }
+        val t = trim ?: return pauses
+        return pauses.mapNotNull { s -> Segment(maxOf(s.startMs, t.startMs), minOf(s.endMs, t.endMs)).takeIf { it.endMs > it.startMs } }
     }
 
     /** Recomputes [keepSegments] from trim and silences. */
@@ -707,7 +723,7 @@ data class Project(
     fun computeKeepSegments(): List<Segment> {
         val bounds = trim ?: Segment(0, durationMs)
         val fillerCuts = if (cutFillers) com.reelcap.app.caption.FillerWords.spans(groups.flatMap { it.words }.ifEmpty { words }) else emptyList()
-        val cuts = (if (cutSilences) silences else emptyList()) + fillerCuts + removed
+        val cuts = (if (cutSilences) pauses else emptyList()) + fillerCuts + removed
         val result = mutableListOf<Segment>()
         var cursor = bounds.startMs
         for (cut in cuts.sortedBy { it.startMs }) {

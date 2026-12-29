@@ -220,6 +220,7 @@ fun TrimPanel(project: Project, threshold: Float, vm: EditorViewModel, onDismiss
         ListRow(
             Lucide.Scissors, "Cut silences",
             subtitle = when {
+                project.allAction && !project.cutSilences -> "Off, so the action stays in"
                 pauses.isEmpty() -> "No pauses found"
                 project.cutSilences -> "${pauses.size} $pausesName cut · ${"%.1f".format(pauses.sumOf { it.durationMs } / 1000f)} s shorter"
                 else -> "${pauses.size} $pausesName found"

@@ -283,6 +283,7 @@ fun languageDetail(l: Language): String = when (l) {
     Language.GERMAN -> "Deutsch"
     Language.HINDI -> "हिन्दी"
     Language.INDONESIAN -> "Bahasa Indonesia"
+    Language.ITALIAN -> "Italiano"
     Language.PORTUGUESE -> "Português"
     Language.SPANISH -> "Español"
     Language.TURKISH -> "Türkçe"

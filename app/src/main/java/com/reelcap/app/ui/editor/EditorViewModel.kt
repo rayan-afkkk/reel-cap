@@ -1120,7 +1120,7 @@ class EditorViewModel @Inject constructor(
 
     /** Turning it on looks for the pauses again, so a video captioned by an older version gets them too. */
     fun setCutSilences(on: Boolean) {
-        edit { it.copy(cutSilences = on).withDerived() }
+        edit { it.cuttingPauses(on) }
         if (on) findPauses(silenceThreshold)
     }
 
@@ -1992,7 +1992,7 @@ class EditorViewModel @Inject constructor(
         briefStash[item] = p
         edit {
             when (item) {
-                BriefItem.PAUSES -> it.copy(cutSilences = false).withDerived()
+                BriefItem.PAUSES -> it.cuttingPauses(false)
                 BriefItem.FILLERS -> it.copy(cutFillers = false).withDerived()
                 BriefItem.VIRAL -> it.copy(effects = it.effects.copy(viral = false))
                 BriefItem.TITLES -> it.copy(graphics = it.graphics.filterNot { g -> g.isTitle })

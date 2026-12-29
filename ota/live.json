@@ -13,6 +13,7 @@
     "smoothPreview": true,
     "updatePrompts": true,
     "cloudAnalytics": true,
+    "keepAction": true,
     "guard": true
   },
   "ai": {
@@ -38,7 +39,9 @@
     "updateCheckHours": 6,
     "cutPausesFrom": 300,
     "keepAfterWord": 110,
-    "keepBeforeWord": 70
+    "keepBeforeWord": 70,
+    "keepActionUnder": 0.75,
+    "keepActionSound": 0.08
   },
   "templates": [],
   "popups": [],

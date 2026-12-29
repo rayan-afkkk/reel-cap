@@ -63,19 +63,21 @@ object EditStyles {
     /** Applies [style] to [p]. Captions moved by hand keep their spot. */
     fun apply(p: Project, style: EditStyle): Project {
         val e = p.effects
+        // A video that isn't mostly talking keeps its action, whatever the style.
+        val cuts = p.cutSilences || !p.allAction
         return when (style) {
             EditStyle.CREATOR, EditStyle.POPUPS -> start(p, style).let {
                 it.copy(
                     grade = ColorGrade(),
                     effects = it.effects.copy(punchCuts = true, vignette = false, cinemaBars = false, progressBar = false, fadeIn = false, fadeOut = false),
-                    cutSilences = true, cutFillers = true,
+                    cutSilences = cuts, cutFillers = true,
                 )
             }.withDerived()
             EditStyle.TUTORIAL -> p.withCaptionStyle(template(style, p).copy(position = CaptionPosition.LOWER_THIRD, size = CaptionSize.L))
                 .copy(
                     grade = ColorGrade(ColorFilterKind.GOLDEN, intensity = 0.35f, contrast = 0.08f),
                     effects = e.copy(viral = false, punchCuts = true, emojiPops = false, graphicLook = GraphicLook.LIGHT, progressBar = true, vignette = false, cinemaBars = false),
-                    cutSilences = true, cutFillers = true,
+                    cutSilences = cuts, cutFillers = true,
                     // Explainer looks: lists tick off, steps get "STEP 2 / 6" labels, the title becomes a heading.
                     graphics = explainer(p.graphics),
                 ).withDerived()
@@ -84,25 +86,25 @@ object EditStyles {
                 .copy(
                     grade = ColorGrade(ColorFilterKind.VIVID, intensity = 0.8f, contrast = 0.15f),
                     effects = e.copy(viral = true, punchCuts = true, emojiPops = true, graphicLook = GraphicLook.COLOR, vignette = false, cinemaBars = false),
-                    cutSilences = true, cutFillers = true,
+                    cutSilences = cuts, cutFillers = true,
                 ).withDerived()
             EditStyle.PODCAST -> p.withCaptionStyle(template(style, p))
                 .copy(
                     grade = ColorGrade(ColorFilterKind.CINEMA, intensity = 0.55f),
                     effects = e.copy(viral = false, punchCuts = false, emojiPops = false, graphicLook = GraphicLook.DARK, vignette = true, cinemaBars = false, progressBar = false),
-                    cutSilences = true, cutFillers = true,
+                    cutSilences = cuts, cutFillers = true,
                 ).withDerived()
             EditStyle.STORY -> p.withCaptionStyle(template(style, p).copy(size = CaptionSize.L))
                 .copy(
                     grade = ColorGrade(ColorFilterKind.WARM, intensity = 0.7f, saturation = -0.05f),
                     effects = e.copy(viral = false, punchCuts = false, emojiPops = false, graphicLook = GraphicLook.DARK, vignette = true, fadeIn = true, fadeOut = true, cinemaBars = false),
-                    cutSilences = true, cutFillers = true,
+                    cutSilences = cuts, cutFillers = true,
                 ).withDerived()
             EditStyle.BUSINESS -> p.withCaptionStyle(template(style, p))
                 .copy(
                     grade = ColorGrade(ColorFilterKind.COOL, intensity = 0.45f, contrast = 0.1f),
                     effects = e.copy(viral = true, punchCuts = true, emojiPops = false, graphicLook = GraphicLook.DARK, vignette = false, cinemaBars = false),
-                    cutSilences = true, cutFillers = true,
+                    cutSilences = cuts, cutFillers = true,
                 ).withDerived()
         }
     }

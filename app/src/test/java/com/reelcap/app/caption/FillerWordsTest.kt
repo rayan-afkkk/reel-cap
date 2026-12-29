@@ -28,4 +28,13 @@ class FillerWordsTest {
         assertEquals(1500, off.editedDurationMs)
         assertTrue(on.editedDurationMs <= 1500 - 400)
     }
+
+    @Test
+    fun italian_words_said_twice_on_purpose_stay() {
+        val words = listOf(w("Ehm", 0, 300), w("allora", 400, 800), w("piano", 900, 1200), w("piano", 1250, 1550), w("il", 1600, 1700), w("il", 1750, 1850), w("gioco", 1900, 2300))
+        val spans = FillerWords.spans(words)
+        assertEquals(spans.toString(), 2, spans.size)
+        assertTrue(150 in spans[0])
+        assertTrue(1650 in spans[1])
+    }
 }
