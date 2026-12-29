@@ -466,7 +466,7 @@ if [ "$ONLY" = long ]; then
   if [ -n "$MP4" ]; then ffprobe -v error -show_entries stream=codec_type,width,height,duration:format=duration,bit_rate -of compact "$MP4" | sed 's/^/EXPORT /'; else echo "EXPORT no file found"; fi
   timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -30 | sed 's/^/ERRLOG /' || true
 fi
-# ONLY=odd1, odd2, odd3: videos saved in awkward ways (see make_test_video.sh), each one captioned, played and exported.
+# ONLY=odd1, odd2, odd3, odd4: videos saved in awkward ways (see make_test_video.sh), each one captioned, played and exported.
 if [[ "$ONLY" == odd* ]]; then
   for F in odd/*; do
     N=$(basename "$F"); N=${N%.*}; E=${F##*.}
@@ -478,14 +478,14 @@ if [[ "$ONLY" == odd* ]]; then
     launch -a android.intent.action.SEND -t video/mp4 --eu android.intent.extra.STREAM "file:///data/user/0/$PKG/files/inbox/$N.$E"
     for _ in $(seq 1 60); do project_json </dev/null | grep -qE '"stage":"(READY|FAILED)"' && break; sleep 3; done
     echo "ODD $N: $(project_json </dev/null | grep -oE '"(stage|errorMessage)":"[^"]*"' | tr '\n' ' ') after $(($(date +%s) - T0))s"
-    timeout 20 adb logcat -d -s EdioVideo:* | grep EdioVideo | grep -vE "\sat " | cut -c1-300 | head -16 | sed "s/^/ODDLOG $N import: /"
+    timeout 20 adb logcat -d -s EdioVideo:* | grep -E "EdioVideo: .*(Opening|play|Not |but: |together)" | cut -c1-300 | head -16 | sed "s/^/ODDLOG $N import: /"
     shot odd_${N}_a_made 2
     if project_json </dev/null | grep -q '"stage":"READY"'; then
       launch --es debug_open editor; sleep 9; launch --ez debug_close_ideas true; sleep 1; back; sleep 1; launch --es debug_open editor; sleep 6
       tap_text "Play"; shot odd_${N}_b_plays 5; sleep 3
       echo "ODD $N preview: $(timeout 20 adb logcat -d -s EdioPlayer:* | grep -c 'Preview stopped') errors, played $(timeout 20 adb logcat -d -s EdioPlayer:* | grep -c 'EdioPlayer: plays') times"
       # Without the light copy too: that is what there is while the copy is being made, or when it can't be.
-      launch --es debug_tab projects; sleep 1; launch --ez debug_smooth false; sleep 1; timeout 20 adb logcat -d -s EdioPlayer:* EdioVideo:* | grep -E "Edio(Player|Video)" | grep -E "EdioVideo: [A-Zacw]|Preview stopped|preview copy|copy of|xception:" | grep -vE "\sat " | cut -c1-260 | head -30 | sed "s/^/ODDLOG $N copy: /"; clear_log
+      launch --es debug_tab projects; sleep 1; launch --ez debug_smooth false; sleep 1; timeout 20 adb logcat -d -s EdioPlayer:* EdioVideo:* | grep -E "Edio(Player|Video)" | grep -E "EdioVideo: .*(Opening|play|Not |but: )|Preview stopped|preview copy|copy of|xception:" | grep -vE "\sat " | cut -c1-260 | head -30 | sed "s/^/ODDLOG $N copy: /"; clear_log
       launch --es debug_open editor; sleep 7; tap_text "Play"; shot odd_${N}_c_video_itself 5; sleep 3
       echo "ODD $N the video itself: $(timeout 20 adb logcat -d -s EdioPlayer:* | grep -c 'Preview stopped') errors, played $(timeout 20 adb logcat -d -s EdioPlayer:* | grep -c 'EdioPlayer: plays') times"
       timeout 20 adb logcat -d -s EdioPlayer:* | grep -E "EdioPlayer.*(Preview stopped|Caused by|Exception)" | cut -c1-260 | head -14 | sed "s/^/ODDLOG $N itself: /"
@@ -496,7 +496,7 @@ if [[ "$ONLY" == odd* ]]; then
         sleep 4
       done
       shot odd_${N}_d_export 2
-      timeout 20 adb logcat -d -s ReelCapExport:* EdioVideo:* | grep -E "ReelCapExport|EdioVideo" | grep -E "xception:|Export failed|ERROR_CODE|Drawing|now Opening|EdioVideo: [A-Zcw]" | grep -vE "\sat " | cut -c1-260 | head -24 | sed "s/^/ODDLOG $N export: /"
+      timeout 20 adb logcat -d -s ReelCapExport:* EdioVideo:* | grep -E "ReelCapExport|EdioVideo" | grep -E "xception:|Export failed|ERROR_CODE|Drawing|now Opening|EdioVideo: .*(Opening|play|Not |but: )" | grep -vE "\sat " | cut -c1-260 | head -24 | sed "s/^/ODDLOG $N export: /"
       rm -rf export; mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
       MP4=$(find export -name '*.mp4' | head -1)
       if [ -n "$MP4" ]; then
@@ -506,16 +506,16 @@ if [[ "$ONLY" == odd* ]]; then
     fi
   done
 fi
-# ONLY=odd1 goes on: a project from before videos were checked, with one inside that doesn't play. Opening it has to fix it,
+# ONLY=odd4 goes on: a project from before videos were checked, with one inside that doesn't play. Opening it has to fix it,
 # and so has exporting it straight away.
-if [ "$ONLY" = odd1 ] && project_json </dev/null | grep -q '"stage":"READY"'; then
-  adb push odd/hdr.mp4 /data/local/tmp/odd.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/odd.mp4
+if [ "$ONLY" = odd4 ] && project_json </dev/null | grep -q '"stage":"READY"'; then
+  adb push odd/sized.mp4 /data/local/tmp/odd.mp4 >/dev/null; adb shell chmod 644 /data/local/tmp/odd.mp4
   spoil() {
     adb shell am force-stop $PKG; sleep 1; adb shell "rm -rf /sdcard/Movies/Edio"
     adb shell "run-as $PKG sh -c 'rm -rf cache/preview; for d in files/projects/*/; do cp /data/local/tmp/odd.mp4 \$d/source.mp4; done; sed -i s/EXPORTED/DRAFT/ files/projects/*/project.json'"
     clear_log; launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 5
   }
-  heal_log() { timeout 20 adb logcat -d -s EdioPlayer:* EdioVideo:* ReelCapExport:* | grep -E "EdioVideo: [A-Zcw]|Preview stopped|EdioPlayer: plays|copy of|Export failed" | grep -vE "\sat " | cut -c1-260 | tail -24 | sed "s/^/ODDLOG heal $1: /"; }
+  heal_log() { timeout 20 adb logcat -d -s EdioPlayer:* EdioVideo:* ReelCapExport:* | grep -E "EdioVideo: .*(Opening|play|Not |but: )|Preview stopped|EdioPlayer: plays|copy of|Export failed" | grep -vE "\sat " | cut -c1-260 | tail -24 | sed "s/^/ODDLOG heal $1: /"; }
   spoil; launch --es debug_open editor; T0=$(date +%s); shot odd_heal_a_opening 6
   for _ in $(seq 1 40); do timeout 20 adb logcat -d -s EdioVideo:* | grep -q "it plays now" && { echo "ODD heal: fixed in the editor after $(($(date +%s) - T0))s"; break; }; sleep 3; done
   shot odd_heal_b_fixed 1; sleep 4; tap_text "Play"; shot odd_heal_c_plays 5; heal_log editor

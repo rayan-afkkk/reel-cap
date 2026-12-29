@@ -72,7 +72,7 @@ if [ -n "${URDU:-}" ]; then
   ls -la "$DIR/urdu.mp4" "$DIR/urdu_music.mp4"
 fi
 
-# ODD=odd1|odd2|odd3: the same talk, saved the ways that players trip over. Edio has to caption, play and export each one.
+# ODD=odd1|odd2|odd3|odd4: the same talk, saved the ways that players trip over. Edio has to caption, play and export each one.
 if [ -n "${ODD:-}" ]; then
   mkdir -p "$DIR/odd"
   HLG=(-c:v libx265 -preset ultrafast -pix_fmt yuv420p10le -tag:v hvc1 -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc
@@ -95,6 +95,13 @@ if [ -n "${ODD:-}" ]; then
       # Filmed lying down with a note to turn it, 60 frames a second, uncompressed sound, in a .mov.
       ffmpeg -y -loglevel error -i "$OUT" -vf "transpose=2,fps=60" -c:v libx265 -preset ultrafast -x265-params log-level=error -tag:v hvc1 -c:a pcm_s16le "$TMP/lying.mov"
       ffmpeg -y -loglevel error -display_rotation -90 -i "$TMP/lying.mov" -c copy "$DIR/odd/turned.mov" ;;
+    odd4)
+      # In pieces like the one in odd1, but it does say how long it is: captions work, and then neither the preview nor the export.
+      ffmpeg -y -loglevel error -i "$OUT" -c copy -movflags frag_keyframe+empty_moov+default_base_moof "$DIR/odd/sized.mp4"
+      python3 "$(dirname "$0")/say_length.py" "$DIR/odd/sized.mp4" "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT")"
+      # HDR in a form that the test phone can play (its own decoder for the usual kind crashes on 10 bits).
+      ffmpeg -y -loglevel error -i "$OUT" -c:v libsvtav1 -preset 12 -crf 35 -g 30 -pix_fmt yuv420p10le \
+        -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -c:a copy "$DIR/odd/hdrok.mp4" ;;
   esac
   for f in "$DIR"/odd/*; do echo "ODD $(basename "$f") $(stat -c %s "$f") $(ffprobe -v error -show_entries stream=codec_name,pix_fmt,width,height,color_transfer,duration -of csv=p=0 "$f" | tr '\n' ' ')"; done
 fi
