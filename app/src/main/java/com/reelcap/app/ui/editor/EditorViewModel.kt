@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
-import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.SavedStateHandle
@@ -2086,7 +2085,7 @@ class EditorViewModel @Inject constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _message.value = "Couldn't run camera follow on this video."
+                _message.value = com.reelcap.app.data.UserErrors.message(e, "Couldn't run camera follow on this video.")
                 edit { it.copy(effects = it.effects.copy(follow = false)) }
             } finally {
                 _followProgress.value = null
@@ -2258,16 +2257,14 @@ class EditorViewModel @Inject constructor(
         val file = previewCopy.best(p)
         if (!file.exists() || p.durationMs <= 0) return
         val count = (p.durationMs / 1500).toInt().coerceIn(6, 48)
-        val r = MediaMetadataRetriever()
+        var r: com.reelcap.app.render.VideoFrames? = null
         try {
-            r.setDataSource(file.absolutePath)
+            r = com.reelcap.app.render.VideoFrames(file)
             val frames = mutableListOf<Pair<Long, ImageBitmap>>()
             for (i in 0 until count) {
                 val t = p.durationMs * i / count
-                val bmp: Bitmap? = if (Build.VERSION.SDK_INT >= 27) {
-                    r.getScaledFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 96, 170)
-                } else r.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let {
-                    Bitmap.createScaledBitmap(it, 96, (96f * it.height / it.width).toInt().coerceAtLeast(1), true)
+                val bmp = r.at(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 96, 170)?.let {
+                    if (it.width <= 200) it else Bitmap.createScaledBitmap(it, 96, (96f * it.height / it.width).toInt().coerceAtLeast(1), true)
                 }
                 if (bmp != null) {
                     frames += t to bmp.asImageBitmap()
@@ -2277,7 +2274,7 @@ class EditorViewModel @Inject constructor(
             _filmstrip.value = frames
         } catch (_: Exception) {
         } finally {
-            r.release()
+            r?.close()
         }
     }
 

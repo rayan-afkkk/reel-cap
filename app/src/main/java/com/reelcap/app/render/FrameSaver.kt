@@ -22,6 +22,7 @@ import com.reelcap.app.caption.CaptionRenderer
 import com.reelcap.app.caption.CaptionTimeline
 import com.reelcap.app.caption.FramePlan
 import com.reelcap.app.data.Framing
+import com.reelcap.app.data.PhoneMedia
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.ProjectRepository
 import com.reelcap.app.data.Resolution
@@ -43,11 +44,12 @@ class FrameSaver @Inject constructor(
     private val fonts: CaptionFonts,
     private val pipeline: ExportPipeline,
     private val backdrops: Backdrops,
+    private val copies: PreviewCopy,
 ) {
     /** Draws the reel at edited time [t] and puts it in the gallery. */
     suspend fun save(p: Project, t: Long): Uri = withContext(Dispatchers.Default) {
         backdrops.ensure(p) {}
-        val frame = draw(p, t, Resolution.P1080)
+        val frame = draw(p, t, Resolution.P1080, sharpest(p))
         try {
             withContext(Dispatchers.IO) { publish(frame, p.name) }
         } finally {
@@ -56,7 +58,10 @@ class FrameSaver @Inject constructor(
     }
 
     /** The moment that shows best what was made of the video: a title or a caption on screen. */
-    suspend fun cover(p: Project): Bitmap = withContext(Dispatchers.Default) { draw(p, coverMoment(p), Resolution.P720) }
+    suspend fun cover(p: Project): Bitmap = withContext(Dispatchers.Default) { draw(p, coverMoment(p), Resolution.P720, copies.best(p)) }
+
+    /** The video itself, or its light copy when it is HDR: out of that one not every moment can be had (see [VideoFrames.at]). */
+    private fun sharpest(p: Project): File = repo.videoFile(p).let { if (isHdr(context, it)) copies.best(p) else it }
 
     private fun coverMoment(p: Project): Long {
         val map = p.timeMap()
@@ -65,7 +70,7 @@ class FrameSaver @Inject constructor(
         return moments.firstOrNull { map.isKept(it, it + 1) }?.let { map.toEdited(it) } ?: (map.editedDurationMs / 4)
     }
 
-    private fun draw(p: Project, t: Long, size: Resolution): Bitmap {
+    private fun draw(p: Project, t: Long, size: Resolution, file: File): Bitmap {
         val (w, h) = pipeline.outputSize(p, size)
         val map = p.timeMap()
         val timeline = CaptionTimeline.of(p, map)
@@ -73,7 +78,7 @@ class FrameSaver @Inject constructor(
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         canvas.drawColor(Color.BLACK)
-        if (!map.onCard(t)) video(canvas, p, plan, timeline, map.toSource(t), t, w, h)
+        if (!map.onCard(t)) video(canvas, file, p, plan, timeline, map.toSource(t), t, w, h)
         val background = if (!plan.mayLeaveGaps) null else FrameBackground(
             p, plan, map, timeline,
             CanvasPainter(runCatching { android.graphics.BitmapFactory.decodeFile(repo.thumbFile(p.id).absolutePath) }.getOrNull()),
@@ -88,14 +93,9 @@ class FrameSaver @Inject constructor(
         return out
     }
 
-    private fun video(canvas: Canvas, p: Project, plan: FramePlan, timeline: CaptionTimeline, sourceMs: Long, t: Long, w: Int, h: Int) {
-        val r = MediaMetadataRetriever()
-        val still = try {
-            r.setDataSource(repo.videoFile(p).absolutePath)
-            r.getFrameAtTime(sourceMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST) ?: r.getFrameAtTime(sourceMs * 1000)
-        } finally {
-            r.release()
-        } ?: throw ExportFailure("Couldn't read this moment of the video. Try a little earlier or later.")
+    private fun video(canvas: Canvas, file: File, p: Project, plan: FramePlan, timeline: CaptionTimeline, sourceMs: Long, t: Long, w: Int, h: Int) {
+        val still = VideoFrames(file).use { it.at(sourceMs * 1000) ?: it.at(sourceMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) }
+            ?: throw ExportFailure(if (VideoFrames.stuck) PhoneMedia.STUCK else "Couldn't read this moment of the video. Try a little earlier or later.")
         val pose = VideoPose().also { plan.pose(sourceMs, it) }
         val (cw, ch) = Framing.cover(plan.videoAspect, w.toFloat() / h)
         val m = Matrix().apply {

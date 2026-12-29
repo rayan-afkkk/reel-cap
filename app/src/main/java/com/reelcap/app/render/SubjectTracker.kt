@@ -2,8 +2,6 @@ package com.reelcap.app.render
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
-import android.media.MediaMetadataRetriever
-import android.os.Build
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
@@ -36,9 +34,13 @@ object SubjectTracker {
                 .setMinFaceSize(0.08f)
                 .build(),
         )
-        val retriever = MediaMetadataRetriever()
+        val frames = try {
+            VideoFrames(source)
+        } catch (e: Exception) {
+            detector.close()
+            throw e
+        }
         try {
-            retriever.setDataSource(source.absolutePath)
             val landscape = displayWidth > displayHeight
             val (tw, th) = if (landscape) (SMALL_SIDE * displayWidth / displayHeight.coerceAtLeast(1)) to SMALL_SIDE
             else SMALL_SIDE to (SMALL_SIDE * displayHeight / displayWidth.coerceAtLeast(1))
@@ -48,7 +50,9 @@ object SubjectTracker {
             for (i in 0 until n) {
                 coroutineContext.ensureActive()
                 val us = i * STEP_MS * 1000
-                val frame = grab(retriever, us, tw, th)
+                val frame = grab(frames, us, tw, th)
+                // Half a track would send the camera to the wrong place.
+                if (VideoFrames.stuck) throw com.reelcap.app.data.UserFacingException(com.reelcap.app.data.PhoneMedia.STUCK)
                 val upright = frame?.let { upright(it, landscape) }
                 if (upright == null) {
                     xs += -1f; ys += -1f
@@ -68,7 +72,7 @@ object SubjectTracker {
             }
             SubjectTrack(STEP_MS, xs, ys)
         } finally {
-            runCatching { retriever.release() }
+            frames.close()
             detector.close()
         }
     }
@@ -79,16 +83,20 @@ object SubjectTracker {
         val detector = FaceDetection.getClient(
             FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST).setMinFaceSize(0.08f).build(),
         )
-        val retriever = MediaMetadataRetriever()
+        val frames = try {
+            VideoFrames(source)
+        } catch (e: Exception) {
+            detector.close()
+            throw e
+        }
         try {
-            retriever.setDataSource(source.absolutePath)
             val landscape = displayWidth > displayHeight
             val (tw, th) = if (landscape) (SMALL_SIDE * displayWidth / displayHeight) to SMALL_SIDE else SMALL_SIDE to (SMALL_SIDE * displayHeight / displayWidth)
             val tops = ArrayList<Float>()
             val bottoms = ArrayList<Float>()
             for (at in listOf(0.1f, 0.3f, 0.5f, 0.7f, 0.9f)) {
                 coroutineContext.ensureActive()
-                val frame = grab(retriever, (durationMs * at).toLong() * 1000, tw, th) ?: continue
+                val frame = grab(frames, (durationMs * at).toLong() * 1000, tw, th) ?: continue
                 val up = upright(frame, landscape)
                 val face = runCatching { Tasks.await(detector.process(InputImage.fromBitmap(up, 0))) }.getOrNull().orEmpty()
                     .maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }?.boundingBox
@@ -103,21 +111,16 @@ object SubjectTracker {
             // One stray detection isn't a speaker.
             if (tops.size < 2) null else tops.sorted()[tops.size / 2] to bottoms.sorted()[bottoms.size / 2]
         } finally {
-            runCatching { retriever.release() }
+            frames.close()
             detector.close()
         }
     }
 
-    private fun grab(r: MediaMetadataRetriever, us: Long, w: Int, h: Int): Bitmap? = runCatching {
-        if (Build.VERSION.SDK_INT >= 27) {
-            r.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST, w, h)
-        } else {
-            r.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST)?.let { full ->
-                val s = Bitmap.createScaledBitmap(full, w.coerceAtLeast(1), h.coerceAtLeast(1), true)
-                if (s !== full) full.recycle()
-                s
-            }
-        }
+    private fun grab(frames: VideoFrames, us: Long, w: Int, h: Int): Bitmap? = runCatching {
+        val b = frames.at(us, w = w, h = h) ?: return@runCatching null
+        // Older phones can't make it small by themselves.
+        if (b.width <= w * 2 && b.height <= h * 2) b
+        else Bitmap.createScaledBitmap(b, w.coerceAtLeast(1), h.coerceAtLeast(1), true).also { if (it !== b) b.recycle() }
     }.getOrNull()
 
     /** Frames normally come out upright; if one comes out sideways, turn it to match the video's shape. */

@@ -91,7 +91,7 @@ class ProjectRepository @Inject constructor(
                 val h = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                 val rot = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
                 if (dur <= 0 || w <= 0) { out.delete(); throw UserFacingException("That video couldn't be read.") }
-                runCatching { frameAt(r, 0, 360) }.getOrNull()?.let { saveThumb(it, thumbFile) }
+                runCatching { makeThumb(out, thumbFile, 0, 240) }
                 val (dw, dh) = if (rot % 180 == 0) w to h else h to w
                 BRoll(bid, BRollKind.VIDEO, out.name, mediaDurationMs = dur, width = dw, height = dh)
             } finally {
@@ -340,9 +340,7 @@ class ProjectRepository @Inject constructor(
         if (facts.durationMs <= 0) { tidy(target); facts = factsOf(target) }
         if (facts.durationMs <= 0 || facts.width <= 0 || facts.height <= 0) throw UserFacingException(UserErrors.NOT_A_VIDEO)
         // Only a picture: without one the import goes on.
-        if (!thumbFile(id).exists()) runCatching {
-            PhoneMedia.ask(10_000) { makeThumb(target, thumbFile(id), facts.durationMs) } ?: android.util.Log.w("EdioVideo", "No picture: the phone didn't answer")
-        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        if (!thumbFile(id).exists()) runCatching { makeThumb(target, thumbFile(id), minOf(1_000_000L, facts.durationMs * 500), 480) }
         // Onto the latest version: the language or template may have been changed while the video was copying.
         update(id) { it.copy(durationMs = facts.durationMs, width = facts.width, height = facts.height, rotation = facts.rotation, sizeBytes = target.length()).withDerived() }
             ?: throw UserFacingException("This project was deleted.")
@@ -367,15 +365,9 @@ class ProjectRepository @Inject constructor(
         }
     } ?: throw UserFacingException(PhoneMedia.STUCK)
 
-    private fun makeThumb(video: File, into: File, durationMs: Long) {
-        val r = MediaMetadataRetriever()
-        try {
-            r.setDataSource(video.absolutePath)
-            val bmp = frameAt(r, minOf(1_000_000L, durationMs * 500), 480) ?: return
-            into.outputStream().use { scaleDown(bmp, 480).compress(Bitmap.CompressFormat.JPEG, 82, it) }
-        } finally {
-            runCatching { r.release() }
-        }
+    private fun makeThumb(video: File, into: File, timeUs: Long, maxSide: Int) {
+        val bmp = com.reelcap.app.render.VideoFrames(video).use { it.at(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxSide, maxSide) } ?: return
+        into.outputStream().use { scaleDown(bmp, maxSide).compress(Bitmap.CompressFormat.JPEG, 82, it) }
     }
 
     /** A video that doesn't say how long it is was saved in pieces: put together in one, it does. */
@@ -393,14 +385,6 @@ class ProjectRepository @Inject constructor(
         } finally {
             plain.delete()
         }
-    }
-
-    /** A frame already scaled down by the decoder, so a 4K video doesn't need a 33 MB bitmap. */
-    private fun frameAt(r: MediaMetadataRetriever, timeUs: Long, maxSide: Int): Bitmap? {
-        if (android.os.Build.VERSION.SDK_INT >= 27) {
-            r.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, maxSide, maxSide)?.let { return it }
-        }
-        return r.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
     }
 
     private fun scaleDown(bmp: Bitmap, maxSide: Int): Bitmap {

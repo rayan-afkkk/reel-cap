@@ -501,6 +501,7 @@ if [[ "$ONLY" == odd[1-4] ]]; then
     for _ in $(seq 1 60); do project_json </dev/null | grep -qE '"stage":"(READY|FAILED)"' && break; sleep 3; done
     echo "ODD $N: $(project_json </dev/null | grep -oE '"(stage|errorMessage)":"[^"]*"' | tr '\n' ' ') after $(($(date +%s) - T0))s"
     timeout 20 adb logcat -d -s EdioVideo:* | grep -E "EdioVideo: .*(Opening|play|Not |but: |together)" | cut -c1-300 | head -16 | sed "s/^/ODDLOG $N import: /"
+    echo "ODD $N import: the phone didn't answer $(timeout 20 adb logcat -d -s EdioVideo:* | grep -c "didn't answer") times"
     shot odd_${N}_a_made 2
     project_json </dev/null | grep -qE '"stage":"(READY|FAILED)"' || stuck_report "$N"
     if project_json </dev/null | grep -q '"stage":"READY"'; then
@@ -519,6 +520,7 @@ if [[ "$ONLY" == odd[1-4] ]]; then
         sleep 4
       done
       shot odd_${N}_d_export 2
+      echo "ODD $N export: the phone didn't answer $(timeout 20 adb logcat -d -s EdioVideo:* | grep -c "didn't answer") times, stuck pictures $(timeout 20 adb logcat -d | grep -c "consecutive failures")"
       timeout 20 adb logcat -d -s ReelCapExport:* EdioVideo:* | grep -E "ReelCapExport|EdioVideo" | grep -E "xception:|Export failed|ERROR_CODE|Drawing|now Opening|EdioVideo: .*(Opening|play|Not |but: )" | grep -vE "\sat " | cut -c1-260 | head -24 | sed "s/^/ODDLOG $N export: /"
       rm -rf export; mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
       MP4=$(find export -name '*.mp4' | head -1)

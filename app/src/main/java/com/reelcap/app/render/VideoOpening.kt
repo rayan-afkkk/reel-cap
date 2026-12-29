@@ -94,6 +94,8 @@ internal suspend fun <T> openAnyWay(context: Context, video: File, work: suspend
         try {
             return work(way)
         } catch (e: ExportException) {
+            // Something in it already said what to do: reading the video another way won't change that.
+            generateSequence<Throwable>(e) { it.cause }.take(8).firstOrNull { it is com.reelcap.app.data.UserFacingException }?.let { throw it }
             val isHdr = hdr ?: withContext(Dispatchers.IO) { isHdr(context, video) }.also { hdr = it }
             val next = nextOpening(way, e, isHdr) ?: throw e
             android.util.Log.w("EdioVideo", "${video.name}: ${e.errorCodeName} with $way (hdr $isHdr), now $next: ${e.cause.toString().lineSequence().first().take(200)}")
