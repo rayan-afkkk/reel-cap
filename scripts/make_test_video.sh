@@ -99,8 +99,9 @@ if [ -n "${ODD:-}" ]; then
       # In pieces like the one in odd1, but it does say how long it is: captions work, and then neither the preview nor the export.
       ffmpeg -y -loglevel error -i "$OUT" -c copy -movflags frag_keyframe+empty_moov+default_base_moof "$DIR/odd/sized.mp4"
       python3 "$(dirname "$0")/say_length.py" "$DIR/odd/sized.mp4" "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$OUT")"
-      # HDR in a form that the test phone can play (its own decoder for the usual kind crashes on 10 bits).
-      ffmpeg -y -loglevel error -i "$OUT" -c:v libsvtav1 -preset 12 -crf 35 -g 30 -pix_fmt yuv420p10le \
+      # HDR in a form that the test phone can play: 8 bits (it can't draw 10: its decoders crash, or scramble the picture).
+      ffmpeg -y -loglevel error -i "$OUT" -vf "setparams=range=tv:color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc" \
+        -c:v libx264 -preset ultrafast -pix_fmt yuv420p -x264-params "colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc" \
         -color_primaries bt2020 -color_trc arib-std-b67 -colorspace bt2020nc -c:a copy "$DIR/odd/hdrok.mp4" ;;
   esac
   for f in "$DIR"/odd/*; do echo "ODD $(basename "$f") $(stat -c %s "$f") $(ffprobe -v error -show_entries stream=codec_name,pix_fmt,width,height,color_transfer,duration -of csv=p=0 "$f" | tr '\n' ' ')"; done

@@ -516,10 +516,11 @@ if [ "$ONLY" = odd4 ] && project_json </dev/null | grep -q '"stage":"READY"'; th
     clear_log; launch --ez debug_onboarding_done true --ez debug_unlock true --es debug_model tiny --es debug_consent allow; sleep 5
   }
   heal_log() { timeout 20 adb logcat -d -s EdioPlayer:* EdioVideo:* ReelCapExport:* | grep -E "EdioVideo: .*(Opening|play|Not |but: )|Preview stopped|EdioPlayer: plays|copy of|Export failed" | grep -vE "\sat " | cut -c1-260 | tail -24 | sed "s/^/ODDLOG heal $1: /"; }
-  spoil; launch --es debug_open editor; T0=$(date +%s); shot odd_heal_a_opening 6
+  # Without the light copy, as in the older builds: it would hide the trouble before anyone presses play.
+  spoil; launch --ez debug_smooth false; sleep 1; launch --es debug_open editor; sleep 6; tap_text "Play"; T0=$(date +%s); shot odd_heal_a_opening 1
   for _ in $(seq 1 40); do timeout 20 adb logcat -d -s EdioVideo:* | grep -q "it plays now" && { echo "ODD heal: fixed in the editor after $(($(date +%s) - T0))s"; break; }; sleep 3; done
   shot odd_heal_b_fixed 1; sleep 4; tap_text "Play"; shot odd_heal_c_plays 5; heal_log editor
-  spoil; launch --es debug_open export; sleep 5; tap_text "Export video"; T0=$(date +%s); shot odd_heal_d_exporting 6
+  spoil; launch --ez debug_smooth true; launch --es debug_open export; sleep 5; tap_text "Export video"; T0=$(date +%s); shot odd_heal_d_exporting 6
   for _ in $(seq 1 60); do
     project_json </dev/null | grep -q '"status":"EXPORTED"' && { echo "ODD heal: exported after $(($(date +%s) - T0))s"; break; }
     timeout 20 adb logcat -d -s ReelCapExport:* | grep -q "Export failed" && { echo "ODD heal: EXPORT FAILED"; break; }
