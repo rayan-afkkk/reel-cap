@@ -32,6 +32,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -257,8 +258,10 @@ fun EditorScreen(onBack: () -> Unit, onExport: (String) -> Unit, vm: EditorViewM
             vm.syncBRoll(position)
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.pause(); vm.flush() }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.pullExportSettings() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.sleep(); vm.flush() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.wake(); vm.pullExportSettings() }
+    // Going on to the export can take this screen away before it is told to stop.
+    DisposableEffect(vm) { onDispose { vm.sleep() } }
     val gone by vm.gone.collectAsStateWithLifecycle()
     LaunchedEffect(gone) {
         if (gone) {

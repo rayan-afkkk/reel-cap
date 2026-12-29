@@ -336,40 +336,43 @@ class ProjectRepository @Inject constructor(
             // The copy is ours now; give back the long-lived access taken when it was picked.
             runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(p.sourceUri), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
-        if (lengthOf(target) == 0L) tidy(target)
-        val retriever = MediaMetadataRetriever()
-        try {
-            try {
-                retriever.setDataSource(target.absolutePath)
-            } catch (e: RuntimeException) {
-                throw UserFacingException(UserErrors.NOT_A_VIDEO, e)
-            }
-            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
-            val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
-            val rot = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
-            if (!thumbFile(id).exists()) {
-                runCatching { frameAt(retriever, minOf(1_000_000L, duration * 500), 480) }.getOrNull()?.let { bmp ->
-                    val scaled = scaleDown(bmp, 480)
-                    thumbFile(id).outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 82, it) }
-                }
-            }
-            if (duration <= 0 || w <= 0 || h <= 0) throw UserFacingException(UserErrors.NOT_A_VIDEO)
-            // Onto the latest version: the language or template may have been changed while the video was copying.
-            update(id) { it.copy(durationMs = duration, width = w, height = h, rotation = rot, sizeBytes = target.length()).withDerived() }
-                ?: throw UserFacingException("This project was deleted.")
-        } finally {
-            retriever.release()
-        }
+        var facts = factsOf(target)
+        if (facts.durationMs <= 0) { tidy(target); facts = factsOf(target) }
+        if (facts.durationMs <= 0 || facts.width <= 0 || facts.height <= 0) throw UserFacingException(UserErrors.NOT_A_VIDEO)
+        // Only a picture: without one the import goes on.
+        if (!thumbFile(id).exists()) runCatching {
+            PhoneMedia.ask(10_000) { makeThumb(target, thumbFile(id), facts.durationMs) } ?: android.util.Log.w("EdioVideo", "No picture: the phone didn't answer")
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        // Onto the latest version: the language or template may have been changed while the video was copying.
+        update(id) { it.copy(durationMs = facts.durationMs, width = facts.width, height = facts.height, rotation = facts.rotation, sizeBytes = target.length()).withDerived() }
+            ?: throw UserFacingException("This project was deleted.")
     }
 
-    private fun lengthOf(video: File): Long {
+    private data class Facts(val durationMs: Long, val width: Int, val height: Int, val rotation: Int)
+
+    /** All zero for a file that isn't a video. */
+    private suspend fun factsOf(video: File): Facts = PhoneMedia.ask(20_000) {
         val r = MediaMetadataRetriever()
-        return try {
+        try {
             r.setDataSource(video.absolutePath)
-            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            fun number(key: Int) = r.extractMetadata(key)?.toLongOrNull() ?: 0L
+            Facts(
+                number(MediaMetadataRetriever.METADATA_KEY_DURATION), number(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH).toInt(),
+                number(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT).toInt(), number(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION).toInt(),
+            )
         } catch (_: RuntimeException) {
-            0L
+            Facts(0, 0, 0, 0)
+        } finally {
+            runCatching { r.release() }
+        }
+    } ?: throw UserFacingException(PhoneMedia.STUCK)
+
+    private fun makeThumb(video: File, into: File, durationMs: Long) {
+        val r = MediaMetadataRetriever()
+        try {
+            r.setDataSource(video.absolutePath)
+            val bmp = frameAt(r, minOf(1_000_000L, durationMs * 500), 480) ?: return
+            into.outputStream().use { scaleDown(bmp, 480).compress(Bitmap.CompressFormat.JPEG, 82, it) }
         } finally {
             runCatching { r.release() }
         }
@@ -380,7 +383,7 @@ class ProjectRepository @Inject constructor(
         val plain = File(video.parentFile, "source.plain.mp4").apply { delete() }
         try {
             com.reelcap.app.render.PlainCopy.write(video, plain)
-            if (lengthOf(plain) > 0 && com.reelcap.app.render.swapFile(plain, video)) com.reelcap.app.analytics.Analytics.event("video_repaired", "in pieces")
+            if (factsOf(plain).durationMs > 0 && com.reelcap.app.render.swapFile(plain, video)) com.reelcap.app.analytics.Analytics.event("video_repaired", "in pieces")
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

@@ -481,7 +481,27 @@ class EditorViewModel @Inject constructor(
     }
 
     /** Gets the preview going again if it stopped on an error. */
+    /** The editor isn't on screen. A phone can run only a few video decoders at once, and an export (or another app) needs
+     *  them more than a paused preview does. */
+    private var asleep = false
+
+    fun sleep() {
+        if (asleep) return
+        pause()
+        asleep = true
+        newSurface = true
+        player.stop()
+        brollPlayer.stop()
+        brollLoaded = null
+    }
+
+    fun wake() {
+        asleep = false
+        wakePlayer()
+    }
+
     private fun wakePlayer() {
+        if (asleep) return
         if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) player.prepare()
     }
 
@@ -568,7 +588,7 @@ class EditorViewModel @Inject constructor(
         val map = p.timeMap()
         val (idx, off) = map.locate(keepPositionEdited ?: 0)
         player.setMediaItems(items, idx.coerceIn(0, (items.size - 1).coerceAtLeast(0)), off)
-        player.prepare()
+        if (!asleep) player.prepare()
     }
 
     // ------------------------------------------------------------ editing core
@@ -1902,6 +1922,7 @@ class EditorViewModel @Inject constructor(
 
     /** Called every frame by the editor: keeps the B-roll player on the right clip and time. */
     fun syncBRoll(t: Long) {
+        if (asleep) return
         val r = _state.value.brolls.activeAt(t)
         if (r == null || r.b.kind != BRollKind.VIDEO) {
             if (brollPlayer.isPlaying) brollPlayer.pause()
@@ -2271,6 +2292,7 @@ class EditorViewModel @Inject constructor(
             last?.let { withContext(Dispatchers.IO) { backdrops.tidy(it) } }
         }
         runCatching { booster?.release() }
+        asleep = true
         player.release()
         brollPlayer.release()
         if (soundIds.isNotEmpty()) soundPool.release()

@@ -4,10 +4,13 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import com.reelcap.app.data.PhoneMedia
+import com.reelcap.app.data.UserFacingException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.nio.ByteOrder
+import kotlin.concurrent.thread
 
 /** Decodes the audio track of a media file to mono float PCM: 16 kHz by default (the caption engine's input). */
 object AudioDecoder {
@@ -33,7 +36,7 @@ object AudioDecoder {
             }
         } catch (e: Exception) {
             // e.g. Dolby (AC-3) sound, which many phones can't decode.
-            throw com.reelcap.app.data.UserFacingException(
+            throw UserFacingException(
                 "Your phone can't read this video's sound. Save or export it again from your camera or gallery app, then pick it again.",
                 e,
             )
@@ -41,19 +44,22 @@ object AudioDecoder {
         return format to codec
     }
 
+    private class Opened(val track: Pair<MediaFormat, MediaCodec>?)
+
     suspend fun decode(file: File, targetRate: Int = SAMPLE_RATE, onProgress: (Float) -> Unit = {}): FloatArray {
         val extractor = MediaExtractor()
         val opened = try {
-            open(extractor, file)
+            PhoneMedia.ask(20_000) { Opened(open(extractor, file)) } ?: throw UserFacingException(PhoneMedia.STUCK)
         } catch (e: Exception) {
-            extractor.release()
+            // On a thread of its own: letting go of something that is stuck gets stuck too.
+            thread(isDaemon = true) { runCatching { extractor.release() } }
             throw e
         }
-        if (opened == null) {
+        if (opened.track == null) {
             extractor.release()
             return FloatArray(0)
         }
-        val (format, codec) = opened
+        val (format, codec) = opened.track
         val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
         var sampleRate = (if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 0).takeIf { it > 0 } ?: 44_100
         var channels = (if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 1).coerceAtLeast(1)
@@ -65,12 +71,15 @@ object AudioDecoder {
         var inputDone = false
         var outputDone = false
         var mono = FloatArray(8192)
+        var movedAt = System.nanoTime()
+        var stuck = false
         try {
             while (!outputDone) {
                 currentCoroutineContext().ensureActive()
                 if (!inputDone) {
                     val inIndex = codec.dequeueInputBuffer(10_000)
                     if (inIndex >= 0) {
+                        movedAt = System.nanoTime()
                         val buf = codec.getInputBuffer(inIndex)!!
                         val size = extractor.readSampleData(buf, 0)
                         if (size < 0) {
@@ -84,6 +93,8 @@ object AudioDecoder {
                     }
                 }
                 val outIndex = codec.dequeueOutputBuffer(info, 10_000)
+                if (outIndex >= 0) movedAt = System.nanoTime()
+                if (System.nanoTime() - movedAt > 45_000_000_000L) { stuck = true; throw UserFacingException(PhoneMedia.STUCK) }
                 when {
                     outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         val of = codec.outputFormat
@@ -126,9 +137,12 @@ object AudioDecoder {
                 }
             }
         } finally {
-            runCatching { codec.stop() }
-            codec.release()
-            extractor.release()
+            val close = {
+                runCatching { codec.stop() }
+                codec.release()
+                extractor.release()
+            }
+            if (stuck) thread(isDaemon = true) { runCatching(close) } else close()
         }
         resampler.finish(out)
         onProgress(1f)

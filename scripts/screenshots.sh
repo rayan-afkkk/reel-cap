@@ -469,8 +469,8 @@ fi
 # What the app waits for when an import doesn't move: every thread that is in our code or in the phone's media code.
 stuck_report() {
   local PID; PID=$(adb shell pidof $PKG | tr -d '\r' | cut -d' ' -f1); echo "STUCK $1: app is process ${PID:-gone}"
-  [ -n "$PID" ] && timeout 40 adb shell "su 0 debuggerd -j $PID" 2>/dev/null | awk 'BEGIN{RS="";ORS="\n\n"} /com\.reelcap|MediaMetadataRetriever|MediaExtractor|MediaCodec|MediaMuxer/ && !/nativePollOnce/' | head -90 | cut -c1-170 | sed "s/^/STUCK $1 | /"
-  timeout 20 adb logcat -d -t 1500 | grep -E " ${PID:-none} |WM-|C2|Codec|Extractor|Retriever|lowmemory|ANR" | grep -vE "EdioVideo: (const|//)|Choreographer|gralloc|EGL_emu" | tail -40 | cut -c1-230 | sed "s/^/STUCK $1 log /"
+  [ -n "$PID" ] && timeout 40 adb shell "su 0 debuggerd -j $PID" 2>/dev/null | awk '/^"/{name=$0; n=0} /^ +at (com\.reelcap|android\.media|androidx\.media3)/{if(n==0) print name; if(n<9) print; n++}' | head -80 | cut -c1-170 | sed "s/^/STUCK $1 | /"
+  timeout 20 adb logcat -d -t 1500 | grep -E " ${PID:-none} |WM-|C2|Codec|Extractor|Retriever|lowmemory|ANR" | grep -vE "EdioVideo: (const|//)|Choreographer|gralloc|EGL_emu|WorkProgressUpdater" | tail -40 | cut -c1-230 | sed "s/^/STUCK $1 log /"
 }
 # ONLY=odd5: the same videos picked again and again, looking for an import that gets stuck.
 if [ "$ONLY" = odd5 ]; then
@@ -550,6 +550,13 @@ if [ "$ONLY" = odd4 ] && project_json </dev/null | grep -q '"stage":"READY"'; th
     sleep 4
   done
   shot odd_heal_e_exported 2; heal_log export
+  # From the editor to the export and back, twice: its player lets go of the phone's decoders meanwhile, and has to come back.
+  clear_log; launch --es debug_tab projects; sleep 2; launch --es debug_open editor; sleep 8; tap_text "Play"; sleep 3
+  for I in 1 2; do
+    tap_text "Export"; shot odd_heal_f_export_$I 3; back; shot odd_heal_g_back_$I 3; tap_text "Play"; shot odd_heal_h_plays_$I 4
+  done
+  adb shell input keyevent KEYCODE_HOME; sleep 3; launch; shot odd_heal_i_after_home 3; tap_text "Play"; shot odd_heal_j_plays 4
+  echo "ODD heal back and forth: $(timeout 20 adb logcat -d -s EdioPlayer:* | grep -c 'Preview stopped') errors, played $(timeout 20 adb logcat -d -s EdioPlayer:* | grep -c 'EdioPlayer: plays') times"
 fi
 # ONLY=home: the tabs, on the free plan and with everything on, then the usage page.
 if [ "$ONLY" = home ]; then
