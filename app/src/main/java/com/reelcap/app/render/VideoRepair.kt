@@ -2,13 +2,8 @@ package com.reelcap.app.render
 
 import android.content.Context
 import android.graphics.SurfaceTexture
-import android.media.MediaCodec
-import android.media.MediaExtractor
-import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
-import android.media.MediaMuxer
 import android.net.Uri
-import android.os.Build
 import android.view.Surface
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -17,7 +12,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.effect.Presentation
 import com.reelcap.app.analytics.Analytics
-import com.reelcap.app.audio.AudioDecoder
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.ProjectRepository
 import com.reelcap.app.data.UserErrors
@@ -26,15 +20,12 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.nio.ByteBuffer
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -71,7 +62,7 @@ class VideoRepair @Inject constructor(
         val plain = File(dir, "source.plain.mp4")
         val ways: List<Pair<String, suspend () -> Unit>> = listOf(
             // The same picture and sound in a tidy file: quick, and nothing is lost.
-            "copied" to { copy(source, plain, onProgress) },
+            "copied" to { PlainCopy.write(source, plain, onProgress) },
             "written again" to { writeAgain(p, source, plain, onProgress) },
         )
         try {
@@ -139,70 +130,6 @@ class VideoRepair @Inject constructor(
     }
 
     private fun rootOf(e: Throwable): Throwable = generateSequence(e) { t -> t.cause?.takeIf { it !== t } }.take(8).last()
-
-    private suspend fun copy(source: File, out: File, onProgress: (Float) -> Unit) {
-        val sound = withContext(Dispatchers.IO) { trackOf(source, "audio/") }
-        if (sound == null || sound == MediaFormat.MIMETYPE_AUDIO_AAC) return copyTracks(source, out, onProgress)
-        // Sound of a kind that can't go in as it is.
-        AudioReplacer.replace(source, AudioDecoder.decode(source, 44_100) { onProgress(it * 0.3f) }, 44_100, out) { onProgress(0.3f + it * 0.7f) }
-    }
-
-    private fun trackOf(file: File, kind: String): String? {
-        val ex = MediaExtractor()
-        return try {
-            ex.setDataSource(file.absolutePath)
-            (0 until ex.trackCount).firstNotNullOfOrNull { i -> ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME)?.takeIf { it.startsWith(kind) } }
-        } finally {
-            ex.release()
-        }
-    }
-
-    /** The first picture and the first sound of [source], packet by packet, into a new file that knows where everything is. */
-    private suspend fun copyTracks(source: File, out: File, onProgress: (Float) -> Unit) = withContext(Dispatchers.IO) {
-        val ex = MediaExtractor()
-        var muxer: MediaMuxer? = null
-        try {
-            ex.setDataSource(source.absolutePath)
-            val m = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also { muxer = it }
-            val into = HashMap<Int, Int>()
-            var durationUs = 0L
-            var room = 4 shl 20
-            for (kind in listOf("video/", "audio/")) {
-                val i = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith(kind) == true } ?: continue
-                val f = ex.getTrackFormat(i)
-                if (kind == "video/" && f.containsKey(MediaFormat.KEY_ROTATION)) m.setOrientationHint(f.getInteger(MediaFormat.KEY_ROTATION))
-                if (f.containsKey(MediaFormat.KEY_DURATION)) durationUs = maxOf(durationUs, f.getLong(MediaFormat.KEY_DURATION))
-                if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) room = maxOf(room, f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
-                into[i] = m.addTrack(f)
-                ex.selectTrack(i)
-            }
-            m.start()
-            var buf = ByteBuffer.allocate(room.coerceAtMost(64 shl 20))
-            val info = MediaCodec.BufferInfo()
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val track = into[ex.sampleTrackIndex] ?: break
-                if (Build.VERSION.SDK_INT >= 28 && ex.sampleSize > buf.capacity()) buf = ByteBuffer.allocate((ex.sampleSize + 4096).coerceAtMost(64L shl 20).toInt())
-                val size = try {
-                    ex.readSampleData(buf, 0)
-                } catch (e: IllegalArgumentException) {
-                    if (buf.capacity() >= 64 shl 20) throw e
-                    buf = ByteBuffer.allocate(buf.capacity() * 2)
-                    continue
-                }
-                if (size < 0) break
-                val at = ex.sampleTime.coerceAtLeast(0)
-                info.set(0, size, at, if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-                m.writeSampleData(track, buf, info)
-                if (durationUs > 0) onProgress((at.toFloat() / durationUs).coerceIn(0f, 1f))
-                ex.advance()
-            }
-            m.stop()
-        } finally {
-            runCatching { muxer?.release() }
-            ex.release()
-        }
-    }
 
     /** The picture decoded and saved again as plain H.264, up to 1080p. */
     private suspend fun writeAgain(p: Project, source: File, out: File, onProgress: (Float) -> Unit) {

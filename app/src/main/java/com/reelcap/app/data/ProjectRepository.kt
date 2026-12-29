@@ -336,6 +336,7 @@ class ProjectRepository @Inject constructor(
             // The copy is ours now; give back the long-lived access taken when it was picked.
             runCatching { context.contentResolver.releasePersistableUriPermission(Uri.parse(p.sourceUri), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
         }
+        if (lengthOf(target) == 0L) tidy(target)
         val retriever = MediaMetadataRetriever()
         try {
             try {
@@ -359,6 +360,35 @@ class ProjectRepository @Inject constructor(
                 ?: throw UserFacingException("This project was deleted.")
         } finally {
             retriever.release()
+        }
+    }
+
+    private fun lengthOf(video: File): Long {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(video.absolutePath)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } catch (_: RuntimeException) {
+            0L
+        } finally {
+            runCatching { r.release() }
+        }
+    }
+
+    /** A video that doesn't say how long it is was saved in pieces: put together in one, it does. */
+    private suspend fun tidy(video: File) {
+        val plain = File(video.parentFile, "source.plain.mp4").apply { delete() }
+        try {
+            com.reelcap.app.render.PlainCopy.write(video, plain)
+            if (lengthOf(plain) > 0 && com.reelcap.app.render.swapFile(plain, video)) com.reelcap.app.analytics.Analytics.event("video_repaired", "in pieces")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Not a video after all, or one nothing here reads: what comes next says so.
+            if (UserErrors.isNoSpace(e)) throw e
+            android.util.Log.w("EdioVideo", "Couldn't put this video together", e)
+        } finally {
+            plain.delete()
         }
     }
 
