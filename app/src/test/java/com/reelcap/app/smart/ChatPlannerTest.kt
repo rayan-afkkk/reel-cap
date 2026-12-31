@@ -14,6 +14,7 @@ import com.reelcap.app.data.EditStyle
 import com.reelcap.app.data.EditStyles
 import com.reelcap.app.data.Graphic
 import com.reelcap.app.data.GraphicType
+import com.reelcap.app.data.SceneKind
 import com.reelcap.app.data.Picture
 import com.reelcap.app.data.Project
 import com.reelcap.app.data.TitleKind
@@ -645,6 +646,31 @@ class ChatPlannerTest {
         // When it couldn't be drawn, the rest still happens and it says so.
         val without = ChatPlanner.drawn(answer, d, null)
         assertTrue("scene|" !in without && "couldn't draw" in without)
+    }
+
+    @Test fun aNewScreenLetsTheOneAfterItWait() {
+        val project = project()
+        val lines = SmartPlanner.lines(project.words)
+        val map = project.timeMap()
+        val (line, next) = lines.zipWithNext().first { (a, b) -> a.words.any { it.text.length > 3 && map.toEdited(b.startMs) - map.toEdited(it.startMs) in 200..1100 } }
+        val word = line.words.first { it.text.length > 3 && map.toEdited(next.startMs) - map.toEdited(it.startMs) in 200..1100 }
+        val answer = "say|Ok\nscene|${line.index}|draw|A phone with hearts|Phone|${word.text}\nend"
+        val svg = "<svg viewBox=\"0 0 360 640\" length=\"2800\"><rect width=\"90\" height=\"90\"/></svg>"
+        fun with(ms: Long): List<Graphic> {
+            val p = project.copy(graphics = listOf(Graphic("tips", GraphicType.SCENE, next.startMs, ms, design = SceneKind.LIST, prefix = "Tips", label = "a\nb\nc", auto = false)))
+            val d = ChatPlanner.drawings(answer, p, lines).single()
+            assertEquals(word.startMs, d.atMs)
+            assertEquals(ms > 3500, d.lengthMs == 1800L)
+            return ChatPlanner.apply(ChatPlanner.drawn(answer, d, svg), p, lines).project.graphics.filter { it.isScene }
+        }
+        // Both stay: the new one is short, and the tips come in when it is over and end when they did.
+        val (phone, tips) = with(4000)
+        assertEquals("Phone", phone.label); assertEquals("tips", tips.id)
+        assertEquals(1800L, phone.durationMs)
+        assertTrue(map.toEdited(tips.atMs) - map.toEdited(phone.atMs) in 1790..1810)
+        assertTrue(map.toEdited(tips.atMs) + tips.durationMs - (map.toEdited(next.startMs) + 4000) in -10..10)
+        // With too little of it left to see, the new one takes its place as before.
+        assertEquals(listOf("Phone"), with(1600).map { it.label })
     }
 
     @Test

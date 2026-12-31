@@ -55,7 +55,7 @@ class CutoutWriter(private val file: File, private val fromMs: Long) {
         private set
     private var bitmap: Bitmap? = null
     private var line = ByteArray(0)
-    private var alpha = ByteArray(0)
+    private var gone = ByteArray(0)
     private val jpeg = ByteArrayOutputStream(1 shl 17)
     private val deflater = Deflater(Deflater.BEST_SPEED)
     private var packed = ByteArray(1 shl 16)
@@ -81,15 +81,16 @@ class CutoutWriter(private val file: File, private val fromMs: Long) {
         frames++
         if (cw <= 0 || ch <= 0) { o.writeInt(0); o.writeInt(0); return }
         val size = cw * ch
-        if (line.size < size * 4) { line = ByteArray(size * 4); alpha = ByteArray(size) }
+        if (line.size < size * 4) { line = ByteArray(size * 4); gone = ByteArray(size) }
         rgba.get(line, 0, size * 4)
-        for (i in 0 until size) { alpha[i] = line[i * 4 + 3]; line[i * 4 + 3] = -1 }
+        // How much is NOT the person: see the reader.
+        for (i in 0 until size) { gone[i] = line[i * 4 + 3].inv(); line[i * 4 + 3] = -1 }
         val b = bitmap?.takeIf { it.width == cw && it.height == ch } ?: Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888).also { bitmap?.recycle(); it.setHasAlpha(false); bitmap = it }
         b.copyPixelsFromBuffer(ByteBuffer.wrap(line, 0, size * 4))
         jpeg.reset()
         b.compress(Bitmap.CompressFormat.JPEG, 90, jpeg)
         deflater.reset()
-        deflater.setInput(alpha, 0, size)
+        deflater.setInput(gone, 0, size)
         deflater.finish()
         var n = 0
         while (!deflater.finished()) {
@@ -121,7 +122,7 @@ class CutoutWriter(private val file: File, private val fromMs: Long) {
 
 /** Reads what [CutoutWriter] wrote. Only its frames' times and places are kept in memory. Used by one thread at a time. */
 class CutoutReader(file: File) : AutoCloseable {
-    private class Frame(val ms: Int, val l: Int, val t: Int, val w: Int, val h: Int, val at: Long, val jpeg: Int, val alpha: Int)
+    private class Frame(val ms: Int, val l: Int, val t: Int, val w: Int, val h: Int, val at: Long, val jpeg: Int, val gone: Int)
 
     private val data = RandomAccessFile(file, "r")
     private val frames = ArrayList<Frame>()
@@ -129,9 +130,13 @@ class CutoutReader(file: File) : AutoCloseable {
     private var height = 1
     private val inflater = Inflater()
     private var bytes = ByteArray(1 shl 17)
-    private var alpha = ByteArray(0)
+    private var gone = ByteArray(0)
     private var mask: Bitmap? = null
-    private val keep = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
+    /**
+     * Takes away what the mask covers. The other way round (keeping what it covers, DST_IN) does nothing: Android paints a
+     * picture of opacities only where it covers, and leaves everything else as it is.
+     */
+    private val erase = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
 
     /** The shape of the filmed picture, and what the speaker takes up in all of it. */
     val aspect: Float
@@ -151,7 +156,7 @@ class CutoutReader(file: File) : AutoCloseable {
                 val ms = b.int
                 width = b.short.toInt(); height = b.short.toInt()
                 val f = Frame(ms, b.short.toInt(), b.short.toInt(), b.short.toInt(), b.short.toInt(), at + head.size, b.int, b.int)
-                at = f.at + f.jpeg + f.alpha
+                at = f.at + f.jpeg + f.gone
                 if (at > end) break
                 frames += f
             }
@@ -188,7 +193,7 @@ class CutoutReader(file: File) : AutoCloseable {
     fun read(i: Int, reuse: Bitmap?): Bitmap? {
         val f = frames[i]
         if (f.w <= 0) return null
-        val all = f.jpeg + f.alpha
+        val all = f.jpeg + f.gone
         if (bytes.size < all) bytes = ByteArray(all + all / 4)
         data.seek(f.at)
         data.readFully(bytes, 0, all)
@@ -196,14 +201,14 @@ class CutoutReader(file: File) : AutoCloseable {
         val size = f.w * f.h
         val m = mask?.takeIf { it.allocationByteCount >= size }?.also { it.reconfigure(f.w, f.h, Bitmap.Config.ALPHA_8) }
             ?: Bitmap.createBitmap(f.w, f.h, Bitmap.Config.ALPHA_8).also { mask?.recycle(); mask = it }
-        if (alpha.size < size) alpha = ByteArray(size)
+        if (gone.size < size) gone = ByteArray(size)
         inflater.reset()
-        inflater.setInput(bytes, f.jpeg, f.alpha)
+        inflater.setInput(bytes, f.jpeg, f.gone)
         var n = 0
-        while (n < size) { val r = inflater.inflate(alpha, n, size - n); if (r <= 0) break; n += r }
-        m.copyPixelsFromBuffer(ByteBuffer.wrap(alpha, 0, size))
+        while (n < size) { val r = inflater.inflate(gone, n, size - n); if (r <= 0) break; n += r }
+        m.copyPixelsFromBuffer(ByteBuffer.wrap(gone, 0, size))
         out.setHasAlpha(true)
-        Canvas(out).drawBitmap(m, 0f, 0f, keep)
+        Canvas(out).drawBitmap(m, 0f, 0f, erase)
         return out
     }
 
@@ -269,7 +274,10 @@ class CutoutFrames(private val p: Project, private val map: TimeMap, files: List
  */
 class CutoutPreview {
     class Shown(val bitmap: Bitmap, val box: SceneRect, val body: SceneRect, val aspect: Float)
-    private class Ready(val shown: Shown?, val bitmap: Bitmap?)
+    private class Ready(val shown: Shown?, val bitmap: Bitmap?) {
+        /** The screen's frame this was last drawn in. */
+        var seen = NEVER
+    }
 
     val ticks = mutableIntStateOf(0)
 
@@ -279,7 +287,10 @@ class CutoutPreview {
     private var files: List<Pair<LongRange, File>> = emptyList()
     /** By file, then frame. */
     private val ready = LinkedHashMap<Pair<File, Int>, Ready>()
-    private val spare = ArrayDeque<Bitmap>()
+    /** No longer needed, oldest first. Their memory is used again once the screen is done with them. */
+    private val spare = ArrayDeque<Ready>()
+    private var frame = 0L
+    private var frameAt = -1L
     /** When each frame of a file is on. */
     private val times = HashMap<File, IntArray>()
     private var want: Pair<File, Long>? = null
@@ -291,25 +302,38 @@ class CutoutPreview {
     fun use(list: List<Pair<LongRange, File>>) {
         if (list == files) return
         files = list
-        synchronized(lock) { broken.clear() }
-        last = null
+        synchronized(lock) { broken.clear(); last = null }
         ticks.intValue++
     }
 
     /** The speaker at [sourceMs] of the filmed video, or the frame before while that one is being read. */
     fun at(sourceMs: Long): Shown? {
-        val file = files.firstOrNull { sourceMs in it.first }?.second ?: return null
+        val file = files.firstOrNull { sourceMs in it.first }?.second
         synchronized(lock) {
-            if (closed || file in broken) return null
+            // The same for everything drawn in one frame.
+            val now = android.view.animation.AnimationUtils.currentAnimationTimeMillis()
+            if (now != frameAt) { frameAt = now; frame++ }
+            if (file == null || closed || file in broken) return null
             want = file to sourceMs
             if (!running) { running = true; worker.execute(::read) }
             val of = times[file]
             if (of != null) {
                 val i = indexAt(of, sourceMs)
-                for (k in i downTo maxOf(0, i - 3)) ready[file to k]?.let { last = file to it; return it.shown }
+                (i downTo maxOf(0, i - 3)).firstNotNullOfOrNull { ready[file to it] }?.let { last = file to it }
             }
+            return last?.takeIf { it.first == file }?.second?.also { it.seen = frame }?.shown
         }
-        return last?.takeIf { it.first == file }?.second?.shown
+    }
+
+    /**
+     * Memory to read the next one into. The screen draws from a picture's memory a little after it was handed one, so a
+     * picture is only written over when later frames have gone out without it; or it shows torn.
+     */
+    private fun free(): Bitmap? {
+        val i = spare.indexOfFirst { it !== last?.second && it.seen < frame - 2 }
+        val b = if (i >= 0) spare.removeAt(i).bitmap else null
+        while (spare.size > 6) spare.removeFirst()
+        return b
     }
 
     private fun indexAt(of: IntArray, ms: Long): Int {
@@ -341,9 +365,9 @@ class CutoutPreview {
                         // Out goes what is furthest from being shown; its memory is used for the new one.
                         while (ready.size >= ROOM) {
                             val old = ready.keys.firstOrNull { it.first != file || it.second < now - 2 || it.second > now + AHEAD } ?: ready.keys.first()
-                            ready.remove(old)?.bitmap?.let { spare += it }
+                            ready.remove(old)?.let { if (it.bitmap != null) spare += it }
                         }
-                        use = if (spare.size > 2) spare.removeFirst() else null
+                        use = free()
                     }
                 }
                 if (missing < 0) {
@@ -372,6 +396,7 @@ class CutoutPreview {
     }
 
     private companion object {
+        const val NEVER = -10L
         const val AHEAD = 4
         const val ROOM = 9
     }

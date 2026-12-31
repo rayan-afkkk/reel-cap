@@ -234,7 +234,7 @@ internal fun BackgroundPanel(state: EditorState, vm: EditorViewModel, onPick: ()
         }
         val now by vm.backdropNow.collectAsStateWithLifecycle()
         now?.let { BackdropLine(it, vm::retryBackdrop, Modifier.padding(horizontal = PanelSide)) }
-            ?: PanelHint("It's made on your phone and can take a minute or two for a longer video. You can keep editing meanwhile.")
+            ?: PanelHint("It's made on your phone, so a long video can take a few minutes. A short part is much faster, and you can keep editing meanwhile.")
         VSpacer(12.dp)
     }
 }

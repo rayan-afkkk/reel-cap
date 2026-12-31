@@ -59,7 +59,7 @@ tap_text() {
   local b
   adb shell rm -f /data/local/tmp/ui.xml
   adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1
-  b=$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | head -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ')
+  b=$(adb shell cat /data/local/tmp/ui.xml 2>/dev/null | tr '>' '\n' | grep -E "(text|content-desc)=\"$1\"" | ${2:-head} -1 | grep -oE 'bounds="\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]"' | grep -oE '[0-9]+' | tr '\n' ' ')
   [ -z "$b" ] && { echo "TAP not found: $1"; return 1; }
   set -- $b
   tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
@@ -438,7 +438,7 @@ print("PARTS", sys.argv[1], "| all", (p.get("backdrop") or {}).get("kind", "orig
   launch --es debug_clear 1; at 3000 p00_before
   # By hand: only a part, chosen in the tool, then a second one.
   tool Background; sleep 2; tap_text "Just a part"; shot p01_part 2; clear_log; tap_text "Removed"; shot p01b_making 2; made "a part removed"; shot p01c_part_made 2; closetool; parts "a part removed"
-  at 2800 p02a_before; at 3300 p02b_inside; at 6600 p02c_inside; at 7300 p02d_after
+  at 2800 p02a_before; at 3300 p02b_inside; at 6600 p02c_inside; at 7300 p02d_after; at 9200 p02e_after
   launch --ei debug_seek 2000; sleep 1.5; frames_start; tap_text "Play"; sleep 7; frames "into the part and out again"; tap_text "Pause"; sleep 1
   clear_log; pic blur@9000-12000; made "a second part"; parts "two parts"; at 10000 p03_blurred
   tool Background; shot p03b_two_parts 2.5; adb shell input swipe $((W / 2)) $((H * 90 / 100)) $((W / 2)) $((H * 68 / 100)) 300; shot p03c_list 1.5
@@ -449,8 +449,8 @@ print("PARTS", sys.argv[1], "| all", (p.get("backdrop") or {}).get("kind", "orig
   for k in 1 2 3 4 5 6 7; do launch --es debug_add_graphic SCENE:$k@1900; sleep 0.8; pic front; shot p06_kind_$k 3; done
   launch --ei debug_seek 300; sleep 1.5; frames_start; tap_text "Play"; for k in 1 2 3 4; do shot p07_playing_$k 0.4; done; sleep 1; frames "playing a scene with the speaker in front"; tap_text "Pause"; sleep 1
   # The switch in the tool.
-  tool Scenes; shot p08_scenes 3; for _ in 1 2 3 4 5 6; do adb shell input swipe $((W / 2)) $((H * 90 / 100)) $((W / 2)) $((H * 72 / 100)) 300; sleep 0.6; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "You in front" && break; done
-  shot p08b_switch 1; tap_text "You in front"; shot p08c_off 2; parts "switched off"; tap_text "You in front"; shot p08d_on 2; parts "switched on"; closetool
+  tool Scenes; shot p08_scenes 3; reach "Coffee"; sleep 1.5; adb shell input swipe $((W / 2)) $((H * 90 / 100)) $((W / 2)) $((H * 70 / 100)) 300; sleep 1
+  shot p08b_switch 1; tap_text "You in front" tail; shot p08c_off 2; parts "switched off"; tap_text "You in front" tail; shot p08d_on 2; parts "switched on"; closetool
   # Through the chat, in the words people use.
   pic original; sleep 1
   ask() { launch --es debug_chat "'$1'"; for _ in $(seq 1 16); do sleep 4; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "Thinking\|Reading\|Working\|Drawing" || break; done; }

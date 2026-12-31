@@ -126,7 +126,7 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         c.restore()
         if (front) {
             // The two sides close over the video without a wipe: the speaker comes only once they have.
-            if (person != null) speaker(c, person, k, leaving, if (kind == SceneKind.VERSUS) clamp01((k - 0.6f) / 0.3f) else 1f)
+            if (person != null) speaker(c, person, k, leaving, if (kind == SceneKind.VERSUS) clamp01((k - 0.6f) / 0.3f) else 1f, sheet = kind == SceneKind.WORDS || kind == SceneKind.CHART || kind == SceneKind.LIST)
             if (caption != null && !r.spoken) overSpeaker(c, caption, t, if (person == null) ink else Color.WHITE, k)
         } else if (caption != null && !r.spoken) captionLine(c, caption, t, if (wide) h * 0.89f else h * 0.815f, if (kind == SceneKind.VERSUS) onHot else ink, k)
         c.restore()
@@ -137,12 +137,12 @@ class SceneRenderer(private val fonts: CaptionFonts) {
     private val cutPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val ground = Paint()
 
-    /** The speaker, standing on the lower edge. They come up with the scene and go down with it. */
-    private fun speaker(c: Canvas, p: SpeakerCut, k: Float, leaving: Boolean, alpha: Float = 1f) {
+    /** The speaker, standing on the lower edge. They come up with the scene and leave the way it does: up with a [sheet], down with the others. */
+    private fun speaker(c: Canvas, p: SpeakerCut, k: Float, leaving: Boolean, alpha: Float = 1f, sheet: Boolean = false) {
         if (alpha <= 0f) return
         val body = if (p.flip) SceneRect(1f - p.body.r, p.body.t, 1f - p.body.l, p.body.b) else p.body
         val spot = Scenes.spot(w / h, body, p.aspect)
-        val rise = (1f - k) * h * if (leaving) 0.10f else 0.16f
+        val rise = (1f - k) * h * if (!leaving) 0.16f else if (sheet) -0.38f else 0.10f
         // A shade on the page around them, or they look like a sticker on it.
         val cx = (spot.l + spot.w * body.cx) * w
         val rad = h * 0.36f
@@ -196,7 +196,7 @@ class SceneRenderer(private val fonts: CaptionFonts) {
             picture(1f, null)
             c.restore()
             if (front) {
-                if (person != null) speaker(c, person, k, leaving)
+                if (person != null) speaker(c, person, k, leaving, sheet = art.enter != "circle" && art.enter != "doors")
                 if (caption != null && !r.spoken) overSpeaker(c, caption, t, Color.WHITE, clamp01(k * 2f - 1f))
                 c.restore()
                 return

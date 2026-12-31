@@ -455,13 +455,26 @@ Rules:
         // Each makes room for the scene that comes next.
         val starts = asked.map { it.atMs } + project.graphics.filter { it.isScene && it.id !in changed }.map { it.atMs }
         return asked.map { d ->
+            // Right before a scene on what is said next there is only room for a short one: that one then waits for it.
+            val lineEnd = lines.firstOrNull { d.atMs in it.startMs..it.endMs }?.endMs ?: d.atMs
+            if (project.graphics.any { it.id !in changed && it.canWait(d.atMs, lineEnd, map) }) return@map d.copy(lengthMs = minOf(d.lengthMs, SHORT_MS))
             val room = starts.map { map.toEdited(it) - map.toEdited(d.atMs) }.filter { it >= APART_MS }.minOrNull() ?: return@map d
-            if (room >= d.lengthMs) d else d.copy(lengthMs = room.coerceAtLeast(1800))
+            if (room >= d.lengthMs) d else d.copy(lengthMs = room.coerceAtLeast(SHORT_MS))
         }
     }
 
     /** Scenes starting closer together than this can't both be seen: the newer one takes the place of the other. */
     private const val APART_MS = 1200L
+    /** The shortest a new screen gets, and what has to be left of one that waits for it. */
+    private const val SHORT_MS = 1800L
+    private const val LEFT_MS = 1500L
+
+    /** A scene on the line after the one ending at [lineEnd], too soon after [at] to be seen after a new one there, but long enough to come in later. */
+    private fun Graphic.canWait(at: Long, lineEnd: Long, map: com.reelcap.app.data.TimeMap): Boolean {
+        if (!isScene || atMs <= lineEnd) return false
+        val gap = map.toEdited(atMs) - map.toEdited(at)
+        return gap in 0 until APART_MS && durationMs - (SHORT_MS - gap) >= LEFT_MS
+    }
 
     /** When the words [said] start on [line]; null when they aren't there. */
     private fun startOf(line: SmartPlanner.Line, said: String): Long? {
@@ -847,6 +860,13 @@ Rules:
                     // A drawn one shares the screen with a scene near it: the first ends as the next begins.
                     val map = p.timeMap()
                     fun gap(a: Graphic, b: Graphic) = minOf(map.toEdited(b.atMs) - map.toEdited(a.atMs), b.atMs - a.atMs)
+                    // One that belongs to what is said right after it comes in when this one is over.
+                    val later = p.graphics.filter { it.canWait(g.atMs, line.endMs, map) }.map { it.id }
+                    if (later.isNotEmpty()) {
+                        g = g.copy(durationMs = minOf(g.durationMs, SHORT_MS))
+                        val from = map.toEdited(g.atMs) + g.durationMs
+                        p = p.copy(graphics = p.graphics.map { o -> if (o.id in later) o.copy(atMs = map.toSource(from), durationMs = o.durationMs - (from - map.toEdited(o.atMs))) else o })
+                    }
                     val next = p.graphics.filter { it.isScene && (g.art != null || it.art != null) }.map { gap(g, it) }.filter { it >= APART_MS }.minOrNull()
                     if (next != null && next < g.durationMs) g = g.copy(durationMs = next)
                     p = p.copy(graphics = p.graphics.map { o ->
