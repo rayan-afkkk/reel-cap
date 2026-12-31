@@ -107,7 +107,7 @@ class Backdrops @Inject constructor(
             show(p.id, null)
             return
         }
-        if (steps.all { it.file.path in failed }) {
+        if (steps.all { failed.containsKey(it.file.path) }) {
             synchronized(making) { making.remove(p.id)?.job?.cancel() }
             show(p.id, broken(steps.first()))
             return
@@ -126,7 +126,7 @@ class Backdrops @Inject constructor(
         repeat(3) {
             val steps = steps(p)
             if (steps.isEmpty()) return
-            steps.firstOrNull { it.file.path in failed }?.let { throw UserFacingException(message(it), failed[it.file.path]) }
+            steps.firstOrNull { failed.containsKey(it.file.path) }?.let { throw UserFacingException(message(it), failed[it.file.path]) }
             val job = start(p, steps, wait = 0)
             coroutineScope {
                 val watch = launch { _now.collect { all -> all[p.id]?.let { onProgress(it.progress) } } }
@@ -171,7 +171,7 @@ class Backdrops @Inject constructor(
         while (true) {
             val (p, step, share) = synchronized(making) {
                 val left = steps(m.project)
-                val next = left.firstOrNull { it.file.path !in failed }
+                val next = left.firstOrNull { !failed.containsKey(it.file.path) }
                 if (next == null) {
                     if (making[id] === m) making.remove(id)
                     show(id, left.firstOrNull()?.let(::broken))
