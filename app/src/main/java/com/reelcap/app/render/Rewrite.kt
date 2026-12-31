@@ -25,6 +25,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** A stretch of a video, and what its picture is put through. */
+internal class Stretch(val fromMs: Long, val toMs: Long, val effects: List<Effect>)
+
 /**
  * Writes all of [source] again into [out], its picture put through [effects] and its sound as it is. Times stay the
  * same, so every cut of the project fits the new file too.
@@ -33,16 +36,32 @@ internal suspend fun rewriteVideo(
     context: Context, source: File, out: File, effects: List<Effect>, bitrate: Int, keyFrameEveryS: Float, onProgress: (Float) -> Unit,
 ) = openAnyWay(context, source) { way ->
     out.delete()
-    rewriteVideo(context, source, out, effects, bitrate, keyFrameEveryS, way, onProgress)
-}
-
-private suspend fun rewriteVideo(
-    context: Context, source: File, out: File, effects: List<Effect>, bitrate: Int, keyFrameEveryS: Float, way: Opening, onProgress: (Float) -> Unit,
-) = withContext(Dispatchers.Main) {
     val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
         .setEffects(androidx.media3.transformer.Effects(emptyList(), effects))
         .build()
-    val composition = Composition.Builder(EditedMediaItemSequence(listOf(item)))
+    rewriteVideo(context, listOf(item), out, bitrate, keyFrameEveryS, way, onProgress)
+}
+
+/**
+ * Puts only the picture of the [stretches] of [source] through their effects, one stretch after the other. In each of
+ * them time starts at 0. What is written to [out] on the way is of no use to anybody.
+ */
+internal suspend fun runThrough(context: Context, source: File, out: File, stretches: List<Stretch>, onProgress: (Float) -> Unit) = openAnyWay(context, source) { way ->
+    out.delete()
+    val items = stretches.map { s ->
+        val clip = MediaItem.ClippingConfiguration.Builder().setStartPositionMs(s.fromMs).setEndPositionMs(s.toMs).build()
+        EditedMediaItem.Builder(MediaItem.Builder().setUri(Uri.fromFile(source)).setClippingConfiguration(clip).build())
+            .setRemoveAudio(true)
+            .setEffects(androidx.media3.transformer.Effects(emptyList(), s.effects))
+            .build()
+    }
+    rewriteVideo(context, items, out, 400_000, 2f, way, onProgress)
+}
+
+private suspend fun rewriteVideo(
+    context: Context, items: List<EditedMediaItem>, out: File, bitrate: Int, keyFrameEveryS: Float, way: Opening, onProgress: (Float) -> Unit,
+) = withContext(Dispatchers.Main) {
+    val composition = Composition.Builder(EditedMediaItemSequence(items))
         .setHdrMode(way.hdr)
         .build()
     val encoders = DefaultEncoderFactory.Builder(context)

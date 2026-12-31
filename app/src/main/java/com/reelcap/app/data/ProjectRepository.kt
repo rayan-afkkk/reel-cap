@@ -50,9 +50,15 @@ class ProjectRepository @Inject constructor(
     fun dir(id: String) = File(root, id)
     fun sourceFile(id: String) = File(dir(id), "source.mp4")
     /** The video with another background behind the person (render/Backdrops makes it), whether or not it is there yet. */
-    fun backdropFile(p: Project): File? = p.backdrop?.let { File(dir(p.id), "$BACKDROP${it.key(sourceFile(p.id).length(), p.durationMs)}.mp4") }
+    fun backdropFile(p: Project): File? = p.backdropSpans().takeIf { it.isNotEmpty() }?.let { File(dir(p.id), "$BACKDROP${BackdropParts.key(it, sourceFile(p.id).length(), p.durationMs)}.mp4") }
     /** The video as it looks now: with its new background once that is made, otherwise as filmed. */
     fun videoFile(p: Project): File = backdropFile(p)?.takeIf { it.length() > 0 } ?: sourceFile(p.id)
+    /** The parts of the filmed video (SOURCE ms) the speaker has been cut out of, for scenes they stand in front of. */
+    fun cutouts(id: String): List<Pair<LongRange, File>> {
+        val bytes = sourceFile(id).length()
+        return dir(id).listFiles { f -> f.name.startsWith(com.reelcap.app.render.CutoutFiles.PREFIX) }.orEmpty()
+            .mapNotNull { f -> com.reelcap.app.render.CutoutFiles.range(f.name, bytes)?.let { it to f } }.sortedBy { it.first.first }
+    }
     fun picturesDir(id: String) = File(dir(id), "pictures")
     fun pictureFile(id: String, name: String) = File(picturesDir(id), name)
     fun thumbFile(id: String) = File(dir(id), "thumb.jpg")

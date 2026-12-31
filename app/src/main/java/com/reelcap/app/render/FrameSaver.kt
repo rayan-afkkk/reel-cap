@@ -83,7 +83,7 @@ class FrameSaver @Inject constructor(
             p, plan, map, timeline,
             CanvasPainter(runCatching { android.graphics.BitmapFactory.decodeFile(repo.thumbFile(p.id).absolutePath) }.getOrNull()),
         )
-        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, FramePlan.effects(p), buildBRolls(p.broll, map), background, { g -> repo.pictureFile(p.id, g.file) }) { b -> repo.brollFile(p.id, b) }
+        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, FramePlan.effects(p), buildBRolls(p.broll, map), background, { g -> repo.pictureFile(p.id, g.file) }, { b -> repo.brollFile(p.id, b) }, pipeline.cutoutsOf(p, map))
         try {
             overlay.configure(Size(w, h))
             canvas.drawBitmap(overlay.getBitmap(t * 1000), 0f, 0f, null)

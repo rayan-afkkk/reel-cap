@@ -626,7 +626,8 @@ class EditorViewModel @Inject constructor(
         }
         updatePlaylist(p, position?.let { map.toEdited(it) })
         syncClip()
-        if (old != null && old.backdrop != p.backdrop) followBackdrop(p) else backdrops.follow(p)
+        if (old != null && (old.backdrop != p.backdrop || old.backdropParts != p.backdropParts)) followBackdrop(p) else backdrops.follow(p)
+        useCutouts(p)
         // Something the summary took out may be back (undo, a tool): its line then shows as on again.
         if (_briefRemoved.value.any { p.has(it) }) _briefRemoved.value = _briefRemoved.value.filterNot { p.has(it) }.toSet()
         if (save) scheduleSave(p)
@@ -1486,7 +1487,7 @@ class EditorViewModel @Inject constructor(
         _attached.value -= n
         val p = _state.value.project ?: return
         val pic = p.pictures.getOrNull(n - 1) ?: return
-        if (n != p.pictures.size || p.graphics.any { it.file == pic.file } || p.backdrop?.file == pic.file) return
+        if (n != p.pictures.size || p.graphics.any { it.file == pic.file } || p.uses(pic)) return
         keepPictures(p.pictures.dropLast(1))
         appScope.launch(Dispatchers.IO) { repo.pictureFile(id, pic.file).delete() }
     }
@@ -2183,11 +2184,12 @@ class EditorViewModel @Inject constructor(
         else if (g.fillsFrame) g.copy(design = design, x = 0.5f, y = 0.44f, scale = com.reelcap.app.data.Pictures.SIZES.getValue("l")) else g.copy(design = design)
     }
 
-    /** A picked picture behind the person. */
+    /** A picked picture behind the person, in [backdropFor]. */
     fun setBackdropPicture(uri: android.net.Uri) {
+        val part = backdropFor
         viewModelScope.launch {
             val n = takePicture(uri) ?: return@launch
-            _state.value.project?.pictures?.getOrNull(n - 1)?.let { setBackdrop(com.reelcap.app.data.Backdrop(com.reelcap.app.data.BackdropKind.PICTURE, file = it.file)) }
+            _state.value.project?.pictures?.getOrNull(n - 1)?.let { setBackdrop(com.reelcap.app.data.Backdrop(com.reelcap.app.data.BackdropKind.PICTURE, file = it.file), part) }
         }
     }
 
@@ -2197,11 +2199,40 @@ class EditorViewModel @Inject constructor(
     val backdropNow: StateFlow<com.reelcap.app.render.Backdrops.Now?> =
         backdrops.now.map { it[id] }.stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, null)
 
-    fun setBackdrop(b: com.reelcap.app.data.Backdrop?) {
+    /** The part of the edited video (ms) the Background tool is working on; null is all of it. */
+    var backdropFor: LongRange? = null
+
+    /** Puts [b] behind the person in all of the video, or between two times of the edited one. */
+    fun setBackdrop(b: com.reelcap.app.data.Backdrop?, part: LongRange? = null) {
         val p = _state.value.project ?: return
-        if (p.backdrop == b) return
-        apply(p.copy(backdrop = b))
-        com.reelcap.app.analytics.Analytics.event("background", b?.kind?.name?.lowercase() ?: "original")
+        val next = if (part == null) p.withBackdrop(b) else _state.value.timeMap.sourceRanges(part.first, part.last).fold(p) { a, r -> a.withBackdrop(b, r) }
+        if (next == p) return
+        apply(next)
+        com.reelcap.app.analytics.Analytics.event("background", (b?.kind?.name?.lowercase() ?: "original") + if (part != null) " part" else "")
+    }
+
+    /** Gives a part with a background of its own other ends, in ms of the edited video. */
+    fun moveBackdropPart(old: com.reelcap.app.data.BackdropPart, part: LongRange) {
+        val p = _state.value.project ?: return
+        val without = p.copy(backdropParts = p.backdropParts - old)
+        val next = _state.value.timeMap.sourceRanges(part.first, part.last).fold(without) { a, r -> a.withBackdrop(old.backdrop, r) }
+        if (next != p) apply(next)
+    }
+
+    fun removeBackdropPart(old: com.reelcap.app.data.BackdropPart) {
+        val p = _state.value.project ?: return
+        apply(p.copy(backdropParts = p.backdropParts - old))
+    }
+
+    /** The speaker cut out, for scenes they stand in front of. */
+    val cutouts = com.reelcap.app.render.CutoutPreview()
+
+    private fun useCutouts(p: Project) = cutouts.use(if (p.graphics.any { com.reelcap.app.caption.Scenes.inFront(it) }) repo.cutouts(id) else emptyList())
+
+    /** The speaker cut out and in front of scene [id], or not. */
+    fun setSceneFront(id: String, on: Boolean) {
+        updateGraphic(id) { com.reelcap.app.caption.Scenes.withFront(it, on) }
+        com.reelcap.app.analytics.Analytics.event("scene_front", if (on) "on" else "off")
     }
 
     fun retryBackdrop() { _state.value.project?.let(backdrops::retry) }
@@ -2211,12 +2242,13 @@ class EditorViewModel @Inject constructor(
     /** The background asked for changed: one that was made before is there at once, another one is made now. */
     private fun followBackdrop(p: Project) {
         backdrops.follow(p)
-        if (!backdrops.isMissing(p)) showVideoOf(p)
+        if (backdrops.hasRoom(p)) showVideoOf(p)
     }
 
     /** A new background is in the video: it takes over right away, also while playing. */
     private fun useBackdrop() {
         val p = _state.value.project ?: return
+        useCutouts(p)
         val file = repo.backdropFile(p) ?: return
         if (file.length() == 0L || playlistKey?.first == previewCopy.best(p)) return
         updatePlaylist(p, editedPosition())
@@ -2233,19 +2265,23 @@ class EditorViewModel @Inject constructor(
     /** Phone tests: what the picture tools and the chat's picture button do, without the gallery (see DebugNav.picture). */
     fun debugPicture(spec: String) {
         val what = spec.substringBefore(' ')
-        val uri = spec.substringAfter(' ', "").takeIf { it.isNotEmpty() }?.let(android.net.Uri::parse)
+        // "blur@2000-6000": only that part.
+        val at = spec.substringAfter('@', "").split('-').mapNotNull { it.trim().toLongOrNull() }.takeIf { it.size == 2 }?.let { it[0]..it[1] }
+        if (what == "front") { _state.value.project?.graphics?.filter { it.isScene }?.forEach { setSceneFront(it.id, spec != "front off") }; return }
+        val uri = spec.substringBefore('@').substringAfter(' ', "").takeIf { it.isNotEmpty() }?.let(android.net.Uri::parse)
         if (uri == null) {
             setBackdrop(
-                when (what) {
+                when (what.substringBefore('@')) {
                     "original" -> null
                     "studio" -> com.reelcap.app.data.Backdrop()
                     "blur" -> com.reelcap.app.data.Backdrop(com.reelcap.app.data.BackdropKind.BLUR)
-                    else -> com.reelcap.app.data.Backdrop(com.reelcap.app.data.BackdropKind.COLOR, com.reelcap.app.data.CardColors.parse(what) ?: return)
+                    else -> com.reelcap.app.data.Backdrop(com.reelcap.app.data.BackdropKind.COLOR, com.reelcap.app.data.CardColors.parse(what.substringBefore('@')) ?: return)
                 },
+                at,
             )
         } else when (what) {
             "add" -> addPicture(uri)
-            "back" -> setBackdropPicture(uri)
+            "back" -> { backdropFor = at; setBackdropPicture(uri); backdropFor = null }
             "attach" -> attachPictures(listOf(uri))
             "give" -> chat.value.lastOrNull { it.needs.isNotEmpty() }?.let { giveChatPicture(it.id, uri) }
         }
@@ -2288,6 +2324,7 @@ class EditorViewModel @Inject constructor(
             // With the editor closed there is no undo to go back to the other backgrounds.
             last?.let { withContext(Dispatchers.IO) { backdrops.tidy(it) } }
         }
+        cutouts.close()
         runCatching { booster?.release() }
         asleep = true
         player.release()

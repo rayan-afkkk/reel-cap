@@ -78,6 +78,8 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         effects: Effects = Effects(),
         /** Loads the person's own photos and logos; null while one isn't there yet. */
         pictureOf: (com.reelcap.app.data.Graphic) -> android.graphics.Bitmap? = { null },
+        /** The speaker cut out of the video at [timeMs], for a scene they stand in front of; null while that isn't there yet. */
+        personOf: () -> SpeakerCut? = { null },
     ) {
         if (width <= 0 || height <= 0) return
         pictures.clear()
@@ -123,7 +125,7 @@ class CaptionRenderer(private val fonts: CaptionFonts) {
         if (scene != null) {
             // Captions under a scene can't be dragged.
             lastCaptionBox = null
-            sceneRenderer.draw(canvas, width, height, timeMs, scene, style, effects.graphicLook, timeline.groupAt(timeMs)?.first)
+            sceneRenderer.draw(canvas, width, height, timeMs, scene, style, effects.graphicLook, timeline.groupAt(timeMs)?.first, if (Scenes.inFront(scene.g)) personOf() else null)
             pictures.draw(canvas, width, height, timeMs, timeline.steadyPictures, pictureOf)
         }
         if (notice != null) noticeBox = noticeRenderer.draw(canvas, width, height, timeMs, notice, style, effects.graphicLook)

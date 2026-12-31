@@ -256,6 +256,10 @@ private fun SceneFields(g: Graphic, vm: EditorViewModel) {
             SceneKind.DRAWN -> DrawnFields(g, edit)
             else -> GraphicField("Words", g.label, Modifier.fillMaxWidth(), maxLen = 90, multiLine = true) { v -> edit { it.copy(label = v.trim()) } }
         }
+        if (Scenes.art(g)?.you == null) {
+            VSpacer(12.dp)
+            FrontRow(g, vm)
+        }
         // A drawing has its own colours.
         if (kind != SceneKind.DRAWN) {
             VSpacer(14.dp)
@@ -276,6 +280,27 @@ private fun SceneFields(g: Graphic, vm: EditorViewModel) {
             Triple("Delete", Lucide.Trash2) { vm.removeGraphic(g.id) },
             side = 0.dp,
         )
+    }
+}
+
+/** The speaker cut out in front of the scene, like with a green screen. */
+@Composable
+private fun FrontRow(g: Graphic, vm: EditorViewModel) {
+    val now by vm.backdropNow.collectAsStateWithLifecycle()
+    val on = Scenes.inFront(g)
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().pressScale(scaleTo = 0.99f) { vm.setSceneFront(g.id, !on) }, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("You in front", style = RCType.BodyRow)
+                Text("Cuts you out and puts you over the scene, like a green screen", style = RCType.Meta)
+            }
+            Box(Modifier.width(12.dp))
+            com.reelcap.app.ui.components.RCSwitch(on, { vm.setSceneFront(g.id, it) }, description = "You in front")
+        }
+        now?.takeIf { on && (it.cutting || it.setup) }?.let {
+            VSpacer(10.dp)
+            BackdropLine(it, vm::retryBackdrop)
+        }
     }
 }
 

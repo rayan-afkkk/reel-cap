@@ -242,7 +242,7 @@ class ChatPlannerTest {
         val pictures = List(12) { com.reelcap.app.data.Picture("p$it.img", 1600, 1200, false) }
         val p = project().copy(groups = words.chunked(4).mapIndexed { i, w -> CaptionGroup("g$i", w) }, durationMs = 900_000, pictures = pictures)
         val history = List(9) { ChatPlanner.Turn("ask ".repeat(100), "answer ".repeat(100)) }
-        val all = ChatPlanner.memory(SmartPlanner.lines(words)) + ChatPlanner.turn("more ".repeat(100), p, history, "brief ".repeat(100), setOf(1, 2, 3))
+        val all = ChatPlanner.memory(SmartPlanner.lines(words)) + ChatPlanner.turn("from 0:05 to 0:10 " + "more ".repeat(80), p, history, "brief ".repeat(100), setOf(1, 2, 3))
         assertTrue("${all.size} messages", all.size <= ChatPlanner.MAX_MESSAGES)
         val letters = ChatPlanner.MAX_SYSTEM + all.sumOf { it.text.length }
         assertTrue("$letters letters", letters <= ChatPlanner.MAX_LETTERS)
@@ -343,6 +343,74 @@ class ChatPlannerTest {
         // Something that isn't a colour changes nothing, and says so.
         assertTrue(after("background|glittery").let { it.failed && it.project.backdrop == null })
         assertTrue("background original" in ChatPlanner.describe(p) && "background red" in ChatPlanner.describe(red))
+    }
+
+    @Test
+    fun theBackgroundOfOnlyAPartCanBeChanged() {
+        val p = project().copy(pictures = listOf(logo, photo))
+        val lines = SmartPlanner.lines(p.words)
+        val studio = Backdrop(BackdropKind.STUDIO)
+        fun after(line: String, from: Project = p) = ChatPlanner.apply("say|Done\n$line\nend", from)
+        // One line: from its first word to the next line, and the rest keeps the room.
+        val one = after("background|remove|2").project
+        assertEquals(null, one.backdrop)
+        val part = one.backdropParts.single()
+        assertEquals(lines[1].startMs, part.startMs)
+        assertEquals(lines[2].startMs, part.endMs)
+        assertEquals(studio, part.backdrop)
+        // Several, from the first line on, and to the very end.
+        assertEquals(0L to lines[2].startMs, after("background|blur|1-2").project.backdropParts.single().let { it.startMs to it.endMs })
+        assertEquals(p.durationMs, after("background|blur|${lines[1].index}-${lines.last().index}").project.backdropParts.single().endMs)
+        // Times are those of the video as it is cut now.
+        listOf("2s-4s", "0:02-0:04", "2-4 seconds", "2s to 4s").forEach { t ->
+            val b = after("background|red|$t").project.backdropParts
+            assertTrue("$t: $b", b.isNotEmpty() && b.all { it.backdrop?.kind == BackdropKind.COLOR })
+            val map = p.timeMap()
+            assertEquals(t, 2000.0, map.toEdited(b.first().startMs).toDouble(), 60.0)
+            assertEquals(t, 4000.0, map.toEdited(b.last().endMs).toDouble(), 60.0)
+        }
+        // A picture, there already or still to come.
+        assertEquals("photo.jpg", after("background|picture|2|2").project.backdropParts.single().backdrop?.file)
+        val waits = after("background|picture|9|2")
+        assertEquals(listOf("background|picture|new|2"), waits.needs)
+        val came = ChatPlanner.apply(ChatPlanner.answered(waits.needs, 2), p).project
+        assertEquals("photo.jpg", came.backdropParts.single().backdrop?.file)
+        // A part that makes no sense never changes the whole video.
+        listOf("background|remove|77", "background|remove|somewhere", "background|remove|9s-3s").forEach { assertTrue(it, after(it).let { o -> o.failed && o.project == p }) }
+        // Told to the model, and back to the room.
+        assertTrue(ChatPlanner.describe(one), "background original, removed (dark studio) from " in ChatPlanner.describe(one))
+        assertEquals(emptyList<Any>(), after("background|original|2", one).project.backdropParts)
+        assertTrue(after("background|original", one).project.let { it.backdrop == null && it.backdropParts.isEmpty() })
+        // "The whole video" takes the parts with it.
+        assertTrue(after("background|blur|all", one).project.let { it.backdrop?.kind == BackdropKind.BLUR && it.backdropParts.isEmpty() })
+    }
+
+    @Test
+    fun theSpeakerCanStandInFrontOfAScene() {
+        val p = project()
+        val both = ChatPlanner.apply("say|Ok\nscene|2|list|Three habits|Wake early;Drink water;Plan\nfront|2\nend", p).project
+        val g = both.graphics.single { it.isScene }
+        assertTrue(com.reelcap.app.caption.Scenes.inFront(g))
+        // Nothing happens to what is behind them in the rest of the video.
+        assertTrue(both.backdrop == null && both.backdropParts.isEmpty())
+        assertTrue(ChatPlanner.describe(both), "1 scene (line 2 with the speaker in front)" in ChatPlanner.describe(both))
+        val off = ChatPlanner.apply("say|Ok\nfront|2|off\nend", both).project
+        assertFalse(com.reelcap.app.caption.Scenes.inFront(off.graphics.single { it.isScene }))
+        // The only scene there is, although the line was wrong.
+        assertTrue(com.reelcap.app.caption.Scenes.inFront(ChatPlanner.apply("say|Ok\nfront|3\nend", off).project.graphics.single { it.isScene }))
+        // The one with the speaker in a card lets them out of it.
+        val card = ChatPlanner.apply("say|Ok\nscene|2|you|The cheap one wins\nfront|2\nend", p).project.graphics.single { it.isScene }
+        assertTrue(com.reelcap.app.caption.Scenes.inFront(card) && !com.reelcap.app.caption.Scenes.keepsSpeaker(card))
+        // No scene there: say so.
+        assertTrue(ChatPlanner.apply("say|Ok\nfront|2\nend", p).failed)
+    }
+
+    @Test
+    fun lineStartsAreOnlyToldWhenATimeIsNamed() {
+        val p = project()
+        assertTrue("line starts: 1 0:00" in ChatPlanner.turn("remove my background from 5 to 10 seconds", p).last().text)
+        assertTrue("line starts" in ChatPlanner.turn("blur it at 0:05", p).last().text)
+        assertFalse("line starts" in ChatPlanner.turn("make the captions bigger", p).last().text)
     }
 
     @Test
@@ -536,7 +604,7 @@ class ChatPlannerTest {
         val two = ChatPlanner.apply("say|Ok\nscene|2|quote|Second try here|Sam\nscenecolor|navy\nend", one).project
         assertEquals(listOf("Second try here"), two.graphics.filter { it.isScene }.map { it.label })
         assertEquals(CardColors.parse("navy"), two.graphics.first { it.isScene }.tint)
-        assertTrue(ChatPlanner.describe(two).contains("1 scene;"))
+        assertTrue(ChatPlanner.describe(two).contains("1 scene (line 2);"))
         val withPop = two.copy(graphics = two.graphics + Graphic("x", GraphicType.CALLOUT, 9000, label = "WOW"))
         assertEquals(1, ChatPlanner.apply("say|Ok\nremove|popups\nend", withPop).project.graphics.count { it.isScene })
         val out = ChatPlanner.apply("say|Ok\nremove|scenes\nend", withPop.copy(autoScenes = true)).project

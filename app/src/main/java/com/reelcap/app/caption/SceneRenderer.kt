@@ -1,7 +1,9 @@
 package com.reelcap.app.caption
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -26,6 +28,12 @@ import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+
+/**
+ * The speaker cut out of one moment of the video. [bitmap] is the [box] part of the filmed picture (fractions of it), whose
+ * shape is [aspect]; [body] is what they take up over the whole scene, so they don't slide about as they move.
+ */
+class SpeakerCut(val bitmap: Bitmap, val box: SceneRect, val body: SceneRect, val aspect: Float, val flip: Boolean = false, val filter: ColorFilter? = null)
 
 /**
  * Draws full-screen scenes: for a couple of seconds the whole picture turns into moving type, a number,
@@ -65,9 +73,14 @@ class SceneRenderer(private val fonts: CaptionFonts) {
     private var beats: List<Long> = emptyList()
     private var speed = 1f
     private var wide = false
+    /** The speaker stands in front of it, so its words keep to the room over their head. */
+    private var front = false
 
-    /** Draws [r] at [t]. [caption] is the line being said, shown small under scenes that don't already spell it out. */
-    fun draw(c: Canvas, width: Int, height: Int, t: Long, r: RenderGraphic, style: CaptionStyle, look: GraphicLook, caption: RenderGroup? = null) {
+    /**
+     * Draws [r] at [t]. [caption] is the line being said, shown small under scenes that don't already spell it out. [person]
+     * is the speaker, for a scene that has them in front of it; null while they are still being cut out.
+     */
+    fun draw(c: Canvas, width: Int, height: Int, t: Long, r: RenderGraphic, style: CaptionStyle, look: GraphicLook, caption: RenderGroup? = null, person: SpeakerCut? = null) {
         val k = Scenes.cover(r, t)
         if (k <= 0.001f) return
         val g = r.g
@@ -75,14 +88,17 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         w = width.toFloat(); h = height.toFloat()
         u = min(w, h * 9f / 16f) / 100f
         wide = w > h * 0.95f
+        front = Scenes.inFront(g)
         speed = g.animSpeed.coerceIn(0.25f, 4f)
         lt = (t - r.startMs) * speed
         beats = r.beats
         colours(g, kind, style, look)
-        if (wide) box.set(w * 0.10f, h * 0.12f, w * 0.90f, h * 0.80f) else box.set(w * 0.08f, h * 0.13f, w * 0.92f, h * 0.75f)
+        if (front) {
+            if (wide) box.set(w * 0.05f, h * 0.14f, w * 0.47f, h * 0.80f) else box.set(w * 0.08f, h * 0.095f, w * 0.92f, h * (Scenes.HEAD_TALL - 0.025f))
+        } else if (wide) box.set(w * 0.10f, h * 0.12f, w * 0.90f, h * 0.80f) else box.set(w * 0.08f, h * 0.13f, w * 0.92f, h * 0.75f)
 
         if (kind == SceneKind.DRAWN) {
-            Scenes.art(g)?.let { drawn(c, it, r, t, k, caption) }
+            Scenes.art(g)?.let { drawn(c, it, r, t, k, caption, person) }
             return
         }
         if (kind == SceneKind.WITH_YOU) {
@@ -97,7 +113,7 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         val push = (1.05f - 0.05f * k) * (1f + 0.035f * clamp01((t - r.startMs) / (r.endMs - r.startMs).toFloat()))
         val push1 = if (kind == SceneKind.VERSUS) 1f else push
         c.save()
-        c.scale(push1, push1, w / 2f, h / 2f)
+        if (front) c.scale(push1, push1, box.centerX(), box.centerY()) else c.scale(push1, push1, w / 2f, h / 2f)
         when (kind) {
             SceneKind.NUMBER -> number(c, g)
             SceneKind.CHART -> chart(c, g)
@@ -108,8 +124,47 @@ class SceneRenderer(private val fonts: CaptionFonts) {
             else -> words(c, g, style)
         }
         c.restore()
-        if (caption != null && !r.spoken) captionLine(c, caption, t, if (wide) h * 0.89f else h * 0.815f, if (kind == SceneKind.VERSUS) onHot else ink, k)
+        if (front) {
+            // The two sides close over the video without a wipe: the speaker comes only once they have.
+            if (person != null) speaker(c, person, k, leaving, if (kind == SceneKind.VERSUS) clamp01((k - 0.6f) / 0.3f) else 1f)
+            if (caption != null && !r.spoken) overSpeaker(c, caption, t, if (person == null) ink else Color.WHITE, k)
+        } else if (caption != null && !r.spoken) captionLine(c, caption, t, if (wide) h * 0.89f else h * 0.815f, if (kind == SceneKind.VERSUS) onHot else ink, k)
         c.restore()
+    }
+
+    // ------------------------------------------------------------------ the speaker in front of it
+
+    private val cutPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val ground = Paint()
+
+    /** The speaker, standing on the lower edge. They come up with the scene and go down with it. */
+    private fun speaker(c: Canvas, p: SpeakerCut, k: Float, leaving: Boolean, alpha: Float = 1f) {
+        if (alpha <= 0f) return
+        val body = if (p.flip) SceneRect(1f - p.body.r, p.body.t, 1f - p.body.l, p.body.b) else p.body
+        val spot = Scenes.spot(w / h, body, p.aspect)
+        val rise = (1f - k) * h * if (leaving) 0.10f else 0.16f
+        // A shade on the page around them, or they look like a sticker on it.
+        val cx = (spot.l + spot.w * body.cx) * w
+        val rad = h * 0.36f
+        ground.shader = RadialGradient(
+            cx, h * 0.80f + rise, rad, intArrayOf(withAlpha(Color.BLACK, 0.26f * k * alpha), withAlpha(Color.BLACK, 0.12f * k * alpha), withAlpha(Color.BLACK, 0f)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP,
+        )
+        c.drawRect(0f, 0f, w, h, ground)
+        val l = if (p.flip) 1f - p.box.r else p.box.l
+        rect.set((spot.l + l * spot.w) * w, (spot.t + p.box.t * spot.h) * h + rise, (spot.l + (l + p.box.w) * spot.w) * w, (spot.t + p.box.b * spot.h) * h + rise)
+        cutPaint.colorFilter = p.filter
+        cutPaint.alpha = (alpha * 255).roundToInt()
+        c.save()
+        if (p.flip) c.scale(-1f, 1f, rect.centerX(), rect.centerY())
+        c.drawBitmap(p.bitmap, null, rect, cutPaint)
+        c.restore()
+    }
+
+    /** The words being said, low over the speaker. */
+    private fun overSpeaker(c: Canvas, caption: RenderGroup, t: Long, color: Int, a: Float) {
+        if (color == Color.WHITE) text.setShadowLayer(2.4f * u, 0f, 0.4f * u, withAlpha(Color.BLACK, 0.85f))
+        captionLine(c, caption, t, if (wide) h * 0.90f else h * 0.815f, color, a, w * (if (wide) 0.80f else 0.84f), w / 2f)
+        text.clearShadowLayer()
     }
 
     // ------------------------------------------------------------------ drawn by Spark
@@ -117,10 +172,12 @@ class SceneRenderer(private val fonts: CaptionFonts) {
     private val artist = ArtRenderer(fonts)
 
     /** A scene Spark drew: its background fills the frame, the drawing sits in the middle of it. */
-    private fun drawn(c: Canvas, art: SceneArt, r: RenderGraphic, t: Long, k: Float, caption: RenderGroup?) {
+    private fun drawn(c: Canvas, art: SceneArt, r: RenderGraphic, t: Long, k: Float, caption: RenderGroup?, person: SpeakerCut?) {
         val you = art.you
-        val fit = min(w / art.width, h / art.height)
-        val ox = (w - art.width * fit) / 2f; val oy = (h - art.height * fit) / 2f
+        // With the speaker in front of it the drawing is smaller, over their head or beside them.
+        val fit = min(w / art.width, h / art.height) * if (!front) 1f else if (wide) 0.62f else 0.66f
+        val ox = if (front && wide) w * 0.26f - art.width * fit / 2f else (w - art.width * fit) / 2f
+        val oy = if (front && !wide) h * 0.02f else (h - art.height * fit) / 2f
         val leaving = r.endMs - t < t - r.startMs
         fun picture(alpha: Float, behind: Boolean?) {
             c.save()
@@ -138,6 +195,12 @@ class SceneRenderer(private val fonts: CaptionFonts) {
             c.scale(push, push, w / 2f, h / 2f)
             picture(1f, null)
             c.restore()
+            if (front) {
+                if (person != null) speaker(c, person, k, leaving)
+                if (caption != null && !r.spoken) overSpeaker(c, caption, t, Color.WHITE, clamp01(k * 2f - 1f))
+                c.restore()
+                return
+            }
         } else {
             // The speaker shrinks into the window; everything drawn before it stays behind them.
             val m = Scenes.card(r, t)
@@ -271,14 +334,18 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         val now = if (k >= 1f) g.value else from + (g.value - from) * k
         val shown = counting(if (g.value % 1.0 == 0.0 && from % 1.0 == 0.0) now.roundToLongSafe().toDouble() else now, end, g.prefix, suffix)
         val ring = suffix.trim() == "%" && g.value in 0.0..100.0
-        val cx = w / 2f
+        val cx = box.centerX()
         val below = listOfNotNull(unit, g.label.trim().takeIf { it.isNotEmpty() }).joinToString(" ")
-        val cy = if (below.isEmpty()) box.centerY() + 2 * u else box.centerY() - 5 * u
+        val rad = (if (front) 18f else 38f) * u
+        val cy = when {
+            front && ring -> if (below.isEmpty()) box.centerY() else box.top + rad + 1.5f * u
+            front -> if (below.isEmpty()) box.centerY() else box.centerY() - 8 * u
+            else -> if (below.isEmpty()) box.centerY() + 2 * u else box.centerY() - 5 * u
+        }
 
         if (ring) {
-            val rad = 38f * u
             line.shader = null
-            line.strokeWidth = 5.2f * u
+            line.strokeWidth = (if (front) 3.4f else 5.2f) * u
             line.color = withAlpha(ink, 0.12f * easeOutCubic(lt / 420f))
             c.drawCircle(cx, cy, rad, line)
             line.color = hot
@@ -287,9 +354,9 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         } else band(c, end, cy)
 
         // As wide as the frame allows, without growing taller than half of it.
-        val room = if (ring) 54 * u else box.width()
+        val room = if (ring) rad * 1.42f else box.width()
         val w100 = widest(from, g.value, end, g.prefix, suffix)
-        val size = min(room / w100 * 100f, if (ring) 26 * u else if (wide) 44 * u else 58 * u)
+        val size = min(room / w100 * 100f, if (ring) rad * 0.68f else if (front) 30 * u else if (wide) 44 * u else 58 * u)
         val land = lt - start - COUNT_MS * 0.62f
         val hit = if (land > 0f) 1f + 0.05f * exp(-land / 130f) else 1f
         val inK = easeOutCubic((lt - 60f) / 380f)
@@ -299,9 +366,9 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         c.restore()
 
         if (below.isNotEmpty()) {
-            val y0 = if (ring) cy + 38 * u + 13 * u else cy + size * CAP / 2f + 7 * u
+            val y0 = if (ring) cy + rad + (if (front) 6 else 13) * u else cy + size * CAP / 2f + (if (front) 5 else 7) * u
             val list = below.split(' ').filter { it.isNotEmpty() }.map { it.uppercase() }
-            val p = poster(list, box.width() * 0.86f, 26 * u, 9.5f * u, 2, even = true)
+            val p = poster(list, box.width() * 0.86f, (if (front) 14 else 26) * u, (if (front) 7.5f else 9.5f) * u, 2, even = true)
             drawPoster(c, p, cx, y0, -1, center = true, color = if (ring || hot == ink) ink else hot) { i -> start + 260f + i * 90f }
         }
     }
@@ -331,11 +398,11 @@ class SceneRenderer(private val fonts: CaptionFonts) {
     private fun icon(c: Canvas, g: Graphic, style: CaptionStyle) {
         val name = g.suffix.trim().ifEmpty { "lightbulb" }
         val words = g.label.split(' ').filter { it.isNotBlank() }.map { if (style.uppercase) it.uppercase() else it }
-        val p = if (words.isEmpty()) null else poster(words, box.width() * 0.94f, 40 * u, 25 * u, 2, even = true)
-        val size = (if (wide) 44 else 54) * u
-        val gap = 11 * u
+        val p = if (words.isEmpty()) null else poster(words, box.width() * 0.94f, (if (front) 20 else 40) * u, (if (front) 14 else 25) * u, 2, even = true)
+        val size = (if (front) 28 else if (wide) 44 else 54) * u
+        val gap = (if (front) 6 else 11) * u
         val top = box.centerY() - (size + (p?.let { it.height + gap } ?: 0f)) / 2
-        val cx = w / 2f
+        val cx = box.centerX()
         val cy = top + size / 2
         line.shader = null
         // The same icon, huge and barely there, turning slowly behind.
@@ -375,18 +442,19 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         val inK = easeOutCubic(lt / 420f)
 
         // Title and the number, set like a headline.
-        val titleTop = if (wide) h * 0.13f else h * 0.155f
+        val titleTop = if (front) box.top else if (wide) h * 0.13f else h * 0.155f
         if (g.label.isNotBlank()) label(c, g.label.uppercase(), box.left, titleTop + 5 * u, 5.4f * u, withAlpha(ink, 0.62f * inK), room = box.width())
         val end = GraphicDetector.format(g.value, g.prefix, g.suffix)
         val now = if (k >= 1f) g.value else from + (g.value - from) * k
         val shown = counting(if (g.value % 1.0 == 0.0 && from % 1.0 == 0.0) now.roundToLongSafe().toDouble() else now, end, g.prefix, g.suffix)
-        val size = min(box.width() * 0.92f / widest(from, g.value, end, g.prefix, g.suffix) * 100f, if (wide) 24 * u else 30 * u)
+        val size = min(box.width() * 0.92f / widest(from, g.value, end, g.prefix, g.suffix) * 100f, if (front) 19 * u else if (wide) 24 * u else 30 * u)
         digits(c, shown, box.left, titleTop + 10 * u + size * CAP, size, withAlpha(ink, inK), left = true)
 
-        val top = titleTop + 10 * u + size * CAP + 12 * u
-        val bottom = if (wide) h * 0.80f else h * 0.74f
+        val top = titleTop + 10 * u + size * CAP + (if (front) 7 else 12) * u
+        // With the speaker in front the line passes behind them and comes out over their shoulder.
+        val bottom = if (wide) h * 0.80f else if (front) h * 0.62f else h * 0.74f
         val left = 0f
-        val right = w * 0.86f
+        val right = if (front && wide) box.right else w * 0.86f
         // Hairlines, drawn out one after another.
         line.shader = null
         line.strokeWidth = 0.3f * u
@@ -510,31 +578,38 @@ class SceneRenderer(private val fonts: CaptionFonts) {
         val second = if (hot == ink) mix(bg, ink, 0.12f) else hot
         val onSecond = if (CardColors.light(second)) INK else Color.WHITE
         val slide = 1f - k
-        // First side: from the top (or the left on a wide frame).
+        // Side by side on a wide frame, and over the head of a speaker in front of them.
+        val across = wide || front
+        val room = if (front && wide) w * 0.5f else w
+        val edge = if (across) room * split else h * split
+        val t0 = if (front) box.top else if (wide) 0f else h * 0.07f
+        val b0 = if (front) box.bottom else if (wide) h else h * 0.785f
+        // First side: from the top (or the left).
         c.save()
-        if (wide) { c.translate(-w * split * slide, 0f); c.clipRect(0f, 0f, w * split + 1f, h) } else { c.translate(0f, -h * split * slide); c.clipRect(0f, 0f, w, h * split + 1f) }
+        if (across) { c.translate(-edge * slide, 0f); c.clipRect(0f, 0f, edge + 1f, h) } else { c.translate(0f, -edge * slide); c.clipRect(0f, 0f, w, edge + 1f) }
         paper(c)
-        if (wide) rect.set(w * 0.05f, 0f, w * split - w * 0.05f, h) else rect.set(box.left, h * 0.07f, box.right, h * split)
+        if (across) rect.set(room * 0.05f, t0, edge - room * 0.05f, b0) else rect.set(box.left, t0, box.right, edge)
         side(c, rect, a.ifEmpty { "Before" }, from.takeIf { numbers }, g, ink, 240f)
         c.restore()
         c.save()
-        if (wide) { c.translate(w * (1f - split) * slide, 0f); c.clipRect(w * split, 0f, w, h) } else { c.translate(0f, h * (1f - split) * slide); c.clipRect(0f, h * split, w, h) }
+        if (across) { c.translate((w - edge) * slide, 0f); c.clipRect(edge, 0f, w, h) } else { c.translate(0f, (h - edge) * slide); c.clipRect(0f, edge, w, h) }
         fill.shader = null; fill.color = second
         c.drawRect(0f, 0f, w, h, fill)
-        if (wide) rect.set(w * split + w * 0.05f, 0f, w * 0.95f, h) else rect.set(box.left, h * split, box.right, h * 0.785f)
+        if (across) rect.set(edge + room * 0.05f, t0, room * 0.95f, b0) else rect.set(box.left, edge, box.right, b0)
         side(c, rect, b.ifEmpty { "After" }, g.value.takeIf { numbers }, g, onSecond, 420f)
         c.restore()
         onHot = onSecond
         // The badge that joins them.
         val vk = Scenes.glide((lt - 420f) / 420f) * clamp01(k * 1.6f - 0.6f)
         if (vk > 0f) {
-            val cx = if (wide) w * split else w / 2f
-            val cy = if (wide) h * 0.5f else h * split
+            val cx = if (across) edge else w / 2f
+            val cy = if (front) box.bottom - 5 * u else if (wide) h * 0.5f else edge
+            val size = if (front) 6.5f * u else 9 * u
             c.save()
             c.scale(vk, vk, cx, cy)
             fill.color = ink
-            c.drawCircle(cx, cy, 9 * u, fill)
-            heavy(c, "VS", cx, cy + 7 * u * CAP_HEAVY / 2f, 7 * u, if (CardColors.light(ink)) INK else Color.WHITE, Paint.Align.CENTER)
+            c.drawCircle(cx, cy, size, fill)
+            heavy(c, "VS", cx, cy + size * 0.78f * CAP_HEAVY / 2f, size * 0.78f, if (CardColors.light(ink)) INK else Color.WHITE, Paint.Align.CENTER)
             c.restore()
         }
     }
@@ -567,8 +642,8 @@ class SceneRenderer(private val fonts: CaptionFonts) {
     private fun quote(c: Canvas, g: Graphic) {
         val list = Scenes.parts(g).ifEmpty { listOf("Your", "quote") }
         val name = g.prefix.trim()
-        val markH = 15 * u
-        val p = poster(list, box.width(), box.height() * (if (name.isEmpty()) 0.72f else 0.62f), 15.5f * u, 8, even = true)
+        val markH = (if (front) 12 else 15) * u
+        val p = poster(list, box.width(), box.height() * (if (name.isEmpty()) 0.72f else if (front) 0.5f else 0.62f), (if (front) 12f else 15.5f) * u, 8, even = true)
         val total = markH + p.height + if (name.isEmpty()) 0f else 13 * u
         val top = box.centerY() - total / 2
         // The mark is drawn, not typed, so it looks the same with every font.

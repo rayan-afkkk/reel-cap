@@ -1,7 +1,9 @@
 package com.reelcap.app.caption
 
 import com.reelcap.app.data.Graphic
+import com.reelcap.app.data.Project
 import com.reelcap.app.data.SceneKind
+import com.reelcap.app.data.TimeMap
 import kotlin.math.pow
 
 /** The shape of the frame and where the speaker's face is in it (0..1 from the top), so a scene can frame them. */
@@ -54,6 +56,63 @@ object Scenes {
     /** Whether [g] keeps the speaker on screen, in a card. */
     fun keepsSpeaker(g: Graphic) = g.isScene && (kind(g) == SceneKind.WITH_YOU || art(g)?.you != null)
 
+    /** Whether the speaker, cut out, stands in front of [g]. A scene that has them in a card already doesn't need that too. */
+    fun inFront(g: Graphic) = g.isScene && g.front && !keepsSpeaker(g)
+
+    /**
+     * [g] with the speaker in front of it, or without. The one that has them in a card turns into its title and points:
+     * they can't be in both.
+     */
+    fun withFront(g: Graphic, on: Boolean): Graphic = when {
+        !on || !g.isScene -> g.copy(front = false)
+        kind(g) == SceneKind.WITH_YOU -> {
+            val points = items(g.label, 3)
+            if (points.size < 2) g.copy(design = SceneKind.WORDS, label = g.prefix.ifBlank { points.firstOrNull() ?: "Your idea" }, prefix = "", front = true)
+            else g.copy(design = SceneKind.LIST, front = true)
+        }
+        // A drawing with a window for them does without it.
+        art(g)?.you != null -> g.copy(art = g.art?.replace(Regex("""<you\b[^>]*?(/>|>\s*</you\s*>)"""), ""), front = true)
+        else -> g.copy(front = true)
+    }
+
+    /** Where the head comes to, from the top of a tall and of a wide frame. The scene's own words stay over it, or beside. */
+    const val HEAD_TALL = 0.43f
+    private const val HEAD_WIDE = 0.16f
+
+    /**
+     * Where the whole filmed picture goes, in fractions of the frame (it may reach past it), so that somebody who takes up
+     * [body] of it stands in front of a scene. Their head comes under the scene's words and they stand on the lower edge.
+     * Where the filmed picture cut them off at a side they reach the side of the frame too, so no straight cut shows.
+     * [aspect] is the shape of the frame, [filmed] that of the picture.
+     */
+    fun spot(aspect: Float, body: SceneRect, filmed: Float): SceneRect {
+        val wide = aspect > 0.95f
+        val head = if (wide) HEAD_WIDE else HEAD_TALL
+        val left = body.l < EDGE
+        val right = body.r > 1f - EDGE
+        // The height of the whole filmed picture, in frame heights. From the head to the lower edge they fill what is there.
+        val floor = if (body.b < 0.97f) 0.97f else 1f
+        var high = (floor - head) / body.h.coerceAtLeast(0.1f)
+        if (wide) high = minOf(high, 0.5f * aspect / filmed / body.w.coerceAtLeast(0.05f))
+        // As wide as the frame when both sides were cut off.
+        else if (left && right) high = maxOf(high, aspect / filmed)
+        // Somebody far away isn't blown up until they are a blur.
+        high = high.coerceIn(0.3f, 2.2f)
+        val broad = high * filmed / aspect
+        val x = when {
+            wide -> if (right) 1f - broad else 0.74f - body.cx * broad
+            left && right -> within(0.5f - body.cx * broad, 1f - broad, 0f)
+            left -> 0f
+            right -> 1f - broad
+            else -> 0.5f - body.cx * broad
+        }
+        // With more of them than fits, the head stays where it is and the rest goes under the edge.
+        val y = maxOf(head - body.t * high, floor - body.b * high)
+        return SceneRect(x, y, x + broad, y + high)
+    }
+
+    private const val EDGE = 0.02f
+
     /** The drawing of a scene Spark drew itself. */
     fun art(g: Graphic): SceneArt? = if (g.design == SceneKind.DRAWN) g.art?.let { SceneArt.of(it) } else null
 
@@ -98,6 +157,23 @@ object Scenes {
     }
 
     private fun within(v: Float, lo: Float, hi: Float) = maxOf(lo, minOf(hi, v))
+
+    /**
+     * The parts of the video (SOURCE ms) in which the speaker is needed cut out: what plays while a scene has them in
+     * front of it. Parts with less than [joinMs] between them are one.
+     */
+    fun cutouts(p: Project, map: TimeMap = p.timeMap(), joinMs: Long = 1500): List<LongRange> {
+        val parts = p.graphics.filter { inFront(it) && map.shows(it.atMs) }.flatMap { g ->
+            val s = map.toEdited(g.atMs)
+            map.sourceRanges(s, minOf(s + g.durationMs, map.videoEndMs))
+        }.sortedBy { it.first }
+        val out = mutableListOf<LongRange>()
+        for (r in parts) {
+            val last = out.lastOrNull()
+            if (last != null && r.first - last.last < joinMs) out[out.lastIndex] = last.first..maxOf(last.last, r.last) else out += r
+        }
+        return out
+    }
 
     const val PIVOT_X = 0.5f
     const val PIVOT_Y = 0.4f

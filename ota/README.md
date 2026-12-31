@@ -32,7 +32,7 @@ A broken file is ignored (the app keeps the last good copy), and every number is
 | `limits.export4k` / `limits.export60` | `false` hides 4K or 60 fps on the export screen. Builds 154+. |
 | `links.supportEmail` | The address behind "Send feedback". Builds 154+. |
 | `links.voiceSetup` / `links.captionSetup` | New https home for the Remove music files / the caption engine files, if the usual one ever disappears. `captionSetup` is a folder; the file name is added to it. Builds 154+. |
-| `links.personSetup` | New https home for the file that finds the person when the background is changed. It has to be the same file. Builds 220+. |
+| `links.personSetup` | New https home for the file that finds the person when the background is changed. It has to be the same file, and that is another one since build 241 (`matting.onnx`, before it a `.tflite`): each build refuses the other's file, so setting this helps one side only. Builds 220+. |
 | `onboarding.skip` | First-run pages to leave out: Welcome, Make, Platforms, Captions, Speak, Cuts, Time, Graphics, BRoll, Editor, Goal, Spark, Building. Builds 154+. |
 | `onboarding.showPlans` | `false` skips the plans at the end of onboarding. Builds 154+. |
 | `newVideo.*` | What new videos start with: `template` (a template id), `cutPauses`, `autoZoom`, `popUps`, `titles` (true or false). `null` leaves it to the person's settings (for `titles`, builds 192+: the editing style they picked, big titles or pop-ups). Builds 154+. |

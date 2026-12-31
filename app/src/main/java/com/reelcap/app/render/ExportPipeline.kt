@@ -111,10 +111,14 @@ class ExportPipeline @Inject constructor(
         if (before > 0f) try {
             backdrops.ensure(p) { onProgress(it * before) }
         } catch (e: com.reelcap.app.data.UserFacingException) {
-            throw ExportFailure("${e.message} You can also set Background back to Original in the editor.", e)
+            throw ExportFailure("${e.message} You can also ${if (backdrops.hasRoom(p)) "turn off \"You in front\" for the scene" else "set Background back to Original"} in the editor.", e)
         }
         return backdrops.pausedFor { exportNow(p) { onProgress(before + it * (1 - before)) } }
     }
+
+    /** The speaker for the scenes of [p] they stand in front of. */
+    internal fun cutoutsOf(p: Project, map: com.reelcap.app.data.TimeMap): CutoutFrames? =
+        if (com.reelcap.app.caption.Scenes.cutouts(p, map).isEmpty()) null else CutoutFrames(p, map, repo.cutouts(p.id))
 
     private suspend fun exportNow(p: Project, onProgress: (Float) -> Unit): Exported {
         // The reel is written to the cache, then copied to the gallery: it needs room twice.
@@ -337,7 +341,7 @@ class ExportPipeline @Inject constructor(
             val poster = withContext(Dispatchers.IO) { runCatching { android.graphics.BitmapFactory.decodeFile(repo.thumbFile(p.id).absolutePath) }.getOrNull() }
             FrameBackground(p, plan, map, timeline, com.reelcap.app.caption.CanvasPainter(poster))
         }
-        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, com.reelcap.app.caption.FramePlan.effects(p), brolls, background, { g -> repo.pictureFile(p.id, g.file) }) { b -> repo.brollFile(p.id, b) }
+        val overlay = CaptionOverlay(CaptionRenderer(fonts), timeline, p.style, com.reelcap.app.caption.FramePlan.effects(p), brolls, background, { g -> repo.pictureFile(p.id, g.file) }, { b -> repo.brollFile(p.id, b) }, cutoutsOf(p, map))
         video += OverlayEffect(ImmutableList.of<androidx.media3.effect.TextureOverlay>(overlay))
 
         // Title cards add time before and after the video: a still black frame for their length (silent),

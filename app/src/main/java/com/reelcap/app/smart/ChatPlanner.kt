@@ -29,6 +29,7 @@ import com.reelcap.app.data.TitleRow
 import com.reelcap.app.data.Templates
 import com.reelcap.app.caption.GraphicDetector
 import com.reelcap.app.caption.SceneArt
+import com.reelcap.app.caption.Scenes
 import com.reelcap.app.caption.TitlePlanner
 import com.reelcap.app.caption.TopicDetector
 import com.reelcap.app.data.SceneKind
@@ -135,8 +136,9 @@ step|LINE|N|TOTAL|Label    a "STEP 2 / 6" label where the speaker starts step N 
 zoom|LINE                  punch in on that line
 badge|ICON|CORNER|COLOUR|Text   a small icon that stays in a corner for the WHOLE video; CORNER is top-left, top-right, bottom-left or bottom-right;
                            COLOUR and Text (a short handle or name) are optional; ICON is none for text only
-background|WHAT            what is behind the speaker, who is cut out by themselves: remove (a clean dark studio in place of the room), blur, a COLOUR, picture|N (the user's picture N)
-                           or original (the real room again)
+front|LINE                 the speaker is cut out and stands in front of the scene on that line, like with a green screen; front|LINE|off undoes it. A new scene comes first, then front with its line
+background|WHAT|PART       what is behind the speaker, who is cut out by themselves: remove (a clean dark studio in place of the room), blur, a COLOUR, picture|N (the user's picture N)
+                           or original (the real room again). PART, when it is only for a part of the video: LINE, LINE-LINE, or times like 5s-10s. Without it the WHOLE video changes
 image|N|WHEN|PLACE|SIZE|LOOK   shows the user's picture N, a photo or a logo. WHEN: all (the whole video), LINE, or LINE-LINE. PLACE, only if they named one (else empty, a free spot is found): top-left, top, top-right, left, middle, right,
                            bottom-left, bottom, bottom-right, or full (fills the frame). SIZE: S, M, L or XL. LOOK: plain, rounded or circle. Send it again to change it; image|N|off hides it
 need|COMMAND               asks the user for a picture they haven't sent. COMMAND is what to do with it once it's there, with new for N: need|background|picture|new or need|image|new|all|top-right|S
@@ -158,6 +160,7 @@ Rules:
 - When they ask for a new screen, an animation of a thing or place, or something the other scenes can't show, use scene with draw. For a general wish with a scene, choose draw for the strongest picture in the words. Draw one or two in an answer, or as many as they ask for, up to $MAX_DRAWN. To change a drawn scene send draw again on its line with the same name, saying only what to change. The speaker's own video can play inside the thing (them in a TV, a phone, a picture frame): say so in What to show. No other people, faces or animals.
 - For an icon, logo, handle or name that should stay on screen or sit in a corner, use badge, never pop. A pop shows for two seconds on one line. Only add a badge when the user asks for one, never for a general wish, and leave its Text out unless they gave the words.
 - The user can send pictures: the current edit lists them by number. One that came with the request is what the request is about: use it. For "my logo", a brand's logo, "this photo" or a picture behind them that isn't in the list, send need and ask for it in say: Edio has icons, not logos or photos. Then don't say it is done.
+- When they name a moment, a time or words for a background, always give PART. "Green screen", or their video, clip or cut-out on or over a scene, is front, not background: use the scene there, or make one that fits first.
 - "Remove my background" is background|remove. A plain colour behind them is background|COLOUR; an image, photo or place behind them ("a red image", "a beach") needs their picture.
 - A logo for the whole video is small and in a corner. A photo shows on the line it belongs to, large, and off the speaker's face (top) unless they say where.
 - One title for the whole video, over its first seconds, is a hook. Big words over the head for something said on a line are a title; to change one, send title again on its line. For titles all through the video use titles|on, not many title lines.
@@ -230,6 +233,11 @@ Rules:
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; background original; no pictures.",
                     "remove my background and put a red image there",
                     "say|Sure. Send me the red picture and I'll put it behind you.\nneed|background|picture|new\nend",
+                ),
+                Triple(
+                    "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 scene (line 3); 1 text; 1 zoom; background original; line starts: 1 0:00, 2 0:04, 3 0:08.",
+                    "blur my background from 4 to 8 seconds, and remove it on the price screen and put me on top of that like a green screen",
+                    "say|Your room is blurred from 4 to 8 seconds only, and you stand cut out in front of the price screen.\nbackground|blur|4s-8s\nfront|3\nend",
                 ),
                 Triple(
                     "captions Money Talk; colour Vivid; effects viral, punch; cuts on; 1 pop-up; 1 text; 1 zoom; background picture 1; pictures: 1 (a tall photo, behind the speaker), 2 (a square photo, not used, came with this request).",
@@ -317,7 +325,7 @@ Rules:
         val lines by lazy { SmartPlanner.lines(p.groups.flatMap { it.words }) }
         val told = p.pictures.mapIndexedNotNull { i, pic ->
             val on = p.graphics.filter { it.isPicture && it.file == pic.file }
-            val behind = p.backdrop?.kind == BackdropKind.PICTURE && p.backdrop.file == pic.file
+            val behind = p.uses(pic)
             if (i + 1 !in sent && i < p.pictures.size - MAX_PICTURES && on.isEmpty() && !behind) return@mapIndexedNotNull null
             val shape = if (pic.aspect > 1.15f) "wide" else if (pic.aspect < 0.87f) "tall" else "square"
             val uses = on.map { g ->
@@ -337,12 +345,55 @@ Rules:
         return listOf(y, x).filter { it.isNotEmpty() }.joinToString("-").ifEmpty { "middle" }
     }
 
-    private fun background(p: Project): String = "background " + when (p.backdrop?.kind) {
-        null -> "original"
-        BackdropKind.STUDIO -> "removed (dark studio)"
-        BackdropKind.BLUR -> "blurred"
-        BackdropKind.COLOR -> colourName(p.backdrop.color)
-        BackdropKind.PICTURE -> "picture ${p.pictures.indexOfFirst { it.file == p.backdrop.file } + 1}"
+    private fun background(p: Project): String {
+        fun name(b: Backdrop?) = when (b?.kind) {
+            null -> "original"
+            BackdropKind.STUDIO -> "removed (dark studio)"
+            BackdropKind.BLUR -> "blurred"
+            BackdropKind.COLOR -> colourName(b.color)
+            BackdropKind.PICTURE -> "picture ${p.pictures.indexOfFirst { it.file == b.file } + 1}"
+        }
+        val map = p.timeMap()
+        val parts = p.backdropParts.mapNotNull { part -> map.rangeOf(part.startMs, part.endMs)?.let { "${name(part.backdrop)} from ${clock(it.first)} to ${clock(it.second)}" } }
+        return "background " + (listOf(name(p.backdrop)) + parts).joinToString(", ")
+    }
+
+    private fun clock(ms: Long) = "${ms / 60_000}:${(ms % 60_000 / 1000).toString().padStart(2, '0')}"
+
+    /** When each line starts in the video as it is cut now, for requests that name a time. */
+    private fun starts(p: Project): String {
+        val map = p.timeMap()
+        val lines = SmartPlanner.lines(p.groups.flatMap { it.words }).filter { map.isKept(it.startMs, it.endMs) }
+        return if (lines.isEmpty()) "" else "; line starts: " + lines.take(160).joinToString(", ") { "${it.index} ${clock(map.toEdited(it.startMs))}" }
+    }
+
+    /**
+     * The parts of the original video "3", "3-5", "5s-10s" or "0:05-0:10" stand for: lines, or times of the video as it is
+     * cut now. All of it is null; nothing that makes sense is empty.
+     */
+    private fun part(spec: String?, p: Project, lines: List<SmartPlanner.Line>): List<LongRange>? {
+        val s = spec.orEmpty().trim().lowercase()
+        if (s in setOf("", "all", "always", "whole", "whole video", "part")) return null
+        val map = p.timeMap()
+        if (Regex("""\d\s*s\b|\d\s*sec|:|end""").containsMatchIn(s)) {
+            fun ms(t: String): Long? {
+                if (t.trim() == "end") return map.videoEndMs
+                val m = Regex("""(?:(\d+):)?(\d+(?:\.\d+)?)""").find(t) ?: return null
+                return ((m.groupValues[1].toLongOrNull() ?: 0L) * 60_000 + m.groupValues[2].toDouble() * 1000).toLong()
+            }
+            val ends = s.split("-", "–", " to ").map { ms(it) }
+            val from = ends.firstOrNull() ?: return emptyList()
+            val to = if (ends.size < 2) from + 4000 else ends[1] ?: return emptyList()
+            return if (to - from < 300) emptyList() else map.sourceRanges(from, to)
+        }
+        val m = Regex("""^(?:lines?\s*)?(\d+)(?:\s*(?:-|–|to)\s*(\d+))?$""").find(s) ?: return emptyList()
+        val a = lines.firstOrNull { it.index == m.groupValues[1].toInt() } ?: return emptyList()
+        val n = m.groupValues[2].toIntOrNull() ?: a.index
+        val b = lines.lastOrNull { it.index in a.index..n } ?: a
+        // Up to the next line, so nothing of the old background flashes up in the breath between them.
+        val next = lines.firstOrNull { it.index > b.index }
+        val from = if (a.index == lines.first().index) 0L else a.startMs
+        return listOf(from..(next?.startMs?.coerceAtMost(b.endMs + 1500) ?: p.durationMs))
     }
 
     /** One line describing the edit as it is now, so the model knows what "more" or "less" means. [sent] are the pictures that come with the request. */
@@ -356,7 +407,7 @@ Rules:
         }
         val pops = p.graphics.count { it.isPopUp }
         val titles = p.graphics.count { it.isTitle }
-        val scenes = p.graphics.count { it.isScene }
+        val scenes = p.graphics.filter { it.isScene }
         val texts = p.graphics.count { it.type == GraphicType.TEXT && !it.isNotice }
         val notices = p.graphics.count { it.isNotice }.let { if (it == 0) "" else if (it == 1) "; 1 notification" else "; $it notifications" }
         fun n(k: Int, one: String) = if (k == 0) "no ${one}s" else if (k == 1) "1 $one" else "$k ${one}s"
@@ -364,8 +415,15 @@ Rules:
             (c.ink?.let { ", ${colourName(it)} words" } ?: "") + ")"
         val badge = e.badge?.let { b -> "corner badge ${listOf(b.icon.ifEmpty { "no icon" }, b.text).filter { it.isNotEmpty() }.joinToString(" ")} (${b.corner.label})" } ?: "no corner badge"
         return "captions $caption, size ${p.style.size.label}; colour ${p.grade.filter.label}; effects ${on.joinToString(", ").ifEmpty { "none" }}; " +
-            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(titles, "title")}; ${n(pops, "pop-up")}; ${n(scenes, "scene")}${drawn(p)}; ${n(texts, "text")}$notices; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
+            "cuts ${if (p.cutSilences) "on" else "off"}; ${n(titles, "title")}; ${n(pops, "pop-up")}; ${n(scenes.size, "scene")}${on(scenes, p)}${drawn(p)}; ${n(texts, "text")}$notices; ${n(p.zooms.size, "zoom")}; ${n(p.broll.size, "B-roll")}; $badge; " +
             "${card(p.intro, "opening screen")}; ${card(p.outro, "ending screen")}; ${background(p)}; ${pictures(p, sent)}."
+    }
+
+    /** The lines [scenes] are on, and which of them the speaker stands in front of. */
+    private fun on(scenes: List<Graphic>, p: Project): String {
+        if (scenes.isEmpty()) return ""
+        val lines = SmartPlanner.lines(p.groups.flatMap { it.words })
+        return scenes.joinToString(", ", " (", ")") { g -> "line ${lines.lastOrNull { it.startMs <= g.atMs + 50 }?.index ?: 1}" + if (Scenes.inFront(g)) " with the speaker in front" else "" }
     }
 
     /** Which scenes Spark drew, so "make the rocket blue" finds the line it is on. */
@@ -498,8 +556,13 @@ Rules:
             add(Message(true, "Request: " + t.user.take(200).replace('\n', ' ')))
             add(Message(false, "say|" + t.reply.take(200).replace('\n', ' ') + "\nend"))
         }
-        add(Message(true, ask(describe(project, sent), request.trim().replace('\n', ' ').take(400))))
+        val said = request.trim().replace('\n', ' ').take(400)
+        // When the lines start is only worth telling when the request names a time.
+        val edit = describe(project, sent).let { if (TIME.containsMatchIn(said)) it.dropLast(1) + starts(project) + "." else it }
+        add(Message(true, ask(edit, said)))
     }
+
+    private val TIME = Regex("""\d\s*(?:s|secs?|seconds?|secondi|m|mins?|minutes?|minuti)\b|\d:\d\d|\d+\s*(?:-|–|to|and|se)\s*\d+""", RegexOption.IGNORE_CASE)
 
     /** A palette name for [argb] when it is one, otherwise its hex code. */
     private fun colourName(argb: Int): String = CardColors.SWATCHES.firstOrNull { it.second == argb }?.first ?: CardColors.hex(argb)
@@ -591,7 +654,7 @@ Rules:
                         "outro" -> p.copy(outro = null)
                         "badge" -> p.copy(effects = p.effects.copy(badge = null))
                         "images", "image", "pictures", "logo" -> p.copy(graphics = p.graphics.filterNot { it.isPicture })
-                        "background" -> p.copy(backdrop = Backdrop(BackdropKind.STUDIO))
+                        "background" -> p.withBackdrop(Backdrop(BackdropKind.STUDIO))
                         else -> p
                     }
                     REMOVE_NAMES[arg]?.let { note("Removed $it") }
@@ -612,19 +675,25 @@ Rules:
                     note("${if (icon.isEmpty()) "Name" else "Icon"} in the ${corner.label} corner")
                 }
                 "background" -> {
+                    // "picture|N" and "color|NAME" have one thing more before the part.
+                    val spec = parts.getOrNull(if (arg.lowercase() in setOf("picture", "image", "photo", "color", "colour")) 3 else 2)
+                    val where = part(spec, p, lines)
+                    // A part that isn't understood is no reason to change all of the video.
+                    if (where != null && where.isEmpty()) continue
                     val next = when (arg.lowercase()) {
                         "remove", "removed", "studio", "none", "transparent" -> Backdrop(BackdropKind.STUDIO)
                         "blur", "blurred" -> Backdrop(BackdropKind.BLUR)
                         "original", "off", "real", "room" -> null
                         "picture", "image", "photo" -> {
                             val pic = picture(p, parts.getOrNull(2))
-                            if (pic == null) { needs += "background|picture|$NEW"; continue }
+                            if (pic == null) { needs += listOfNotNull("background", "picture", NEW, spec?.takeIf { where != null }).joinToString("|"); continue }
                             Backdrop(BackdropKind.PICTURE, file = pic.file)
                         }
                         "color", "colour" -> CardColors.parse(parts.getOrNull(2))?.let { Backdrop(BackdropKind.COLOR, it) } ?: continue
                         else -> CardColors.parse(arg)?.let { Backdrop(BackdropKind.COLOR, it) } ?: continue
                     }
-                    p = p.copy(backdrop = next)
+                    p = where?.fold(p) { a, r -> a.withBackdrop(next, r) } ?: p.withBackdrop(next)
+                    val times = where?.mapNotNull { p.timeMap().rangeOf(it.first, it.last) }?.takeIf { it.isNotEmpty() }?.let { r -> ", ${clock(r.minOf { it.first })} to ${clock(r.maxOf { it.second })}" }.orEmpty()
                     note(
                         when (next?.kind) {
                             null -> "Original background"
@@ -632,7 +701,7 @@ Rules:
                             BackdropKind.BLUR -> "Blurred background"
                             BackdropKind.COLOR -> "Background colour"
                             BackdropKind.PICTURE -> "New background"
-                        },
+                        } + times,
                     )
                 }
                 "image", "picture", "photo", "logo" -> {
@@ -666,7 +735,7 @@ Rules:
                     val cmd = parts.drop(1)
                     // A picture that is there after all is used right away by the commands above; here only what waits for one.
                     when (cmd.getOrNull(0)) {
-                        "background" -> needs += "background|picture|$NEW"
+                        "background" -> needs += listOfNotNull("background", "picture", NEW, cmd.getOrNull(3)?.takeIf { it.isNotEmpty() }).joinToString("|")
                         "image", "picture", "photo", "logo" -> needs += (listOf("image", NEW) + cmd.drop(2)).joinToString("|")
                     }
                 }
@@ -788,6 +857,21 @@ Rules:
                     // A scene that would be on at the same time is the one being changed.
                     p = p.copy(graphics = p.graphics.filterNot { it.isScene && it.atMs < end && g.atMs < it.atMs + it.durationMs }).placed(g)
                     note(if (g.art != null) "New scene: ${g.label}" else "Full-screen scene")
+                }
+                "front", "infront" -> {
+                    val on = !parts.getOrNull(2).equals("off", true) && !arg.equals("off", true)
+                    val scenes = p.graphics.filter { it.isScene }
+                    val line = Regex("""\d+""").find(arg)?.value?.toIntOrNull()?.let { byIndex[it] }
+                    // The one on that line; where there is just one in the video it can't be another.
+                    val these = when {
+                        line == null -> scenes
+                        else -> scenes.filter { it.atMs < line.endMs && it.atMs + it.durationMs > line.startMs + 100 }.let { here -> here.filter { it.atMs >= line.startMs - 50 }.ifEmpty { here } }
+                            .ifEmpty { if (scenes.size == 1) scenes else emptyList() }
+                    }.map { it.id }
+                    val next = p.graphics.map { if (it.id in these) Scenes.withFront(it, on).copy(auto = false) else it }
+                    if (these.isEmpty()) continue
+                    p = p.copy(graphics = next)
+                    note(if (on) "You in front of the scene" else "You out of the scene")
                 }
                 "scenecolor", "scenecolour" -> {
                     val tint = CardColors.parse(arg)

@@ -189,9 +189,19 @@ internal fun EditorPreview(
         }
         BRollLayer(vm, state, positionMs, fw, fh)
         val outline = remember { VideoPose() }
+        val gradeFilter = remember(gradeMatrix) { gradeMatrix?.let { android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix(it)) } }
         Canvas(Modifier.fillMaxSize()) {
+            val at = positionMs()
             drawIntoCanvas { c ->
-                vm.renderer.draw(c.nativeCanvas, size.width.toInt(), size.height.toInt(), positionMs(), state.timeline, project.style, effects, vm::pictureFor)
+                vm.renderer.draw(
+                    c.nativeCanvas, size.width.toInt(), size.height.toInt(), at, state.timeline, project.style, effects, vm::pictureFor,
+                    personOf = {
+                        // Drawn again when the frame that was missing is there.
+                        vm.cutouts.ticks.intValue
+                        val ms = map.toSource(at)
+                        vm.cutouts.at(ms)?.let { com.reelcap.app.caption.SpeakerCut(it.bitmap, it.box, it.body, it.aspect, project.lookAt(ms)?.flip == true, gradeFilter) }
+                    },
+                )
             }
             if (touch == PreviewTouch.CLIP) {
                 plan.pose(map.toSource(positionMs()), outline)

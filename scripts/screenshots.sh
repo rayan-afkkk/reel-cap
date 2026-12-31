@@ -95,6 +95,7 @@ print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["end
 # ONLY=titles: just the words above the speaker, in the editor, the chat and an exported file, then the shrunk build.
 # ONLY=editor: every tool in the editor, used and checked in the saved project, then the screens around it and an export.
 # ONLY=pictures: logos and photos on the video, new backgrounds behind the speaker, both also through the chat, then an export.
+# ONLY=parts: a new background for only a part of the video, and the speaker cut out in front of scenes, by hand and through the chat, then an export.
 # ONLY=open: opens the editor again and again and says how often its preview came up black.
 # ONLY=long: a 2 minute video in the editor and exported, then with music through the shrunk build's music remover.
 # ONLY=urdu: Urdu speech over music, the music taken out, captions in English letters; then without music on Auto.
@@ -170,7 +171,7 @@ if "'"${2:-}"'": print("GAME words:", " ".join(w["text"] for w in p["words"])); 
   for _ in $(seq 1 60); do sleep 4; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "Adding clip" || break; done
   state "with the game added behind it"; launch --es debug_panel Trim; shot g09_two_clips 3
 fi
-if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = pictures ] || [ "$ONLY" = open ]; then
+if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = pictures ] || [ "$ONLY" = parts ] || [ "$ONLY" = open ]; then
   first_launch --es debug_model tiny --es debug_consent allow
   if [ "$ONLY" = titles ]; then
     # How videos are edited: the choice in Settings.
@@ -417,6 +418,59 @@ print("EDITS", sys.argv[1], "| clips", len(k), "length", sum(int((s["endMs"] - s
     ffmpeg -loglevel error -y -i "$MP4" -vf "fps=1,scale=270:-2,tile=10x5" -frames:v 1 "$OUT/e25_export_frames.png" && echo "shot e25_export_frames"
   else echo "EXPORT no file found"; fi
   timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -40 | sed 's/^/ERRLOG /' || true
+fi
+if [ "$ONLY" = parts ]; then
+  tool() { launch --es debug_panel "$1"; }
+  closetool() { launch --es debug_panel none; sleep 1; launch --es debug_clear 1; sleep 0.6; }
+  pic() { launch --es debug_picture "'$1'"; }
+  at() { launch --ei debug_seek $1; shot "$2" 2.2; }
+  # Until what was asked for is made, or it failed.
+  made() {
+    local t0; t0=$(date +%s)
+    for _ in $(seq 1 120); do timeout 20 adb logcat -d -s EdioBackdrop:* | grep -q "EdioBackdrop" && break; sleep 2; done
+    echo "BACKDROP $1 after $(($(date +%s) - t0))s: $(timeout 20 adb logcat -d -s EdioBackdrop:* EdioCutout:* | grep "EdioBackdrop\|EdioCutout" | tail -4 | cut -c1-240 | tr '\n' ' ')"
+  }
+  parts() { sleep 1.2; project_json | python3 -c '
+import sys, json
+p = json.load(sys.stdin)
+print("PARTS", sys.argv[1], "| all", (p.get("backdrop") or {}).get("kind", "original") if p.get("backdrop") is not None else "original", "| parts", [(x["startMs"], x["endMs"], (x.get("backdrop") or {}).get("kind", "STUDIO") if x.get("backdrop") is not None else "original") for x in p.get("backdropParts", [])],
+  "| scenes", [(g["atMs"], g["durationMs"], g.get("design", 0), "front" if g.get("front") else "") for g in p["graphics"] if g["type"] == "SCENE"])' "$1" || true; adb shell "run-as $PKG sh -c 'ls -l files/projects/*/'" 2>/dev/null | tr -d '\r' | grep "cutout\|backdrop" | awk '{print "PARTS   file", $5, $NF}'; }
+  launch --es debug_clear 1; at 3000 p00_before
+  # By hand: only a part, chosen in the tool, then a second one.
+  tool Background; sleep 2; tap_text "Just a part"; shot p01_part 2; clear_log; tap_text "Removed"; shot p01b_making 2; made "a part removed"; shot p01c_part_made 2; closetool; parts "a part removed"
+  at 2800 p02a_before; at 3300 p02b_inside; at 6600 p02c_inside; at 7300 p02d_after
+  launch --ei debug_seek 2000; sleep 1.5; frames_start; tap_text "Play"; sleep 7; frames "into the part and out again"; tap_text "Pause"; sleep 1
+  clear_log; pic blur@9000-12000; made "a second part"; parts "two parts"; at 10000 p03_blurred
+  tool Background; shot p03b_two_parts 2.5; adb shell input swipe $((W / 2)) $((H * 90 / 100)) $((W / 2)) $((H * 68 / 100)) 300; shot p03c_list 1.5
+  launch --ez debug_dark true; shot p03d_dark 2; launch --ez debug_dark false; closetool
+  # The speaker in front of every kind of scene. The cut-out is made once.
+  launch --es debug_add_graphic SCENE:0@1900; sleep 1.5; clear_log; pic front; shot p04_cutting 1; made "the first scene"; shot p04b_front 3; parts "a scene with the speaker in front"
+  for t in 150 350 2700; do launch --es debug_add_graphic SCENE:0@$t; sleep 0.8; pic front; shot p05_words_$t 3; done
+  for k in 1 2 3 4 5 6 7; do launch --es debug_add_graphic SCENE:$k@1900; sleep 0.8; pic front; shot p06_kind_$k 3; done
+  launch --ei debug_seek 300; sleep 1.5; frames_start; tap_text "Play"; for k in 1 2 3 4; do shot p07_playing_$k 0.4; done; sleep 1; frames "playing a scene with the speaker in front"; tap_text "Pause"; sleep 1
+  # The switch in the tool.
+  tool Scenes; shot p08_scenes 3; for _ in 1 2 3 4 5 6; do adb shell input swipe $((W / 2)) $((H * 90 / 100)) $((W / 2)) $((H * 72 / 100)) 300; sleep 0.6; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "You in front" && break; done
+  shot p08b_switch 1; tap_text "You in front"; shot p08c_off 2; parts "switched off"; tap_text "You in front"; shot p08d_on 2; parts "switched on"; closetool
+  # Through the chat, in the words people use.
+  pic original; sleep 1
+  ask() { launch --es debug_chat "'$1'"; for _ in $(seq 1 16); do sleep 4; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "Thinking\|Reading\|Working\|Drawing" || break; done; }
+  clear_log; ask "Remove my background from 9 to 12 seconds"; shot p10_chat_part 1; parts "chat, seconds"
+  ask "Blur the background only when I say add bold captions"; shot p11_chat_words 1; parts "chat, words"
+  ask "Make a screen with the three tips and put me on it like a green screen"; shot p12_chat_front 1; parts "chat, green screen"
+  made "chat"; for _ in $(seq 1 40); do timeout 20 adb logcat -d -s EdioCutout:* | grep -q EdioCutout && break; sleep 3; done; back
+  AT=$(project_json | python3 -c 'import sys, json; g = [x for x in json.load(sys.stdin)["graphics"] if x.get("front")]; print(g[-1]["atMs"] if g else 0)' || echo 0)
+  launch --ei debug_seek $((AT + 1500)); shot p12b_editor 4
+  ask "Draw a scene of a phone with hearts flying out when I say go viral, and put me in front of it"; shot p13_chat_drawn 1; parts "chat, drawn"; back; shot p13b_editor 3
+  sleep 5; made "all of it"
+  launch --es debug_open export; sleep 5; tap_text "Export video" || tap $((W / 2)) $((H - NAV - $(dp 40)))
+  for _ in $(seq 1 80); do project_json | grep -q '"status":"EXPORTED"' && { echo "export done"; break; }; sleep 4; done
+  shot p14_export 2; mkdir -p export; adb pull /sdcard/Movies/Edio/ export/ >/dev/null 2>&1 || true
+  MP4=$(find export -name '*.mp4' | head -1)
+  if [ -n "$MP4" ]; then
+    ffprobe -v error -show_entries stream=codec_type,width,height,r_frame_rate,duration:format=duration -of compact "$MP4" | sed 's/^/EXPORT /'
+    ffmpeg -loglevel error -y -i "$MP4" -vf "fps=2,scale=270:-2,tile=10x5" -frames:v 1 "$OUT/p15_export_frames.png" && echo "shot p15_export_frames"
+  else echo "EXPORT no file found"; fi
+  timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -30 | sed 's/^/ERRLOG /' || true
 fi
 if [ "$ONLY" = pictures ]; then
   for f in logo.png photo.jpg red.jpg; do adb push $f /data/local/tmp/$f >/dev/null; adb shell chmod 644 /data/local/tmp/$f; adb shell "run-as $PKG cp /data/local/tmp/$f files/inbox/$f"; done

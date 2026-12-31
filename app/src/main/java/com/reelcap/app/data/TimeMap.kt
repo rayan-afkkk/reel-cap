@@ -61,6 +61,27 @@ class TimeMap(keep: List<Segment>, val leadMs: Long = 0, val tailMs: Long = 0) {
         return segments.last().endMs
     }
 
+    /**
+     * What of the original plays between two edited times, in the order it plays. Parts that follow one another as they
+     * were filmed are one, with what was cut out between them.
+     */
+    fun sourceRanges(fromEditedMs: Long, toEditedMs: Long): List<LongRange> {
+        val out = mutableListOf<LongRange>()
+        var before = -1
+        for (i in segments.indices) {
+            val s = segments[i]
+            val from = maxOf(fromEditedMs, offsets[i])
+            val to = minOf(toEditedMs, offsets[i] + s.editedMs)
+            if (to <= from) continue
+            val r = (s.startMs + ((from - offsets[i]) * s.speed).toLong())..minOf(s.endMs, s.startMs + ((to - offsets[i]) * s.speed).toLong() + 1)
+            val last = out.lastOrNull()
+            // In between nothing that plays somewhere else.
+            if (last != null && before == i - 1 && r.first >= last.last - 1 && segments.none { it.startMs >= last.last && it.endMs <= r.first }) out[out.lastIndex] = last.first..r.last else out += r
+            before = i
+        }
+        return out
+    }
+
     /** Index of the kept segment containing an edited time, and how far into it that is in SOURCE ms (what a clipped player seeks to). */
     fun locate(editedMs: Long): Pair<Int, Long> {
         if (editedMs < leadMs) return 0 to 0L

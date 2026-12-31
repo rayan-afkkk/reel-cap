@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,7 @@ import com.reelcap.app.render.BackdropLight
 import com.reelcap.app.render.Backdrops
 import com.reelcap.app.ui.components.LabeledSlider
 import com.reelcap.app.ui.components.ListRow
+import com.reelcap.app.ui.components.PillSegmented
 import com.reelcap.app.ui.components.PrimaryButton
 import com.reelcap.app.ui.components.RowTrailing
 import com.reelcap.app.ui.components.Text
@@ -163,26 +165,53 @@ private fun PictureControls(project: com.reelcap.app.data.Project, g: Graphic, v
 
 // ------------------------------------------------------------------ background
 
-/** What is behind the person: the room, a colour, or a picture. Edio cuts them out by itself. */
+/** What is behind the person: the room, a colour, or a picture, in all of the video or a part of it. Edio cuts them out by itself. */
 @Composable
 internal fun BackgroundPanel(state: EditorState, vm: EditorViewModel, onPick: () -> Unit, onDismiss: () -> Unit) {
     val project = state.project ?: return
-    val b = project.backdrop
+    val map = state.timeMap
     val adding by vm.addingPicture.collectAsStateWithLifecycle()
     val poster = remember(vm) { vm.thumb().takeIf { it.exists() } }
+    val first = map.leadMs
+    val last = map.videoEndMs
+    // With a part under the playhead the tool opens on that one.
+    val opened = remember { map.toSource(vm.editedPosition()).let { t -> project.backdropParts.lastOrNull { t >= it.startMs && t < it.endMs } } }
+    var whole by remember { mutableStateOf(project.backdropParts.isEmpty()) }
+    var span by remember {
+        val here = vm.editedPosition().coerceIn(first, last)
+        val from = here.coerceAtMost(maxOf(first, last - 4000))
+        mutableStateOf(opened?.let { map.rangeOf(it.startMs, it.endMs) }?.let { it.first..it.second } ?: from..minOf(last, from + 4000))
+    }
+    DisposableEffect(whole, span) {
+        vm.backdropFor = if (whole) null else span
+        onDispose { vm.backdropFor = null }
+    }
+    val middle = map.toSource((span.first + span.last) / 2)
+    val mine = if (whole) null else project.backdropParts.lastOrNull { middle >= it.startMs && middle < it.endMs }
+    val b = if (whole || mine == null) project.backdrop else mine.backdrop
+    val pick = { back: Backdrop? -> vm.setBackdrop(back, if (whole) null else span) }
     ToolSheet("Background", onDismiss) {
         PanelHint("Edio cuts you out by itself and puts something else behind you. For videos where a person talks to the camera.")
         VSpacer(14.dp)
+        PillSegmented(listOf(true, false), whole, { whole = it }, Modifier.padding(horizontal = PanelSide), label = { if (it) "Whole video" else "Just a part" }, height = 42.dp)
+        VSpacer(14.dp)
+        if (!whole) {
+            PartEnds(span, first, last, { vm.seekEdited(it) }) { next ->
+                if (mine != null) vm.moveBackdropPart(mine, next)
+                span = next
+            }
+            VSpacer(12.dp)
+        }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PanelSide), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BackTile("Original", b == null, onClick = { vm.setBackdrop(null) }) {
+            BackTile("Original", b == null, onClick = { pick(null) }) {
                 if (poster != null) coil.compose.AsyncImage(poster, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) else TileIcon(Lucide.Video)
             }
-            BackTile("Removed", b?.kind == BackdropKind.STUDIO, onClick = { vm.setBackdrop(Backdrop(BackdropKind.STUDIO)) }) { Glow(Backdrop(BackdropKind.STUDIO)) }
-            BackTile("Blurred", b?.kind == BackdropKind.BLUR, onClick = { vm.setBackdrop(Backdrop(BackdropKind.BLUR)) }) { TileIcon(Lucide.Aperture) }
+            BackTile("Removed", b?.kind == BackdropKind.STUDIO, onClick = { pick(Backdrop(BackdropKind.STUDIO)) }) { Glow(Backdrop(BackdropKind.STUDIO)) }
+            BackTile("Blurred", b?.kind == BackdropKind.BLUR, onClick = { pick(Backdrop(BackdropKind.BLUR)) }) { TileIcon(Lucide.Aperture) }
             // The ones already in the project, then a new one.
             project.pictures.filterNot { it.seeThrough }.asReversed().take(6).forEach { pic ->
-                val mine = Backdrop(BackdropKind.PICTURE, file = pic.file)
-                BackTile("Picture", b == mine, onClick = { vm.setBackdrop(mine) }) {
+                val own = Backdrop(BackdropKind.PICTURE, file = pic.file)
+                BackTile("Picture", b == own, onClick = { pick(own) }) {
                     coil.compose.AsyncImage(vm.pictureFile(pic.file), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
@@ -190,12 +219,56 @@ internal fun BackgroundPanel(state: EditorState, vm: EditorViewModel, onPick: ()
         }
         VSpacer(16.dp)
         PanelLabel("Colour", Modifier.padding(horizontal = PanelSide))
-        SwatchRow(PanelColors, b?.takeIf { it.kind == BackdropKind.COLOR }?.color, side = PanelSide) { c -> if (c != null) vm.setBackdrop(Backdrop(BackdropKind.COLOR, c)) }
+        SwatchRow(PanelColors, b?.takeIf { it.kind == BackdropKind.COLOR }?.color, side = PanelSide) { c -> if (c != null) pick(Backdrop(BackdropKind.COLOR, c)) }
         VSpacer(16.dp)
+        if (!whole && project.backdropParts.isNotEmpty()) {
+            PanelLabel("Parts", Modifier.padding(horizontal = PanelSide))
+            project.backdropParts.forEach { part ->
+                val at = map.rangeOf(part.startMs, part.endMs)
+                PartRow(
+                    backName(part.backdrop), if (at == null) "In a cut part" else "${Format.clock(at.first)} to ${Format.clock(at.second)}", part == mine,
+                    onClick = { if (at != null) { span = at.first..at.second; vm.seekEdited(at.first) } }, onRemove = { vm.removeBackdropPart(part) },
+                )
+            }
+            VSpacer(14.dp)
+        }
         val now by vm.backdropNow.collectAsStateWithLifecycle()
         now?.let { BackdropLine(it, vm::retryBackdrop, Modifier.padding(horizontal = PanelSide)) }
             ?: PanelHint("It's made on your phone and can take a minute or two for a longer video. You can keep editing meanwhile.")
         VSpacer(12.dp)
+    }
+}
+
+private fun backName(b: Backdrop?): String = when (b?.kind) {
+    null -> "Original"
+    BackdropKind.STUDIO -> "Removed"
+    BackdropKind.BLUR -> "Blurred"
+    BackdropKind.PICTURE -> "Picture"
+    BackdropKind.COLOR -> "Colour"
+}
+
+/** Where a part begins and ends. The video follows the finger, and [onDone] gets the new part when it lets go. */
+@Composable
+private fun PartEnds(span: LongRange, first: Long, last: Long, onSeek: (Long) -> Unit, onDone: (LongRange) -> Unit) {
+    var from by remember(span) { mutableFloatStateOf(span.first.toFloat()) }
+    var to by remember(span) { mutableFloatStateOf(span.last.toFloat()) }
+    val least = 500f
+    val end = maxOf(last.toFloat(), first + least)
+    fun time(ms: Float) = String.format(Locale.US, "%d:%04.1f", (ms / 60_000).toInt(), ms % 60_000 / 1000)
+    Column(Modifier.padding(horizontal = PanelSide)) {
+        LabeledSlider("From", time(from), from, first.toFloat()..(end - least), { from = it; if (to < it + least) to = it + least; onSeek(it.toLong()) }, { onDone(from.toLong()..to.toLong()) })
+        LabeledSlider("To", time(to), to, (first + least)..end, { to = it; if (from > it - least) from = it - least; onSeek((it - 40).toLong()) }, { onDone(from.toLong()..to.toLong()) }, from = from)
+    }
+}
+
+@Composable
+private fun PartRow(name: String, time: String, on: Boolean, onClick: () -> Unit, onRemove: () -> Unit) {
+    Row(Modifier.fillMaxWidth().pressScale(scaleTo = 0.99f, onClick = onClick).padding(horizontal = PanelSide, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = RCType.BodyRow, color = if (on) RC.AccentSoft else RC.TextPrimary, maxLines = 1)
+            Text(time, style = RCType.Meta, maxLines = 1)
+        }
+        com.reelcap.app.ui.components.HeaderIconButton(Lucide.Trash2, "Remove this part", onRemove, tint = RC.Danger)
     }
 }
 
@@ -222,7 +295,11 @@ private fun Glow(b: Backdrop) {
     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(inner[0], inner[1], inner[2]), Color(outer[0], outer[1], outer[2])))))
 }
 
-private fun words(now: Backdrops.Now): String = now.error ?: if (now.setup) "One-time setup for new backgrounds" else "Changing the background"
+private fun words(now: Backdrops.Now): String = now.error ?: when {
+    now.setup -> "One-time setup to cut you out"
+    now.cutting -> "Cutting you out for the scene"
+    else -> "Changing the background"
+}
 
 /** How far the new background is, or what went wrong and a way to try again. */
 @Composable

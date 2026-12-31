@@ -35,6 +35,8 @@ class CaptionOverlay(
     /** The person's own photos and logos. */
     private val pictureFile: (Graphic) -> File = { File(it.file) },
     private val fileOf: (BRoll) -> File = { File(it.file) },
+    /** The speaker cut out, for scenes they stand in front of. */
+    private val cutouts: CutoutFrames? = null,
 ) : BitmapOverlay() {
 
     private val images = HashMap<String, Bitmap?>()
@@ -69,9 +71,11 @@ class CaptionOverlay(
         val t = presentationTimeUs / 1000
         background?.draw(canvas, width, height, t)
         brolls.activeAt(t)?.let { drawBRoll(canvas, it, t) }
-        renderer.draw(canvas, width, height, presentationTimeUs / 1000, timeline, style, effects) { g ->
-            pictures.getOrPut(g.file) { BRollImages.decode(pictureFile(g), (maxOf(width, height) * 1.1f).toInt()) }
-        }
+        renderer.draw(
+            canvas, width, height, t, timeline, style, effects,
+            pictureOf = { g -> pictures.getOrPut(g.file) { BRollImages.decode(pictureFile(g), (maxOf(width, height) * 1.1f).toInt()) } },
+            personOf = { cutouts?.at(t) },
+        )
         return bmp
     }
 
@@ -92,6 +96,7 @@ class CaptionOverlay(
     }
 
     override fun release() {
+        cutouts?.close()
         videos.values.forEach { it?.release() }
         videos.clear()
         images.values.forEach { it?.recycle() }

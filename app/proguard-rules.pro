@@ -7,7 +7,7 @@
 # app closed the moment music was being removed. scripts/check_mapping.sh stops a build where these get renamed.
 -keep class ai.onnxruntime.** { *; }
 
-# The same goes for the engine that finds the person when the background is changed.
+# The same goes for the engine that listens for music.
 -keep class org.tensorflow.lite.** { *; }
 -dontwarn org.tensorflow.lite.**
 

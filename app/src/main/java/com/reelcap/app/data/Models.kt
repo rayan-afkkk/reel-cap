@@ -413,6 +413,8 @@ data class Graphic(
     val file: String = "",
     /** A picture that stays for the whole video, however that is cut; [atMs] and [durationMs] then say nothing. */
     val always: Boolean = false,
+    /** A scene with the speaker cut out and standing in front of it. */
+    val front: Boolean = false,
 ) {
     /** The person's own photo or logo, on a layer of its own under the captions. */
     val isPicture: Boolean get() = type == GraphicType.IMAGE
@@ -458,16 +460,66 @@ data class Backdrop(
     /** For [BackdropKind.PICTURE]: a file in the project's pictures folder. */
     val file: String = "",
 ) {
-    /** Names the video made with it. The same for a duplicate of the project, and another one once the video itself changes. */
-    fun key(videoBytes: Long, durationMs: Long): String {
-        val what = when (kind) {
-            BackdropKind.COLOR -> "c" + Integer.toHexString(color)
-            BackdropKind.PICTURE -> "p" + file.substringBeforeLast('.')
-            BackdropKind.BLUR -> "blur"
-            BackdropKind.STUDIO -> "studio"
-        }
-        return "${what}_${videoBytes.toString(36)}_${durationMs.toString(36)}"
+    /** Says which one it is, in letters a file name can have. */
+    val code: String get() = when (kind) {
+        BackdropKind.COLOR -> "c" + Integer.toHexString(color)
+        BackdropKind.PICTURE -> "p" + file.substringBeforeLast('.')
+        BackdropKind.BLUR -> "blur"
+        BackdropKind.STUDIO -> "studio"
     }
+}
+
+/** What is behind the person in one part of the video, in SOURCE time; null is the room as filmed. */
+@Serializable
+data class BackdropPart(val startMs: Long, val endMs: Long, val backdrop: Backdrop? = null)
+
+/** A new background with the time it is there for, in SOURCE time. */
+data class BackdropSpan(val fromMs: Long, val toMs: Long, val backdrop: Backdrop)
+
+/** What is behind the person all through the video: one background for all of it, and other ones for parts. */
+object BackdropParts {
+    /** Every new background there is to make, in order and never two at once. The later of two parts is on top. */
+    fun spans(whole: Backdrop?, parts: List<BackdropPart>, durationMs: Long): List<BackdropSpan> {
+        val edges = (listOf(0L, durationMs) + parts.flatMap { listOf(it.startMs, it.endMs) }).map { it.coerceIn(0, durationMs) }.distinct().sorted()
+        val out = mutableListOf<BackdropSpan>()
+        edges.zipWithNext { a, b ->
+            val mid = (a + b) / 2
+            val part = parts.lastOrNull { mid >= it.startMs && mid < it.endMs }
+            val what = (if (part != null) part.backdrop else whole) ?: return@zipWithNext
+            val last = out.lastOrNull()
+            if (last != null && last.toMs == a && last.backdrop == what) out[out.lastIndex] = last.copy(toMs = b) else out += BackdropSpan(a, b, what)
+        }
+        return out
+    }
+
+    /** [parts] with [b] behind the person from [fromMs] to [toMs], over a video that has [whole] everywhere else. */
+    fun with(parts: List<BackdropPart>, whole: Backdrop?, b: Backdrop?, fromMs: Long, toMs: Long): List<BackdropPart> {
+        val cut = parts.flatMap { p ->
+            if (p.endMs <= fromMs || p.startMs >= toMs) listOf(p)
+            else listOf(p.copy(endMs = fromMs), p.copy(startMs = toMs)).filter { it.endMs - it.startMs >= SHORTEST_MS }
+        }
+        val all = (if (b == whole) cut else cut + BackdropPart(fromMs, toMs, b)).sortedBy { it.startMs }
+        // Two in a row with the same one are one.
+        val out = mutableListOf<BackdropPart>()
+        for (p in all) {
+            val last = out.lastOrNull()
+            if (last != null && last.backdrop == p.backdrop && p.startMs - last.endMs <= SHORTEST_MS) out[out.lastIndex] = last.copy(endMs = p.endMs) else out += p
+        }
+        return out
+    }
+
+    /** Names the video made with [spans]. The same for a duplicate of the project, and another one once the video itself changes. */
+    fun key(spans: List<BackdropSpan>, videoBytes: Long, durationMs: Long): String {
+        val one = spans.singleOrNull()?.takeIf { it.fromMs <= 0 && it.toMs >= durationMs }
+        val what = one?.backdrop?.code ?: ("s" + spans.joinToString(";") { "${it.fromMs}-${it.toMs}-${it.backdrop.code}" }.let { t ->
+            java.security.MessageDigest.getInstance("SHA-256").digest(t.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+        })
+        return "$MADE_BY${what}_${videoBytes.toString(36)}_${durationMs.toString(36)}"
+    }
+
+    /** Goes up when backgrounds are made in a better way, so the ones made before are made again. */
+    private const val MADE_BY = "2"
+    const val SHORTEST_MS = 200L
 }
 
 /** The place of "Notification" in the designs of [GraphicType.TEXT]. */
@@ -684,6 +736,8 @@ data class Project(
     val outro: TitleCard? = null,
     /** Another background behind the person; null is the room as filmed. */
     val backdrop: Backdrop? = null,
+    /** Parts of the video that have another one than [backdrop]. */
+    val backdropParts: List<BackdropPart> = emptyList(),
     /** The photos and logos the person gave this project. */
     val pictures: List<Picture> = emptyList(),
 ) {
@@ -695,6 +749,21 @@ data class Project(
 
     /** Titles above the speaker are written by themselves in this video. */
     val titlesOn: Boolean get() = autoTitles && com.reelcap.app.update.Live.current.flags.titles
+
+    /** Every new background in this video, with when it is there (SOURCE ms). */
+    fun backdropSpans(): List<BackdropSpan> = if (backdrop == null && backdropParts.isEmpty()) emptyList() else BackdropParts.spans(backdrop, backdropParts, durationMs)
+
+    /** Whether [pic] is behind the person somewhere. */
+    fun uses(pic: Picture): Boolean = backdrop?.file == pic.file || backdropParts.any { it.backdrop?.file == pic.file }
+
+    /** This project with [b] behind the person: in one part (SOURCE ms), or in all of it. */
+    fun withBackdrop(b: Backdrop?, part: LongRange? = null): Project {
+        val from = part?.first?.coerceIn(0, durationMs) ?: 0
+        val to = part?.last?.coerceIn(0, durationMs) ?: durationMs
+        if (part == null || (from <= 0 && to >= durationMs)) return copy(backdrop = b, backdropParts = emptyList())
+        if (to - from < BackdropParts.SHORTEST_MS) return this
+        return copy(backdropParts = BackdropParts.with(backdropParts, backdrop, b, from, to))
+    }
 
     /** The edited timeline: cards, cuts and speeds. */
     fun timeMap(): TimeMap = TimeMap(keepSegments, leadMs, tailMs)

@@ -129,4 +129,51 @@ class ScenesTest {
         assertEquals(2, tl.graphics.size)
         assertTrue(!tl.hasCamera)
     }
+
+    @Test fun theSpeakerInFrontStandsUnderTheWords() {
+        // Somebody filmed down to the chest, cut off below: they reach the lower edge, and their head is under the words.
+        for (aspect in listOf(9f / 16, 4f / 5)) for (body in listOf(SceneRect(0.2f, 0.25f, 0.8f, 1f), SceneRect(0f, 0.3f, 1f, 1f), SceneRect(0.35f, 0.4f, 0.65f, 1f))) {
+            val r = Scenes.spot(aspect, body, 9f / 16)
+            val head = r.t + body.t * r.h
+            assertTrue("$aspect $body head $head", head >= Scenes.HEAD_TALL - 0.001f && head < 0.75f)
+            assertTrue("$aspect $body foot", r.t + body.b * r.h >= 0.969f)
+            // The picture keeps its shape.
+            assertEquals(9f / 16, r.w * aspect / r.h, 0.01f)
+            // Cut off at both sides, they reach both sides here too.
+            if (body.l == 0f) assertTrue("$r", r.l <= 0.001f && r.r >= 0.999f)
+        }
+        // On a wide frame they stand to the right, clear of the words.
+        val wide = SceneRect(0.3f, 0.2f, 0.7f, 1f).let { b -> Scenes.spot(16f / 9, b, 16f / 9).let { it.l + b.l * it.w } }
+        assertTrue("$wide", wide > 0.45f)
+    }
+
+    @Test fun onlyTheMomentsWithTheSpeakerInFrontAreCutOut() {
+        fun scene(id: String, at: Long, front: Boolean) = Graphic(id, GraphicType.SCENE, at, 3000, label = "Big words here", design = 0, front = front)
+        val p = com.reelcap.app.data.Project(
+            "p", "Test", "", 0, 0, durationMs = 60_000, keepSegments = listOf(Segment(0, 60_000)),
+            graphics = listOf(scene("a", 5000, true), scene("b", 20_000, false), scene("c", 40_000, true), scene("d", 43_500, true)),
+        )
+        val cut = Scenes.cutouts(p)
+        assertEquals(2, cut.size)
+        assertTrue(cut[0].first in 4990L..5000L && cut[0].last in 8000L..8010L)
+        assertTrue(cut[1].first in 39_990L..40_000L && cut[1].last in 46_500L..46_510L)
+        assertEquals(emptyList<LongRange>(), Scenes.cutouts(p.copy(graphics = p.graphics.map { it.copy(front = false) })))
+    }
+
+    @Test fun aSceneWithTheSpeakerInACardLetsThemOut() {
+        val g = Graphic("s", GraphicType.SCENE, 0, 3000, label = "One\nTwo", prefix = "My title", design = SceneKind.WITH_YOU)
+        val f = Scenes.withFront(g, true)
+        assertTrue(Scenes.inFront(f) && !Scenes.keepsSpeaker(f))
+        assertEquals(listOf("One", "Two"), Scenes.parts(f))
+        assertTrue(!Scenes.inFront(Scenes.withFront(f, false)))
+        val words = Scenes.withFront(g.copy(label = ""), true)
+        assertEquals("My title", words.label)
+        // A drawing loses its window, and is a drawing still.
+        val art = """<svg viewBox="0 0 360 640" bg="#101014" length="3000"><rect x="0" y="0" width="360" height="640" fill="#112233"/><you x="40" y="300" width="280" height="280"/><text x="180" y="100">Hi</text></svg>"""
+        val drawn = Graphic("d", GraphicType.SCENE, 0, 3000, label = "Drawn", design = SceneKind.DRAWN, art = art)
+        assertTrue(Scenes.keepsSpeaker(drawn))
+        val out = Scenes.withFront(drawn, true)
+        assertEquals(SceneKind.DRAWN, Scenes.kind(out))
+        assertTrue(Scenes.inFront(out))
+    }
 }
