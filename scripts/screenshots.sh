@@ -96,6 +96,7 @@ print("WORDS", " ".join("%s@%.2f-%.2f" % (w["text"], w["startMs"] / 1000, w["end
 # ONLY=editor: every tool in the editor, used and checked in the saved project, then the screens around it and an export.
 # ONLY=pictures: logos and photos on the video, new backgrounds behind the speaker, both also through the chat, then an export.
 # ONLY=parts: a new background for only a part of the video, and the speaker cut out in front of scenes, by hand and through the chat, then an export.
+# ONLY=front: plays a scene with the speaker in front of it, again and again, and says how the player got on.
 # ONLY=open: opens the editor again and again and says how often its preview came up black.
 # ONLY=long: a 2 minute video in the editor and exported, then with music through the shrunk build's music remover.
 # ONLY=urdu: Urdu speech over music, the music taken out, captions in English letters; then without music on Auto.
@@ -171,7 +172,7 @@ if "'"${2:-}"'": print("GAME words:", " ".join(w["text"] for w in p["words"])); 
   for _ in $(seq 1 60); do sleep 4; adb shell uiautomator dump /data/local/tmp/ui.xml >/dev/null 2>&1; adb shell cat /data/local/tmp/ui.xml 2>/dev/null | grep -q "Adding clip" || break; done
   state "with the game added behind it"; launch --es debug_panel Trim; shot g09_two_clips 3
 fi
-if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = pictures ] || [ "$ONLY" = parts ] || [ "$ONLY" = open ]; then
+if [ "$ONLY" = chat ] || [ "$ONLY" = scenes ] || [ "$ONLY" = titles ] || [ "$ONLY" = editor ] || [ "$ONLY" = pictures ] || [ "$ONLY" = parts ] || [ "$ONLY" = front ] || [ "$ONLY" = open ]; then
   first_launch --es debug_model tiny --es debug_consent allow
   if [ "$ONLY" = titles ]; then
     # How videos are edited: the choice in Settings.
@@ -418,6 +419,27 @@ print("EDITS", sys.argv[1], "| clips", len(k), "length", sum(int((s["endMs"] - s
     ffmpeg -loglevel error -y -i "$MP4" -vf "fps=1,scale=270:-2,tile=10x5" -frames:v 1 "$OUT/e25_export_frames.png" && echo "shot e25_export_frames"
   else echo "EXPORT no file found"; fi
   timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -40 | sed 's/^/ERRLOG /' || true
+fi
+if [ "$ONLY" = front ]; then
+  pic() { launch --es debug_picture "'$1'"; }
+  made() { for _ in $(seq 1 150); do timeout 20 adb logcat -d -s EdioCutout:* EdioBackdrop:* | grep -q "EdioBackdrop" && break; sleep 2; done; timeout 20 adb logcat -d -s EdioCutout:* EdioBackdrop:* | grep "Edio" | tail -2 | cut -c1-200 | sed 's/^/FRONT made: /'; }
+  player_log() {
+    timeout 20 adb logcat -d -v time -s EdioPlayer:* EdioBackdrop:* | grep Edio | tail -14 | cut -c1-200 | sed "s/^/FRONT $1: /" || true
+    timeout 20 adb logcat -d -v time '*:W' | grep -iE "audiotrack|audioflinger|audio_hw|MediaCodec|ExoPlayer|codec2|CCodec" | tail -10 | cut -c1-220 | sed "s/^/FRONT $1 phone: /" || true
+  }
+  # Plays from $2 for a while: four pictures, how many frames the screen drew, and what the player said.
+  play_from() {
+    launch --ei debug_seek "$2"; sleep 1.5; clear_log; frames_start; tap_text "Play"
+    for k in 1 2 3 4; do shot "$1_$k" 0.5; done; sleep 2; frames "$1"; tap_text "Pause"; sleep 1.2; player_log "$1"
+  }
+  launch --es debug_clear 1; play_from f1_no_scene 300
+  clear_log; launch --es debug_add_graphic SCENE:3@1900; sleep 1; pic front; made; shot f2_there 2
+  for n in 1 2 3 4 5; do play_from "f3_scene_$n" 300; done
+  # One scene after the other, as when someone tries them all, and then straight to playing.
+  for k in 0 1 2 4 5 6 7; do launch --es debug_add_graphic SCENE:$k@1900; sleep 0.8; pic front; sleep 2; done; play_from f4_after_changes 300; play_from f4_again 1200
+  # While a cut-out is being made.
+  launch --ei debug_seek 14000; sleep 1; launch --es debug_add_graphic SCENE:3@13000; sleep 0.8; pic front; sleep 4; play_from f5_while_cutting 12500; made; play_from f6_later 12500
+  timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -30 | sed 's/^/ERRLOG /' || true
 fi
 if [ "$ONLY" = parts ]; then
   tool() { launch --es debug_panel "$1"; }
