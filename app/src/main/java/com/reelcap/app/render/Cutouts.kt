@@ -84,7 +84,7 @@ class CutoutWriter(private val file: File, private val fromMs: Long) {
         if (line.size < size * 4) { line = ByteArray(size * 4); gone = ByteArray(size) }
         rgba.get(line, 0, size * 4)
         // How much is NOT the person: see the reader.
-        for (i in 0 until size) { gone[i] = line[i * 4 + 3].inv(); line[i * 4 + 3] = -1 }
+        for (i in 0 until size) { gone[i] = (255 - (line[i * 4 + 3].toInt() and 255)).toByte(); line[i * 4 + 3] = -1 }
         val b = bitmap?.takeIf { it.width == cw && it.height == ch } ?: Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888).also { bitmap?.recycle(); it.setHasAlpha(false); bitmap = it }
         b.copyPixelsFromBuffer(ByteBuffer.wrap(line, 0, size * 4))
         jpeg.reset()
