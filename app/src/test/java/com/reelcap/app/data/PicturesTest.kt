@@ -51,6 +51,7 @@ class PicturesTest {
 
     @Test
     fun aBackgroundIsMadeAgainOnlyWhenSomethingAboutItChanged() {
+        fun Backdrop.key(bytes: Long, ms: Long) = BackdropParts.key(BackdropParts.spans(this, emptyList(), ms), bytes, ms)
         val red = Backdrop(BackdropKind.COLOR, 0xFFE0301E.toInt())
         assertEquals(red.key(9_000_000, 30_000), red.copy().key(9_000_000, 30_000))
         val keys = listOf(
