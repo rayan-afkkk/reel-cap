@@ -425,7 +425,7 @@ if [ "$ONLY" = front ]; then
   made() { for _ in $(seq 1 150); do timeout 20 adb logcat -d -s EdioCutout:* EdioBackdrop:* | grep -q "EdioBackdrop" && break; sleep 2; done; timeout 20 adb logcat -d -s EdioCutout:* EdioBackdrop:* | grep "Edio" | tail -2 | cut -c1-200 | sed 's/^/FRONT made: /'; }
   player_log() {
     timeout 20 adb logcat -d -v time -s EdioPlayer:* EdioBackdrop:* | grep Edio | tail -14 | cut -c1-200 | sed "s/^/FRONT $1: /" || true
-    timeout 20 adb logcat -d -v time '*:W' | grep -iE "audiotrack|audioflinger|audio_hw|MediaCodec|ExoPlayer|codec2|CCodec" | tail -10 | cut -c1-220 | sed "s/^/FRONT $1 phone: /" || true
+    timeout 20 adb logcat -d -v time '*:W' | grep -iE "audiotrack|audio_hw|MediaCodec|ExoPlayer|CCodec" | tail -8 | cut -c1-220 | sed "s/^/FRONT $1 phone: /" || true
   }
   # Plays from $2 for a while: four pictures, how many frames the screen drew, and what the player said.
   play_from() {
@@ -433,12 +433,15 @@ if [ "$ONLY" = front ]; then
     for k in 1 2 3 4; do shot "$1_$k" 0.5; done; sleep 2; frames "$1"; tap_text "Pause"; sleep 1.2; player_log "$1"
   }
   launch --es debug_clear 1; play_from f1_no_scene 300
-  clear_log; launch --es debug_add_graphic SCENE:3@1900; sleep 1; pic front; made; shot f2_there 2
-  for n in 1 2 3 4 5; do play_from "f3_scene_$n" 300; done
-  # One scene after the other, as when someone tries them all, and then straight to playing.
-  for k in 0 1 2 4 5 6 7; do launch --es debug_add_graphic SCENE:$k@1900; sleep 0.8; pic front; sleep 2; done; play_from f4_after_changes 300; play_from f4_again 1200
-  # While a cut-out is being made.
-  launch --ei debug_seek 14000; sleep 1; launch --es debug_add_graphic SCENE:3@13000; sleep 0.8; pic front; sleep 4; play_from f5_while_cutting 12500; made; play_from f6_later 12500
+  # The short scene is cut out. The longer ones each start a cut-out of their own that the next one stops halfway;
+  # back at the short one there is nothing left to do, and Play comes right after.
+  clear_log; launch --es debug_add_graphic SCENE:7@1900; sleep 1; pic front; made; shot f2_there 2; play_from f3_scene 300
+  for n in 1 2 3 4 5; do
+    for k in 3 5 6; do launch --es debug_add_graphic SCENE:$k@1900; sleep 0.8; pic front; sleep 3.5; done
+    launch --es debug_add_graphic SCENE:7@1900; sleep 0.8; pic front; sleep 3; play_from "f4_after_stops_$n" 300
+  done
+  # Playing while one is being cut out.
+  launch --es debug_add_graphic SCENE:3@1900; sleep 0.8; pic front; sleep 4; play_from f5_while_cutting 300
   timeout 20 adb logcat -d -v brief '*:E' | grep -iE "edio|reelcap|AndroidRuntime" | tail -30 | sed 's/^/ERRLOG /' || true
 fi
 if [ "$ONLY" = parts ]; then
